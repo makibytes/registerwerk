@@ -619,7 +619,6 @@ export interface CompanyTraderWalletDefault {
 
 export interface CompanyTraderSettings {
   defaultPaymentOption: PaymentOption;
-  immediateSettlementEnabled: boolean;
   walletDefaults: CompanyTraderWalletDefault[];
 }
 

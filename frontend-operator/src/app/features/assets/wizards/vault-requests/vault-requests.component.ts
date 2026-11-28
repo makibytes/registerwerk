@@ -194,7 +194,7 @@ import { RwDecimalPipe } from '@registerwerk/ui';
       }
 
       @if (settled.length > 0) {
-        <h4 class="settled-title">Recently fulfilled — executed on-chain</h4>
+        <h4 class="settled-title">Fulfilled — claimable on-chain by the controller (ERC-7540)</h4>
         <div class="req-table settled">
           <div class="req-row settled-row header">
             <span>Request ID</span>
@@ -203,6 +203,7 @@ import { RwDecimalPipe } from '@registerwerk/ui';
             <span class="right">Shares</span>
             <span class="right">Assets</span>
             <span class="right">Fulfilled</span>
+            <span></span>
           </div>
           @for (req of settled; track req.id) {
             <div class="req-row settled-row">
@@ -220,6 +221,16 @@ import { RwDecimalPipe } from '@registerwerk/ui';
               <span class="right mono">{{ req.shareAmount | rwDecimal }}</span>
               <span class="right mono">{{ req.assetAmount | rwDecimal }}</span>
               <span class="right dimmed small">{{ req.fulfilledAt | date:'dd MMM HH:mm' }}</span>
+              <span class="right">
+                @if (req.awaitingConfirmation) {
+                  <span class="status-chip hold" matTooltip="A release is awaiting on-chain confirmation">releasing</span>
+                } @else {
+                  <button type="button" mat-icon-button class="btn-force" (click)="openForceCancel(req)" [disabled]="busy.has(req.id)"
+                    matTooltip="Release the unclaimed part on a legal basis (step-up, 4-eyes)" aria-label="Release claimable position">
+                    <mat-icon>gavel</mat-icon>
+                  </button>
+                }
+              </span>
             </div>
           }
         </div>
@@ -254,11 +265,13 @@ import { RwDecimalPipe } from '@registerwerk/ui';
     </ng-template>
 
     <ng-template #forceCancelDialog>
-      <h2 mat-dialog-title>Force-cancel request #{{ forceTarget?.requestId }}</h2>
+      <h2 mat-dialog-title>
+        {{ forceTarget?.requestStatus === 'FULFILLED' ? 'Release claimable' : 'Force-cancel' }} request #{{ forceTarget?.requestId }}
+      </h2>
       <mat-dialog-content class="force-form">
         <p class="force-note">
-          The request's escrow ({{ forceTarget?.requestType === 'DEPOSIT' ? 'subscription assets' : 'escrowed shares' }})
-          leaves the vault to the destination below, recorded on-chain with the legal basis. This cannot be undone in place.
+          {{ forceTargetWhat() }} leaves the vault to the destination below, recorded on-chain with the legal basis.
+          This cannot be undone in place.
         </p>
         <mat-form-field appearance="outline">
           <mat-label>Destination address</mat-label>
@@ -496,7 +509,7 @@ import { RwDecimalPipe } from '@registerwerk/ui';
       font-size: .875rem;
       color: var(--rw-text-secondary);
     }
-    .req-row.settled-row { grid-template-columns: 90px 80px 1fr 1fr 1fr 110px; }
+    .req-row.settled-row { grid-template-columns: 90px 80px 1fr 1fr 1fr 110px 72px; }
 
     .force-form { display: flex; flex-direction: column; gap: .5rem; min-width: 440px; padding-top: .5rem; }
     .force-note { color: var(--rw-text-secondary); font-size: .8125rem; margin: 0 0 .5rem; }
@@ -687,6 +700,15 @@ export class VaultRequestsComponent implements OnInit {
     this.forceTarget = req;
     this.forceForm = { to: '', legalBasis: '' };
     this.dialog.open(this.forceCancelDialogTpl, { width: '540px', maxWidth: '95vw' });
+  }
+
+  /** What the forced operation moves: a pending request's escrow, or a fulfilled one's unclaimed part. */
+  forceTargetWhat(): string {
+    const deposit = this.forceTarget?.requestType === 'DEPOSIT';
+    if (this.forceTarget?.requestStatus === 'FULFILLED') {
+      return deposit ? 'The unclaimed shares' : 'The unclaimed redemption cash';
+    }
+    return deposit ? 'The escrowed subscription assets' : 'The escrowed shares';
   }
 
   forceFormValid(): boolean {

@@ -55,12 +55,11 @@ CONFIDENTIAL_FACTORY_ADDRESS_SEPOLIA=0x...
 CONFIDENTIAL_FACTORY_START_BLOCK_SEPOLIA=150
 ```
 
-BondDesk, Stablecoin AMM, and RepoVault deployments are not reliably factory-discoverable. List
+BondDesk and RepoVault deployments are not reliably factory-discoverable. List
 every instance explicitly as `address@deploymentBlock`, separated by commas:
 
 ```dotenv
 BOND_DESK_INSTANCES_SEPOLIA=0xDesk1@123,0xDesk2@456
-STABLECOIN_AMM_INSTANCES_SEPOLIA=0xAmm1@123,0xAmm2@456
 REPO_VAULT_INSTANCES_SEPOLIA=0xVault1@123,0xVault2@456
 ```
 

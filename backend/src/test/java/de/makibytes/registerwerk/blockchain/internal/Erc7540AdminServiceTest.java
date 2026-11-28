@@ -68,7 +68,6 @@ class Erc7540AdminServiceTest {
 
     private static final String OWNER = "0x00000000000000000000000000000000000000aa";
     private static final String CONTROLLER = "0x00000000000000000000000000000000000000cc";
-    private static final String PAYER = "0x00000000000000000000000000000000000000bb";
 
     private Erc7540AdminService service;
     private AssetDeployment deployment;
@@ -221,15 +220,16 @@ class Erc7540AdminServiceTest {
     }
 
     @Test
-    void fulfilChecksTheOwnerNotTheController() {
-        // DEV veto: the controller never receives value — a frozen controller must not stall it.
+    void fulfilIsRefusedWhenTheControllerIsFrozen() {
+        // ERC-7540: the controller claims the result and picks its receiver, so it must not be held either.
         VaultRequest request = stubPending(BigInteger.valueOf(23), VaultRequestType.REDEEM);
         frozenOnChain.add(CONTROLLER);
-        stubSubmit("0xfulfil");
 
-        service.fulfillRequest(deploymentId, request.getRequestId(), UUID.randomUUID(), "REGISTRY_ADMIN");
-
-        assertThat(request.getFulfilledTx()).isEqualTo("0xfulfil");
+        assertThatThrownBy(() -> service.fulfillRequest(deploymentId, request.getRequestId(),
+                UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(ComplianceGateException.class)
+                .hasMessageContaining(CONTROLLER);
+        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
     }
 
     @Test
@@ -246,25 +246,24 @@ class Erc7540AdminServiceTest {
     }
 
     @Test
-    void depositCancelChecksTheRefundRecipientWhichIsThePayer() {
+    void depositCancelIsRefusedWhenTheOwnerWhoGetsTheRefundIsFrozen() {
         VaultRequest request = stubPending(BigInteger.valueOf(25), VaultRequestType.DEPOSIT);
-        request.setPayerAddr(PAYER);
-        frozenOnChain.add(PAYER);
+        frozenOnChain.add(OWNER);
 
         assertThatThrownBy(() -> service.cancelRequest(deploymentId, request.getRequestId(),
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(ComplianceGateException.class)
-                .hasMessageContaining(PAYER);
+                .hasMessageContaining(OWNER);
         verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
     }
 
     @Test
-    void listViewFlagsHeldRequestsAsComplianceHold() {
+    void listViewFlagsRequestsWithAHeldControllerAsComplianceHold() {
         VaultRequest held = request(BigInteger.valueOf(26), VaultRequestType.DEPOSIT, VaultRequestStatus.PENDING);
-        held.setPayerAddr(PAYER);
         VaultRequest clear = request(BigInteger.valueOf(27), VaultRequestType.REDEEM, VaultRequestStatus.PENDING);
         clear.setOwnerAddr("0x00000000000000000000000000000000000000dd");
-        frozenOnChain.add(PAYER);
+        clear.setControllerAddr("0x00000000000000000000000000000000000000dd");
+        frozenOnChain.add(CONTROLLER);
         when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(requestRepository.findByAssetIdAndRequestStatus(deployment.getAssetId(), VaultRequestStatus.PENDING))
                 .thenReturn(List.of(held, clear));
@@ -272,7 +271,7 @@ class Erc7540AdminServiceTest {
         List<VaultRequestView> views = service.listRequestViews(deploymentId, VaultRequestStatus.PENDING);
 
         assertThat(views).extracting(VaultRequestView::complianceHold).containsExactly(true, false);
-        assertThat(views.get(0).complianceHoldReason()).contains(PAYER);
+        assertThat(views.get(0).complianceHoldReason()).contains(CONTROLLER);
     }
 
     // ── Revert translation (pre-flight) ──────────────────────────────────────
@@ -583,6 +582,34 @@ class Erc7540AdminServiceTest {
         when(requestRepository.findByAssetIdAndChainConfigIdAndRequestId(deployment.getAssetId(), deployment.getChainConfigId(), requestId))
                 .thenReturn(Optional.of(request));
         return request;
+    }
+
+    @Test
+    void forceCancelOfAFulfilledRequestReleasesItsUnclaimedPartAndStaysFulfilledUntilConfirmed() {
+        VaultRequest request = request(BigInteger.valueOf(31), VaultRequestType.DEPOSIT, VaultRequestStatus.FULFILLED);
+        request.setConfirmed(true);
+        request.setFulfilledTx("0xfulfil");
+        when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
+        when(requestRepository.findByAssetIdAndChainConfigIdAndRequestId(deployment.getAssetId(),
+                deployment.getChainConfigId(), request.getRequestId())).thenReturn(Optional.of(request));
+        stubSubmit("0xrelease");
+        String destination = "0x00000000000000000000000000000000000000ee";
+
+        service.forceCancelRequest(deploymentId, request.getRequestId(), destination, "court order",
+                UUID.randomUUID(), "REGISTRY_ADMIN");
+
+        ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(deployment.getContractAddress()),
+                function.capture(), any());
+        assertThat(function.getValue().getName()).isEqualTo("forceReleaseClaimableDeposit");
+        assertThat(request.getReleaseTx()).isEqualTo("0xrelease");
+        assertThat(request.getRequestStatus()).isEqualTo(VaultRequestStatus.FULFILLED);
+        assertThat(request.getFulfilledTx()).isEqualTo("0xfulfil");
+
+        assertThatThrownBy(() -> service.forceCancelRequest(deploymentId, request.getRequestId(), destination,
+                "again", UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("release awaiting confirmation");
     }
 
     private void stubSubmit(String txHash) {

@@ -206,7 +206,7 @@ public class Erc3643DeploymentService {
             String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig.getIdentifier());
             Function fn = buildDeployEwpgSuiteFunction(assetIdBytes, salt, ownerAddress, claimIssuer,
                     assetInfo.name(), deriveSymbol(assetInfo.name()));
-            String txHash = evmContractService.submit(chainConfig.getId(), web3j, signer, factoryAddress, fn);
+            String txHash = evmContractService.submitDeployment(chainConfig.getId(), web3j, signer, factoryAddress, fn);
             recordBroadcastTx(deploymentId, txHash);
 
             TransactionReceipt receipt;

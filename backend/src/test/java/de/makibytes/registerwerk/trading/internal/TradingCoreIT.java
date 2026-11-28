@@ -464,21 +464,6 @@ class TradingCoreIT {
     // ── 5A-01 ───────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("the buyer's company flag (still true in legacy rows) never settles instantly; the default buy stays PENDING")
-    void buyerFlagIsIgnored() {
-        Market m = market("100", "10");
-        Buyer buyer = buyer(KycStatus.APPROVED);
-        jdbc.update("INSERT INTO company_trader_settings (legal_entity_id, immediate_settlement_enabled) VALUES (?, true)",
-                buyer.entity().getId());
-
-        TradeExecutionResponse r = buy(buyer, m, "4");
-
-        assertThat(r.settlementStatus()).isEqualTo(SettlementStatus.PENDING);
-        assertThat(r.instantSettlement()).isFalse();
-        assertThat(holders.findById(m.sellerHolder().getId()).orElseThrow().getNominalAmount()).isEqualByComparingTo("100");
-    }
-
-    @Test
     @DisplayName("the same user acting for seller (listing) and buyer is refused, even across two entities (6-31)")
     void sameActorOnBothLegsIsRefused() {
         Market m = market("100", "10");

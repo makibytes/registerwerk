@@ -105,9 +105,7 @@ forge script script/UpgradeCompliance.s.sol \
     `REGISTRY_WALLET_PRIVATE_KEY` and grants that same address `DEFAULT_ADMIN_ROLE` +
     `OPERATOR_ROLE` on `OrgRegistry`, `PermissionRegistry`, `EcosystemTrustedIssuersRegistry`,
     `PermissionOracle`, and `DappRegistry`, plus `Ownable` ownership of every token
-    `AssetTokenFactory` spawns — permanently, with **no transfer-away step**. `EwpgBondDesk`'s
-    `UpgradeCompliance.s.sol` is the sole exception: an optional `NEW_REGISTRY_WALLET` env var
-    that moves ownership of a freshly-deployed `WhitelistRegistry`, and nothing else. Shipping
+    `AssetTokenFactory` spawns — permanently, with **no transfer-away step**. Shipping
     to mainnet with a raw key that never migrates means one compromised laptop can freeze,
     force-transfer, or re-permission the entire registry.
 

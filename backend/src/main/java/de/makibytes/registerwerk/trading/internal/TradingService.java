@@ -158,8 +158,6 @@ public class TradingService {
                 .toList();
         return new CompanyTraderSettingsResponse(
                 settings.getDefaultPaymentOption(),
-                // 5A-01: the buyer-owned instant-settlement flag is retired; always reported as off.
-                false,
                 walletDefaults
         );
     }
@@ -168,11 +166,6 @@ public class TradingService {
         ensureTradingEnabled();
         CompanyTraderSettings settings = settingsRepository.findById(entityId).orElseGet(() -> defaultSettings(entityId));
         settings.setDefaultPaymentOption(request.defaultPaymentOption());
-        if (request.immediateSettlementEnabled()) {
-            log.warn("Deprecated: 'immediateSettlementEnabled' in trader settings is ignored (entity={}); the seller "
-                    + "chooses per listing (allowInstantSettlement, demo only).", entityId);
-        }
-        settings.setImmediateSettlementEnabled(false);
         settings.setUpdatedBy(actorId);
         settingsRepository.save(settings);
 
@@ -210,7 +203,7 @@ public class TradingService {
         }
 
         eventPublisher.publishEvent(new TraderSettingsUpdatedEvent(
-                entityId, actorId, "TRADER", settings.getDefaultPaymentOption(), false));
+                entityId, actorId, "TRADER", settings.getDefaultPaymentOption()));
         return getSettings(entityId);
     }
 

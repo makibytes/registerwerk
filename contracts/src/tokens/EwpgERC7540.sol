@@ -2,20 +2,28 @@
 pragma solidity ^0.8.36;
 
 import "./EwpgERC4626.sol";
+import "../interfaces/IERC7540.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
 /// @title EwpgERC7540
 /// @notice Async tokenized vault (EIP-7540) for eWpG-regulated funds with T+1 / NAV-cutoff settlement.
 ///
-/// @dev Extends EwpgERC4626 with an asynchronous request/claim flow:
-///   1. Investor calls requestDeposit / requestRedeem.
-///   2. Operator reviews pending requests, strikes NAV, then calls fulfillDepositRequest /
-///      fulfillRedeemRequest to settle at the NAV effective at fulfillment time.
-///   3. Settlement is pushed: fulfilment mints shares to / pays assets to the request owner
-///      in the same transaction. There is no separate claim step.
+/// @dev Implements ERC-7540 (operators, asynchronous deposit and redemption) and ERC-7575 `share()`
+///      on top of EwpgERC4626. A request moves through three states:
+///   1. Pending: the investor calls requestDeposit / requestRedeem; assets (from `owner`) or shares are
+///      escrowed in the vault.
+///   2. Claimable: the registry strikes a NAV and calls fulfillDepositRequest / fulfillRedeemRequest.
+///      The price is fixed here: deposit shares are minted into vault custody, redemption cash is
+///      reserved (and excluded from totalAssets()).
+///   3. Claimed: the controller (or its operator) calls deposit/mint or redeem/withdraw, which delivers
+///      the shares or cash to a receiver. Claims draw on the controller's claimable requests oldest
+///      first, each at its own fulfilment price.
 ///
+/// @dev Request ids are unique and non-zero, so every request keeps its own dealing point and price.
 /// @dev Settlement model: NAV is locked at *fulfillment time* (not request time).
 ///      Operators must call setNavPerShare before fulfilling requests to ensure a current strike.
 ///
@@ -32,37 +40,64 @@ import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/Reentrancy
 ///      is excluded from totalAssets() and cannot fund a redemption payout, so a
 ///      redemption can never be paid out of another investor's unsettled deposit.
 ///
-/// @dev Compliance holds are freeze-in-place: a frozen owner cannot be paid, and a
-///      frozen payer cannot be refunded; the escrow stays in the vault until the
-///      address is unfrozen or the registry force-cancels the request to a
-///      destination named per case (forceCancelDepositRequest / forceCancelRedeemRequest).
-///      Forced operations on the vault's own share custody are rejected.
+/// @dev Compliance holds are freeze-in-place: a request of a frozen owner or controller is not
+///      fulfilled, nothing is claimed by or for a frozen address, and a frozen owner is not refunded;
+///      the escrow stays in the vault until the address is unfrozen or the registry moves it to a
+///      destination named per case: forceCancelDepositRequest / forceCancelRedeemRequest while pending,
+///      forceReleaseClaimableDeposit / forceReleaseClaimableRedeem once claimable. Generic forced
+///      operations on the vault's own share custody are rejected.
 ///
 /// @dev Every function that calls the underlying token is `nonReentrant`. {requestDeposit} books the
 ///      balance it *received*; a token with a sender hook (ERC-777 style) could re-enter it mid-transfer
 ///      and have the inner deposit counted a second time in the outer one's balance delta, minting shares
 ///      for cash that never arrived.
-contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
+contract EwpgERC7540 is
+    EwpgERC4626,
+    ReentrancyGuardTransient,
+    IERC165,
+    IERC7540Operator,
+    IERC7540Deposit,
+    IERC7540Redeem
+{
     using SafeERC20 for IERC20;
 
     // ── Storage ───────────────────────────────────────────────────────────────
 
-    struct DepositRequest {
+    struct DepositRequestData {
         uint256 assets;
         address controller;
         address owner;
         bool pending;
     }
 
-    struct RedeemRequest {
+    struct RedeemRequestData {
         uint256 shares;
         address controller;
         address owner;
         bool pending;
     }
 
-    mapping(uint256 => DepositRequest) private _depositRequests;
-    mapping(uint256 => RedeemRequest) private _redeemRequests;
+    /// @dev What is still unclaimed of a fulfilled request: `assets` and `shares` shrink together.
+    struct Claimable {
+        uint256 assets;
+        uint256 shares;
+    }
+
+    /// @dev A controller's fulfilled requests in fulfilment order; entries before `head` are empty.
+    struct ClaimQueue {
+        uint256[] requestIds;
+        uint256 head;
+        uint256 totalAssets;
+        uint256 totalShares;
+    }
+
+    mapping(uint256 => DepositRequestData) private _depositRequests;
+    mapping(uint256 => RedeemRequestData) private _redeemRequests;
+    mapping(uint256 => Claimable) private _claimableDeposits;
+    mapping(uint256 => Claimable) private _claimableRedeems;
+    mapping(address controller => ClaimQueue) private _depositQueues;
+    mapping(address controller => ClaimQueue) private _redeemQueues;
+    mapping(address controller => mapping(address operator => bool)) private _operators;
     uint256 private _requestCounter;
     uint256 private _minSettlementDelay; // seconds between request and earliest fulfillment
 
@@ -70,9 +105,8 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
 
     /// @dev Sum of the assets of all pending deposit requests (escrow, not AUM).
     uint256 private _pendingDepositAssets;
-    /// @dev Who funded each deposit request; refunds go back here. Kept outside
-    ///      DepositRequest so the depositRequest() view ABI stays unchanged.
-    mapping(uint256 => address) private _depositPayer;
+    /// @dev Cash of fulfilled, not yet claimed redemptions (owed to controllers, not AUM).
+    uint256 private _reservedRedeemAssets;
 
     /// @dev Dealing cut-off. Boundaries are `cutoff + k * period` seconds since the Unix epoch
     ///      (with the default 1-day period: the cut-off time of day, UTC).
@@ -85,18 +119,7 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
 
     // ── Events ────────────────────────────────────────────────────────────────
 
-    event DepositRequested(
-        uint256 indexed requestId,
-        address indexed controller,
-        address indexed owner,
-        uint256 assets
-    );
-    event RedeemRequested(
-        uint256 indexed requestId,
-        address indexed controller,
-        address indexed owner,
-        uint256 shares
-    );
+    /// @notice The request became claimable at `navAtFulfill`.
     event DepositRequestFulfilled(
         uint256 indexed requestId,
         uint256 assets,
@@ -120,6 +143,9 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
     /// @notice Registry cancelled a pending request and moved its escrow (underlying for a
     ///         deposit request, shares for a redeem request) to `to` on the stated legal basis.
     event ForcedRequestCancelled(uint256 indexed requestId, address indexed to, string legalBasis);
+    /// @notice Registry moved the unclaimed part of a fulfilled request (shares of a deposit, cash of a
+    ///         redemption) to `to` on the stated legal basis.
+    event ForcedClaimableRelease(uint256 indexed requestId, address indexed to, string legalBasis);
 
     error AsyncOnly();
     /// @dev The NAV on the books was struck before the request's dealing point (forward pricing).
@@ -135,64 +161,104 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
         bytes32 _assetId
     ) EwpgERC4626(underlying, name, symbol, registryWallet, _assetId) {}
 
-    // ── Async-only ERC-4626 surface ───────────────────────────────────────────
+    // ── ERC-165 and ERC-7575 ──────────────────────────────────────────────────
 
-    /// @dev Assets and shares may move only through the request lifecycle below.
-    ///      Leaving the inherited synchronous entry points enabled would bypass
-    ///      operator review and the configured settlement delay entirely.
-    function deposit(uint256, address) public pure override returns (uint256) {
-        revert AsyncOnly();
+    function supportsInterface(bytes4 interfaceId) public pure virtual override returns (bool) {
+        return interfaceId == type(IERC165).interfaceId
+            || interfaceId == type(IERC7540Operator).interfaceId // 0xe3bc4e65
+            || interfaceId == 0xce3bbe50 // ERC-7540 asynchronous deposit
+            || interfaceId == 0x620ee8e4 // ERC-7540 asynchronous redemption
+            || interfaceId == 0x2f0a18c5; // ERC-7575
     }
 
-    function mint(uint256, address) public pure override returns (uint256) {
-        revert AsyncOnly();
+    /// @notice ERC-7575: the vault is its own share token.
+    function share() external view returns (address) {
+        return address(this);
     }
 
-    function withdraw(uint256, address, address) public pure override returns (uint256) {
-        revert AsyncOnly();
+    // ── Operators ─────────────────────────────────────────────────────────────
+
+    function setOperator(address operator, bool approved) external override returns (bool) {
+        require(operator != msg.sender, "EwpgERC7540: self operator");
+        _operators[msg.sender][operator] = approved;
+        emit OperatorSet(msg.sender, operator, approved);
+        return true;
     }
 
-    function redeem(uint256, address, address) public pure override returns (uint256) {
-        revert AsyncOnly();
+    function isOperator(address controller, address operator) public view override returns (bool) {
+        return _operators[controller][operator];
     }
 
-    function maxDeposit(address) public pure override returns (uint256) {
-        return 0;
-    }
-
-    function maxMint(address) public pure override returns (uint256) {
-        return 0;
-    }
-
-    function maxWithdraw(address) public pure override returns (uint256) {
-        return 0;
-    }
-
-    function maxRedeem(address) public pure override returns (uint256) {
-        return 0;
+    function _requireControllerOrOperator(address controller) private view {
+        require(msg.sender == controller || _operators[controller][msg.sender],
+                "EwpgERC7540: not controller or operator");
     }
 
     // ── Accounting ────────────────────────────────────────────────────────────
 
-    /// @notice Settled fund assets: the vault's underlying balance minus pending
-    ///         (not yet fulfilled or cancelled) deposit escrow.
+    /// @notice Settled fund assets: the vault's underlying balance minus pending (not yet fulfilled)
+    ///         deposit escrow and the cash reserved for unclaimed redemptions.
     function totalAssets() public view override returns (uint256) {
         uint256 balance = IERC20(asset()).balanceOf(address(this));
-        return balance > _pendingDepositAssets ? balance - _pendingDepositAssets : 0;
+        uint256 notFundAssets = _pendingDepositAssets + _reservedRedeemAssets;
+        return balance > notFundAssets ? balance - notFundAssets : 0;
     }
 
     function pendingDepositAssets() external view returns (uint256) {
         return _pendingDepositAssets;
     }
 
+    function reservedRedeemAssets() external view returns (uint256) {
+        return _reservedRedeemAssets;
+    }
+
     /// @notice Headroom under {depositCap} for new deposit requests: the cap less settled assets
     ///         and the escrow of requests still pending. `type(uint256).max` when no cap is set.
-    ///         ({maxDeposit} stays 0: the synchronous ERC-4626 path is disabled.)
     function maxRequestDeposit(address) public view returns (uint256) {
         uint256 cap = depositCap();
         if (cap == 0) return type(uint256).max;
         uint256 committed = totalAssets() + _pendingDepositAssets;
         return committed >= cap ? 0 : cap - committed;
+    }
+
+    // ── Claim limits and previews (ERC-4626 surface of an asynchronous vault) ─
+
+    /// @dev ERC-7540: the limits are what `controller` can claim now.
+    function maxDeposit(address controller) public view override returns (uint256) {
+        return _claimsBlocked(controller) ? 0 : _depositQueues[controller].totalAssets;
+    }
+
+    function maxMint(address controller) public view override returns (uint256) {
+        return _claimsBlocked(controller) ? 0 : _depositQueues[controller].totalShares;
+    }
+
+    function maxRedeem(address controller) public view override returns (uint256) {
+        return _claimsBlocked(controller) ? 0 : _redeemQueues[controller].totalShares;
+    }
+
+    function maxWithdraw(address controller) public view override returns (uint256) {
+        return _claimsBlocked(controller) ? 0 : _redeemQueues[controller].totalAssets;
+    }
+
+    function _claimsBlocked(address controller) private view returns (bool) {
+        return isPaused() || isFrozen(controller);
+    }
+
+    /// @dev ERC-7540: previews MUST revert for asynchronous flows (the price is only fixed at fulfilment).
+    function previewDeposit(uint256) public pure override returns (uint256) {
+        revert AsyncOnly();
+    }
+
+    function previewMint(uint256) public pure override returns (uint256) {
+        revert AsyncOnly();
+    }
+
+    function previewRedeem(uint256) public pure override returns (uint256) {
+        revert AsyncOnly();
+    }
+
+    function previewWithdraw(uint256) public pure override returns (uint256) {
+        revert AsyncOnly();
     }
 
     // ── Settlement delay ──────────────────────────────────────────────────────
@@ -260,142 +326,299 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
 
     // ── Deposit request ───────────────────────────────────────────────────────
 
-    /// @notice Investor places a deposit request. Assets are transferred in immediately and held
-    ///         pending settlement. The request is booked at the amount the vault actually
-    ///         *received* (balance delta), so a fee-on-transfer underlying cannot mint shares for
-    ///         cash that never arrived, and it must fit under {depositCap} together with settled
-    ///         assets and the other pending requests.
+    /// @notice Places a deposit request: `assets` move from `owner` into escrow (the vault needs the
+    ///         owner's ERC-20 allowance), and `controller` gets the right to claim the shares. Only the
+    ///         owner or its operator may call it. The request is booked at the amount the vault actually
+    ///         *received* (balance delta), so a fee-on-transfer underlying cannot mint shares for cash
+    ///         that never arrived, and it must fit under {depositCap} together with settled assets and
+    ///         the other pending requests.
     function requestDeposit(uint256 assets, address controller, address owner)
         external
+        override
         nonReentrant
         returns (uint256 requestId)
     {
         require(assets > 0, "EwpgERC7540: zero assets");
+        require(controller != address(0), "EwpgERC7540: zero controller");
+        _requireControllerOrOperator(owner);
         require(isWhitelisted(owner), "EwpgERC7540: owner not whitelisted");
-        require(!isFrozen(msg.sender), "EwpgERC7540: payer is frozen");
+        require(!isFrozen(msg.sender), "EwpgERC7540: caller is frozen");
         require(!isFrozen(owner), "EwpgERC7540: owner is frozen");
+        require(!isFrozen(controller), "EwpgERC7540: controller is frozen");
         require(assets <= maxRequestDeposit(owner), "EwpgERC7540: deposit cap exceeded");
         // SafeERC20: tokens that signal failure by returning false (instead of
         // reverting) would otherwise leave the request recorded WITHOUT the
         // assets ever arriving — free shares at fulfillment.
         IERC20 underlying = IERC20(asset());
         uint256 balanceBefore = underlying.balanceOf(address(this));
-        underlying.safeTransferFrom(msg.sender, address(this), assets);
+        // slither-disable-next-line arbitrary-send-erc20 -- owner == msg.sender or authorised it as operator
+        underlying.safeTransferFrom(owner, address(this), assets);
         uint256 received = underlying.balanceOf(address(this)) - balanceBefore;
         require(received > 0, "EwpgERC7540: nothing received");
         requestId = ++_requestCounter;
-        _depositRequests[requestId] = DepositRequest({ assets: received, controller: controller, owner: owner, pending: true });
-        _depositPayer[requestId] = msg.sender;
+        _depositRequests[requestId] =
+            DepositRequestData({ assets: received, controller: controller, owner: owner, pending: true });
         _pendingDepositAssets += received;
         _requestTimestamps[requestId] = block.timestamp;
         _dealingPoints[requestId] = nextDealingPoint();
-        emit DepositRequested(requestId, controller, owner, received);
+        emit DepositRequest(controller, owner, requestId, msg.sender, received);
     }
 
-    /// @notice Operator fulfills a pending deposit request at the current NAV, which must have been
-    ///         struck at or after the request's dealing point (see {setDealingCutoff}).
+    /// @notice Registry makes a pending deposit request claimable at the current NAV, which must have
+    ///         been struck at or after the request's dealing point (see {setDealingCutoff}).
     function fulfillDepositRequest(uint256 requestId) external onlyRegistry {
-        DepositRequest storage req = _depositRequests[requestId];
+        DepositRequestData storage req = _depositRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
-        require(block.timestamp >= _requestTimestamps[requestId] + _minSettlementDelay,
-                "EwpgERC7540: settlement delay not elapsed");
-        // A regulated fund must never settle at the implicit 1:1 pre-strike rate.
-        require(currentNavPerShare() > 0, "EwpgERC7540: NAV not struck");
-        _requireNavStruckAfterDealingPoint(requestId);
+        _requireFulfillable(requestId, req.owner, req.controller);
         req.pending = false;
         _pendingDepositAssets -= req.assets;
         uint256 shares = convertToShares(req.assets);
-        _mint(req.owner, shares);
+        require(shares > 0, "EwpgERC7540: zero shares");
+        // The shares are issued now, at this price, and held for the controller until claimed.
+        _mint(address(this), shares);
+        _claimableDeposits[requestId] = Claimable({ assets: req.assets, shares: shares });
+        _enqueue(_depositQueues[req.controller], requestId, req.assets, shares);
         emit DepositRequestFulfilled(requestId, req.assets, shares, currentNavPerShare());
     }
 
     // ── Redeem request ────────────────────────────────────────────────────────
 
-    /// @notice Investor places a redemption request. Shares are locked pending settlement.
-    /// @dev Authorization per EIP-7540: the caller must be the share owner or
-    ///      hold a sufficient ERC-20 allowance from the owner. Without this
-    ///      check, anyone could lock an arbitrary holder's shares and force
-    ///      their divestment at the next NAV strike.
+    /// @notice Places a redemption request. The shares are locked in the vault pending fulfilment.
+    /// @dev Authorization per EIP-7540: the caller must be the share owner, its operator, or hold a
+    ///      sufficient ERC-20 allowance from the owner. Without this check, anyone could lock an
+    ///      arbitrary holder's shares and force their divestment at the next NAV strike.
     function requestRedeem(uint256 shares, address controller, address owner)
         external
+        override
         returns (uint256 requestId)
     {
         require(shares > 0, "EwpgERC7540: zero shares");
+        require(controller != address(0), "EwpgERC7540: zero controller");
         require(balanceOf(owner) >= shares, "EwpgERC7540: insufficient shares");
+        require(!isFrozen(controller), "EwpgERC7540: controller is frozen");
         if (msg.sender != owner) {
-            // The share legs below only see owner and vault: an allowance holder frozen after it
-            // was approved must not be able to act on the owner's position (an allowance granted
-            // before the freeze stays on the books).
+            // The share legs below only see owner and vault: a delegate frozen after it was
+            // authorised must not be able to act on the owner's position.
             require(!isFrozen(msg.sender), "EwpgERC7540: caller is frozen");
-            _spendAllowance(owner, msg.sender, shares);
+            if (!_operators[owner][msg.sender]) {
+                _spendAllowance(owner, msg.sender, shares);
+            }
         }
         _transfer(owner, address(this), shares);
         requestId = ++_requestCounter;
-        _redeemRequests[requestId] = RedeemRequest({ shares: shares, controller: controller, owner: owner, pending: true });
+        _redeemRequests[requestId] =
+            RedeemRequestData({ shares: shares, controller: controller, owner: owner, pending: true });
         _requestTimestamps[requestId] = block.timestamp;
         _dealingPoints[requestId] = nextDealingPoint();
-        emit RedeemRequested(requestId, controller, owner, shares);
+        emit RedeemRequest(controller, owner, requestId, msg.sender, shares);
     }
 
-    /// @notice Operator fulfills a pending redemption request at the current NAV, which must have been
-    ///         struck at or after the request's dealing point (see {setDealingCutoff}).
+    /// @notice Registry makes a pending redemption claimable at the current NAV, which must have been
+    ///         struck at or after the request's dealing point (see {setDealingCutoff}). The cash is
+    ///         reserved from settled fund assets and the escrowed shares are burned.
     function fulfillRedeemRequest(uint256 requestId) external onlyRegistry nonReentrant {
-        RedeemRequest storage req = _redeemRequests[requestId];
+        RedeemRequestData storage req = _redeemRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
-        require(block.timestamp >= _requestTimestamps[requestId] + _minSettlementDelay,
-                "EwpgERC7540: settlement delay not elapsed");
-        require(currentNavPerShare() > 0, "EwpgERC7540: NAV not struck");
-        _requireNavStruckAfterDealingPoint(requestId);
-        // The payout leg is invisible to the share hook (_burn is from the
-        // vault), so the owner's freeze must be checked explicitly.
-        require(!isFrozen(req.owner), "EwpgERC7540: owner is frozen");
+        _requireFulfillable(requestId, req.owner, req.controller);
         req.pending = false;
         uint256 assets = convertToAssets(req.shares);
+        require(assets > 0, "EwpgERC7540: zero assets");
         require(assets <= totalAssets(), "EwpgERC7540: insufficient settled liquidity");
+        _reservedRedeemAssets += assets;
+        _claimableRedeems[requestId] = Claimable({ assets: assets, shares: req.shares });
+        _enqueue(_redeemQueues[req.controller], requestId, assets, req.shares);
         _burn(address(this), req.shares);
-        IERC20(asset()).safeTransfer(req.owner, assets);
         emit RedeemRequestFulfilled(requestId, req.shares, assets, currentNavPerShare());
+    }
+
+    function _requireFulfillable(uint256 requestId, address owner, address controller) private view {
+        require(block.timestamp >= _requestTimestamps[requestId] + _minSettlementDelay,
+                "EwpgERC7540: settlement delay not elapsed");
+        // A regulated fund must never settle at the implicit 1:1 pre-strike rate.
+        require(currentNavPerShare() > 0, "EwpgERC7540: NAV not struck");
+        _requireNavStruckAfterDealingPoint(requestId);
+        require(!isFrozen(owner), "EwpgERC7540: owner is frozen");
+        require(!isFrozen(controller), "EwpgERC7540: controller is frozen");
+    }
+
+    // ── Claims ────────────────────────────────────────────────────────────────
+
+    /// @notice Claims shares for `assets` worth of `controller`'s fulfilled deposits.
+    function deposit(uint256 assets, address receiver, address controller)
+        public
+        nonReentrant
+        returns (uint256 shares)
+    {
+        _requireClaimable(receiver, controller, assets, _depositQueues[controller].totalAssets);
+        (, shares) = _consume(_depositQueues[controller], _claimableDeposits, assets, true, Math.Rounding.Floor);
+        _transfer(address(this), receiver, shares);
+        emit Deposit(controller, receiver, assets, shares);
+    }
+
+    /// @notice Claims exactly `shares` of `controller`'s fulfilled deposits.
+    function mint(uint256 shares, address receiver, address controller)
+        public
+        nonReentrant
+        returns (uint256 assets)
+    {
+        _requireClaimable(receiver, controller, shares, _depositQueues[controller].totalShares);
+        (assets,) = _consume(_depositQueues[controller], _claimableDeposits, shares, false, Math.Rounding.Ceil);
+        _transfer(address(this), receiver, shares);
+        emit Deposit(controller, receiver, assets, shares);
+    }
+
+    /// @dev ERC-4626 shape: a claim by the controller itself.
+    function deposit(uint256 assets, address receiver) public override returns (uint256) {
+        return deposit(assets, receiver, msg.sender);
+    }
+
+    function mint(uint256 shares, address receiver) public override returns (uint256) {
+        return mint(shares, receiver, msg.sender);
+    }
+
+    /// @notice Claims the cash for `shares` of `controller`'s fulfilled redemptions.
+    function redeem(uint256 shares, address receiver, address controller)
+        public
+        override
+        nonReentrant
+        returns (uint256 assets)
+    {
+        _requireClaimable(receiver, controller, shares, _redeemQueues[controller].totalShares);
+        (assets,) = _consume(_redeemQueues[controller], _claimableRedeems, shares, false, Math.Rounding.Floor);
+        _payOut(receiver, controller, assets, shares);
+    }
+
+    /// @notice Claims exactly `assets` of `controller`'s fulfilled redemptions.
+    function withdraw(uint256 assets, address receiver, address controller)
+        public
+        override
+        nonReentrant
+        returns (uint256 shares)
+    {
+        _requireClaimable(receiver, controller, assets, _redeemQueues[controller].totalAssets);
+        (, shares) = _consume(_redeemQueues[controller], _claimableRedeems, assets, true, Math.Rounding.Ceil);
+        _payOut(receiver, controller, assets, shares);
+    }
+
+    function _payOut(address receiver, address controller, uint256 assets, uint256 shares) private {
+        _reservedRedeemAssets -= assets;
+        IERC20(asset()).safeTransfer(receiver, assets);
+        emit Withdraw(msg.sender, receiver, controller, assets, shares);
+    }
+
+    /// @dev Share legs are also checked by the transfer hook (whitelist/freeze/pause of the receiver);
+    ///      the cash leg is invisible to it, so the parties are checked here.
+    function _requireClaimable(address receiver, address controller, uint256 amount, uint256 available)
+        private
+        view
+    {
+        require(amount > 0, "EwpgERC7540: zero amount");
+        _requireControllerOrOperator(controller);
+        require(!isPaused(), "EwpgERC7540: paused");
+        require(!isFrozen(msg.sender), "EwpgERC7540: caller is frozen");
+        require(!isFrozen(controller), "EwpgERC7540: controller is frozen");
+        require(!isFrozen(receiver), "EwpgERC7540: receiver is frozen");
+        require(amount <= available, "EwpgERC7540: exceeds claimable");
+    }
+
+    function _enqueue(ClaimQueue storage queue, uint256 requestId, uint256 assets, uint256 shares) private {
+        queue.requestIds.push(requestId);
+        queue.totalAssets += assets;
+        queue.totalShares += shares;
+    }
+
+    /// @dev Takes `amount` (assets if `byAssets`, else shares) from the queue, oldest first, and returns
+    ///      the assets and shares taken. A partly used request gives the other side pro rata, rounded
+    ///      `rounding` (down for what is paid out, up for what is consumed, so the vault is never short);
+    ///      using a request up always takes all of it, so nothing is lost to rounding in total. The
+    ///      caller has checked that the queue holds at least `amount`.
+    function _consume(
+        ClaimQueue storage queue,
+        mapping(uint256 => Claimable) storage claims,
+        uint256 amount,
+        bool byAssets,
+        Math.Rounding rounding
+    ) private returns (uint256 assetsTaken, uint256 sharesTaken) {
+        uint256 remaining = amount;
+        for (uint256 i = queue.head; remaining > 0; i++) {
+            Claimable storage claim = claims[queue.requestIds[i]];
+            uint256 available = byAssets ? claim.assets : claim.shares;
+            if (available == 0) continue;
+            uint256 assetsPart;
+            uint256 sharesPart;
+            if (remaining >= available) {
+                (assetsPart, sharesPart) = (claim.assets, claim.shares);
+                remaining -= available;
+            } else if (byAssets) {
+                (assetsPart, sharesPart) = (remaining, Math.mulDiv(claim.shares, remaining, available, rounding));
+                remaining = 0;
+            } else {
+                (assetsPart, sharesPart) = (Math.mulDiv(claim.assets, remaining, available, rounding), remaining);
+                remaining = 0;
+            }
+            claim.assets -= assetsPart;
+            claim.shares -= sharesPart;
+            assetsTaken += assetsPart;
+            sharesTaken += sharesPart;
+        }
+        queue.totalAssets -= assetsTaken;
+        queue.totalShares -= sharesTaken;
+        _advanceHead(queue, claims);
+    }
+
+    /// @dev Skips only requests that are empty on both sides: one that is used up on one side may still
+    ///      be claimable through the other claim function.
+    function _advanceHead(ClaimQueue storage queue, mapping(uint256 => Claimable) storage claims) private {
+        uint256 head = queue.head;
+        uint256 length = queue.requestIds.length;
+        while (head < length) {
+            Claimable storage claim = claims[queue.requestIds[head]];
+            if (claim.assets != 0 || claim.shares != 0) break;
+            head++;
+        }
+        queue.head = head;
     }
 
     // ── Cancel ────────────────────────────────────────────────────────────────
 
     function cancelDepositRequest(uint256 requestId) external nonReentrant {
-        DepositRequest storage req = _depositRequests[requestId];
+        DepositRequestData storage req = _depositRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
-        require(msg.sender == req.controller || msg.sender == registry,
-                "EwpgERC7540: not authorised to cancel");
-        // Refund goes to whoever funded the request — refunding the owner would
-        // let a payer relay cash to a third party via request→cancel. A frozen
-        // payer's money stays escrowed (freeze-in-place).
-        address payer = _depositPayer[requestId];
-        require(!isFrozen(payer), "EwpgERC7540: refund recipient is frozen");
+        _requireMayCancel(req.controller);
+        // The refund goes back to the owner, whose assets they are. A frozen owner's money stays
+        // escrowed (freeze-in-place).
+        require(!isFrozen(req.owner), "EwpgERC7540: refund recipient is frozen");
         req.pending = false;
         _pendingDepositAssets -= req.assets;
-        IERC20(asset()).safeTransfer(payer, req.assets);
+        IERC20(asset()).safeTransfer(req.owner, req.assets);
         emit RequestCancelled(requestId, msg.sender);
     }
 
     function cancelRedeemRequest(uint256 requestId) external {
-        RedeemRequest storage req = _redeemRequests[requestId];
+        RedeemRequestData storage req = _redeemRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
-        require(msg.sender == req.controller || msg.sender == registry,
-                "EwpgERC7540: not authorised to cancel");
+        _requireMayCancel(req.controller);
         req.pending = false;
         _transfer(address(this), req.owner, req.shares);
         emit RequestCancelled(requestId, msg.sender);
     }
 
-    // ── Forced cancel (compliance hold release on a legal basis) ─────────────
+    function _requireMayCancel(address controller) private view {
+        require(msg.sender == registry || msg.sender == controller || _operators[controller][msg.sender],
+                "EwpgERC7540: not authorised to cancel");
+    }
+
+    // ── Forced release (compliance hold release on a legal basis) ────────────
     //
     // Policy-neutral: the destination is supplied per case by the registry.
-    // These are the only way to move a pending request's escrow while its
-    // owner / payer is frozen; forcedTransfer / forceBurn on vault custody are
-    // rejected because they would silently strand other investors' requests.
+    // These are the only way to move a request's escrow or claimable balance while
+    // its owner / controller is frozen; forcedTransfer / forceBurn on vault custody
+    // are rejected because they would silently strand other investors' requests.
 
     function forceCancelDepositRequest(uint256 requestId, address to, string calldata legalBasis)
         external onlyRegistry nonReentrant
     {
-        DepositRequest storage req = _depositRequests[requestId];
+        DepositRequestData storage req = _depositRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
         _requireForceDestination(to);
         req.pending = false;
@@ -407,17 +630,51 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
     function forceCancelRedeemRequest(uint256 requestId, address to, string calldata legalBasis)
         external onlyRegistry
     {
-        RedeemRequest storage req = _redeemRequests[requestId];
+        RedeemRequestData storage req = _redeemRequests[requestId];
         require(req.pending, "EwpgERC7540: not pending");
         _requireForceDestination(to);
         req.pending = false;
-        _releaseEscrowedShares(to, req.shares);
+        _releaseCustodiedShares(to, req.shares);
         emit ForcedRequestCancelled(requestId, to, legalBasis);
     }
 
-    /// @dev Moves escrowed redemption shares to `to` past the whitelist/freeze/pause hooks (the
-    ///      registry's per-case destination decision stands in for them).
-    function _releaseEscrowedShares(address to, uint256 shares) private forceOp {
+    function forceReleaseClaimableDeposit(uint256 requestId, address to, string calldata legalBasis)
+        external onlyRegistry
+    {
+        _requireForceDestination(to);
+        address controller = _depositRequests[requestId].controller;
+        (, uint256 shares) = _drain(_depositQueues[controller], _claimableDeposits, requestId);
+        _releaseCustodiedShares(to, shares);
+        emit ForcedClaimableRelease(requestId, to, legalBasis);
+    }
+
+    function forceReleaseClaimableRedeem(uint256 requestId, address to, string calldata legalBasis)
+        external onlyRegistry nonReentrant
+    {
+        _requireForceDestination(to);
+        address controller = _redeemRequests[requestId].controller;
+        (uint256 assets,) = _drain(_redeemQueues[controller], _claimableRedeems, requestId);
+        _reservedRedeemAssets -= assets;
+        IERC20(asset()).safeTransfer(to, assets);
+        emit ForcedClaimableRelease(requestId, to, legalBasis);
+    }
+
+    function _drain(ClaimQueue storage queue, mapping(uint256 => Claimable) storage claims, uint256 requestId)
+        private
+        returns (uint256 assets, uint256 shares)
+    {
+        Claimable memory claim = claims[requestId];
+        require(claim.assets != 0 || claim.shares != 0, "EwpgERC7540: nothing claimable");
+        delete claims[requestId];
+        queue.totalAssets -= claim.assets;
+        queue.totalShares -= claim.shares;
+        _advanceHead(queue, claims);
+        return (claim.assets, claim.shares);
+    }
+
+    /// @dev Moves shares out of vault custody past the whitelist/freeze/pause hooks (the registry's
+    ///      per-case destination decision stands in for them).
+    function _releaseCustodiedShares(address to, uint256 shares) private forceOp {
         _transfer(address(this), to, shares);
     }
 
@@ -425,31 +682,47 @@ contract EwpgERC7540 is EwpgERC4626, ReentrancyGuardTransient {
         require(to != address(0) && to != address(this), "EwpgERC7540: invalid destination");
     }
 
-    /// @dev Vault self-custody holds every pending redeemer's escrowed shares;
-    ///      a forced operation on it would break other requests' funding.
+    /// @dev Vault self-custody holds every pending redeemer's escrowed shares and every unclaimed
+    ///      deposit's shares; a forced operation on it would break other requests' funding.
     function _beforeForceOp(address account) internal view override {
         require(account != address(this), "EwpgERC7540: vault custody is not force-movable");
     }
 
-    // ── View ──────────────────────────────────────────────────────────────────
+    // ── Request views ─────────────────────────────────────────────────────────
+
+    function pendingDepositRequest(uint256 requestId, address controller) external view override returns (uint256) {
+        DepositRequestData storage req = _depositRequests[requestId];
+        return req.pending && req.controller == controller ? req.assets : 0;
+    }
+
+    function claimableDepositRequest(uint256 requestId, address controller) external view override returns (uint256) {
+        return _depositRequests[requestId].controller == controller ? _claimableDeposits[requestId].assets : 0;
+    }
+
+    function pendingRedeemRequest(uint256 requestId, address controller) external view override returns (uint256) {
+        RedeemRequestData storage req = _redeemRequests[requestId];
+        return req.pending && req.controller == controller ? req.shares : 0;
+    }
+
+    function claimableRedeemRequest(uint256 requestId, address controller) external view override returns (uint256) {
+        return _redeemRequests[requestId].controller == controller ? _claimableRedeems[requestId].shares : 0;
+    }
+
+    // ── Registry views ────────────────────────────────────────────────────────
 
     function depositRequest(uint256 requestId)
         external view
         returns (uint256 assets, address controller, address owner, bool pending)
     {
-        DepositRequest storage req = _depositRequests[requestId];
+        DepositRequestData storage req = _depositRequests[requestId];
         return (req.assets, req.controller, req.owner, req.pending);
-    }
-
-    function depositRequestPayer(uint256 requestId) external view returns (address) {
-        return _depositPayer[requestId];
     }
 
     function redeemRequest(uint256 requestId)
         external view
         returns (uint256 shares, address controller, address owner, bool pending)
     {
-        RedeemRequest storage req = _redeemRequests[requestId];
+        RedeemRequestData storage req = _redeemRequests[requestId];
         return (req.shares, req.controller, req.owner, req.pending);
     }
 }

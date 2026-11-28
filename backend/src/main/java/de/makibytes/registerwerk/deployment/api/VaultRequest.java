@@ -77,10 +77,17 @@ public class VaultRequest {
     @Column(name = "confirmed", nullable = false)
     private boolean confirmed = false;
 
-    /** Who funded a deposit request ({@code depositRequestPayer}); cancel refunds go here. Null
-     *  for redeem requests and for vaults deployed before the payer was recorded on-chain. */
-    @Column(name = "payer_addr", length = 80)
-    private String payerAddr;
+    /** Set when a {@code forceReleaseClaimable*} tx is submitted for a {@link VaultRequestStatus#FULFILLED}
+     *  request; the row stays FULFILLED until it confirms. */
+    @Column(name = "release_tx", length = 80)
+    private String releaseTx;
+
+    /** Block of the confirmed release; the fulfilment keeps {@link #blockNumber}/{@link #blockHash}. */
+    @Column(name = "release_block_number")
+    private Long releaseBlockNumber;
+
+    @Column(name = "release_block_hash", length = 128)
+    private String releaseBlockHash;
 
     /** Exact occurrence of the {@code DepositRequested}/{@code RedeemRequested} log this row was
      *  ingested from — see {@code VaultRequestIngestionService}. */
@@ -161,8 +168,12 @@ public class VaultRequest {
     public boolean isConfirmed() { return confirmed; }
     public void setConfirmed(boolean confirmed) { this.confirmed = confirmed; }
 
-    public String getPayerAddr() { return payerAddr; }
-    public void setPayerAddr(String payerAddr) { this.payerAddr = payerAddr; }
+    public String getReleaseTx() { return releaseTx; }
+    public void setReleaseTx(String releaseTx) { this.releaseTx = releaseTx; }
+    public Long getReleaseBlockNumber() { return releaseBlockNumber; }
+    public void setReleaseBlockNumber(Long releaseBlockNumber) { this.releaseBlockNumber = releaseBlockNumber; }
+    public String getReleaseBlockHash() { return releaseBlockHash; }
+    public void setReleaseBlockHash(String releaseBlockHash) { this.releaseBlockHash = releaseBlockHash; }
 
     public String getRequestedTx() { return requestedTx; }
     public void setRequestedTx(String requestedTx) { this.requestedTx = requestedTx; }

@@ -28,4 +28,7 @@ public interface VaultRequestRepository extends JpaRepository<VaultRequest, UUID
     List<VaultRequest> findByFulfilledTxIsNotNullAndConfirmedFalse();
 
     List<VaultRequest> findByCancelledTxIsNotNullAndConfirmedFalse();
+
+    /** Fulfilled requests with a forced release awaiting confirmation. */
+    List<VaultRequest> findByRequestStatusAndReleaseTxIsNotNull(VaultRequestStatus requestStatus);
 }

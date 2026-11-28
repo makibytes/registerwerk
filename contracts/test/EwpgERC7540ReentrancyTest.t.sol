@@ -32,24 +32,22 @@ contract SendHookToken is ERC20 {
 contract ReentrantDepositor is ISendHook {
     EwpgERC7540 immutable vault;
     SendHookToken immutable token;
-    address immutable owner_;
     bool reentered;
 
-    constructor(EwpgERC7540 vault_, SendHookToken token_, address owner__) {
+    constructor(EwpgERC7540 vault_, SendHookToken token_) {
         vault = vault_;
         token = token_;
-        owner_ = owner__;
         token_.approve(address(vault_), type(uint256).max);
     }
 
     function attack(uint256 assets) external {
-        vault.requestDeposit(assets, address(this), owner_);
+        vault.requestDeposit(assets, address(this), address(this));
     }
 
     function tokensToSend(uint256 amount) external override {
         if (reentered) return;
         reentered = true;
-        vault.requestDeposit(amount, address(this), owner_);
+        vault.requestDeposit(amount, address(this), address(this));
     }
 }
 
@@ -62,15 +60,14 @@ contract EwpgERC7540ReentrancyTest is Test {
     ReentrantDepositor attacker;
 
     address registry = makeAddr("registry");
-    address owner = makeAddr("owner");
 
     function setUp() public {
         token = new SendHookToken();
-        vm.startPrank(registry);
+        vm.prank(registry);
         vault = new EwpgERC7540(token, "Async Fund", "RWAF", registry, keccak256("hook-vault"));
-        vault.whitelist(owner);
-        vm.stopPrank();
-        attacker = new ReentrantDepositor(vault, token, owner);
+        attacker = new ReentrantDepositor(vault, token);
+        vm.prank(registry);
+        vault.whitelist(address(attacker));
         token.mint(address(attacker), 1_000e6);
     }
 

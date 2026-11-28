@@ -37,7 +37,6 @@ operator org.
 | `repo-markets.push-price` | `RegisterwerkNavOracle.pushPrice` (any asset on pre-review oracles; reviewed oracles only accept the asset's assigned pusher org, see `setAssetPusher`) |
 | `repo-facility.configure` | Pre-review `EwpgRepoMarket` configuration, `withdrawReserves` (to any address) and `reconcileCollateral`; pre-review `EwpgRepoFacility` configuration and `updatePrice`. Reviewed markets use `repo-markets.configure` / `repo-markets.reconcile` bound to their `operatorOrg` instead; reviewed facilities bind `repo-facility.configure` and the new `repo-facility.price` (for `updatePrice`) to their `operatorOrg` |
 | `repo-markets.curate-vault` | Pre-review `EwpgRepoVault` market list (any contract), caps, `allocate` / `deallocate`. Reviewed vaults bind it to their `curatorOrg`, accept only factory markets and apply additions and cap increases after a timelock. Retire a pre-review vault: the curator deallocates every market and calls `removeMarket`; depositors redeem from idle cash |
-| `secondary-market.trade` | `CompliantSecondaryMarket.sellFromInventory` / `buyIntoInventory` |
 | `bond-desk.issue`, `bond-desk.pay-coupon`, `bond-desk.redeem` | Pre-review `EwpgBondDesk` issuance and servicing. Reviewed desks bind these and `bond-desk.pause` / `bond-desk.legal-order` to their `operatorOrg` |
 
 Steps:
@@ -108,10 +107,6 @@ same time.
    `TradeCancelled` and follow up with the parties until each is cancelled. The old deployment has
    no `forceCancel`; an escrow stuck because its locker is frozen needs a token-agent
    `forcedTransfer` out of the old contract under a legal order.
-5. Redeploy each `CompliantSecondaryMarket` with its `operatorOrg` against the new settlement, move
-   and move its inventory. The old desk has no reclaim function, so escrows it locked on the old
-   deployment can only be returned by the counterparty's `cancel` or a token-agent
-   `forcedTransfer`; inventory them before retiring the old desk.
 
 ## Static analysis (Slither) triage
 

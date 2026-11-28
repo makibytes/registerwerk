@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
   "schemaVersion": 1,
-  "registryRevision": 9,
+  "registryRevision": 10,
   "generatedAt": "2026-10-08",
   "historyPath": "docs/claims/registry.history.json",
   "suppressionsPath": "docs/claims/suppressions.json",
@@ -12,7 +12,7 @@
       "statement": "In the reviewed EVM contract version, an ERC-3525 address-form value transfer decreases the source exactly once and creates an equal destination value; this technical result does not establish indexed or legal-register reconciliation.",
       "path": "docs/claims/README.md",
       "textSha256": "cdb9b11eee71b84e85766204363e55a731d5dbe8db1a1796950e80af6daec305",
-      "recordSha256": "6d130ec43bb6a8af69247ea548fa8cdacd67beaf4834ecd5bd09295d3997e01e",
+      "recordSha256": "5ffb693b6db879546ed21572fbe19c7c96cfdd53d2ab28983038406e473da0ce",
       "category": "SETTLEMENT",
       "status": "SELF_ASSESSED_UNREVIEWED",
       "scope": "Current Solidity implementation and regression test only.",
@@ -24,12 +24,12 @@
         {
           "type": "REPOSITORY",
           "reference": "contracts/src/standards/erc3525/ERC3525.sol",
-          "sha256": "c40e6b50c6941ff3c7be5f0d485a9c92e0cde2efa5d28e851b071e78c914017e"
+          "sha256": "1be771a5157b80c0d872b85710099cde4455fbcd59adc55d1d434dead3e79b19"
         },
         {
           "type": "TEST",
           "reference": "contracts/test/EwpgERC3525Test.t.sol",
-          "sha256": "c064777bf66770feaa7acfc4f38699b33761668adc26d2c78eedd99692b8862c",
+          "sha256": "7e15131c99c7091aa8799a2367157901c691f512c256e8214f31dce18b204456",
           "ciCommandId": "contract-erc3525"
         }
       ],
@@ -90,7 +90,7 @@
       "statement": "The EVM subgraph gate validates configured ABI handler signatures and compiles every mapping; it does not prove deployed bytecode identity, chain finality, replay correctness, or legal effect.",
       "path": "docs/claims/README.md",
       "textSha256": "11aa4589b9d1f86d75771c1c6a7efa5ec085f5d6aee9c18c2b6f3fd0530c5fd6",
-      "recordSha256": "f76ac99bab22ea4b39fac75b421d0869918f93580f178de0f47ffadd82e09068",
+      "recordSha256": "1afa55a4213ac27f5bec2476171150753336ae75c32f06bea27805831140a59d",
       "category": "OPERATIONS",
       "status": "SELF_ASSESSED_UNREVIEWED",
       "scope": "Static EVM subgraph manifest, ABI, renderer, code generation, and mapping build gate.",
@@ -102,13 +102,13 @@
         {
           "type": "TEST",
           "reference": "indexer/evm/subgraph/scripts/validate-abi-parity.mjs",
-          "sha256": "025ed51ce395f7720f67a4a1dbb5aef5db30ac92732b788c12cd86b2a97f13fd",
+          "sha256": "d51d03a426d59c1ac0d160b95f14a19bc6eb5af24c65491be4ee791d32126d25",
           "ciCommandId": "indexer-subgraph"
         },
         {
           "type": "TEST",
           "reference": "indexer/evm/test-render-subgraph-manifest.sh",
-          "sha256": "99a34902852f491540165d15c20005a4ceee5c5da68c02c995b941f4afeee19a",
+          "sha256": "01218ed9cfcdd6e6d950032a80c312642b8307671c545b07acd5e1534df48339",
           "ciCommandId": "indexer-subgraph"
         },
         {

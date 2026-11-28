@@ -34,8 +34,7 @@ participant count.
 
 ## Prerequisite: nominee-pool flag on the collateral token
 
-Like [`CompliantSecondaryMarket`](../../../contracts/src/examples/CompliantSecondaryMarket.sol),
-this facility pools many borrowers' collateral behind its own single contract address.
+This facility pools many borrowers' collateral behind its own single contract address.
 Before any pledge past the first investor's individual cap can succeed, the collateral
 token's registry agent must flag the facility as a nominee pool:
 

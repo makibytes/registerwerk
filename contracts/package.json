@@ -4,6 +4,7 @@
   "description": "Solidity dependencies that are only published on npm (the Zama fhEVM sources are not on a public git remote). Everything else is a pinned git submodule under lib/.",
   "dependencies": {
     "@fhevm/solidity": "0.13.4",
+    "@openzeppelin/confidential-contracts": "0.5.3",
     "encrypted-types": "0.0.4"
   },
   "scripts": {

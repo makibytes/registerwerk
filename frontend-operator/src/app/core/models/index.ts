@@ -102,11 +102,11 @@ export interface VaultRequest {
   controllerAddr: string;
   ownerAddr: string;
   /** Who funded a deposit request — cancel refunds go here. */
-  payerAddr?: string;
   /** BigInteger base units; exact strings above 2^53 (see parseJsonPreservingBigNumbers). */
   assetAmount?: string;
   shareAmount?: string;
-  requestStatus: 'PENDING' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED';
+  /** FULFILLED = claimable on-chain by the controller (ERC-7540). */
+  requestStatus: 'PENDING' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED' | 'FORCE_RELEASED';
   requestedAt: string;
   fulfilledAt?: string;
   fulfilledTx?: string;

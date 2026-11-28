@@ -83,7 +83,6 @@ class VaultRequestIngestionIT {
 
     private static final String CONTROLLER = "0x00000000000000000000000000000000000000c1";
     private static final String OWNER = "0x00000000000000000000000000000000000000a1";
-    private static final String PAYER = "0x00000000000000000000000000000000000000b1";
 
     private UUID assetId;
     private UUID deploymentId;
@@ -123,7 +122,6 @@ class VaultRequestIngestionIT {
         when(evmContractService.call(eq(web3j), eq(vault), any(Function.class))).thenAnswer(inv -> {
             Function fn = inv.getArgument(2);
             return switch (fn.getName()) {
-                case "depositRequestPayer" -> List.<Type>of(new Address(PAYER));
                 case "isFrozen" -> List.<Type>of(new Bool(false));
                 default -> throw new IllegalArgumentException(fn.getName());
             };
@@ -172,11 +170,19 @@ class VaultRequestIngestionIT {
         return "0x" + "0".repeat(24) + address.substring(2);
     }
 
+    /** EIP-7540 {@code DepositRequest(controller, owner, requestId, sender, assets)} topics. */
+    private static List<String> requestTopics(String eventTopic, long requestId) {
+        return List.of(eventTopic, topicOf(CONTROLLER), topicOf(OWNER), topicOf(BigInteger.valueOf(requestId)));
+    }
+
+    /** Non-indexed request data: sender, then assets or shares. */
+    private static String requestData(long amount) {
+        return "0x" + TypeEncoder.encode(new Address(OWNER)) + TypeEncoder.encode(new Uint256(amount));
+    }
+
     private EthLog.LogObject depositRequested(long requestId, long assets) {
         return log(120, "0x" + "d".repeat(64), 0,
-                List.of(Erc7540Events.DEPOSIT_REQUESTED_TOPIC, topicOf(BigInteger.valueOf(requestId)),
-                        topicOf(CONTROLLER), topicOf(OWNER)),
-                "0x" + TypeEncoder.encode(new Uint256(assets)));
+                requestTopics(Erc7540Events.DEPOSIT_REQUEST_TOPIC, requestId), requestData(assets));
     }
 
     @Test
@@ -192,7 +198,6 @@ class VaultRequestIngestionIT {
         assertThat(row.getRequestType()).isEqualTo(VaultRequestType.DEPOSIT);
         assertThat(row.getControllerAddr()).isEqualTo(CONTROLLER);
         assertThat(row.getOwnerAddr()).isEqualTo(OWNER);
-        assertThat(row.getPayerAddr()).isEqualTo(PAYER);
         assertThat(row.getAssetAmount()).isEqualTo(BigInteger.valueOf(500_000_000L));
         assertThat(row.getRequestedBlockNumber()).isEqualTo(120L);
         assertThat(jdbc.queryForObject(
@@ -225,9 +230,7 @@ class VaultRequestIngestionIT {
     void externalCancelAndForceCancelAreIngested() throws Exception {
         logs.add(depositRequested(8, 100L));
         logs.add(log(121, "0x" + "e".repeat(64), 0,
-                List.of(Erc7540Events.REDEEM_REQUESTED_TOPIC, topicOf(BigInteger.valueOf(9)),
-                        topicOf(CONTROLLER), topicOf(OWNER)),
-                "0x" + TypeEncoder.encode(new Uint256(40L))));
+                requestTopics(Erc7540Events.REDEEM_REQUEST_TOPIC, 9), requestData(40L)));
         logs.add(log(130, "0x" + "f".repeat(64), 0,
                 List.of(Erc7540Events.REQUEST_CANCELLED_TOPIC, topicOf(BigInteger.valueOf(8)), topicOf(CONTROLLER)),
                 "0x"));
@@ -250,6 +253,34 @@ class VaultRequestIngestionIT {
         assertThat(forced.getForcedToAddr()).isEqualTo("0x00000000000000000000000000000000000000ee");
         assertThat(forced.getLegalBasis()).isEqualTo("LG Frankfurt 2-04 O 1/26");
         assertThat(forced.getShareAmount()).isEqualTo(BigInteger.valueOf(40L));
+    }
+
+    @Test
+    @DisplayName("an external forced release marks a fulfilled request FORCE_RELEASED and keeps the fulfilment block")
+    void externalForcedReleaseIsIngested() throws Exception {
+        logs.add(depositRequested(12, 100L));
+        logs.add(log(122, "0x" + "b".repeat(64), 0,
+                List.of(Erc7540Events.DEPOSIT_FULFILLED_TOPIC, topicOf(BigInteger.valueOf(12))),
+                "0x" + TypeEncoder.encode(new Uint256(100L)) + TypeEncoder.encode(new Uint256(100L))
+                        + TypeEncoder.encode(new Uint256(BigInteger.TEN.pow(18)))));
+        String legalBasisData = org.web3j.abi.FunctionEncoder.encodeConstructor(
+                List.of(new org.web3j.abi.datatypes.Utf8String("AG Frankfurt 1 O 2/26")));
+        logs.add(log(131, "0x" + "9".repeat(64), 0,
+                List.of(Erc7540Events.FORCED_CLAIMABLE_RELEASE_TOPIC, topicOf(BigInteger.valueOf(12)),
+                        topicOf("0x00000000000000000000000000000000000000ee")),
+                "0x" + legalBasisData));
+
+        ingestion.ingestDeployment(deploymentRepository.findById(deploymentId).orElseThrow());
+
+        VaultRequest row = vaultRequestRepository
+                .findByAssetIdAndChainConfigIdAndRequestId(assetId, chainConfigId, BigInteger.valueOf(12)).orElseThrow();
+        assertThat(row.getRequestStatus()).isEqualTo(VaultRequestStatus.FORCE_RELEASED);
+        assertThat(row.getFulfilledTx()).isEqualTo("0x" + "b".repeat(64));
+        assertThat(row.getBlockNumber()).isEqualTo(122L);
+        assertThat(row.getReleaseTx()).isEqualTo("0x" + "9".repeat(64));
+        assertThat(row.getReleaseBlockNumber()).isEqualTo(131L);
+        assertThat(row.getForcedToAddr()).isEqualTo("0x00000000000000000000000000000000000000ee");
+        assertThat(row.getLegalBasis()).isEqualTo("AG Frankfurt 1 O 2/26");
     }
 
     /** A second vault of the same asset on another chain, wired to its own mocked node. */
@@ -275,7 +306,6 @@ class VaultRequestIngestionIT {
         when(evmContractService.call(eq(web3jB), eq(vaultB), any(Function.class))).thenAnswer(inv -> {
             Function fn = inv.getArgument(2);
             return switch (fn.getName()) {
-                case "depositRequestPayer" -> List.<Type>of(new Address(PAYER));
                 case "isFrozen" -> List.<Type>of(new Bool(false));
                 default -> throw new IllegalArgumentException(fn.getName());
             };
@@ -303,9 +333,7 @@ class VaultRequestIngestionIT {
         SecondVault b = secondVaultOnOtherChain();
         logs.add(depositRequested(5, 111L));
         b.logs().add(logAt(b.vault(), 120, "0x" + "c".repeat(64), 0,
-                List.of(Erc7540Events.DEPOSIT_REQUESTED_TOPIC, topicOf(BigInteger.valueOf(5)),
-                        topicOf(CONTROLLER), topicOf(OWNER)),
-                "0x" + TypeEncoder.encode(new Uint256(222L))));
+                requestTopics(Erc7540Events.DEPOSIT_REQUEST_TOPIC, 5), requestData(222L)));
 
         ingestion.ingestDeployment(deploymentRepository.findById(deploymentId).orElseThrow());
         ingestion.ingestDeployment(deploymentRepository.findById(b.deploymentId()).orElseThrow());

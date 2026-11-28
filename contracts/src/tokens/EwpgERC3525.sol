@@ -37,12 +37,14 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
 
     struct SlotConfig {
         uint256 supplyCap;    // 0 = unlimited
-        uint256 totalMinted;
+        uint256 totalMinted;  // value outstanding in the slot: minted minus destroyed
         bool paused;
         bytes32 metadataHash; // keccak256 of off-chain JSON; 0 = not set
     }
 
     mapping(uint256 => SlotConfig) private _slots;
+    string private _contractURI;
+    mapping(uint256 => string) private _slotURIs;
     mapping(uint256 => bool) private _frozenTokens; // tokenId → frozen
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -50,6 +52,8 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
     event SlotUnpaused(uint256 indexed slot, address indexed by);
     event SlotSupplyCapSet(uint256 indexed slot, uint256 cap);
     event SlotMetadataHashSet(uint256 indexed slot, bytes32 metadataHash);
+    event ContractURISet(string uri);
+    event SlotURISet(uint256 indexed slot, string uri);
     event TokenFrozen(uint256 indexed tokenId, string reason);
     event TokenUnfrozen(uint256 indexed tokenId);
     event ForcedValueTransfer(
@@ -65,6 +69,31 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         bytes32 _assetId
     ) ERC3525(name, symbol) EwpgCompliance(registryWallet) {
         assetId = _assetId;
+    }
+
+    // ── ERC-3525 decimals and metadata ────────────────────────────────────────
+
+    /// @notice 0: the register counts whole units.
+    function valueDecimals() external pure override returns (uint8) {
+        return 0;
+    }
+
+    function contractURI() external view override returns (string memory) {
+        return _contractURI;
+    }
+
+    function slotURI(uint256 slot) external view override returns (string memory) {
+        return _slotURIs[slot];
+    }
+
+    function setContractURI(string calldata uri) external onlyRegistry {
+        _contractURI = uri;
+        emit ContractURISet(uri);
+    }
+
+    function setSlotURI(uint256 slot, string calldata uri) external onlyRegistry {
+        _slotURIs[slot] = uri;
+        emit SlotURISet(slot, uri);
     }
 
     // ── Issuance ──────────────────────────────────────────────────────────────
@@ -112,6 +141,8 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         emit SlotUnpaused(slot, msg.sender);
     }
 
+    /// @notice Caps the value outstanding in `slot` (0 = unlimited). Destroying value (burn, Einziehung)
+    ///         frees room under the cap again, as in the Cairo implementation.
     function setSlotSupplyCap(uint256 slot, uint256 cap) external onlyRegistry {
         _slots[slot].supplyCap = cap;
         emit SlotSupplyCapSet(slot, cap);
@@ -273,6 +304,13 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
             require(isWhitelisted(to), "EwpgERC3525: recipient not whitelisted");
         }
         return super._update(to, tokenId, auth);
+    }
+
+    /// @dev Every destruction of value (burn, forced burn, forced value burn) passes here.
+    function _burnValue(uint256 tokenId, uint256 value) internal virtual override {
+        uint256 slot = slotOf(tokenId);
+        super._burnValue(tokenId, value);
+        _slots[slot].totalMinted -= value;
     }
 
     function _transferValue(uint256 fromTokenId, uint256 toTokenId, uint256 value)

@@ -114,7 +114,7 @@ public class ConfidentialErc3643Service {
                     Collections.singletonList(new TypeReference<Address>() {})
             );
 
-            TransactionReceipt receipt = evmContractService.send(
+            TransactionReceipt receipt = evmContractService.sendDeployment(
                     evmContractService.chainConfigId(chain), web3j, signer, factoryAddress, deploy);
 
             String tokenAddress = ConfidentialTokenEvents.extractTokenAddress(receipt);

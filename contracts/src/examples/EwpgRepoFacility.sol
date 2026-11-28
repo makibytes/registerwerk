@@ -35,8 +35,8 @@ import "../ecosystem/interfaces/IPermissionOracle.sol";
 ///          no separate ecosystem permission check is needed to stay compliant, and gating
 ///          repayment would only add friction to reducing risk.
 ///
-///      Collateral is pooled into this contract's own address across many borrowers exactly
-///      like {CompliantSecondaryMarket} — the token's registry agent must flag this facility
+///      Collateral is pooled into this contract's own address across many borrowers, so the
+///      token's registry agent must flag this facility
 ///      via `EwpgComplianceModule.setNomineePool(token, address(this), true)` for any
 ///      ERC-3643 collateral asset, or every pledge past the first investor's cap would revert.
 ///
@@ -211,8 +211,8 @@ contract EwpgRepoFacility is RegisterwerkGated, ReentrancyGuardTransient {
     }
 
     /// @notice Pushes a fresh price mark for an already-enabled collateral asset — e.g. from
-    ///         an operator NAV feed or the last executed fill on a {CompliantSecondaryMarket}
-    ///         desk trading the same token. Uses its own `repo-facility.price` code.
+    ///         an operator NAV feed or the last executed fill of a secondary trade in the same
+    ///         token. Uses its own `repo-facility.price` code.
     function updatePrice(address token, uint256 pricePerUnit) external requiresOrgPermission(operatorOrg, PRICE) {
         CollateralConfig storage cfg = collateralConfigs[token];
         if (!cfg.enabled) revert CollateralNotEnabled(token);

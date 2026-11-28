@@ -4,7 +4,7 @@ pragma solidity ^0.8.36;
 
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 
-/// @title IERC3525 — Semi-Fungible Token standard
+/// @title IERC3525 — Semi-Fungible Token standard, ERC-165 identifier 0xd5358140
 /// @notice Each token has a (id, slot, value) triple: unique id like ERC-721,
 ///         a fungible `value` like ERC-20, and a `slot` that groups tokens into series.
 interface IERC3525 is IERC721 {
@@ -15,6 +15,9 @@ interface IERC3525 is IERC721 {
     event SlotChanged(uint256 indexed tokenId, uint256 indexed oldSlot, uint256 indexed newSlot);
 
     // ── Slot-level operations ─────────────────────────────────────────────────
+
+    /// @notice Number of decimals of every token value.
+    function valueDecimals() external view returns (uint8);
 
     function slotOf(uint256 tokenId) external view returns (uint256);
     function balanceOf(uint256 tokenId) external view returns (uint256 value);

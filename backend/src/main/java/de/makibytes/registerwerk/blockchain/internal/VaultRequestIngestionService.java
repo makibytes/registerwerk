@@ -24,11 +24,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.web3j.abi.TypeReference;
-import org.web3j.abi.datatypes.Address;
-import org.web3j.abi.datatypes.Function;
-import org.web3j.abi.datatypes.Type;
-import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameter;
 import org.web3j.protocol.core.methods.request.EthFilter;
@@ -62,7 +57,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <ul>
  *   <li>{@code DepositRequested}/{@code RedeemRequested} — upserts a PENDING row on
- *       {@code (asset_id, request_id)}, incl. the deposit payer ({@code depositRequestPayer}),
+ *       {@code (asset_id, request_id)},
  *       and journals {@code VAULT_REQUEST_INGESTED} (see {@link VaultRequestIngestRevertCompensator}).</li>
  *   <li>{@code *RequestFulfilled}/{@code RequestCancelled}/{@code ForcedRequestCancelled} — a
  *       request resolved on-chain <em>outside</em> the backend's own submission (the controller
@@ -221,7 +216,7 @@ class VaultRequestIngestionService {
 
     /** A log plus the RPC-derived context applying it needs — fetched before the write
      *  transaction opens so no RPC round-trip holds a database transaction. */
-    record IngestLog(Log log, Instant blockTime, String payer) {}
+    record IngestLog(Log log, Instant blockTime) {}
 
     private List<IngestLog> fetch(Web3j web3j, AssetDeployment dep, long from, long to) throws IOException {
         EthFilter filter = new EthFilter(
@@ -244,11 +239,8 @@ class VaultRequestIngestionService {
             if (Boolean.TRUE.equals(entry.isRemoved()) || entry.getTopics() == null || entry.getTopics().size() < 2) {
                 continue;
             }
-            String topic = Erc7540Events.topic0(entry);
             Instant blockTime = blockTimes.computeIfAbsent(entry.getBlockHash(), hash -> blockTime(web3j, hash));
-            String payer = Erc7540Events.DEPOSIT_REQUESTED_TOPIC.equals(topic)
-                    ? readPayer(web3j, dep, Erc7540Events.indexedUint(entry, 1)) : null;
-            result.add(new IngestLog(entry, blockTime, payer));
+            result.add(new IngestLog(entry, blockTime));
         }
         return result;
     }
@@ -265,32 +257,14 @@ class VaultRequestIngestionService {
         return Instant.now();
     }
 
-    /** {@code depositRequestPayer(id)} — absent on vaults deployed before the payer was recorded
-     *  (their cancel refunded the owner), in which case the row keeps a null payer. */
-    private String readPayer(Web3j web3j, AssetDeployment dep, BigInteger requestId) {
-        try {
-            @SuppressWarnings("rawtypes")
-            List<Type> out = evmContractService.call(web3j, dep.getContractAddress(), new Function(
-                    "depositRequestPayer", List.of(new Uint256(requestId)),
-                    List.of(new TypeReference<Address>() {})));
-            if (!out.isEmpty()) {
-                String payer = out.get(0).getValue().toString().toLowerCase(Locale.ROOT);
-                return "0x0000000000000000000000000000000000000000".equals(payer) ? null : payer;
-            }
-        } catch (RuntimeException e) {
-            log.debug("depositRequestPayer({}) unavailable on {}: {}", requestId, dep.getContractAddress(), e.getMessage());
-        }
-        return null;
-    }
-
     // ── Applying one log ──────────────────────────────────────────────────────
 
     void apply(AssetDeployment dep, ChainConfig chain, IngestLog entry) {
         Log l = entry.log();
         String topic = Erc7540Events.topic0(l);
-        if (Erc7540Events.DEPOSIT_REQUESTED_TOPIC.equals(topic)) {
+        if (Erc7540Events.DEPOSIT_REQUEST_TOPIC.equals(topic)) {
             ingestRequest(dep, chain, entry, VaultRequestType.DEPOSIT);
-        } else if (Erc7540Events.REDEEM_REQUESTED_TOPIC.equals(topic)) {
+        } else if (Erc7540Events.REDEEM_REQUEST_TOPIC.equals(topic)) {
             ingestRequest(dep, chain, entry, VaultRequestType.REDEEM);
         } else if (Erc7540Events.DEPOSIT_FULFILLED_TOPIC.equals(topic)
                 || Erc7540Events.REDEEM_FULFILLED_TOPIC.equals(topic)) {
@@ -308,7 +282,40 @@ class VaultRequestIngestionService {
                     .get(0).getValue().toString();
             findRequest(dep, requestId, l).ifPresent(
                     request -> resolve(chain, entry, request, VaultRequestStatus.FORCE_CANCELLED, null, to, legalBasis));
+        } else if (Erc7540Events.FORCED_CLAIMABLE_RELEASE_TOPIC.equals(topic) && l.getTopics().size() >= 3) {
+            BigInteger requestId = Erc7540Events.indexedUint(l, 1);
+            String to = Erc7540Events.indexedAddress(l, 2);
+            String legalBasis = Erc7540Events.data(l, Erc7540Events.FORCED_CLAIMABLE_RELEASE)
+                    .get(0).getValue().toString();
+            findRequest(dep, requestId, l).ifPresent(request -> release(chain, entry, request, to, legalBasis));
         }
+    }
+
+    /**
+     * Records a forced release of a fulfilled request that the backend did not submit itself (its own
+     * release is confirmed by {@link VaultConfirmationListener}). The fulfilment keeps its block identity.
+     */
+    private void release(ChainConfig chain, IngestLog entry, VaultRequest request, String to, String legalBasis) {
+        Log l = entry.log();
+        String txHash = l.getTransactionHash();
+        if (request.getRequestStatus() == VaultRequestStatus.FORCE_RELEASED
+                || txHash.equalsIgnoreCase(request.getReleaseTx())) {
+            return;
+        }
+        request.setRequestStatus(VaultRequestStatus.FORCE_RELEASED);
+        request.setReleaseTx(txHash);
+        request.setReleaseBlockNumber(l.getBlockNumber().longValueExact());
+        request.setReleaseBlockHash(l.getBlockHash());
+        request.setForcedToAddr(to);
+        request.setLegalBasis(legalBasis);
+        request.setConfirmed(true);
+        request.setChainConfigId(chain.getId());
+        vaultRequestRepository.save(request);
+        log.info("ERC-7540 request={} for asset={} released on-chain to {} by tx={} (not submitted by this backend)",
+                request.getRequestId(), request.getAssetId(), to, txHash);
+
+        chainEffectRecorder.recordFinalized(descriptor(chain, l,
+                VaultRequestReleaseRevertCompensator.EFFECT_TYPE, request));
     }
 
     private void ingestRequest(AssetDeployment dep, ChainConfig chain, IngestLog entry, VaultRequestType type) {
@@ -316,33 +323,30 @@ class VaultRequestIngestionService {
         if (l.getTopics().size() < 4) {
             return;
         }
-        BigInteger requestId = Erc7540Events.indexedUint(l, 1);
+        BigInteger requestId = Erc7540Events.indexedUint(l, 3);
         Optional<VaultRequest> existing = lookup(dep, requestId);
         if (existing.isPresent()) {
             VaultRequest request = existing.get();
             if (request.getRequestedTx() == null) {
                 // A row created before ingestion existed (e.g. demo seed) — attach provenance once.
                 setProvenance(request, l);
-                if (request.getPayerAddr() == null) {
-                    request.setPayerAddr(entry.payer());
-                }
                 vaultRequestRepository.save(request);
             }
             return;
         }
+        // data: sender, assets (deposit) or shares (redeem)
         BigInteger amount = (BigInteger) Erc7540Events.data(l,
-                type == VaultRequestType.DEPOSIT ? Erc7540Events.DEPOSIT_REQUESTED : Erc7540Events.REDEEM_REQUESTED)
-                .get(0).getValue();
+                type == VaultRequestType.DEPOSIT ? Erc7540Events.DEPOSIT_REQUEST : Erc7540Events.REDEEM_REQUEST)
+                .get(1).getValue();
         VaultRequest request = new VaultRequest();
         request.setAssetId(dep.getAssetId());
         request.setChainConfigId(dep.getChainConfigId());
         request.setRequestId(requestId);
         request.setRequestType(type);
-        request.setControllerAddr(Erc7540Events.indexedAddress(l, 2));
-        request.setOwnerAddr(Erc7540Events.indexedAddress(l, 3));
+        request.setControllerAddr(Erc7540Events.indexedAddress(l, 1));
+        request.setOwnerAddr(Erc7540Events.indexedAddress(l, 2));
         if (type == VaultRequestType.DEPOSIT) {
             request.setAssetAmount(amount);
-            request.setPayerAddr(entry.payer());
         } else {
             request.setShareAmount(amount);
         }

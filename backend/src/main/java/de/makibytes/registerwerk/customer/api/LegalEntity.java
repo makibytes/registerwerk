@@ -54,16 +54,6 @@ public class LegalEntity {
     private String idpClientId;
 
     /**
-     * @deprecated Never populated since V19. Inbound B2B federation is configured tenant-to-tenant
-     *     in the Entra portal; Registerwerk never runs an authorization-code flow against a
-     *     customer's tenant, so it has no use for their client secret — and this column stored it
-     *     in plaintext. The column remains because V1 is shipped and migrations are not edited.
-     */
-    @Deprecated
-    @Column(name = "idp_client_secret", length = 500)
-    private String idpClientSecret;
-
-    /**
      * Whether this customer's users are invited into the operator's own tenant (and their MFA is
      * therefore manageable from here) or federated to the customer's own tenant. One of
      * {@code WORKFORCE_MEMBER}, {@code WORKFORCE_GUEST}, {@code FEDERATED}, enforced by a CHECK
@@ -173,11 +163,7 @@ public class LegalEntity {
     public void setIdpClientId(String idpClientId) { this.idpClientId = idpClientId; }
 
     /** @deprecated see the field. */
-    @Deprecated
-    public String getIdpClientSecret() { return idpClientSecret; }
     /** @deprecated see the field — nothing should call this. */
-    @Deprecated
-    public void setIdpClientSecret(String idpClientSecret) { this.idpClientSecret = idpClientSecret; }
 
     public String getIdentityModel() { return identityModel; }
     public void setIdentityModel(String identityModel) {

@@ -1,7 +1,8 @@
 import {
   Transfer as TransferEvent,
-  DepositRequested as DepositRequestedEvent,
-  RedeemRequested as RedeemRequestedEvent,
+  DepositRequest as DepositRequestEvent,
+  RedeemRequest as RedeemRequestEvent,
+  ForcedClaimableRelease as ForcedClaimableReleaseEvent,
   DepositRequestFulfilled as DepositRequestFulfilledEvent,
   RedeemRequestFulfilled as RedeemRequestFulfilledEvent,
   RequestCancelled as RequestCancelledEvent,
@@ -123,7 +124,7 @@ export function handleTransfer(event: TransferEvent): void {
   token.save()
 }
 
-export function handleDepositRequested(event: DepositRequestedEvent): void {
+export function handleDepositRequest(event: DepositRequestEvent): void {
   let vaultAddress = event.address.toHexString()
   let id = requestId(vaultAddress, event.params.requestId)
   let request = AsyncVaultRequest.load(id)
@@ -159,7 +160,7 @@ export function handleDepositRequested(event: DepositRequestedEvent): void {
   lifecycle.save()
 }
 
-export function handleRedeemRequested(event: RedeemRequestedEvent): void {
+export function handleRedeemRequest(event: RedeemRequestEvent): void {
   let vaultAddress = event.address.toHexString()
   let id = requestId(vaultAddress, event.params.requestId)
   let request = AsyncVaultRequest.load(id)
@@ -306,6 +307,40 @@ export function handleForcedRequestCancelled(event: ForcedRequestCancelledEvent)
     eventId(event.transaction.hash, event.logIndex),
     request as AsyncVaultRequest,
     'FORCE_CANCELLED',
+    event.block.number,
+    event.block.timestamp,
+    event.transaction.hash,
+    event.logIndex,
+  )
+  lifecycle.actor = event.transaction.from
+  lifecycle.owner = request.owner
+  lifecycle.forcedDestination = event.params.to
+  lifecycle.legalBasis = event.params.legalBasis
+  lifecycle.save()
+}
+
+/**
+ * Registry released the unclaimed part of a fulfilled request (shares of a deposit, cash of a redemption)
+ * to `to` on a legal basis. Share movements are also projected via the accompanying Transfer.
+ */
+export function handleForcedClaimableRelease(event: ForcedClaimableReleaseEvent): void {
+  let vaultAddress = event.address.toHexString()
+  let id = requestId(vaultAddress, event.params.requestId)
+  let request = AsyncVaultRequest.load(id)
+  if (request == null) request = createIncompleteRequest(vaultAddress, event.params.requestId)
+  if (request.status != 'FULFILLED') request.projectionStatus = INCOMPLETE
+  request.status = 'FORCE_RELEASED'
+  request.cancelledBy = event.transaction.from
+  request.forcedDestination = event.params.to
+  request.legalBasis = event.params.legalBasis
+  request.completedAtBlock = event.block.number
+  request.completedAtTimestamp = event.block.timestamp
+  request.save()
+
+  let lifecycle = newLifecycleEvent(
+    eventId(event.transaction.hash, event.logIndex),
+    request as AsyncVaultRequest,
+    'FORCE_RELEASED',
     event.block.number,
     event.block.timestamp,
     event.transaction.hash,

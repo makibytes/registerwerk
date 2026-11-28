@@ -26,7 +26,6 @@ public interface EntityMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "idpIssuerUrl", ignore = true)
     @Mapping(target = "idpClientId", ignore = true)
-    @Mapping(target = "idpClientSecret", ignore = true)
     @Mapping(target = "idpTenantId", ignore = true)
     @Mapping(target = "idpMfaTrusted", ignore = true)
     @Mapping(target = "identityModel", ignore = true)

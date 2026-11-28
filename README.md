@@ -215,7 +215,7 @@ registerwerk/
 ├── contracts/                Foundry smart contracts
 │   └── src/
 │       ├── tokens/           EwpgERC20, ERC721, ERC1155, ERC3643 (T-REX)
-│       ├── compliance/       EwpgCompliance, WhitelistRegistry, MintController
+│       ├── compliance/       EwpgCompliance, EwpgModularCompliance (ERC-3643 module)
 │       ├── confidential/     ConfidentialERC20, ConfidentialERC3643 (Zama fhEVM)
 │       ├── ecosystem/        OrgRegistry, PermissionRegistry, DappRegistry, PermissionOracle
 │       └── factory/          AssetTokenFactory (CREATE2)

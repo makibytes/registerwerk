@@ -81,7 +81,6 @@ const configured = new Map([
   ['EwpgRepoMarketFactory', requireAddress('REPO_MARKET_FACTORY')],
   ['DvpSettlement', requireAddress('DVP_SETTLEMENT')],
   ['EwpgBondDesk', requireInstances('BOND_DESK')],
-  ['StablecoinAmm', requireInstances('STABLECOIN_AMM')],
   ['EwpgRepoVault', requireInstances('REPO_VAULT')],
   ['EwpgConfidentialFactory', requireAddress('CONFIDENTIAL_FACTORY')],
 ])
@@ -115,7 +114,7 @@ for (const block of blocks) {
   if (instances.length === 0) {
     renderedBlocks.push(
       `  # NO CONFIGURED INSTANCES — OPERATOR ASSERTION; NOT CHAIN-DISCOVERED: ${name} on ${network}; ` +
-        `${name === 'EwpgBondDesk' ? 'BOND_DESK' : name === 'StablecoinAmm' ? 'STABLECOIN_AMM' : 'REPO_VAULT'}_INSTANCES_${suffix}=NONE.\n`,
+        `${name === 'EwpgBondDesk' ? 'BOND_DESK' : 'REPO_VAULT'}_INSTANCES_${suffix}=NONE.\n`,
     )
     continue
   }

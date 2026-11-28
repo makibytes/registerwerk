@@ -323,20 +323,3 @@ tests, and a `README`. They are examples rather than approved product templates,
 Run `forge test --match-path 'test/examples/*'` to see all three exercised end to end,
 including — for the bond desk — real ONCHAINID identities and ECDSA-signed KYC/AML
 claims via an onchain-id `ClaimIssuer`.
-
-Two further contracts demonstrate the `NOMINEE_POOL` bridge and AMM-for-stablecoins pattern
-from [DeFi Interoperability](./defi-interoperability.md) — unlike the three dApps above, they
-ship as tested Solidity only (no manifest, not seeded as live marketplace listings):
-
-- `contracts/src/examples/CompliantSecondaryMarket.sol` — a nominee/omnibus secondary-market
-  desk gated by `secondary-market.trade` + the `NOMINEE` claim topic (4); settles every trade
-  through the unmodified, ungated `DvpSettlement` above, and its fills double as the price feed
-  for `EwpgRepoFacility.updatePrice`. Tests:
-  `contracts/test/examples/CompliantSecondaryMarket.t.sol`.
-  Each desk instance is bound to its operating org (`operatorOrg`, a constructor argument):
-  another nominee org holding the same `secondary-market.trade` grant reverts
-  `WrongOperatingOrg` on this instance. `reclaimExpired(tradeId)` returns an expired, unsettled
-  inventory escrow to the pool, since the desk contract is the locker.
-- `contracts/src/examples/StablecoinAmm.sol` — a minimal constant-product AMM restricted to
-  stablecoin-only pairs, deliberately **not** `RegisterwerkGated` (see its NatSpec for why).
-  Tests: `contracts/test/examples/StablecoinAmm.t.sol`.

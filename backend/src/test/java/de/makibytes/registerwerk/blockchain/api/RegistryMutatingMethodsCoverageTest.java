@@ -39,7 +39,7 @@ class RegistryMutatingMethodsCoverageTest {
 
     /** {@code eth_call} only: never signed, never recorded as a blockchain transaction. */
     private static final Set<String> READ_ONLY = Set.of(
-            "assetId", "borrowPaused", "confidentialBalanceOf", "decimals", "depositRequestPayer",
+            "assetId", "borrowPaused", "confidentialBalanceOf", "decimals",
             "docStoreByAssetId", "getConfig", "getDocument", "getModules", "getSuiteAddresses", "healthFactor",
             "isAgent", "isClaimRevoked", "isCountryBlocked", "isFrozen", "isMarket", "isModuleBound",
             "isNomineePool", "isOrgActive", "isRoleRestricted", "isValidSignature", "keyHasPurpose", "name",
@@ -73,7 +73,7 @@ class RegistryMutatingMethodsCoverageTest {
             "Erc3643LifecycleService.java", Set.of("forcedTransfer", "forcedApprove"),
             "Erc7540AdminService.java", Set.of("fulfillDepositRequest", "fulfillRedeemRequest",
                     "cancelDepositRequest", "cancelRedeemRequest", "forceCancelDepositRequest",
-                    "forceCancelRedeemRequest"),
+                    "forceCancelRedeemRequest", "forceReleaseClaimableDeposit", "forceReleaseClaimableRedeem"),
             "WhitelistService.java", Set.of("whitelist", "removeFromWhitelist"));
 
     private static final Pattern FUNCTION_LITERAL =

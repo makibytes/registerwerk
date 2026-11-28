@@ -9,6 +9,5 @@ import java.util.List;
 
 public record UpdateCompanyTraderSettingsRequest(
         @NotNull PaymentOption defaultPaymentOption,
-        boolean immediateSettlementEnabled,
         @Valid @Size(max = 50) List<CompanyTraderWalletDefaultRequest> walletDefaults) {
 }

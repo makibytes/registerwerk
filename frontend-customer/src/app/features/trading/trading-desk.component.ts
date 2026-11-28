@@ -968,7 +968,6 @@ export class TradingDeskComponent implements OnInit {
   history: TradeExecution[] = [];
   settings: CompanyTraderSettings = {
     defaultPaymentOption: 'OFFCHAIN_SEPA',
-    immediateSettlementEnabled: true,
     walletDefaults: [],
   };
   walletEndpoints: Endpoint[] = [];

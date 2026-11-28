@@ -17,7 +17,6 @@ const artifactPaths = {
   EwpgRepoMarketFactory: 'EwpgRepoMarketFactory.sol/EwpgRepoMarketFactory.json',
   DvpSettlement: 'DvpSettlement.sol/DvpSettlement.json',
   EwpgBondDesk: 'EwpgBondDesk.sol/EwpgBondDesk.json',
-  StablecoinAmm: 'StablecoinAmm.sol/StablecoinAmm.json',
   EwpgConfidentialFactory: 'EwpgConfidentialFactory.sol/EwpgConfidentialFactory.json',
   EwpgERC20: 'EwpgERC20.sol/EwpgERC20.json',
   EwpgERC721: 'EwpgERC721.sol/EwpgERC721.json',
@@ -38,12 +37,13 @@ const requiredEconomicEvents = {
     'SlotChanged(indexed uint256,indexed uint256,indexed uint256)',
   ],
   EwpgERC7540: [
-    'DepositRequested(indexed uint256,indexed address,indexed address,uint256)',
-    'RedeemRequested(indexed uint256,indexed address,indexed address,uint256)',
+    'DepositRequest(indexed address,indexed address,indexed uint256,address,uint256)',
+    'RedeemRequest(indexed address,indexed address,indexed uint256,address,uint256)',
     'DepositRequestFulfilled(indexed uint256,uint256,uint256,uint256)',
     'RedeemRequestFulfilled(indexed uint256,uint256,uint256,uint256)',
     'RequestCancelled(indexed uint256,indexed address)',
     'ForcedRequestCancelled(indexed uint256,indexed address,string)',
+    'ForcedClaimableRelease(indexed uint256,indexed address,string)',
   ],
   EwpgRepoMarket: [
     'Supplied(indexed address,uint256,uint256)',
@@ -163,7 +163,7 @@ for (const [name, events] of Object.entries(requiredEconomicEvents)) {
   }
 }
 
-for (const name of ['EwpgBondDesk', 'StablecoinAmm', 'EwpgRepoVault']) {
+for (const name of ['EwpgBondDesk', 'EwpgRepoVault']) {
   if (!manifestEvents.has(name)) failures.push(`${name}: required multi-instance renderer prototype is absent`)
 }
 

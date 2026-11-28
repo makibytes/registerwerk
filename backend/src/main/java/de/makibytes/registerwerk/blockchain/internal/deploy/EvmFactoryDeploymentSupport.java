@@ -101,7 +101,7 @@ public class EvmFactoryDeploymentSupport {
 
         TransactionReceipt receipt;
         try {
-            receipt = evmContractService.send(
+            receipt = evmContractService.sendDeployment(
                     evmContractService.chainConfigId(chain), web3j, signer, factoryAddress, deployCall);
         } catch (RuntimeException sendFailure) {
             // A lost response or a front-runner may have put our contract there in the meantime.

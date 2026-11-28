@@ -4,7 +4,6 @@ pragma solidity ^0.8.36;
 import "forge-std/Script.sol";
 import "../src/factory/AssetTokenFactory.sol";
 import "../src/factory/AssetTokenFactoryBootstrap.sol";
-import "../src/compliance/WhitelistRegistry.sol";
 
 /// @notice Deploy the core eWpG Registry infrastructure contracts.
 ///         Reads REGISTRY_WALLET_PRIVATE_KEY from the environment.
@@ -17,14 +16,12 @@ contract Deploy is Script {
 
         vm.startBroadcast(deployerKey);
 
-        WhitelistRegistry whitelistRegistry = new WhitelistRegistry();
         AssetTokenFactory factory = new AssetTokenFactory(deployer);
         AssetTokenFactoryBootstrap.configure(factory, deployer);
 
         vm.stopBroadcast();
 
         console.log("Deployer / registry wallet :", deployer);
-        console.log("WhitelistRegistry          :", address(whitelistRegistry));
         console.log("AssetTokenFactory          :", address(factory));
     }
 }

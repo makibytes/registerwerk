@@ -37,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -52,12 +53,11 @@ import java.util.regex.Pattern;
  * {@code VaultConfirmationListener} from the fulfilment event, never taken from the caller.
  *
  * <p>Compliance holds are freeze-in-place (review finding T1-05): before submitting, a fulfil is
- * refused when the request <em>owner</em> — the party that receives shares or assets — is frozen
- * on the vault or under a §16 eWpG Sperrvermerk, and a cancel is refused when its refund
- * recipient (the deposit payer, or the owner for a redeem) is. The controller is deliberately not
- * checked: it never receives value, and blocking on it would let anyone stall their own request
- * by naming a frozen controller. Only {@link #forceCancelRequest} (step-up + 4-eyes, legal basis,
- * destination named per case) moves the escrow of a held request. Every submission is also
+ * refused when the request <em>owner</em> or its <em>controller</em> (who claims the result and picks its
+ * receiver, EIP-7540) is frozen on the vault or under a §16 eWpG Sperrvermerk, and a cancel is refused
+ * when the owner, who gets the escrow back, is. Only {@link #forceCancelRequest} (step-up + 4-eyes, legal
+ * basis, destination named per case) moves the escrow of a held request, or the unclaimed part of a
+ * fulfilled one. Every submission is also
  * pre-flighted with an {@code eth_call} so a contract revert surfaces as a meaningful error
  * ({@link VaultRevertReasons}) instead of a failed transaction.
  */
@@ -141,8 +141,10 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
                 ? "fulfillDepositRequest" : "fulfillRedeemRequest";
         log.info("Fulfilling {} request={} on deployment={} at the NAV currently struck on-chain",
                 request.getRequestType(), request.getRequestId(), dep.getId());
-        // T1-05: the owner receives the shares (deposit) / assets (redeem) — never the controller.
-        requireNoComplianceHold(dep, request.getOwnerAddr(), "fulfilment");
+        // T1-05: neither the owner nor the controller (who claims, ERC-7540) may be held.
+        for (String party : heldParties(request)) {
+            requireNoComplianceHold(dep, party, "fulfilment");
+        }
         Function fn = new Function(functionName,
                 Collections.singletonList(new Uint256(request.getRequestId())),
                 Collections.emptyList());
@@ -183,8 +185,8 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
         VaultRequest request = requirePendingRequest(dep, onChainRequestId, expectedType);
         String fnName = request.getRequestType() == VaultRequestType.DEPOSIT
                 ? "cancelDepositRequest" : "cancelRedeemRequest";
-        // Freeze-in-place: a frozen refund recipient's escrow stays in the vault.
-        requireNoComplianceHold(dep, refundRecipient(request), "cancellation");
+        // Freeze-in-place: a frozen owner's escrow stays in the vault (a cancel refunds the owner).
+        requireNoComplianceHold(dep, request.getOwnerAddr(), "cancellation");
         Function fn = new Function(fnName,
                 Collections.singletonList(new Uint256(onChainRequestId)),
                 Collections.emptyList());
@@ -198,17 +200,27 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
     // ── Force-cancel (compliance hold release on a legal basis) ───────────────
 
     /**
-     * Registry force-cancel ({@code forceCancelDepositRequest}/{@code forceCancelRedeemRequest}):
-     * the request's escrow — underlying for a deposit, escrowed shares for a redeem — goes to
-     * {@code toAddress}, a destination named per case under {@code legalBasis}. Policy-neutral by
-     * design; deliberately not gated on the owner's freeze (releasing a held request is its
-     * purpose). The controller layer requires step-up + a second approver.
+     * Registry force-cancel on a legal basis. For a pending request
+     * ({@code forceCancelDepositRequest}/{@code forceCancelRedeemRequest}) its escrow — underlying for a
+     * deposit, escrowed shares for a redeem — goes to {@code toAddress}; for a fulfilled request
+     * ({@code forceReleaseClaimableDeposit}/{@code forceReleaseClaimableRedeem}) its unclaimed part —
+     * shares of a deposit, cash of a redemption — does. The destination is named per case under
+     * {@code legalBasis}. Policy-neutral by design; deliberately not gated on a freeze (releasing a held
+     * position is its purpose). The controller layer requires step-up + a second approver.
      */
     @Override
     public UUID forceCancelRequest(UUID deploymentId, BigInteger onChainRequestId, String toAddress,
                                    String legalBasis, UUID actorId, String actorRole) {
         AssetDeployment dep = requireDeployment(deploymentId);
-        VaultRequest request = requirePendingRequest(dep, onChainRequestId, null);
+        VaultRequest request = findRequest(dep, onChainRequestId);
+        boolean claimable = request.getRequestStatus() == VaultRequestStatus.FULFILLED && request.isConfirmed();
+        if (claimable && request.getReleaseTx() != null) {
+            throw new IllegalStateException("Vault request " + onChainRequestId
+                    + " already has a submitted release awaiting confirmation");
+        }
+        if (!claimable) {
+            requirePending(request, onChainRequestId, null);
+        }
         if (legalBasis == null || legalBasis.isBlank()) {
             throw new IllegalArgumentException("A legal basis is required to force-cancel a vault request");
         }
@@ -224,9 +236,11 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
             throw new ComplianceGateException("Force-cancel destination " + to + " is subject to an active §16 eWpG "
                     + "Sperrvermerk (legal block) — choose a different destination.");
         }
-        String fnName = request.getRequestType() == VaultRequestType.DEPOSIT
-                ? "forceCancelDepositRequest" : "forceCancelRedeemRequest";
-        log.info("Force-cancelling {} request={} on deployment={} to={}",
+        boolean deposit = request.getRequestType() == VaultRequestType.DEPOSIT;
+        String fnName = claimable
+                ? (deposit ? "forceReleaseClaimableDeposit" : "forceReleaseClaimableRedeem")
+                : (deposit ? "forceCancelDepositRequest" : "forceCancelRedeemRequest");
+        log.info("{} {} request={} on deployment={} to={}", claimable ? "Releasing claimable" : "Force-cancelling",
                 request.getRequestType(), onChainRequestId, dep.getId(), to);
         Function fn = new Function(fnName,
                 List.of(new Uint256(onChainRequestId), new Address(to), new Utf8String(legalBasis)),
@@ -239,7 +253,11 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
         params.put("to", to);
         params.put("legalBasis", legalBasis);
         SubmittedTx tx = submitEvm(dep, fn, fnName, params, actorId, actorRole);
-        request.setCancelledTx(tx.txHash());
+        if (claimable) {
+            request.setReleaseTx(tx.txHash());
+        } else {
+            request.setCancelledTx(tx.txHash());
+        }
         request.setForcedToAddr(to);
         request.setLegalBasis(legalBasis);
         vaultRequestRepository.save(request);
@@ -429,11 +447,11 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
                     if (r.getRequestStatus() != VaultRequestStatus.PENDING || dep.getContractAddress() == null) {
                         return VaultRequestView.of(r, false, null);
                     }
-                    String reason = holdReasonOrUnavailable(dep, r.getOwnerAddr());
-                    String refundTo = refundRecipient(r);
-                    if (reason == null && refundTo != null && !refundTo.equalsIgnoreCase(r.getOwnerAddr())) {
-                        reason = holdReasonOrUnavailable(dep, refundTo);
-                    }
+                    String reason = heldParties(r).stream()
+                            .map(party -> holdReasonOrUnavailable(dep, party))
+                            .filter(Objects::nonNull)
+                            .findFirst()
+                            .orElse(null);
                     VaultRequestView view = VaultRequestView.of(r, reason != null, reason);
                     if (dealing != null && dealing.configured()) {
                         Optional<BigInteger> point = dealingReader.dealingPointOf(dep, r.getRequestId());
@@ -451,11 +469,11 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
 
     // ── Internal helpers ──────────────────────────────────────────────────────
 
-    /** Who gets the escrow back on a cancel: the payer of a deposit (the owner on vaults that
-     *  predate payer recording), the owner for a redeem (escrowed shares return to it). */
-    private static String refundRecipient(VaultRequest request) {
-        return request.getRequestType() == VaultRequestType.DEPOSIT && request.getPayerAddr() != null
-                ? request.getPayerAddr() : request.getOwnerAddr();
+    /** The owner and, when different, the controller of a request. */
+    private static List<String> heldParties(VaultRequest request) {
+        String owner = request.getOwnerAddr();
+        String controller = request.getControllerAddr();
+        return controller == null || controller.equalsIgnoreCase(owner) ? List.of(owner) : List.of(owner, controller);
     }
 
     /** Fail closed: an unreadable freeze status refuses the action. */
@@ -518,6 +536,12 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
 
     private VaultRequest requirePendingRequest(AssetDeployment deployment, BigInteger requestId,
                                                VaultRequestType expectedType) {
+        VaultRequest request = findRequest(deployment, requestId);
+        requirePending(request, requestId, expectedType);
+        return request;
+    }
+
+    private VaultRequest findRequest(AssetDeployment deployment, BigInteger requestId) {
         VaultRequest request = vaultRequestRepository
                 .findByAssetIdAndChainConfigIdAndRequestId(
                         deployment.getAssetId(), deployment.getChainConfigId(), requestId)
@@ -529,6 +553,10 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
         if (request.getChainConfigId() == null) {
             request.setChainConfigId(deployment.getChainConfigId()); // legacy row: attach the chain
         }
+        return request;
+    }
+
+    private static void requirePending(VaultRequest request, BigInteger requestId, VaultRequestType expectedType) {
         if (expectedType != null && request.getRequestType() != expectedType) {
             throw new IllegalArgumentException("Vault request " + requestId + " is "
                     + request.getRequestType() + ", not " + expectedType);
@@ -544,7 +572,6 @@ public class Erc7540AdminService implements de.makibytes.registerwerk.blockchain
             throw new IllegalStateException("Vault request " + requestId
                     + " already has a submitted tx awaiting confirmation");
         }
-        return request;
     }
 
     /** @param txId the {@code blockchain_transaction} tracking row's id (what callers of this

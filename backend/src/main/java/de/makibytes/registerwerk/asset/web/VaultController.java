@@ -6,7 +6,6 @@ import de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort;
 import de.makibytes.registerwerk.blockchain.api.VaultDealingState;
 import de.makibytes.registerwerk.blockchain.api.VaultRequestView;
 import de.makibytes.registerwerk.blockchain.web.dto.ForceCancelVaultRequestBody;
-import de.makibytes.registerwerk.blockchain.web.dto.FulfillVaultRequestBody;
 import de.makibytes.registerwerk.blockchain.web.dto.NavStrikeRequest;
 import de.makibytes.registerwerk.blockchain.web.dto.SetDealingCutoffRequest;
 import de.makibytes.registerwerk.blockchain.web.dto.TxSubmissionResponse;
@@ -21,8 +20,6 @@ import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -45,7 +42,6 @@ import java.util.UUID;
 @Validated
 public class VaultController {
 
-    private static final Logger log = LoggerFactory.getLogger(VaultController.class);
 
     private final Erc4626AdminPort erc4626AdminService;
     private final Erc7540AdminPort erc7540AdminService;
@@ -138,13 +134,7 @@ public class VaultController {
     public ResponseEntity<TxSubmissionResponse> fulfillVaultRequest(
             @PathVariable UUID depId,
             @PathVariable @Positive BigInteger requestId,
-            @Valid @RequestBody(required = false) FulfillVaultRequestBody body,
             Authentication auth) {
-        if (body != null && body.navAtFulfill() != null) {
-            log.warn("Deprecated navAtFulfill={} sent for vault request={} on deployment={} — ignored; "
-                    + "fulfilment settles at the NAV struck on-chain and records the executed NAV from the "
-                    + "fulfilment event.", body.navAtFulfill(), requestId, depId);
-        }
         UUID txId = erc7540AdminService.fulfillRequest(depId, requestId,
                 SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
         return ResponseEntity.ok(new TxSubmissionResponse(txId));
@@ -161,8 +151,8 @@ public class VaultController {
     }
 
     /**
-     * Registry force-cancel of a pending request on a legal basis — the only way to release the
-     * escrow of a request held by a compliance freeze. REGISTRY_ADMIN (class level) + step-up +
+     * Registry force-cancel on a legal basis — the only way to release the escrow of a pending request,
+     * or the unclaimed part of a fulfilled one, held by a compliance freeze. REGISTRY_ADMIN (class level) + step-up +
      * a second approver, like every other forced operation.
      */
     @RequiresIdempotencyKey

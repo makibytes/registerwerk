@@ -144,42 +144,25 @@ two-party closing settlement. Those live in the separate [Repo Desk](../customer
 - **Interest is utilization-based** (Aave-style `liquidityIndex`/`borrowIndex`, WAD-scaled),
   so both sides settle in O(1) regardless of participant count, and depositors see a
   transparent, market-clearing yield rather than a fixed rate.
-- Like `CompliantSecondaryMarket`, the facility's own address pools many borrowers' collateral
+- The facility's own address pools many borrowers' collateral
   behind one address, so any `EwpgERC3643` collateral asset needs the same
   `EwpgComplianceModule.setNomineePool(token, address(facility), true)` flag before pledges
   past the first investor's individual cap can succeed.
 
-### Trading mechanism, split by pair type
+### Trading mechanism
 
-- **Security-token legs: RFQ/bilateral matching over `DvpSettlement`**
-  (`contracts/src/examples/CompliantSecondaryMarket.sol`). No shared bonding curve — quotes are
-  matched off-chain (or via a simple on-chain quote-posting function) and settled in one successful
-  transaction via the existing `lockAsset`/`lockPayment`/`settle` primitives. Exact-leg behavior
-  assumes tokens without transfer fees/rebases; finality and legal-register posting are separate. This avoids
-  impermanent-loss and oracle-manipulation exposure on a NAV-priced, potentially illiquid bond
-  — the same reason real regulated venues (SDX, EU DLT Pilot Regime MTFs) use order-book/RFQ
-  pricing rather than constant-product curves for securities. **Its role is now better
-  understood as price discovery feeding `EwpgRepoFacility.updatePrice`** (the last executed
-  fill is a legitimate collateral mark) rather than as the primary liquidity venue — exactly
-  how secondary bond trading mostly serves price discovery in TradFi while repo does the
-  liquidity heavy lifting. Multiple competing nominee operators can each deploy their own
-  instance and be flagged on the same token, so this is dealer-to-client-style competition
-  among market makers, not a single monopoly desk.
-  Trade ids are derived from the desk and its `clientRef`, and the investor settles with
-  `settle(tradeId, expectedTermsHash)` over the terms it agreed, so a squatted or altered trade
-  cannot move its funds. Expired, unsettled escrows return to the pool via `reclaimExpired`.
-- **Stablecoin-only legs: a plain constant-product AMM**
-  (`contracts/src/examples/StablecoinAmm.sol`). Reserved for pairs where neither leg is a
-  security (e.g. AUEUR/USDC, both declared via the `payment` module's
-  `PaymentRailType.STABLECOIN` rail catalog) — the one place a familiar DeFi-native AMM is
-  actually the lower-risk choice, since there's no securities-pricing-integrity concern at all.
+Security-token legs trade bilaterally over `DvpSettlement`: quotes are agreed off-chain and each
+trade settles in one transaction through `lockAsset`/`lockPayment`/`settle`, which avoids the
+impermanent-loss and oracle-manipulation exposure of a constant-product curve on a NAV-priced,
+potentially illiquid security (regulated venues such as SDX or EU DLT Pilot Regime MTFs use
+order-book/RFQ pricing for the same reason). Exact-leg behaviour assumes tokens without transfer fees
+or rebases; finality and legal-register posting are separate. An executed fill is a legitimate
+collateral mark for `EwpgRepoFacility.updatePrice`.
 
 All three reference dApps inherit `RegisterwerkGated` the same way as `BoardroomGovernance`/
 `EwpgBondDesk`. `EwpgRepoFacility` additionally ships a full manifest, README, and demo seeding
 like the other two flagship examples — see
 [dapp-development.md § Reference example dApps](./dapp-development.md#reference-example-dapps).
-`CompliantSecondaryMarket` and `StablecoinAmm` remain tested Solidity only (no manifest, not
-seeded as marketplace listings).
 
 ## `EwpgRepoMarket` / `EwpgRepoVault` — legacy-named isolated lending markets
 
