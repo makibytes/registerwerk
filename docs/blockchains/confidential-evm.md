@@ -6,9 +6,9 @@ description: Which chains actually run Registerwerk's confidential contracts, an
 # Confidential EVM (Zama fhEVM)
 
 Registerwerk's confidential contracts (`ConfidentialERC20`, `ConfidentialERC3643`) are built
-against **Zama's** FHEVM — specifically the `FHE` library of fhevm-solidity 0.14, vendored as the
-`contracts/lib/fhevm` submodule (the `zama-ai/fhevm` monorepo; its `library-solidity` directory,
-plus the `encrypted-types` submodule it imports) on the contract side, and the real
+against **Zama's** FHEVM — specifically the `FHE` library of the npm packages `@fhevm/solidity` 0.13.4
+and `encrypted-types` 0.0.4, pinned by integrity hash in `contracts/package-lock.json` (run `npm ci`
+in `contracts/` before building) on the contract side, and the real
 `@zama-fhe/relayer-sdk` package on both the backend (`zama-relayer` sidecar) and browser
 (`frontend-customer`/`frontend-operator`) sides.
 

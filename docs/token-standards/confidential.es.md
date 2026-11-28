@@ -40,7 +40,7 @@ implementados mediante `contracts/src/factory/EwpgConfidentialFactory.sol`.
 El coprocesador fhEVM de Zama se ejecuta en **Ethereum y Base** (según el propio anuncio de
 producto "fhEVM Coprocessor" de Zama) — más **Sepolia hoy** como testnet totalmente configurada
 (las direcciones reales de ACL/FHEVMExecutor/KMSVerifier están en `ZamaConfig.sol` de
-`contracts/lib/fhevm/library-solidity/config/`, y esas mismas direcciones reales de Sepolia se incluyen en
+`contracts/node_modules/@fhevm/solidity/config/`, y esas mismas direcciones reales de Sepolia se incluyen en
 `@zama-fhe/relayer-sdk` como `SepoliaConfig`). Las direcciones propias de Zama para la **mainnet**
 de Ethereum aún se estaban finalizando en el momento de escribir esto (objetivo: tercer trimestre
 de 2026) y son actualizables por gobernanza incluso una vez activas.

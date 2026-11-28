@@ -16,5 +16,6 @@ public record ChainConfigResponse(
         String finalityModel,
         Integer avgBlockSeconds,
         String finalitySource,
-        boolean enabled
+        boolean enabled,
+        boolean supportsAmsterdam
 ) {}

@@ -111,7 +111,7 @@ for (const line of manifest.split(/\r?\n/)) {
 const failures = []
 /**
  * Forge appends the compiler version to an artifact's file name once a source file is compiled with more than
- * one solc (here the 0.8.30 vendored libraries and the project's own compiler), and which of the files carries
+ * one solc, and which of the files carries
  * the plain name moves with the toolchain. Hard-coding one of them broke this check whenever solc was bumped, so
  * the plain file is used when it exists and otherwise the highest-versioned one. The events of every variant are
  * the same: they come from the same source.

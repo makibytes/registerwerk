@@ -190,7 +190,7 @@ MkDocs builds a page for every Markdown file under `docs_dir`; the explicit `nav
 
 ## Smart Contracts (`contracts/`)
 
-Foundry; libs are pinned git submodules under `contracts/lib/` (`git submodule update --init` after clone). `AssetTokenFactory` uses `CREATE2` for deterministic pre-computed addresses. Standards: `EwpgERC20/721/1155/3643`, confidential variants (Zama fhEVM). Contract addresses stored in `registerwerk.contracts.*` config post-deployment.
+Foundry; libs are pinned git submodules under `contracts/lib/` (`git submodule update --init` after clone), except the Zama fhEVM library and `encrypted-types`, whose sources are only published on npm (`cd contracts && npm ci`, pinned by `contracts/package-lock.json`). `AssetTokenFactory` uses `CREATE2` for deterministic pre-computed addresses. Standards: `EwpgERC20/721/1155/3643`, confidential variants (Zama fhEVM). Contract addresses stored in `registerwerk.contracts.*` config post-deployment.
 
 ## Ecosystem (onchain identity, permissions, dApp marketplace)
 

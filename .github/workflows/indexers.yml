@@ -3,10 +3,10 @@ name: Indexers CI
 on:
   push:
     branches: [main, feat/**, fix/**, develop, review/**]
-    paths: [indexer/**, contracts/src/**, contracts/foundry.toml, contracts/lib/**, .gitmodules, .github/workflows/indexers.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
+    paths: [indexer/**, contracts/src/**, contracts/foundry.toml, contracts/lib/**, contracts/package-lock.json, .gitmodules, .github/workflows/indexers.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
   pull_request:
     branches: [main, develop]
-    paths: [indexer/**, contracts/src/**, contracts/foundry.toml, contracts/lib/**, .gitmodules, .github/workflows/indexers.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
+    paths: [indexer/**, contracts/src/**, contracts/foundry.toml, contracts/lib/**, contracts/package-lock.json, .gitmodules, .github/workflows/indexers.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
 
 permissions:
   contents: read

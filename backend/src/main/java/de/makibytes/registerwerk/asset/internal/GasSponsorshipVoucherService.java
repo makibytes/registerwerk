@@ -177,7 +177,7 @@ public class GasSponsorshipVoucherService {
         if (totalGas.compareTo(BigInteger.valueOf(properties.getMaxTotalGas())) > 0) {
             throw new IllegalArgumentException("UserOperation gas limits exceed the sponsorship maximum");
         }
-        // EntryPoint v0.8 requiredPrefund — exactly what the paymaster reserves on chain.
+        // EntryPoint v0.9 requiredPrefund — exactly what the paymaster reserves on chain.
         BigInteger maxCost = totalGas.multiply(op.maxFeePerGas());
 
         Instant now = clock.instant();

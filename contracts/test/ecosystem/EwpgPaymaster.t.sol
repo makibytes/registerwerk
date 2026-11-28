@@ -33,7 +33,7 @@ contract AcceptAllAccount is IAccount {
     receive() external payable {}
 }
 
-/// @notice {EwpgPaymaster} against the real EntryPoint v0.8.0 (the pinned `lib/account-abstraction` submodule):
+/// @notice {EwpgPaymaster} against the real EntryPoint v0.9.0 (the pinned `lib/account-abstraction` submodule):
 ///         every sponsored path goes through `handleOps`, so the gas accounting below is the
 ///         EntryPoint's own, not a mock's. Ports the phase-2 PoCs `PaymasterDrain.t.sol`
 ///         (T2-01) and adds the T2-01b / T2-02 regressions.

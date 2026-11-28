@@ -8,3 +8,7 @@ lcov.info
 # not part of the Docker context. Dockerfile.demo fetches the dependencies at their
 # repository-pinned commits instead.
 lib
+# Installed inside the image from the lockfile (see Dockerfile.demo).
+node_modules
+# Generated inside the image (see Dockerfile.demo).
+.trex

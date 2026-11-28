@@ -21,7 +21,7 @@
   <properties>
     <java.version>25</java.version>
     <spring-modulith.version>2.1.1</spring-modulith.version>
-    <web3j.version>6.0.0</web3j.version>
+    <web3j.version>6.1.0</web3j.version>
     <solanaj.version>1.28.0</solanaj.version>
     <daml-bindings.version>3.6.2</daml-bindings.version>
     <grpc.version>1.85.0</grpc.version>

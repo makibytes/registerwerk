@@ -131,7 +131,8 @@ listed here where it cannot be:
 | Tool | Single source | Other places to bump with it |
 |---|---|---|
 | Node 26.12.0 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:26.12.0-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `26.x` and need no change for a patch release) |
-| Foundry v1.8.5 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
+| Foundry v1.10.1 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
+| solc 0.8.39 | `solc_version` in `contracts/foundry.toml` | the compiler downloaded by `contracts/Dockerfile.demo` |
 | PostgreSQL 18.6 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
 | Trivy v0.76.0 | `.github/actions/trivy-image-scan` (every image scan and its SARIF upload) | none |
 | Kong 3.9.4 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `kong.image.tag` in the Helm `values.yaml` (the Kong subchart otherwise defaults to an old image), the two `kong config parse` jobs in `infra.yml` |
@@ -143,7 +144,10 @@ listed here where it cannot be:
 The contracts' Solidity libraries are git submodules under `contracts/lib/`. CI initialises only those
 (the `.github/actions/contract-libs` action) because `docs/_chaincache` is a private repository the
 workflow token cannot read. `contracts/Dockerfile.demo` fetches the same commits by hash, so its refs
-must move with the gitlinks.
+must move with the gitlinks. The Zama fhEVM library and `encrypted-types` are only published on npm;
+the same action installs them from `contracts/package-lock.json` (`npm ci` checks each tarball's
+sha512) and runs `contracts/tools/prepare-trex.mjs`, which generates the ERC-3643 sources that
+`@erc3643/` is remapped to. Locally: `cd contracts && npm ci && npm run prepare:trex`.
 
 ## Running the checks locally
 

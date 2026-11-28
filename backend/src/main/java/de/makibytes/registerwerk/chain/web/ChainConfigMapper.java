@@ -30,6 +30,8 @@ public interface ChainConfigMapper {
     @Mapping(target = "createdAt",       ignore = true)
     @Mapping(target = "updatedAt",       ignore = true)
     @Mapping(target = "enabled",         constant = "true")
+    // A new chain starts unconfirmed; only the step-up endpoint can set it.
+    @Mapping(target = "supportsAmsterdam", ignore = true)
     @Mapping(target = "fallbackRpcUrls", ignore = true)
     @Mapping(target = "fallbackRpcUrlList", ignore = true)
     @Mapping(target = "applicationId",   ignore = true)

@@ -142,6 +142,7 @@ public class AssetDeploymentService {
         validateDeploymentSupport(chain, standard);
         validateStarknetErc3525Gate(standard, network);
         ChainConfig chainConfig = resolveEnabledChainConfig(chain, network);
+        chainConfig.requireAmsterdam();
         // T3-19: one live attempt per (asset, chain). A second PENDING row used to start a second
         // factory call (orphan suite / "assetId already deployed" revert); a FAILED row may retry.
         if (assetDeploymentRepository.existsByAssetIdAndChainConfigIdAndDeploymentStatusIn(assetId,

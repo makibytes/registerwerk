@@ -1,4 +1,7 @@
-FROM ghcr.io/foundry-rs/foundry:v1.8.5 AS dependencies
+# The Zama fhEVM Solidity library and its `encrypted-types` dependency are only published on npm (their
+# git sources are no longer public), so they are installed from the committed lockfile, which pins each
+# tarball by its sha512 integrity hash.
+FROM ghcr.io/foundry-rs/foundry:v1.10.1 AS dependencies
 
 # A Docker build context contains the checked-out files, not the contents of uninitialized git
 # submodules. Fetch the exact commits recorded by this repository's gitlinks so a clean clone and
@@ -9,34 +12,36 @@ ARG FORGE_STD_REF=f3dae6e6ee381f25eb6a246f7da9b85c91a68219
 ARG OPENZEPPELIN_CONTRACTS_REF=cab19933c33c2ad1d4c7a84864a3601dddfd16f3
 ARG OPENZEPPELIN_CONTRACTS_UPGRADEABLE_REF=14f52c54d3a1eefbda3d4071efba24d3c1e07e8a
 ARG ERC3643_REF=a708758313f7589c6709c29d003f73b6db24663a
-# zama-ai/fhevm is a monorepo (the 0.14 line); only its `library-solidity` directory is imported, so only that
-# directory is unpacked below. `encrypted-types` supplies the euint*/ebool value types the library imports.
-ARG FHEVM_REF=309acbe070d572d2b74c70f1deaced36fc8f103c
-ARG ENCRYPTED_TYPES_REF=ccec4c48d05e361151f52bfc1eb4d57f60bcb187
 ARG ONCHAIN_ID_REF=0e681fbf40f7982be5f76f3bbb1f2995e28e40f8
 ADD --chmod=644 https://codeload.github.com/foundry-rs/forge-std/tar.gz/${FORGE_STD_REF} /tmp/forge-std.tar.gz
 ADD --chmod=644 https://codeload.github.com/OpenZeppelin/openzeppelin-contracts/tar.gz/${OPENZEPPELIN_CONTRACTS_REF} /tmp/openzeppelin-contracts.tar.gz
 ADD --chmod=644 https://codeload.github.com/OpenZeppelin/openzeppelin-contracts-upgradeable/tar.gz/${OPENZEPPELIN_CONTRACTS_UPGRADEABLE_REF} /tmp/openzeppelin-contracts-upgradeable.tar.gz
 ADD --chmod=644 https://codeload.github.com/ERC-3643/ERC-3643/tar.gz/${ERC3643_REF} /tmp/erc3643.tar.gz
-ADD --chmod=644 https://codeload.github.com/zama-ai/fhevm/tar.gz/${FHEVM_REF} /tmp/fhevm.tar.gz
-ADD --chmod=644 https://codeload.github.com/confidential-token-association/encrypted-types/tar.gz/${ENCRYPTED_TYPES_REF} /tmp/encrypted-types.tar.gz
 ADD --chmod=644 https://codeload.github.com/onchain-id/solidity/tar.gz/${ONCHAIN_ID_REF} /tmp/onchain-id.tar.gz
-RUN for dependency in forge-std openzeppelin-contracts openzeppelin-contracts-upgradeable erc3643 onchain-id encrypted-types; do \
+RUN for dependency in forge-std openzeppelin-contracts openzeppelin-contracts-upgradeable erc3643 onchain-id; do \
       mkdir -p "/tmp/dependencies/${dependency}"; \
       tar -xzf "/tmp/${dependency}.tar.gz" --strip-components=1 -C "/tmp/dependencies/${dependency}"; \
-    done \
- && mkdir -p /tmp/dependencies/fhevm \
- && tar -xzf /tmp/fhevm.tar.gz --strip-components=1 -C /tmp/dependencies/fhevm --wildcards '*/library-solidity/*' '*/LICENSE' \
- && test -f /tmp/dependencies/fhevm/library-solidity/lib/FHE.sol
+    done
 
-FROM ghcr.io/foundry-rs/foundry:v1.8.5
+# The npm-only packages (verified against the lockfile's integrity hashes) and the ERC-3643 copy with the
+# relaxed pragma that `@erc3643/` is remapped to.
+FROM node:26.12.0-alpine AS npm-dependencies
+WORKDIR /contracts
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY tools ./tools
+COPY --from=dependencies /tmp/dependencies/erc3643/contracts ./lib/erc3643/contracts
+RUN node tools/prepare-trex.mjs
 
-ADD --chmod=755 https://github.com/ethereum/solidity/releases/download/v0.8.30/solc-static-linux /home/foundry/.local/share/svm/0.8.30/solc-0.8.30
-ADD --chmod=755 https://github.com/ethereum/solidity/releases/download/v0.8.37/solc-static-linux /home/foundry/.local/share/svm/0.8.37/solc-0.8.37
+FROM ghcr.io/foundry-rs/foundry:v1.10.1
+
+ADD --chmod=755 https://github.com/ethereum/solidity/releases/download/v0.8.39/solc-static-linux /home/foundry/.local/share/svm/0.8.39/solc-0.8.39
 
 WORKDIR /contracts
 COPY . .
 COPY --from=dependencies /tmp/dependencies ./lib
+COPY --from=npm-dependencies /contracts/node_modules ./node_modules
+COPY --from=npm-dependencies /contracts/.trex ./.trex
 
 # The runtime Foundry image intentionally does not bundle every solc release. Resolve and cache
 # the repository's pinned compiler while the image is built, so demo startup itself is offline

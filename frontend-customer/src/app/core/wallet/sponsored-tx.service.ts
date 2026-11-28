@@ -27,6 +27,7 @@ import { environment } from '../../../environments/environment';
  * margin; the old 80k would silently fail to book the spend), and validation needs ~100-120k. Unused
  * verification gas is refunded; unused postOp gas only costs the EntryPoint's 10% penalty.
  */
+const ENTRY_POINT_VERSION = '0.9';
 const PAYMASTER_VERIFICATION_GAS = 200_000n;
 const PAYMASTER_POST_OP_GAS = 200_000n;
 /**
@@ -118,8 +119,9 @@ export class SponsoredTxService {
       },
     } as unknown as PrivateKeyAccount;
 
-    // EIP-7702 preserves the EOA address used by registry and compliance lookups.
-    const account = await toSimple7702SmartAccount({ client: publicClient, owner });
+    // EIP-7702 preserves the EOA address used by registry and compliance lookups. The entry point
+    // version must match the one EwpgPaymaster is deployed against (see DeployLiquidityDapps).
+    const account = await toSimple7702SmartAccount({ client: publicClient, owner, entryPoint: ENTRY_POINT_VERSION });
     const bundlerClient = createBundlerClient({
       account,
       client: publicClient,

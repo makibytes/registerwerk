@@ -15,7 +15,7 @@ import "./interfaces/IPermissionOracle.sol";
 ///         verified Registerwerk customers, funded per policy by the operator or by an issuer
 ///         (see `docs/platform/account-abstraction.md`).
 ///
-/// @dev Deployed against EntryPoint v0.8 (`ERC4337Utils.ENTRYPOINT_V08`) — chosen for native
+/// @dev Deployed against EntryPoint v0.9 (`ERC4337Utils.ENTRYPOINT_V09`), which has native
 ///      EIP-7702 support. Because a 7702-delegated EOA keeps its original address,
 ///      `userOp.sender` *is* the customer's Registerwerk member-wallet address, so the
 ///      membership + KYC check below reads directly off `PermissionOracle` for that address.
@@ -36,7 +36,7 @@ import "./interfaces/IPermissionOracle.sol";
 ///      `orgOf(sender)`, so fresh wallets of one org cannot multiply the cap). {postOp}
 ///      never reverts: it books `min(maxCost, actualGasCost + (postOpGasLimit +
 ///      POST_OP_OVERHEAD_GAS) × feePerGas)` — an upper bound on what the EntryPoint really
-///      debits, since v0.7/v0.8 hand postOp the cost *before* postOp's own gas and the
+///      debits, since the EntryPoint hands postOp the cost *before* postOp's own gas and postOp's
 ///      unused-gas penalty are added — and refunds the rest of the reservation. The books
 ///      therefore never exceed the real EntryPoint deposit ({depositSurplus} ≥ 0).
 ///
@@ -403,8 +403,9 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
         view
         returns (bytes32 policyId, uint256 validationData)
     {
-        // Sliced directly (not ERC4337Utils.paymasterData) — EntryPoint v0.8 has no
-        // paymaster-signature suffix, and our 65 signature bytes must never be mistaken for one.
+        // Sliced directly (not ERC4337Utils.paymasterData): the voucher signature lives inside
+        // paymasterData and is covered by the userOpHash. EntryPoint v0.9's optional paymaster-signature
+        // suffix is not used, and an appended suffix fails the exact-length check in parsePaymasterData.
         if (userOp.paymasterAndData.length < 52) revert InvalidPaymasterData();
         (bytes32 p, uint48 validUntil, uint48 validAfter, uint128 cap, bytes calldata sig) =
             parsePaymasterData(userOp.paymasterAndData[52:]);

@@ -50,10 +50,8 @@ import "../src/settlement/DvpSettlement.sol";
 ///         the `marketplace` backend module before they are usable end to end.
 ///
 ///         For {EwpgRepoFacility} and {EwpgPaymaster} — the exit-liquidity and sponsored-
-///         transaction dApps — see the separate `script/DeployLiquidityDapps.s.sol`: both
-///         are pragma ^0.8.36 (untainted by the erc3643 lib's exact `=0.8.30` pin used
-///         here), so they cannot share a compilation unit with this file — see that
-///         script's own NatSpec for why.
+///         transaction dApps — see the separate `script/DeployLiquidityDapps.s.sol`, which
+///         does not need the ERC-3643 suite this script builds on.
 contract DeployExampleDapps is Script {
     function run() external {
         uint256 deployerKey = vm.envUint("REGISTRY_WALLET_PRIVATE_KEY");

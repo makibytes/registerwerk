@@ -316,7 +316,7 @@ tests, and a `README`. They are examples rather than approved product templates,
 | Contracts | `contracts/src/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility,MockStablecoin}.sol`, `contracts/src/settlement/DvpSettlement.sol` |
 | Tests | `contracts/test/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility}.t.sol`, `contracts/test/settlement/DvpSettlementTest.t.sol` |
 | T-REX bootstrap helper | `contracts/test/helpers/TrexSuiteDeployer.sol` — the full T-REX + ONCHAINID bring-up (implementation authority, identity factory, compliance module) reused by the bond desk's test and deploy script |
-| Deploy scripts | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, plus `EwpgPaymaster` — kept in a separate script since both are pragma `^0.8.36` and can't share a compilation unit with the erc3643-dependent contracts above; see that script's own NatSpec) |
+| Deploy scripts | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, plus `EwpgPaymaster` — kept in a separate script because neither needs the ERC-3643 suite) |
 | Manifests | `backend/src/main/resources/demo/dapps/{boardroom,bond-desk,repo-facility}.manifest.json` — also read directly by the demo data seeder (`registerwerk.seed-demo-data=true`), which publishes all three as live marketplace listings with real, independently-verifiable signatures |
 | Guides | `examples/dapps/{boardroom,bond-desk,repo-facility}/README.md` |
 

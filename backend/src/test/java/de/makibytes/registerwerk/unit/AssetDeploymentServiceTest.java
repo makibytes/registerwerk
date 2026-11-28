@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentService;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentCompletionWriter;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -133,6 +135,8 @@ class AssetDeploymentServiceTest {
                             ? ChainConfig.ChainType.SOLANA : ChainConfig.ChainType.EVM);
                     config.setNetworkType(ChainConfig.NetworkType.TESTNET);
                     config.setEnabled(true);
+                    // Only meaningful for EVM chains; the non-EVM tests prove the gate ignores them.
+                    config.setSupportsAmsterdam(config.getChainType() == ChainConfig.ChainType.EVM);
                     return List.of(config);
                 });
         lenient().when(walletSigner.chainAddressForWallet(any())).thenReturn("configured-owner");
@@ -230,7 +234,35 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should still allow standard ERC-20 deployments on newly added L2 chains")
+    @DisplayName("deploy refuses an EVM chain that is not confirmed to run Glamsterdam, before writing anything")
+    void deploy_refusesEvmChainWithoutAmsterdamSupport() {
+        UUID assetId = UUID.randomUUID();
+        Asset asset = new Asset();
+        asset.setId(assetId);
+        asset.setTokenStandard(TokenStandard.ERC20);
+        when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+        when(chainConfigRepository.findByIdentifierStartingWith("ARBITRUM_")).thenAnswer(invocation -> {
+            ChainConfig config = new ChainConfig();
+            config.setId(UUID.randomUUID());
+            config.setIdentifier("ARBITRUM_SEPOLIA");
+            config.setChainType(ChainConfig.ChainType.EVM);
+            config.setNetworkType(ChainConfig.NetworkType.TESTNET);
+            config.setEnabled(true);
+            return List.of(config);
+        });
+
+        assertThatThrownBy(() -> assetDeploymentService.deploy(
+                assetId, Chain.ARBITRUM, Network.TESTNET, UUID.randomUUID()))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("ARBITRUM_SEPOLIA")
+                .hasMessageContaining("Glamsterdam");
+
+        verify(assetDeploymentRepository, never()).save(any());
+        verifyNoInteractions(tokenDeploymentPort);
+    }
+
+    @Test
+    @DisplayName("deploy should still allow standard ERC-20 deployments on L2 chains confirmed for Glamsterdam")
     void deploy_shouldAllowStandardDeploymentsOnNewL2Chains() {
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();

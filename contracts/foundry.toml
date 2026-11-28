@@ -3,18 +3,22 @@ src = "src"
 out = "out"
 test = "test"
 script = "script"
-libs = ["lib"]
+libs = ["lib", "node_modules"]
 # Registerwerk targets Glamsterdam-era EVM chains only (Ethereum's Glamsterdam upgrade = the
 # "Amsterdam" execution-layer fork in solc/forge) and is NOT compatible with pre-Glamsterdam chains:
 #   * EIP-7954 raises the contract-size limits to 64 KiB runtime / 128 KiB initcode;
 #   * EIP-8037 / EIP-8038 reprice state: a new storage slot costs ~110k gas (was 22k), every byte of
 #     deployed code 1,530 gas (was 200), a new account ~196k; STORAGE_WRITE is 10,000 and a cold
 #     account access 3,000. Gas budgets in the tests and in the backend/frontend were re-derived for it.
-# solc 0.8.37 only offers "amsterdam" as an experimental target (hence `experimental = true`, which
+# solc 0.8.39 only offers "amsterdam" as an experimental target (hence `experimental = true`, which
 # forge >= 1.8.5 passes to solc); forge's revm applies the Amsterdam gas schedule when it is set.
 # Pinned explicitly rather than left to the toolchain default, so it cannot drift silently.
 evm_version = "amsterdam"
 experimental = true
+# One compiler for everything. The ERC-3643 sources pin 0.8.30 exactly, so `@erc3643/` is remapped to the
+# generated copy with a relaxed pragma: run `npm run prepare:trex` (in contracts/) once after cloning
+# and after every bump of the lib/erc3643 submodule.
+solc_version = "0.8.39"
 # Required for EwpgPasskeyAccount (WebAuthn/P256 signature parsing hits "stack too deep"
 # without it) — matches the vendored openzeppelin-contracts lib's own default settings.
 optimizer = true
@@ -23,17 +27,15 @@ remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
     "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
     "forge-std/=lib/forge-std/src/",
-    "@erc3643/=lib/erc3643/contracts/",
+    "@erc3643/=.trex/contracts/",
     "@onchain-id/solidity/=lib/onchain-id/",
-    "@fhevm/solidity/=lib/fhevm/library-solidity/",
-    "encrypted-types/=lib/encrypted-types/",
-    # eth-infinitism/account-abstraction v0.8.0 (GPL-3.0 / MIT): a pinned submodule used ONLY by
+    "@fhevm/solidity/=node_modules/@fhevm/solidity/",
+    "encrypted-types/=node_modules/encrypted-types/",
+    # eth-infinitism/account-abstraction v0.9.0 (GPL-3.0 / MIT): a pinned submodule used ONLY by
     # test/ecosystem/EwpgPaymaster.t.sol to instantiate the real EntryPoint; nothing in src/ or script/
-    # imports it, so it is never deployed or shipped with the repo's own (proprietary) sources.
-    # Deliberately NOT on v0.9.0 although that is the newest release: the paymaster, the backend's
-    # voucher service (requiredPrefund) and the deploy script target the canonical EntryPoint v0.8
-    # singleton, and the test must exercise the code that runs there. Moving to v0.9 (ABI-compatible,
-    # adds paymasterSignature) is a product decision that also needs a v0.9 bundler.
+    # imports it, so it is never deployed or shipped with the repo's own (proprietary) sources. The
+    # paymaster, the deploy script and the customer portal target the canonical EntryPoint v0.9
+    # singleton, and the test must exercise the code that runs there.
     "@account-abstraction/contracts/=lib/account-abstraction/contracts/"
 ]
 fs_permissions = [

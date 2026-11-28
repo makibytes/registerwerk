@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.36;
 
-// Zama FHEVM (@fhevm/solidity 0.14, vendored as the `lib/fhevm` submodule).
+// Zama FHEVM (@fhevm/solidity from npm, pinned by contracts/package-lock.json).
 import {FHE, euint64, ebool, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.chain.api;
 
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.Arrays;
@@ -144,6 +145,11 @@ public class ChainConfig {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** Operator-confirmed: this EVM chain runs the Glamsterdam (Amsterdam) rules the registry's contracts are
+     *  compiled for. Meaningless for non-EVM chains. See {@link #requireAmsterdam()}. */
+    @Column(name = "supports_amsterdam", nullable = false)
+    private boolean supportsAmsterdam;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -156,6 +162,22 @@ public class ChainConfig {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Refuses contract deployment to an EVM chain that has not been confirmed to run Glamsterdam: the
+     * registry's bytecode relies on EIP-7954's 64 KiB code limit and its gas budgets on EIP-8037/8038.
+     * Non-EVM chains are not affected.
+     *
+     * @throws InvalidStateTransitionException (HTTP 409) for an unconfirmed EVM chain
+     */
+    public void requireAmsterdam() {
+        if (chainType == ChainType.EVM && !supportsAmsterdam) {
+            throw new InvalidStateTransitionException("Chain " + identifier + " is not confirmed to run the "
+                    + "Glamsterdam (Amsterdam) EVM rules this registry's contracts are built for. Once the "
+                    + "network has activated Glamsterdam, a registry administrator can confirm it on the chain "
+                    + "configuration page.");
+        }
+    }
 
     /**
      * Returns fallback RPC URLs as a parsed list. Never null.
@@ -229,6 +251,9 @@ public class ChainConfig {
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+
+    public boolean isSupportsAmsterdam() { return supportsAmsterdam; }
+    public void setSupportsAmsterdam(boolean supportsAmsterdam) { this.supportsAmsterdam = supportsAmsterdam; }
 
     public FinalityModel getFinalityModel() { return finalityModel; }
     public void setFinalityModel(FinalityModel finalityModel) { this.finalityModel = finalityModel; }

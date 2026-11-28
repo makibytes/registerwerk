@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
-// Zama FHEVM — Fully Homomorphic Encryption for EVM (@fhevm/solidity 0.14, the zama-ai/fhevm monorepo's
-// `library-solidity`, vendored as the `lib/fhevm` submodule; the encrypted types come from `lib/encrypted-types`).
+// Zama FHEVM — Fully Homomorphic Encryption for EVM (@fhevm/solidity and encrypted-types, installed from
+// npm and pinned by contracts/package-lock.json).
 import {FHE, euint64, ebool, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {CoprocessorConfig} from "@fhevm/solidity/lib/Impl.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
@@ -15,8 +15,7 @@ import "../documents/EwpgDocumentManagement.sol";
  * Implements the ERC-7984 "Confidential Fungible Token" interface as
  * standardised by OpenZeppelin's confidential-contracts suite
  * (https://docs.openzeppelin.com/confidential-contracts/token) and backed by
- * Zama's FHEVM (the `FHE` library of fhevm-solidity 0.14, vendored under
- * `lib/fhevm/library-solidity` from the zama-ai/fhevm monorepo). Balances, allowances and transfer
+ * Zama's FHEVM (the `FHE` library of the npm package fhevm/solidity). Balances, allowances and transfer
  * amounts are stored as euint64 ciphertexts — neither validators, indexers
  * nor block explorers can read cleartext values.
  *

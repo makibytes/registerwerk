@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-170 annotated routes, 135 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+171 annotated routes, 136 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -108,6 +108,7 @@ Columns:
 | `POST /api/v1/admin/chains/{chainId}/nodes/{nodeId}/exclusive` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.setExclusive` |
 | `POST /api/v1/admin/chains/{chainId}/nodes/genesis-pin/reset` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.resetGenesisPin` |
 | `PUT /api/v1/admin/chains/{chainId}/nodes/{nodeId}` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.updateNode` |
+| `PUT /api/v1/admin/chains/{id}/amsterdam-support` | `CHAIN_AMSTERDAM_SUPPORT` | 10 | no | n/a | REGISTRY_ADMIN | `ChainConfigController.setAmsterdamSupport` |
 
 ## corporateactions
 

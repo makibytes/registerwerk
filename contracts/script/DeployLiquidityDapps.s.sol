@@ -14,12 +14,8 @@ import "../src/examples/MockStablecoin.sol";
 ///         and {EwpgPaymaster} (sponsored ERC-4337 transactions) against an already-deployed
 ///         ecosystem (see `script/DeployEcosystem.s.sol`).
 ///
-///         Kept in its own script, separate from `script/DeployExampleDapps.s.sol`: both
-///         contracts here are pragma ^0.8.36 with no erc3643 dependency, while
-///         `DeployExampleDapps.s.sol` imports `IERC3643`, which the vendored erc3643 lib
-///         pins to an *exact* `=0.8.30` — incompatible with `^0.8.36` in a single
-///         compilation unit. Sharing one script file across both taint classes fails to
-///         compile; see `contracts/foundry.toml`/CI for the same split applied elsewhere.
+///         Kept separate from `script/DeployExampleDapps.s.sol`: these two need no ERC-3643
+///         suite, so they can be (re)deployed against an ecosystem on their own.
 ///
 ///         Reads REGISTRY_WALLET_PRIVATE_KEY and PERMISSION_ORACLE_ADDRESS (required).
 ///         Optional overrides:
@@ -36,8 +32,8 @@ import "../src/examples/MockStablecoin.sol";
 ///                                        are the only ones with safety-valve/stake reach,
 ///                                        see EwpgPaymaster.operatorOrg)
 ///           PAYMASTER_ENTRYPOINT        (address, default the canonical ERC-4337
-///                                        EntryPoint v0.8 singleton,
-///                                        `ERC4337Utils.ENTRYPOINT_V08`)
+///                                        EntryPoint v0.9 singleton,
+///                                        `ERC4337Utils.ENTRYPOINT_V09`)
 ///           PAYMASTER_STAKE_WEI         (default 0 = skip; when > 0, stakes that amount in
 ///                                        the EntryPoint via `paymaster.addStake` — needs
 ///                                        `paymaster.configure` on the paymaster's operator org
@@ -82,7 +78,7 @@ contract DeployLiquidityDapps is Script {
         EwpgRepoFacility repoFacility = new EwpgRepoFacility(oracle, IERC20(paymentToken), facilityOrg);
 
         // Sponsored (ERC-4337) transactions: operator- or issuer-funded gas policies.
-        address entryPointAddress = vm.envOr("PAYMASTER_ENTRYPOINT", address(ERC4337Utils.ENTRYPOINT_V08));
+        address entryPointAddress = vm.envOr("PAYMASTER_ENTRYPOINT", address(ERC4337Utils.ENTRYPOINT_V09));
         address paymasterOrg = vm.envOr("PAYMASTER_OPERATOR_ORG", oracle.orgOf(vm.addr(deployerKey)));
         EwpgPaymaster paymaster = new EwpgPaymaster(oracle, IEntryPoint(entryPointAddress), paymasterOrg);
 

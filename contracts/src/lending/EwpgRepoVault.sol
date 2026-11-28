@@ -59,7 +59,8 @@ contract EwpgRepoVault is ERC4626, RegisterwerkGated, ReentrancyGuardTransient {
 
     /// @notice Minimum {timelock} outside the local development chain.
     uint256 public constant MIN_TIMELOCK = 1 days;
-    /// @notice Anvil / Foundry default chain id — the only chain allowed a shorter timelock.
+    /// @notice Anvil / Foundry default chain id — the only chain allowed a shorter timelock. The demo stack's anvil
+    ///         runs with Sepolia's chain id, so it deliberately gets the full minimum.
     uint256 private constant LOCAL_DEV_CHAIN_ID = 31337;
 
     /// @notice The only factory whose markets this vault may allocate into.

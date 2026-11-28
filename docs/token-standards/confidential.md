@@ -38,7 +38,7 @@ deployed via `contracts/src/factory/EwpgConfidentialFactory.sol`.
 
 Zama's fhEVM coprocessor runs on **Ethereum and Base** (per Zama's own "fhEVM Coprocessor" product
 announcement) — plus **Sepolia today** as the fully-configured testnet (the real ACL/FHEVMExecutor/
-KMSVerifier addresses are in `ZamaConfig.sol` of `contracts/lib/fhevm/library-solidity/config/`, and
+KMSVerifier addresses are in `ZamaConfig.sol` of `contracts/node_modules/@fhevm/solidity/config/`, and
 the same real Sepolia addresses are bundled in `@zama-fhe/relayer-sdk` as `SepoliaConfig`). Zama's own
 Ethereum **mainnet** addresses were still being finalised at the time of writing (targeted Q3
 2026) and are governance-upgradeable even once live.

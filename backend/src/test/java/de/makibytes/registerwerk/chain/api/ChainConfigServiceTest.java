@@ -11,6 +11,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -83,5 +86,32 @@ class ChainConfigServiceTest {
         ChainConfig updated = service.update(chainId, patch);
 
         assertThat(updated.getFinalityModel()).isEqualTo(ChainConfig.FinalityModel.INSTANT);
+    }
+
+    @Test
+    @DisplayName("a PATCH never changes the Glamsterdam confirmation; only the step-up command does")
+    void update_neverResetsAmsterdamSupport() {
+        ChainConfig existing = existingTagBasedChain();
+        existing.setSupportsAmsterdam(true);
+        when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(existing));
+        when(chainConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        ChainConfig patch = new ChainConfig();
+        patch.setFinalityModel(null);
+        patch.setDisplayName("Renamed");
+
+        assertThat(service.update(chainId, patch).isSupportsAmsterdam()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Glamsterdam support is refused for non-EVM chains")
+    void setAmsterdamSupport_refusesNonEvmChain() {
+        ChainConfig solana = existingTagBasedChain();
+        solana.setChainType(ChainConfig.ChainType.SOLANA);
+        when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(solana));
+
+        assertThatThrownBy(() -> service.setAmsterdamSupport(chainId, true, UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(chainConfigRepository, never()).save(any());
     }
 }

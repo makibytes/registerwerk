@@ -46,10 +46,8 @@ EwpgComplianceModule(complianceAddress).setNomineePool(collateralToken, address(
 ## Deploying
 
 ```bash
-# EwpgRepoFacility and EwpgPaymaster are pragma ^0.8.36 with no erc3643 dependency, so they
-# ship in their own script — see DeployLiquidityDapps.s.sol's NatSpec for why they can't
-# share a compilation unit with DeployExampleDapps.s.sol (which pins erc3643's IERC3643,
-# exact-versioned =0.8.30, incompatible with ^0.8.36 in one file).
+# EwpgRepoFacility and EwpgPaymaster need no ERC-3643 suite, so they ship in their own script and
+# can be deployed against an ecosystem on their own.
 REGISTRY_WALLET_PRIVATE_KEY=0x... \
   PERMISSION_ORACLE_ADDRESS=0x... \
   forge script script/DeployLiquidityDapps.s.sol --rpc-url <rpc> --broadcast

@@ -60,9 +60,10 @@ class GraphNodeReorgIT {
     // container's own network interface (not just its loopback) accepts connections, which is
     // what lets Testcontainers reach it via the mapped host port.
     @Container
-    static GenericContainer<?> anvil = new GenericContainer<>("ghcr.io/foundry-rs/foundry:v1.8.5")
+    static GenericContainer<?> anvil = new GenericContainer<>("ghcr.io/foundry-rs/foundry:v1.10.1")
             .withCreateContainerCmdModifier(cmd -> cmd.withEntrypoint("anvil"))
-            .withCommand("--host", "0.0.0.0", "--chain-id", "11155111")
+            .withCommand("--host", "0.0.0.0", "--chain-id", "11155111",
+                    "--hardfork", "amsterdam", "--gas-limit", "200000000")
             .withExposedPorts(8545)
             .waitingFor(Wait.forLogMessage(".*Listening on.*\\n", 1));
 

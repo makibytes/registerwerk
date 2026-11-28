@@ -38,7 +38,7 @@ services:
   # Port 8545 remains private to the Compose network. The host uses 48545 by default so this
   # disposable node cannot collide with a real node listening on the conventional port.
   anvil:
-    image: ghcr.io/foundry-rs/foundry:v1.8.5
+    image: ghcr.io/foundry-rs/foundry:v1.10.1
     logging: *default-logging
     entrypoint: ["anvil"]
     command:

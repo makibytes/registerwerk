@@ -50,7 +50,7 @@ The UI does not create or operate `EwpgPasskeyAccount` instances.
 ## `EwpgPaymaster` — sponsored transactions
 
 `contracts/src/ecosystem/EwpgPaymaster.sol` is an ERC-4337 **verifying paymaster** (against
-EntryPoint v0.8, for native EIP-7702 support) that sponsors gas for verified Registerwerk
+EntryPoint v0.9, with native EIP-7702 support) that sponsors gas for verified Registerwerk
 customers.
 
 **Vouchers.** A UserOperation is only sponsored if it carries a voucher signed by the
@@ -116,7 +116,7 @@ under `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). The on
   sender org's cap against spent + reserved + `maxCost`. The cap is keyed by `orgOf(sender)`,
   so fresh wallets of one org cannot multiply it.
 - `postOp` never reverts. It books `min(maxCost, actualGasCost + (postOpGasLimit + 10,000) ×
-  feePerGas)` and refunds the rest of the reservation. EntryPoint v0.7/v0.8 hand `postOp` the
+  feePerGas)` and refunds the rest of the reservation. The EntryPoint hands `postOp` the
   cost *before* postOp's own gas and the unused-gas penalty are added, so booking only
   `actualGasCost` would let the books drift above the real deposit. The booked amount is an
   upper bound; the small difference stays in the deposit as surplus.
@@ -155,15 +155,15 @@ deactivated in the database but still active on chain. `GET /gas-sponsorship/vou
 returns the address each policy must register as its signer.
 
 - Deploy script: `contracts/script/DeployLiquidityDapps.s.sol` deploys `EwpgPaymaster` with
-  EntryPoint `ERC4337Utils.ENTRYPOINT_V08` alongside `EwpgRepoFacility`.
+  EntryPoint `ERC4337Utils.ENTRYPOINT_V09` alongside `EwpgRepoFacility`.
 - Demo data: `EcosystemDemoDataSeeder` seeds three `GasSponsorshipPolicy` rows — Meridian
   Capital's own issuer-level default (`ISSUER` sponsor), Aurora Finance's issuer default funded
   by the operator instead (`OPERATOR` sponsor, showcasing the other sponsor type), and a
   deployment-level override on Meridian's flagship Green Bond deployment (`OPERATOR`,
   demonstrating override-over-default precedence).
 - Tests: `contracts/test/ecosystem/EwpgPaymaster.t.sol` runs every sponsored path through
-  the **real EntryPoint v0.8.0** `handleOps` (test-only, the pinned git
-  submodule `contracts/lib/account-abstraction` at tag v0.8.0; GPL-3.0, never imported by `src/` or `script/`), including regressions for the drain scenarios listed under rollout below.
+  the **real EntryPoint v0.9.0** `handleOps` (test-only, the pinned git
+  submodule `contracts/lib/account-abstraction` at tag v0.9.0; GPL-3.0, never imported by `src/` or `script/`), including regressions for the drain scenarios listed under rollout below.
   `backend/.../asset/internal/GasSponsorshipVoucherServiceTest.java` and
   `unit/GasSponsorshipVoucherDigestTest.java` pin the Java digest to the Solidity one with a
   shared test vector.

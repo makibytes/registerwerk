@@ -964,6 +964,8 @@ export interface ChainConfig {
   avgBlockSeconds?: number;
   finalitySource: FinalitySource;
   enabled: boolean;
+  /** EVM only: confirmed to run the Glamsterdam rules; deployment is refused otherwise. */
+  supportsAmsterdam: boolean;
 }
 
 export interface RegistryOverviewSummary {

@@ -1,0 +1,13 @@
+{
+  "name": "registerwerk-contracts",
+  "private": true,
+  "description": "Solidity dependencies that are only published on npm (the Zama fhEVM sources are not on a public git remote). Everything else is a pinned git submodule under lib/.",
+  "dependencies": {
+    "@fhevm/solidity": "0.13.4",
+    "encrypted-types": "0.0.4"
+  },
+  "scripts": {
+    "prepare:trex": "node tools/prepare-trex.mjs",
+    "test:tools": "node --test tools/*.test.mjs"
+  }
+}

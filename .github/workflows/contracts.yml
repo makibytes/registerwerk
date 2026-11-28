@@ -52,6 +52,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Test the ERC-3643 source generator
+        run: node --test contracts/tools/prepare-trex.test.mjs
       - name: Test the contract-size checker
         run: node scripts/check-contract-sizes.test.mjs
       - name: Enforce deployable contract sizes
@@ -59,24 +61,15 @@ jobs:
 
       # `forge coverage` compiles unoptimised and instruments the code, which breaks the build on
       # "stack too deep" unless `--ir-minimum` is passed (Foundry's own remedy). That build changes gas
-      # and call behaviour, so 11 tests that pass under `forge test` above fail only here: the
-      # ERC-4337 paymaster validation-gas tests (AA33), two NAV-oracle `expectRevert` call-order tests
+      # and call behaviour, so these tests, which pass under `forge test` above, fail only here: the
+      # ERC-4337 paymaster validation-gas tests (AA3x), two NAV-oracle `expectRevert` call-order tests
       # and one timestamp-stub test. They are excluded from this run only, by exact name (forge matches
       # filters against the full signature, hence the trailing `\(`); every other test still has to pass
       # for the report to be produced.
-      #
-      # The report is compiled for Osaka, not Amsterdam: `forge coverage --ir-minimum` (Foundry 1.8.5)
-      # does not carry `experimental = true` into its own solc settings, so with `evm_version =
-      # "amsterdam"` it dies with "EVM version 'amsterdam' is experimental and can only be used with
-      # the 'settings.experimental' option enabled". Coverage only needs line hits; the Amsterdam
-      # gas schedule is exercised by `forge test` above.
       - name: Coverage report
-        env:
-          FOUNDRY_EVM_VERSION: osaka
-          FOUNDRY_EXPERIMENTAL: "false"
         run: >-
           forge coverage --ir-minimum --report lcov --report-file lcov.info
-          --no-match-test '^(test_bundle_cannotOverspendPolicy|test_constructor_deploysWhenMinedAfterTheScriptTimestamp|test_expiredVoucher_rejected|test_honestOp_bookedChargeCoversRealDepositDelta|test_orgCap_isSharedAcrossWalletsOfOneOrg|test_org_withoutValidKycClaim_isNotSponsored|test_pushPrice_oldMarksAreForgottenOnlyAfterMoreThanOneWindow|test_pushPrice_skippedWindowDoesNotResetTheBand|test_voucherForAnotherSender_failsSignature|test_voucherFromWrongSigner_failsSignature|test_voucherGasFieldsAreSigned)\('
+          --no-match-test '^(test_bundle_cannotOverspendPolicy|test_firstSponsorshipOfAnOrg_fitsInTheMinimumPostOpGas|test_constructor_deploysWhenMinedAfterTheScriptTimestamp|test_expiredVoucher_rejected|test_honestOp_bookedChargeCoversRealDepositDelta|test_orgCap_isSharedAcrossWalletsOfOneOrg|test_org_withoutValidKycClaim_isNotSponsored|test_pushPrice_oldMarksAreForgottenOnlyAfterMoreThanOneWindow|test_pushPrice_skippedWindowDoesNotResetTheBand|test_voucherForAnotherSender_failsSignature|test_voucherFromWrongSigner_failsSignature|test_voucherGasFieldsAreSigned)\('
         working-directory: contracts
 
       - name: Upload coverage to Codecov
@@ -116,7 +109,7 @@ jobs:
         run: >-
           slither .
           --exclude-informational
-          --filter-paths "lib/"
+          --filter-paths "lib/|\.trex/|node_modules/"
           --fail-high
           --sarif "$GITHUB_WORKSPACE/slither.sarif"
 
