@@ -1,7 +1,7 @@
 {{- if .Values.zamaRelayer.enabled }}
 {{- $ctx := dict "context" . "component" "zama-relayer" }}
 # Compose gates this service behind `profiles: [confidential]` — opt-in even in the local/demo
-# stack (docker-compose.yml) because it needs a real OPERATOR_DECRYPT_PRIVATE_KEY registered as a
+# stack (docker-compose.yml) because it needs a real operator decrypt key registered as a
 # viewer on whatever confidential token it reconciles, which most environments won't have set up.
 # zamaRelayer.enabled: false mirrors that same opt-in default here — nothing in this Deployment
 # renders unless a cluster operator deliberately turns it on.
@@ -56,19 +56,28 @@ spec:
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
-            # OPERATOR_DECRYPT_PRIVATE_KEY and RELAYER_API_KEY are real secrets (a viewer-only
+            # The operator decrypt key and RELAYER_API_KEY are real secrets (a viewer-only
             # signing key and a shared bearer credential respectively) — never values.yaml
-            # plaintext. Both must exist in .Values.zamaRelayer.existingSecret; see
+            # plaintext. RELAYER_API_KEY must exist in .Values.zamaRelayer.existingSecret; see
             # templates/secret.yaml for the `kubectl create secret` command. RELAYER_API_KEY here
             # must be the SAME value as the backend Deployment's REGISTERWERK_ZAMA_RELAYER_API_KEY
             # (also read from this same Secret, see templates/deployment.yaml) — every /v1/* caller
             # must present it (zama-relayer/src auth.ts), so a mismatch fails every backend call
             # to this relayer with 401, not a startup crash.
-            - name: OPERATOR_DECRYPT_PRIVATE_KEY
+            # The viewer key only ever as the envelope-encrypted pair; both keys may be absent, which
+            # leaves operator decrypt switched off.
+            - name: OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.zamaRelayer.existingSecret }}
-                  key: OPERATOR_DECRYPT_PRIVATE_KEY
+                  key: OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED
+                  optional: true
+            - name: RELAYER_KEK_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.zamaRelayer.existingSecret }}
+                  key: RELAYER_KEK_MASTER_KEY
+                  optional: true
             - name: RELAYER_API_KEY
               valueFrom:
                 secretKeyRef:

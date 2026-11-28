@@ -15,7 +15,7 @@ the `amsterdam` EVM version and are not kept compatible with pre-Glamsterdam cha
 
 | EIP | Change | Effect on Registerwerk |
 |---|---|---|
-| [7954](https://eips.ethereum.org/EIPS/eip-7954) | Contract code up to 64 KiB (was 24 KiB), initcode up to 128 KiB (was 48 KiB) | Removes the last size exemption (`EwpgConfidentialFactory`, 27 KB). See [Contract size](#contract-size). |
+| [7954](https://eips.ethereum.org/EIPS/eip-7954) | Contract code up to 64 KiB (was 24 KiB), initcode up to 128 KiB (was 48 KiB) | Removes the last size exemption (`EwpgConfidentialFactory`). See [Contract size](#contract-size). |
 | [8037](https://eips.ethereum.org/EIPS/eip-8037) | State creation is priced per byte (`CPSB` = 1,530 gas) and metered in its own gas dimension | **The most important change.** A new storage slot costs ~110k gas (was 22k), a deployed code byte 1,530 gas (was 200), a new account ~196k. See [Gas](#gas). |
 | [8038](https://eips.ethereum.org/EIPS/eip-8038) | Cold account access 3,000 (was 2,600); a storage write costs 10,000 on top of the access (was 2,800) | Updating an existing slot costs ~12.1k (was ~5k). `EXTCODESIZE`/`EXTCODECOPY` cost more. |
 | [2780](https://eips.ethereum.org/EIPS/eip-2780) | Resource-based intrinsic transaction gas | `forge script` under-estimates small calls (see [Tooling](#tooling)). |
@@ -35,7 +35,7 @@ the `amsterdam` EVM version and are not kept compatible with pre-Glamsterdam cha
 
 **EIP-7954 makes size a non-issue below 64 KiB, but not a free lunch.**
 
-- `EwpgConfidentialFactory` embeds the creation code of both confidential tokens (29,728 bytes). It was
+- `EwpgConfidentialFactory` embeds the creation code of both confidential tokens (40,082 bytes). It was
   the one contract over the old limit and an entry in the size gate's exemption list. It is now
   deployable as is and the exemption is gone. `scripts/check-contract-sizes.mjs` enforces the new limits
   (65,536 / 131,072 bytes) and prints what the largest contracts cost to deploy.
@@ -44,7 +44,10 @@ the `amsterdam` EVM version and are not kept compatible with pre-Glamsterdam cha
   byte costs 1,530 gas whether it lives in one contract or six, would save only one account creation
   per merged module.
 - Size now translates directly into deployment cost: `(120 + bytes) × 1,530` gas. A 10 KB token costs
-  ~15.5M gas to deploy, the largest contract (`EwpgConfidentialFactory`) ~45.7M.
+  ~15.5M gas to deploy, the largest contract (`EwpgConfidentialFactory`) ~61.5M. That is above the 60M
+  block gas limit mainnet had on 2026-11-28 (Sepolia: ~200M). `script/DeployConfidentialFactory.s.sol`
+  deploys it once per chain; before doing so on a chain with a limit below ~65M, either wait for a
+  higher limit or split the factory into one deployer module per token, as `AssetTokenFactory` is.
 
 ## Transaction gas limits
 

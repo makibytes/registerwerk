@@ -39,15 +39,12 @@ public class ContractAddressConfig {
      *  address, deploying a "regulated" security token with no KYC gate at all. */
     private Map<String, String> confidentialIdentityRegistry = new HashMap<>();
 
-    /** Shared confidential compliance-module address per chain identifier (optional — the
-     *  contract accepts the zero address here, meaning no additional transfer-rule module). */
-    private Map<String, String> confidentialCompliance = new HashMap<>();
 
     /** Registry operator's dedicated decrypt-only viewer address per chain identifier — passed as
      *  one of every confidential token's {@code initialViewers} at deploy (see
      *  {@code ConfidentialERC20}'s viewer-ACL note). Deliberately NOT an on-chain
      *  transaction-signing wallet; corresponds to {@code zama-relayer}'s
-     *  {@code OPERATOR_DECRYPT_PRIVATE_KEY}. */
+     *  {@code OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED}. */
     private Map<String, String> confidentialOperatorViewer = new HashMap<>();
 
     /** Auditor's viewer address per chain identifier — same role as
@@ -134,16 +131,6 @@ public class ContractAddressConfig {
      */
     public String requireConfidentialIdentityRegistry(String chainIdentifier) {
         return require(confidentialIdentityRegistry, chainIdentifier, "Confidential ERC-3643 IdentityRegistry");
-    }
-
-    /**
-     * Returns the shared confidential-ERC-3643 compliance-module address for the given chain
-     * identifier, or the zero address if none is configured (compliance is optional).
-     */
-    public String confidentialComplianceOrZero(String chainIdentifier) {
-        String normalized = chainIdentifier.toLowerCase().replace('_', '-');
-        String address = confidentialCompliance.get(normalized);
-        return address == null || address.isBlank() ? "0x0000000000000000000000000000000000000000" : address;
     }
 
     /**
@@ -252,9 +239,6 @@ public class ContractAddressConfig {
 
     public Map<String, String> getConfidentialIdentityRegistry() { return confidentialIdentityRegistry; }
     public void setConfidentialIdentityRegistry(Map<String, String> m) { this.confidentialIdentityRegistry = m; }
-
-    public Map<String, String> getConfidentialCompliance() { return confidentialCompliance; }
-    public void setConfidentialCompliance(Map<String, String> m) { this.confidentialCompliance = m; }
 
     public Map<String, String> getConfidentialOperatorViewer() { return confidentialOperatorViewer; }
     public void setConfidentialOperatorViewer(Map<String, String> m) { this.confidentialOperatorViewer = m; }

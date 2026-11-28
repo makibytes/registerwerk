@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Offline utility : wraps a raw operator-decrypt private key under
+ * Offline utility: wraps a raw operator-decrypt private key under
  * `RELAYER_KEK_MASTER_KEY` so it can be stored as `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` instead
  * of plaintext. Never run this against a production master key from a shared/logged shell —
  * treat the printed wrapped value like any other secret in transit.
  *
  * Usage:
  *   RELAYER_KEK_MASTER_KEY=<master-key> npm run wrap-operator-key -- <0x-prefixed-32-byte-key>
+ * or, in the built image: `node dist/cli/wrapOperatorKey.js <key>`.
  */
-import { EnvVarKekProvider } from '../src/kekProvider.js';
-import { toHex } from '../src/hex.js';
+import { EnvVarKekProvider } from '../kekProvider.js';
 
 function main(): void {
   const rawKey = process.argv[2];
@@ -27,7 +27,7 @@ function main(): void {
   const provider = new EnvVarKekProvider(masterKey);
   const wrapped = provider.wrap(Buffer.from(rawKey.slice(2), 'hex'));
 
-  console.log('OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED=' + toHex(wrapped));
+  console.log('OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED=0x' + wrapped.toString('hex'));
 }
 
 main();

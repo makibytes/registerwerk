@@ -122,7 +122,7 @@ public class TokenAdminService implements TokenAdminPort {
     /**
      * Freezes {@code walletAddress}. Covers ERC-20/721/1155 and, for the §16 eWpG Sperrvermerk sync (H5), the
      * ERC-4626/7540 vault shares ({@code EwpgCompliance.freezeAddress}, the same control as on ERC-20) and the
-     * confidential ERC-3643 ({@code setAddressFrozen(address,bool)}). ERC-3525 has its own admin service and
+     * confidential ERC-3643 ({@code ERC7984Rwa.blockUser}). ERC-3525 has its own admin service and
      * plain ERC-3643 goes through {@code Erc3643LifecycleService}.
      */
     public UUID freezeAddress(UUID deploymentId, String walletAddress, String reason, String legalBasis,
@@ -131,8 +131,8 @@ public class TokenAdminService implements TokenAdminPort {
         AssetDeployment dep = requireDeployment(deploymentId);
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep, true);
         if (asset.tokenStandard() == TokenStandard.CONF_ERC3643) {
-            Function confidential = new Function("setAddressFrozen",
-                    Arrays.asList(new Address(walletAddress), new Bool(true)), Collections.emptyList());
+            Function confidential = new Function("blockUser",
+                    Collections.singletonList(new Address(walletAddress)), Collections.emptyList());
             return submitAdmin(dep, asset, confidential, "confidentialSetAddressFrozen",
                     Map.of("address", walletAddress, "frozen", true, "reason", reason, "legalBasis", legalBasis),
                     actorId, actorRole);
@@ -165,8 +165,8 @@ public class TokenAdminService implements TokenAdminPort {
         AssetDeployment dep = requireDeployment(deploymentId);
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep, true);
         if (asset.tokenStandard() == TokenStandard.CONF_ERC3643) {
-            Function confidential = new Function("setAddressFrozen",
-                    Arrays.asList(new Address(walletAddress), new Bool(false)), Collections.emptyList());
+            Function confidential = new Function("unblockUser",
+                    Collections.singletonList(new Address(walletAddress)), Collections.emptyList());
             return submitAdmin(dep, asset, confidential, "confidentialSetAddressFrozen",
                     Map.of("address", walletAddress, "frozen", false), actorId, actorRole);
         }
@@ -357,7 +357,12 @@ public class TokenAdminService implements TokenAdminPort {
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
-        Function fn = new Function("confidentialBurn",
+        // ERC-3643: forceConfidentialBurn overrides pause, block and frozen amounts (eWpG §26). The
+        // confidential ERC-20 burns with the owner's confidentialBurn, which respects a frozen amount: lift
+        // the freeze first.
+        String burnFunction = asset.tokenStandard() == TokenStandard.CONF_ERC3643
+                ? "forceConfidentialBurn" : "confidentialBurn";
+        Function fn = new Function(burnFunction,
                 Arrays.asList(
                         new Address(from),
                         new org.web3j.abi.datatypes.generated.Bytes32(
@@ -460,15 +465,13 @@ public class TokenAdminService implements TokenAdminPort {
 
     // ── Confidential ERC-3643 pause / freeze  ───────────
     //
-    // ConfidentialERC3643.sol implements pause()/unpause()/setAddressFrozen(address,bool) — the
-    // eWpG §24/MiCAR Art. 36,84 corrective-action machinery every OTHER T-REX-family token
-    // already exposes here — but confidential deployments were previously routed to neither this
-    // class's plaintext pause()/freezeAddress() (requireEvmToken() explicitly rejects
-    // CONF_ERC3643, redirecting it to Erc3643LifecycleService) nor Erc3643LifecycleService
-    // (which requires an Erc3643Suite row that confidential deployments — deployed via
-    // EwpgConfidentialFactory, not EwpgTREXFactory — never have), leaving them operationally
-    // unreachable from either admin surface. Unlike confidentialForceBurn/confidentialMint,
-    // these three functions take no encrypted arguments, so no relayer round-trip is needed.
+    // ConfidentialERC3643 (OpenZeppelin ERC7984Rwa) implements pause()/unpause() and
+    // blockUser/unblockUser — the eWpG §24/MiCAR Art. 36,84 corrective-action machinery every
+    // other T-REX-family token exposes — but confidential deployments are routed to neither this
+    // class's plaintext pause()/freezeAddress() (requireEvmToken() rejects CONF_ERC3643,
+    // redirecting it to Erc3643LifecycleService) nor Erc3643LifecycleService (which needs an
+    // Erc3643Suite row that EwpgConfidentialFactory deployments never have). These take no
+    // encrypted arguments, so no relayer round-trip is needed.
 
     public UUID confidentialPause(UUID deploymentId, UUID actorId, String actorRole) {
         log.info("ADMIN confidentialPause on deployment={}", deploymentId);
@@ -487,9 +490,8 @@ public class TokenAdminService implements TokenAdminPort {
     }
 
     /**
-     * ConfidentialERC3643.setAddressFrozen(address,bool) toggles freeze state via a single
-     * function (unlike the plaintext freezeAddress/unfreezeAddress pair), so one method covers
-     * both directions.
+     * Blocks or unblocks an address on the confidential ERC-3643 token ({@code ERC7984Rwa.blockUser} /
+     * {@code unblockUser}); one method covers both directions of the operator's freeze switch.
      */
     public UUID confidentialSetAddressFrozen(UUID deploymentId, String walletAddress, boolean frozen,
                                              UUID actorId, String actorRole) {
@@ -501,16 +503,16 @@ public class TokenAdminService implements TokenAdminPort {
         }
         AssetDeployment dep = requireDeployment(deploymentId);
         AssetLookupPort.AssetInfo asset = requireConfidentialErc3643Token(dep);
-        Function fn = new Function("setAddressFrozen",
-                Arrays.asList(new Address(walletAddress), new Bool(frozen)), Collections.emptyList());
+        Function fn = new Function(frozen ? "blockUser" : "unblockUser",
+                Collections.singletonList(new Address(walletAddress)), Collections.emptyList());
         return submitAdmin(dep, asset, fn, "confidentialSetAddressFrozen",
                 Map.of("address", walletAddress, "frozen", frozen), actorId, actorRole);
     }
 
     /**
      * eWpG §24 Berichtigung on a confidential (Zama fhEVM) ERC-3643 token.
-     * {@code ConfidentialERC3643.forcedTransfer(address,address,einput,bytes)} — unlike
-     * {@code pause}/{@code unpause}/{@code setAddressFrozen} above, this one DOES take an
+     * {@code ConfidentialERC3643.forceConfidentialTransferFrom(address,address,externalEuint64,bytes)} —
+     * unlike {@code pause}/{@code unpause}/{@code blockUser} above, this one DOES take an
      * encrypted argument (the amount), so it needs the same relayer round-trip as
      * {@link #confidentialForceBurn}/{@link #confidentialMint}. Confidential ERC-20 has no
      * {@code forcedTransfer} equivalent, so this is CONF_ERC3643-only (see
@@ -538,7 +540,7 @@ public class TokenAdminService implements TokenAdminPort {
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
-        Function fn = new Function("forcedTransfer",
+        Function fn = new Function("forceConfidentialTransferFrom",
                 Arrays.asList(
                         new Address(from),
                         new Address(to),

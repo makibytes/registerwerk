@@ -24,7 +24,7 @@ AssetTokenFactory (CREATE2 factory)
         ├── ClaimTopicsRegistry
         └── TrustedIssuersRegistry
 
-ConfidentialERC3643 — Encrypted balances on Fhenix / Inco
+EwpgConfidentialFactory — ConfidentialERC20 / ConfidentialERC3643 (ERC-7984) on Ethereum / Polygon
 ```
 
 ## Build

@@ -1,9 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import {
   type Address,
-  type Hash,
   type PublicClient,
-  type TypedDataDomain,
   type WalletClient,
   createPublicClient,
   createWalletClient,
@@ -11,17 +9,13 @@ import {
 } from 'viem';
 
 /**
- * Thin EIP-1193 wallet layer built on viem — previously `frontend-operator` had NO wallet
- * connection capability at all (every on-chain interaction was backend-signed via the registry's
- * own operator wallet keystore). This exists specifically for the operator/auditor confidential
- * balance reveal-and-reconcile panel (`ConfidentialViewerPanelComponent`): a viewer address
- * registered via `TokenAdminService.confidentialAddViewer` needs its OWN wallet connected in the
- * browser to sign the Zama Relayer's `userDecrypt` EIP-712 authorization — the backend's operator
- * key is a SEPARATE, decrypt-only key (see `zama-relayer`'s `OPERATOR_DECRYPT_PRIVATE_KEY`), not
- * something the operator portal's browser session has access to. Mirrors
- * `frontend-customer/src/app/core/wallet/wallet.service.ts` — see that file for the fuller
- * rationale. `FheClientService` is the same shared `FheClient` (`@registerwerk/ui`) in
- * both apps.
+ * Thin EIP-1193 wallet layer built on viem. The operator portal needs a browser wallet only for the
+ * operator/auditor confidential balance reveal-and-reconcile panel (`ConfidentialViewerPanelComponent`): a
+ * viewer address registered via `TokenAdminService.confidentialAddViewer` needs its OWN wallet connected to
+ * sign the Zama decryption permit. The backend's operator key is a SEPARATE, decrypt-only key (see
+ * `zama-relayer`'s `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED`), not something this browser session can use.
+ * Mirrors `frontend-customer/src/app/core/wallet/wallet.service.ts` — see that file for the fuller rationale.
+ * `FheClientService` is the same shared `FheClient` (`@registerwerk/ui`) in both apps.
  */
 @Injectable({ providedIn: 'root' })
 export class WalletService {
@@ -44,7 +38,7 @@ export class WalletService {
     return typeof window !== 'undefined' && !!(window as unknown as { ethereum?: unknown }).ethereum;
   }
 
-  /** The raw injected provider — exposed for {@link FheClientService}'s `createInstance` call. */
+  /** The raw injected provider — {@link FheClientService} runs the Zama SDK on it. */
   get injectedProvider(): unknown {
     return (window as unknown as { ethereum?: unknown }).ethereum;
   }
@@ -82,32 +76,6 @@ export class WalletService {
     this.publicClient = null;
     this._address.set(null);
     this._chainId.set(null);
-  }
-
-  /**
-   * Signs an EIP-712 typed-data payload — used by {@link FheClientService} to authorize a Zama
-   * Relayer `userDecrypt` request with the connected viewer wallet's own signature. `types` must
-   * NOT include `EIP712Domain` itself — viem derives that automatically from `domain`.
-   */
-  async signTypedData(params: {
-    domain: TypedDataDomain;
-    types: Record<string, readonly { name: string; type: string }[]>;
-    primaryType: string;
-    message: Record<string, unknown>;
-  }): Promise<Hash> {
-    const client = this.requireWalletClient();
-    const account = this.requireAddress();
-    try {
-      return await client.signTypedData({
-        account,
-        domain: params.domain,
-        types: params.types,
-        primaryType: params.primaryType,
-        message: params.message,
-      } as Parameters<WalletClient['signTypedData']>[0]);
-    } catch (err: unknown) {
-      throw new Error(this.extractMessage(err, 'Typed-data signing failed or was rejected.'), { cause: err });
-    }
   }
 
   async readContract<T>(params: {

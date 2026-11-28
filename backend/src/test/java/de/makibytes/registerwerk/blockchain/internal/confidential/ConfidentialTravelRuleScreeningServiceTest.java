@@ -85,8 +85,47 @@ class ConfidentialTravelRuleScreeningServiceTest {
         return dep;
     }
 
+    /** As seeded: the identifier names the concrete testnet, not "ETHEREUM_TESTNET". */
     private ChainConfig chainConfig() {
-        return new ChainConfig();
+        ChainConfig config = new ChainConfig();
+        config.setIdentifier("ETHEREUM_SEPOLIA");
+        config.setNetworkType(ChainConfig.NetworkType.TESTNET);
+        config.setEnabled(true);
+        return config;
+    }
+
+    private void stubSeededSepoliaRow() {
+        when(chainConfigRepository.findByIdentifierStartingWith("ETHEREUM_")).thenReturn(List.of(chainConfig()));
+    }
+
+    @Test
+    @DisplayName("the Travel Rule record carries the decrypted amount in whole units (the tokens have 0 decimals)")
+    void screenedTransfer_recordsWholeUnits() {
+        stubSeededSepoliaRow();
+        when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(freshState()));
+        when(eventReader.eventsSince(any(), anyString(), eq(0L))).thenReturn(List.of(transferEvent(10)));
+        when(zamaRelayerClient.requestOperatorDecrypt(anyString(), anyString())).thenReturn(BigInteger.valueOf(1500));
+
+        service.screenDeployment(asset(), deployment());
+
+        ArgumentCaptor<java.math.BigDecimal> amount = ArgumentCaptor.forClass(java.math.BigDecimal.class);
+        verify(travelRuleGate).enforceOutbound(eq(ASSET_ID), anyString(), anyString(), isNull(),
+                amount.capture(), anyString());
+        assertThat(amount.getValue()).isEqualByComparingTo("1500");
+    }
+
+    @Test
+    @DisplayName("a deployment whose chain cannot be resolved is reported on the screening state, not skipped silently")
+    void unresolvableChain_isRecorded() {
+        when(chainConfigRepository.findByIdentifierStartingWith("ETHEREUM_")).thenReturn(List.of());
+        ConfidentialTransferScreeningState state = freshState();
+        when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
+
+        service.screenDeployment(asset(), deployment());
+
+        assertThat(state.getLastError()).contains("chain configuration");
+        verify(stateRepository).save(state);
+        verify(eventReader, never()).eventsSince(any(), anyString(), eq(0L));
     }
 
     private ConfidentialTransferScreeningState freshState() {
@@ -104,14 +143,14 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("all events decrypt successfully: cursor advances to the highest block, failure streak resets")
     void allResolved_cursorAdvances_failureStreakResets() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         state.setConsecutiveDecryptFailures(2); // simulate a prior partial-failure streak
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
         when(eventReader.eventsSince(any(), anyString(), eq(0L)))
                 .thenReturn(List.of(transferEvent(10), transferEvent(20)));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), anyString()))
-                .thenReturn(BigInteger.valueOf(999_000_000));
+                .thenReturn(BigInteger.valueOf(999));
 
         service.screenDeployment(asset(), deployment());
 
@@ -124,7 +163,7 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("a failed decrypt holds the cursor back (below MAX_RETRY_ATTEMPTS) so the event is retried next run")
     void oneFailure_belowThreshold_cursorHeldBack() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
         when(eventReader.eventsSince(any(), anyString(), eq(0L)))
@@ -145,7 +184,7 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("a decrypt failure that persists MAX_RETRY_ATTEMPTS runs: cursor advances anyway and the streak resets")
     void failurePersists_givesUpAfterMaxAttempts_cursorAdvances() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         state.setConsecutiveDecryptFailures(4); // one shy of MAX_RETRY_ATTEMPTS (5)
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
@@ -164,14 +203,14 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("a partial batch (first event fails, second succeeds) only credits the cursor up to the failure")
     void partialBatch_onlyCreditsUpToFirstFailure() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
         when(eventReader.eventsSince(any(), anyString(), eq(0L)))
                 .thenReturn(List.of(transferEvent(10), transferEvent(20)));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), anyString()))
                 .thenThrow(new RuntimeException("decrypt failed for block 10"))
-                .thenReturn(BigInteger.valueOf(999_000_000)); // block 20 succeeds
+                .thenReturn(BigInteger.valueOf(999)); // block 20 succeeds
 
         service.screenDeployment(asset(), deployment());
 
@@ -185,7 +224,7 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("eventsSince failing does not advance the cursor and records lastError")
     void eventsSinceThrows_cursorUnchanged_lastErrorRecorded() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         state.setLastScreenedBlock(5L);
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
@@ -202,13 +241,13 @@ class ConfidentialTravelRuleScreeningServiceTest {
     @Test
     @DisplayName("TRANSFER events with a successful decrypt are still evaluated through TravelRuleGate")
     void successfulTransfer_stillEnforcesTravelRule() {
-        when(chainConfigRepository.findByIdentifier(anyString())).thenReturn(Optional.of(chainConfig()));
+        stubSeededSepoliaRow();
         ConfidentialTransferScreeningState state = freshState();
         when(stateRepository.findByAssetDeploymentId(DEPLOYMENT_ID)).thenReturn(Optional.of(state));
         ConfidentialTokenEvent event = transferEvent(10);
         when(eventReader.eventsSince(any(), anyString(), eq(0L))).thenReturn(List.of(event));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), anyString()))
-                .thenReturn(BigInteger.valueOf(999_000_000));
+                .thenReturn(BigInteger.valueOf(999));
 
         service.screenDeployment(asset(), deployment());
 

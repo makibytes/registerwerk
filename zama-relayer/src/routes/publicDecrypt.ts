@@ -1,7 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import type { RelayerConfig } from '../config.js';
-import { getFheInstance } from '../fheInstance.js';
-import { fromHex } from '../hex.js';
+import { getFheSdk } from '../fheSdk.js';
 
 /**
  * `POST /v1/public-decrypt` — decrypts a handle the contract itself has made publicly
@@ -26,8 +25,7 @@ export function publicDecryptRouter(config: RelayerConfig): Router {
     }
 
     try {
-      const instance = await getFheInstance(config);
-      const result = await instance.publicDecrypt([fromHex(ciphertextHandle)]);
+      const result = await getFheSdk(config).decryption.decryptPublicValues([ciphertextHandle as `0x${string}`]);
       const values = Object.values(result.clearValues);
       if (values.length !== 1) {
         res.status(502).json({

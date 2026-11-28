@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
+import {EwpgConfidentialBase} from "../../src/confidential/EwpgConfidentialBase.sol";
 import {FHE, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import "../helpers/FhevmMockSetup.sol";
+import {ERC7984} from "@openzeppelin/confidential-contracts/token/ERC7984/ERC7984.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 
 /// @notice Behaviour of {ConfidentialERC20} on the cleartext FHEVM mocks (see test/mocks/MockFhevm.sol):
-///         balances, the silent-failure semantics of a transfer, allowances, the viewer ACL and the
+///         balances, the silent-failure semantics of a transfer, operators, freezes, the viewer ACL and the
 ///         public-decryption supply disclosure. These replace the old tests that self-skipped unless run
 ///         against a real fhEVM network.
 contract ConfidentialERC20Test is FhevmMockSetup {
@@ -20,7 +23,7 @@ contract ConfidentialERC20Test is FhevmMockSetup {
     bytes32 assetId = keccak256("conf-erc20");
 
     function setUp() public {
-        ConfidentialERC20.FhevmInfra memory infra = _deployFhevmMocks();
+        EwpgConfidentialBase.FhevmInfra memory infra = _deployFhevmMocks();
         address[] memory viewers = new address[](2);
         viewers[0] = operatorViewer;
         viewers[1] = auditorViewer;
@@ -30,12 +33,14 @@ contract ConfidentialERC20Test is FhevmMockSetup {
 
     function _mint(address to, uint256 amount) internal returns (euint64 minted) {
         (externalEuint64 handle, bytes memory proof) = _input(amount);
-        vm.recordLogs();
         vm.prank(owner);
-        token.confidentialMint(to, handle, proof);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        // ConfidentialMint(address indexed to, euint64 handle) is the token's last log of the call
-        minted = euint64.wrap(bytes32(logs[logs.length - 1].data));
+        minted = token.confidentialMint(to, handle, proof);
+    }
+
+    function _freeze(address who, uint256 amount) internal {
+        (externalEuint64 handle, bytes memory proof) = _input(amount);
+        vm.prank(owner);
+        token.setConfidentialFrozen(who, handle, proof);
     }
 
     function _balance(address who) internal view returns (uint256) {
@@ -44,22 +49,53 @@ contract ConfidentialERC20Test is FhevmMockSetup {
 
     // ── construction ─────────────────────────────────────────────────────────
 
-    function test_construction_metadataAndEmptySupply() public view {
+    function test_construction_metadataAndInterfaces() public view {
         assertEq(token.name(), "Confidential Token");
         assertEq(token.symbol(), "cTKN");
-        assertEq(token.decimals(), 6);
+        assertEq(token.decimals(), 0, "the register counts whole units");
         assertEq(token.assetId(), assetId);
         assertEq(token.owner(), owner);
-        assertTrue(FHE.isInitialized(token.confidentialTotalSupply()));
-        assertEq(_clear(token.confidentialTotalSupply()), 0);
+        assertFalse(FHE.isInitialized(token.confidentialTotalSupply()), "nothing issued yet");
+        assertTrue(token.supportsInterface(type(IERC7984).interfaceId));
     }
 
-    function test_construction_viewersCanDecryptTheSupplyFromBlockOne() public view {
+    function test_viewersCanDecryptTheSupplyFromTheFirstMint() public {
+        _mint(alice, 10);
         euint64 supply = token.confidentialTotalSupply();
         assertTrue(_persistAllowed(supply, address(token)));
         assertTrue(_persistAllowed(supply, operatorViewer));
         assertTrue(_persistAllowed(supply, auditorViewer));
         assertFalse(_persistAllowed(supply, alice));
+    }
+
+    function test_transferredAmountHandleIsReadableByViewersAndParties() public {
+        _mint(alice, 100);
+        (externalEuint64 handle, bytes memory proof) = _input(40);
+        vm.prank(alice);
+        euint64 moved = token.confidentialTransfer(bob, handle, proof);
+        assertTrue(_persistAllowed(moved, alice));
+        assertTrue(_persistAllowed(moved, bob));
+        assertTrue(_persistAllowed(moved, operatorViewer), "the register can screen the transfer");
+        assertFalse(_persistAllowed(moved, spender));
+    }
+
+    function test_mintAndBurnEmitErc7984Transfers() public {
+        (externalEuint64 handle, bytes memory proof) = _input(5);
+        vm.recordLogs();
+        vm.prank(owner);
+        euint64 minted = token.confidentialMint(alice, handle, proof);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 topic = keccak256("ConfidentialTransfer(address,address,bytes32)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == topic) {
+                assertEq(logs[i].topics[1], bytes32(0), "a mint comes from the zero address");
+                assertEq(logs[i].topics[2], bytes32(uint256(uint160(alice))));
+                assertEq(logs[i].topics[3], euint64.unwrap(minted), "the amount handle is indexed");
+                found = true;
+            }
+        }
+        assertTrue(found);
     }
 
     // ── mint ─────────────────────────────────────────────────────────────────
@@ -139,75 +175,75 @@ contract ConfidentialERC20Test is FhevmMockSetup {
         assertEq(_balance(bob), 100);
     }
 
-    // ── approve / transferFrom ───────────────────────────────────────────────
+    // ── operators (ERC-7984 delegation) ──────────────────────────────────────
 
-    function test_approve_storesTheAllowanceForOwnerAndSpender() public {
-        (externalEuint64 handle, bytes memory proof) = _input(300);
-        vm.prank(alice);
-        token.confidentialApprove(spender, handle, proof);
-
-        euint64 allowance = token.confidentialAllowance(alice, spender);
-        assertEq(_clear(allowance), 300);
-        assertTrue(_persistAllowed(allowance, spender));
-        assertTrue(_persistAllowed(allowance, address(token)));
-    }
-
-    function test_transferFrom_consumesWhatActuallyMovedAndRegrantsTheSpender() public {
+    function test_operator_mayTransferUntilItsExpiry() public {
         _mint(alice, 1_000);
-        (externalEuint64 ah, bytes memory ap) = _input(300);
         vm.prank(alice);
-        token.confidentialApprove(spender, ah, ap);
-
+        token.setOperator(spender, uint48(block.timestamp + 1 days));
         (externalEuint64 th, bytes memory tp) = _input(120);
         vm.prank(spender);
-        euint64 transferred = token.confidentialTransferFrom(alice, bob, th, tp);
-
-        assertEq(_clear(transferred), 120);
-        assertEq(_balance(alice), 880);
+        token.confidentialTransferFrom(alice, bob, th, tp);
         assertEq(_balance(bob), 120);
-        euint64 remaining = token.confidentialAllowance(alice, spender);
-        assertEq(_clear(remaining), 180);
-        // sub() produced a fresh handle: the spender must have been re-granted on it
-        assertTrue(_persistAllowed(remaining, spender), "spender locked out of its own remaining allowance");
-    }
 
-    function test_transferFrom_aboveTheAllowanceMovesNothing() public {
-        _mint(alice, 1_000);
-        (externalEuint64 ah, bytes memory ap) = _input(50);
-        vm.prank(alice);
-        token.confidentialApprove(spender, ah, ap);
-
-        (externalEuint64 th, bytes memory tp) = _input(51);
+        vm.warp(block.timestamp + 1 days + 1);
+        (externalEuint64 th2, bytes memory tp2) = _input(1);
         vm.prank(spender);
-        euint64 transferred = token.confidentialTransferFrom(alice, bob, th, tp);
-
-        assertEq(_clear(transferred), 0);
-        assertEq(_balance(alice), 1_000);
-        assertEq(_clear(token.confidentialAllowance(alice, spender)), 50, "a failed move must not burn the allowance");
+        vm.expectRevert(abi.encodeWithSelector(ERC7984.ERC7984UnauthorizedSpender.selector, alice, spender));
+        token.confidentialTransferFrom(alice, bob, th2, tp2);
     }
 
-    /// If the allowance would cover it but the balance does not, the allowance is not consumed either.
-    function test_transferFrom_withInsufficientBalanceKeepsTheAllowance() public {
-        _mint(alice, 10);
-        (externalEuint64 ah, bytes memory ap) = _input(500);
-        vm.prank(alice);
-        token.confidentialApprove(spender, ah, ap);
-
-        (externalEuint64 th, bytes memory tp) = _input(100);
-        vm.prank(spender);
-        euint64 transferred = token.confidentialTransferFrom(alice, bob, th, tp);
-
-        assertEq(_clear(transferred), 0);
-        assertEq(_clear(token.confidentialAllowance(alice, spender)), 500);
-    }
-
-    function test_transferFrom_withoutAnyApprovalMovesNothing() public {
+    function test_strangerCannotTransferFromAHolder() public {
         _mint(alice, 100);
         (externalEuint64 th, bytes memory tp) = _input(1);
         vm.prank(spender);
-        euint64 transferred = token.confidentialTransferFrom(alice, bob, th, tp);
-        assertEq(_clear(transferred), 0);
-        assertEq(_balance(alice), 100);
+        vm.expectRevert(abi.encodeWithSelector(ERC7984.ERC7984UnauthorizedSpender.selector, alice, spender));
+        token.confidentialTransferFrom(alice, bob, th, tp);
+    }
+
+    // ── freeze (encrypted amount) ────────────────────────────────────────────
+
+    function test_frozenAmountCannotBeMovedOrBurned() public {
+        _mint(alice, 100);
+        _freeze(alice, 80);
+
+        (externalEuint64 handle, bytes memory proof) = _input(21);
+        vm.prank(alice);
+        euint64 moved = token.confidentialTransfer(bob, handle, proof);
+        assertEq(_clear(moved), 0, "more than the unfrozen 20 moves nothing");
+
+        (externalEuint64 ok, bytes memory okProof) = _input(20);
+        vm.prank(alice);
+        token.confidentialTransfer(bob, ok, okProof);
+        assertEq(_balance(bob), 20);
+
+        (externalEuint64 burn, bytes memory burnProof) = _input(1);
+        vm.prank(owner);
+        assertEq(_clear(token.confidentialBurn(alice, burn, burnProof)), 0);
+
+        _freeze(alice, 0);
+        (externalEuint64 after_, bytes memory afterProof) = _input(80);
+        vm.prank(alice);
+        token.confidentialTransfer(bob, after_, afterProof);
+        assertEq(_balance(bob), 100);
+    }
+
+    function test_freeze_isOwnerOnly() public {
+        (externalEuint64 handle, bytes memory proof) = _input(1);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSignature("OwnableUnauthorizedAccount(address)", alice));
+        token.setConfidentialFrozen(alice, handle, proof);
+    }
+
+    /// Two-step handover, as for every other Registerwerk admin role on an Ownable contract.
+    function test_ownershipHandoverNeedsAcceptance() public {
+        address successor = makeAddr("successor");
+        vm.prank(owner);
+        token.transferOwnership(successor);
+        assertEq(token.owner(), owner);
+        vm.prank(successor);
+        token.acceptOwnership();
+        assertEq(token.owner(), successor);
     }
 
     // ── burn ─────────────────────────────────────────────────────────────────
@@ -292,7 +328,7 @@ contract ConfidentialERC20Test is FhevmMockSetup {
         (bytes memory cleartexts, bytes memory proof) = _decryptionProof(token.supplyDisclosureHandle(requestId), 700);
 
         vm.expectEmit(true, false, false, true, address(token));
-        emit ConfidentialERC20.SupplyDisclosureFulfilled(requestId, 700);
+        emit EwpgConfidentialBase.SupplyDisclosureFulfilled(requestId, 700);
         vm.prank(makeAddr("anyRelayer")); // permissionless: the proof is the authority
         token.fulfillSupplyDisclosure(requestId, cleartexts, proof);
 
@@ -326,8 +362,14 @@ contract ConfidentialERC20Test is FhevmMockSetup {
         token.fulfillSupplyDisclosure(requestId, cleartexts, abi.encodePacked(uint8(1), r, s, v));
     }
 
+    function test_supplyDisclosure_needsSomethingIssued() public {
+        vm.prank(owner);
+        vm.expectRevert(EwpgConfidentialBase.NothingIssued.selector);
+        token.requestSupplyDisclosure();
+    }
+
     function test_fulfillSupplyDisclosure_unknownAndRepeatedRequests() public {
-        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC20.UnknownDisclosureRequest.selector, 42));
+        vm.expectRevert(abi.encodeWithSelector(EwpgConfidentialBase.UnknownDisclosureRequest.selector, 42));
         token.fulfillSupplyDisclosure(42, "", "");
 
         _mint(alice, 5);
@@ -336,7 +378,7 @@ contract ConfidentialERC20Test is FhevmMockSetup {
         (bytes memory cleartexts, bytes memory proof) = _decryptionProof(token.supplyDisclosureHandle(requestId), 5);
         token.fulfillSupplyDisclosure(requestId, cleartexts, proof);
 
-        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC20.DisclosureAlreadyFulfilled.selector, requestId));
+        vm.expectRevert(abi.encodeWithSelector(EwpgConfidentialBase.DisclosureAlreadyFulfilled.selector, requestId));
         token.fulfillSupplyDisclosure(requestId, cleartexts, proof);
     }
 
@@ -376,7 +418,7 @@ contract ConfidentialERC20Test is FhevmMockSetup {
 
         (bytes memory olderClear, bytes memory olderProof) = _decryptionProof(firstHandle, 100);
         vm.expectEmit(true, false, false, true);
-        emit ConfidentialERC20.SupplyDisclosureFulfilled(first, 100);
+        emit EwpgConfidentialBase.SupplyDisclosureFulfilled(first, 100);
         token.fulfillSupplyDisclosure(first, olderClear, olderProof);
 
         assertTrue(token.supplyDisclosureFulfilled(first), "the older request is still recorded as fulfilled");

@@ -1,232 +1,145 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.36;
 
-// Zama FHEVM (@fhevm/solidity from npm, pinned by contracts/package-lock.json).
 import {FHE, euint64, ebool, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
-import "@openzeppelin/contracts/access/Ownable.sol";
-
-import "./ConfidentialERC20.sol";
+import {ERC7984} from "@openzeppelin/confidential-contracts/token/ERC7984/ERC7984.sol";
+import {ERC7984Freezable} from
+    "@openzeppelin/confidential-contracts/token/ERC7984/extensions/ERC7984Freezable.sol";
+import {ERC7984Hooked} from "@openzeppelin/confidential-contracts/token/ERC7984/extensions/ERC7984Hooked.sol";
+import {ERC7984Restricted} from
+    "@openzeppelin/confidential-contracts/token/ERC7984/extensions/ERC7984Restricted.sol";
+import {ERC7984Rwa} from "@openzeppelin/confidential-contracts/token/ERC7984/extensions/ERC7984Rwa.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {IIdentityRegistry} from "@erc3643/registry/interface/IIdentityRegistry.sol";
+import {EwpgConfidentialBase} from "./EwpgConfidentialBase.sol";
 
 /**
  * @title ConfidentialERC3643
- * @notice Regulated security token that combines ERC-3643 (T-REX) compliance
- *         with ERC-7984 confidential balances backed by Zama's fhEVM.
+ * @notice A regulated confidential security token: ERC-7984 with OpenZeppelin's real-world-asset
+ *         extension (agents, pause, address blocking, encrypted amount freezes, forced transfers,
+ *         address recovery), pluggable ERC-7984 hook modules for transfer rules (for example
+ *         ERC7984BalanceCapHookModule), and holder eligibility from an ERC-3643 identity registry.
+ *         Identities are public; amounts are encrypted.
  *
- * Architecture:
- *  - Extends {ConfidentialERC20} for the encrypted fungible-token layer.
- *  - Delegates KYC/AML enforcement to the T-REX {IIdentityRegistry}; identity
- *    is intentionally public even though amounts are encrypted.
- *  - Delegates transfer-rule enforcement to a pluggable {IModularCompliance}
- *    contract which operates on ciphertexts where possible.
- *  - Owner/agent roles mirror the non-confidential {EwpgERC3643} so the
- *    Registerwerk lifecycle services can treat both variants uniformly.
+ * @dev Eligibility: every recipient (mint, transfer, forced transfer, recovery) must be verified by the
+ *      identity registry, and so must the sender of an ordinary transfer.
  *
- * FHEVM host-contract infrastructure is injected via {ConfidentialERC20.FhevmInfra}
- * at construction — see that contract's class-level note for why these
- * addresses are not hardcoded per network.
+ * @dev Registry corrections (eWpG). {forceConfidentialTransferFrom}, {recoverAddress} and
+ *      {forceConfidentialBurn} execute regardless of a pause, a blocked address, a frozen amount or a
+ *      hook module's veto: a court order must not be blocked by the token's own transfer rules. Hook
+ *      modules are still told about the movement afterwards so their bookkeeping stays correct. Lifting
+ *      a freeze is a separate, explicit step ({unblockUser} / {setConfidentialFrozen}).
  */
-interface IIdentityRegistryMinimal {
-    function isVerified(address account) external view returns (bool);
-}
-
-interface IConfidentialCompliance {
-    function canTransfer(address from, address to) external view returns (bool);
-    function transferred(address from, address to, euint64 amount) external;
-    function created(address to, euint64 amount) external;
-    function destroyed(address from, euint64 amount) external;
-}
-
-contract ConfidentialERC3643 is ConfidentialERC20 {
-    // ── Compliance wiring ──────────────────────────────────────────────────
-    address public identityRegistry;
-    address public compliance;
-    bool    public paused;
-
-    mapping(address => bool) public isAgent;
-    mapping(address => bool) public isFrozen;
+contract ConfidentialERC3643 is EwpgConfidentialBase, ERC7984Rwa, ERC7984Hooked {
+    IIdentityRegistry public identityRegistry;
 
     event IdentityRegistryUpdated(address indexed registry);
-    event ComplianceUpdated(address indexed compliance);
-    event Paused();
-    event Unpaused();
-    event AgentAdded(address indexed agent);
-    event AgentRemoved(address indexed agent);
-    event AddressFrozen(address indexed who, bool frozen);
 
-    error NotAgent();
-    error TransferPaused();
-    error RecipientNotVerified();
-    error SenderNotVerified();
-    error AddressIsFrozen();
-    error ComplianceRejected();
-
-    modifier onlyAgent() {
-        if (!isAgent[msg.sender] && msg.sender != owner()) revert NotAgent();
-        _;
-    }
+    error RecipientNotVerified(address recipient);
+    error SenderNotVerified(address sender);
+    error IdentityRegistryRequired();
 
     constructor(
         bytes32 _assetId,
-        string memory _name,
-        string memory _symbol,
-        ConfidentialERC20.FhevmInfra memory _infra,
-        address[] memory _initialViewers,
-        address _identityRegistry,
-        address _compliance,
-        address _owner
-    ) ConfidentialERC20(_assetId, _name, _symbol, _infra, _initialViewers, _owner) {
-        identityRegistry = _identityRegistry;
-        compliance       = _compliance;
-        isAgent[_owner]  = true;
+        string memory name_,
+        string memory symbol_,
+        FhevmInfra memory infra,
+        address[] memory initialViewers,
+        address identityRegistry_,
+        address admin
+    ) EwpgConfidentialBase(_assetId, name_, symbol_, infra, initialViewers) ERC7984Rwa(admin) {
+        _setIdentityRegistry(identityRegistry_);
+        _grantRole(AGENT_ROLE, admin);
     }
 
-    // ── Admin ──────────────────────────────────────────────────────────────
-
-    function setIdentityRegistry(address r) external onlyOwner {
-        identityRegistry = r;
-        emit IdentityRegistryUpdated(r);
+    function setIdentityRegistry(address identityRegistry_) external onlyAdmin {
+        _setIdentityRegistry(identityRegistry_);
     }
 
-    function setCompliance(address c) external onlyOwner {
-        compliance = c;
-        emit ComplianceUpdated(c);
+    function _setIdentityRegistry(address identityRegistry_) private {
+        if (identityRegistry_ == address(0)) revert IdentityRegistryRequired();
+        identityRegistry = IIdentityRegistry(identityRegistry_);
+        emit IdentityRegistryUpdated(identityRegistry_);
     }
 
-    function pause()   external onlyAgent { paused = true;  emit Paused(); }
-    function unpause() external onlyAgent { paused = false; emit Unpaused(); }
-
-    function addAgent(address a) external onlyOwner {
-        isAgent[a] = true;
-        emit AgentAdded(a);
-    }
-
-    function removeAgent(address a) external onlyOwner {
-        isAgent[a] = false;
-        emit AgentRemoved(a);
-    }
-
-    function setAddressFrozen(address a, bool frozen) external onlyAgent {
-        isFrozen[a] = frozen;
-        emit AddressFrozen(a, frozen);
-    }
-
-    // ── Compliance-gated confidential transfer ─────────────────────────────
-
-    /**
-     * @notice Confidential transfer that enforces T-REX identity verification,
-     *         freeze status, pause and modular-compliance rules before
-     *         performing the encrypted state update.
-     */
-    function confidentialTransfer(
-        address to,
-        externalEuint64 encryptedAmount,
-        bytes calldata inputProof
-    ) public virtual override returns (euint64 transferred) {
-        _checkTransfer(msg.sender, to);
+    /// @notice eWpG §26 Einziehung: burns up to the requested amount from `account`, even while the token
+    ///         is paused, the address blocked or the amount frozen.
+    function forceConfidentialBurn(address account, externalEuint64 encryptedAmount, bytes calldata inputProof)
+        external
+        onlyAgent
+        returns (euint64 burned)
+    {
         euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        transferred = _transfer(msg.sender, to, amount);
-        if (compliance != address(0)) {
-            IConfidentialCompliance(compliance).transferred(msg.sender, to, transferred);
-        }
+        // ERC7984Rwa's pause and restriction checks cannot be overridden for a new selector, so they are
+        // lifted for the duration of the burn and restored afterwards.
+        bool wasPaused = paused();
+        Restriction restriction = getRestriction(account);
+        if (wasPaused) _unpause();
+        if (restriction == Restriction.BLOCKED) _resetUser(account);
+        burned = _burn(account, amount);
+        if (restriction == Restriction.BLOCKED) _blockUser(account);
+        if (wasPaused) _pause();
+        FHE.allow(burned, msg.sender);
     }
 
-    function confidentialMint(
-        address to,
-        externalEuint64 encryptedAmount,
-        bytes calldata inputProof
-    ) public virtual override onlyAgent {
-        if (identityRegistry != address(0)
-            && !IIdentityRegistryMinimal(identityRegistry).isVerified(to)) {
-            revert RecipientNotVerified();
-        }
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        _balances[to] = FHE.add(_balances[to], amount);
-        _totalSupply  = FHE.add(_totalSupply, amount);
-        _grantBalanceAcl(to);
-        _grantSupplyAcl();
-        _grantHandleAcl(amount);
-        emit ConfidentialMint(to, amount);
-        if (compliance != address(0)) {
-            IConfidentialCompliance(compliance).created(to, amount);
-        }
+    /// @dev Whether the running call is a registry correction. `msg.sig` belongs to the call frame, so a
+    ///      hook module re-entering the token during a correction gets none of its exemptions (and a call
+    ///      through {multicall} carries the inner selector). ERC7984Rwa recognises only its own forced
+    ///      transfer and recovery selectors; the forced burn is added here.
+    function _isForced() private pure returns (bool) {
+        return _isForceTransfer(msg.sig) || msg.sig == this.forceConfidentialBurn.selector;
     }
 
-    function confidentialBurn(
-        address from,
-        externalEuint64 encryptedAmount,
-        bytes calldata inputProof
-    ) public virtual override onlyAgent {
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        ebool enough   = FHE.le(amount, _balances[from]);
-        euint64 actual = FHE.select(enough, amount, FHE.asEuint64(0));
-        _balances[from] = FHE.sub(_balances[from], actual);
-        _totalSupply    = FHE.sub(_totalSupply, actual);
-        _grantBalanceAcl(from);
-        _grantSupplyAcl();
-        _grantHandleAcl(actual);
-        emit ConfidentialBurn(from, actual);
-        if (compliance != address(0)) {
-            IConfidentialCompliance(compliance).destroyed(from, actual);
+    // ── Composition ───────────────────────────────────────────────────────────
+
+    function _update(address from, address to, euint64 amount)
+        internal
+        override(EwpgConfidentialBase, ERC7984Rwa, ERC7984Hooked)
+        returns (euint64)
+    {
+        if (to != address(0)) {
+            if (!identityRegistry.isVerified(to)) revert RecipientNotVerified(to);
+            if (from != address(0) && !_isForced() && !identityRegistry.isVerified(from)) {
+                revert SenderNotVerified(from);
+            }
         }
+        return super._update(from, to, amount);
     }
 
-    /// @notice Confidential allowance-based transfer that enforces the same T-REX identity/
-    ///         freeze/pause/modular-compliance gating as {confidentialTransfer} — without this
-    ///         override the base {ConfidentialERC20.confidentialTransferFrom} would let any
-    ///         approved spender move encrypted tokens between two addresses with zero compliance
-    ///         enforcement, bypassing every check a direct {confidentialTransfer} is subject to.
-    function confidentialTransferFrom(
-        address from,
-        address to,
-        externalEuint64 encryptedAmount,
-        bytes calldata inputProof
-    ) public virtual override returns (euint64 transferred) {
-        _checkTransfer(from, to);
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        transferred = _transferFrom(from, to, amount);
-        if (compliance != address(0)) {
-            IConfidentialCompliance(compliance).transferred(from, to, transferred);
-        }
+    /// @dev A forced operation is never vetoed by a transfer-rule module.
+    function _runPreTransferHooks(address from, address to, euint64 amount)
+        internal
+        override
+        returns (ebool compliant)
+    {
+        if (_isForced()) return FHE.asEbool(true);
+        return super._runPreTransferHooks(from, to, amount);
     }
 
-    /// @notice Forced transfer used by the registry to execute court orders
-    ///         or regulatory interventions; bypasses pause/freeze but still
-    ///         requires the recipient to be KYC-verified.
-    function forcedTransfer(
-        address from,
-        address to,
-        externalEuint64 encryptedAmount,
-        bytes calldata inputProof
-    ) external onlyAgent returns (euint64 transferred) {
-        if (identityRegistry != address(0)
-            && !IIdentityRegistryMinimal(identityRegistry).isVerified(to)) {
-            revert RecipientNotVerified();
-        }
-        euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
-        transferred = _transfer(from, to, amount);
-        // Bypassing _checkTransfer (pause/freeze) is intentional for a regulatory override, but
-        // the compliance module's bookkeeping (cumulative holdings/investor counts/transfer
-        // limits) must still be told the transfer happened — real T-REX's Token.forcedTransfer
-        // (contracts/lib/erc3643/contracts/token/Token.sol) does the same, otherwise the module's
-        // internal state silently drifts from on-chain reality after every forced transfer.
-        if (compliance != address(0)) {
-            IConfidentialCompliance(compliance).transferred(from, to, transferred);
-        }
+    /// @dev A forced operation may move frozen tokens; the freeze itself stays on the books.
+    function _confidentialAvailable(address account) internal override returns (euint64) {
+        return _isForced() ? confidentialBalanceOf(account) : super._confidentialAvailable(account);
     }
 
-    // ── Internal ───────────────────────────────────────────────────────────
+    function _authorizeModuleChange() internal view override {
+        _checkRole(DEFAULT_ADMIN_ROLE);
+    }
 
-    function _checkTransfer(address from, address to) internal view {
-        if (paused) revert TransferPaused();
-        if (isFrozen[from] || isFrozen[to]) revert AddressIsFrozen();
-        if (identityRegistry != address(0)) {
-            IIdentityRegistryMinimal ir = IIdentityRegistryMinimal(identityRegistry);
-            if (!ir.isVerified(from)) revert SenderNotVerified();
-            if (!ir.isVerified(to))   revert RecipientNotVerified();
-        }
-        if (compliance != address(0)
-            && !IConfidentialCompliance(compliance).canTransfer(from, to)) {
-            revert ComplianceRejected();
-        }
+    function _requireRegistryAdmin() internal view override {
+        _checkRole(DEFAULT_ADMIN_ROLE);
+    }
+
+    function decimals() public view override(EwpgConfidentialBase, ERC7984, IERC7984) returns (uint8) {
+        return super.decimals();
+    }
+
+    function supportsInterface(bytes4 interfaceId)
+        public
+        view
+        override(ERC7984, ERC7984Rwa)
+        returns (bool)
+    {
+        return super.supportsInterface(interfaceId);
     }
 }

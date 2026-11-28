@@ -50,7 +50,6 @@ class ConfidentialErc3643ServiceTest {
                         TokenStandard.CONF_ERC3643, "ETHEREUM", "TESTNET", UUID.randomUUID(), "AN-2", "ACTIVE")));
         lenient().when(contractAddressConfig.requireConfidentialFactory(any())).thenReturn("0x" + "aa".repeat(20));
         lenient().when(contractAddressConfig.requireConfidentialIdentityRegistry(any())).thenReturn("0x" + "cc".repeat(20));
-        lenient().when(contractAddressConfig.confidentialComplianceOrZero(any())).thenReturn("0x" + "00".repeat(20));
         lenient().when(blockchainClientRegistry.getEvmClient(any())).thenReturn(web3j);
         lenient().when(evmContractService.signer(any(ChainDescriptor.class))).thenReturn(evmSigner);
         when(contractAddressConfig.confidentialInitialViewers(any())).thenReturn(List.of());

@@ -31,8 +31,8 @@ Registerwerk contains implementations, integrations, or placeholders for token s
 | [STARKNET_ERC20](../blockchains/starknet-stellar.md) | StarkNet | Fungible | Cairo ERC-20 equivalent | — | ⚠️ Placeholder |
 | [STARKNET_ERC3525](../blockchains/starknet-stellar.md) | StarkNet | Semi-fungible | Cairo ERC-3525 equivalent | — | ⚠️ Placeholder |
 | [STELLAR_ASSET](../blockchains/starknet-stellar.md) | Stellar | Asset | Stellar-native issued asset | — | ⚠️ Placeholder |
-| [CONF_ERC20](confidential.md) | Fhenix / Inco | Confidential fungible | Privacy-preserving equity | — | Implementation present; readiness unverified |
-| [CONF_ERC3643](confidential.md) | Fhenix / Inco | Confidential regulated | Privacy-preserving regulated security | — | Implementation present; readiness unverified |
+| [CONF_ERC20](confidential.md) | Ethereum / Polygon | Confidential fungible | Privacy-preserving equity | — | Implementation present; readiness unverified |
+| [CONF_ERC3643](confidential.md) | Ethereum / Polygon | Confidential regulated | Privacy-preserving regulated security | — | Implementation present; readiness unverified |
 
 ---
 

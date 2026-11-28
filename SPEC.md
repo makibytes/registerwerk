@@ -4,7 +4,7 @@ A reference implementation for an electronic-securities registry. Operators run 
 
 ## Supported Chains & Token Standards
 
-Chains: Ethereum, Polygon, Base, Arbitrum, Optimism, Avalanche, the confidential EVM chains (Fhenix, Inco), Solana, Starknet, Stellar and Canton (optional, `-Pcanton`). Each chain is a configuration row; the repository integration of a chain does not establish production readiness.
+Chains: Ethereum, Polygon, Base, Arbitrum, Optimism, Avalanche, Solana, Starknet, Stellar and Canton (optional, `-Pcanton`). Each chain is a configuration row; the repository integration of a chain does not establish production readiness.
 
 Token standards: ERC-20, ERC-721, ERC-1155, ERC-3643 (T-REX), ERC-3525 (semi-fungible bonds), ERC-4626 / ERC-7540 (vaults), Confidential ERC-20 and ERC-3643 (Zama), SPL / SPL-2022 (Solana), Starknet ERC-20 / ERC-3525 (Cairo), Stellar classic assets, Daml bonds (Canton).
 

@@ -4,25 +4,24 @@ import java.math.BigInteger;
 
 /**
  * Backend-side client for Registerwerk's own `zama-relayer` sidecar (`zama-relayer/` at the repo
- * root — wraps the real {@code @zama-fhe/relayer-sdk}; Zama publishes no Java/JVM client, hence
+ * root — wraps {@code @zama-fhe/sdk}; Zama publishes no Java/JVM client, hence
  * the sidecar). This interface covers exactly the flows that genuinely have no browser/wallet in
  * the loop:
  * <ul>
- *   <li>{@link #encryptInput} — server-side equivalent of the SDK's
- *       {@code createEncryptedInput(...).encrypt()}, producing a ciphertext handle plus the ZK
+ *   <li>{@link #encryptInput} — server-side equivalent of the browser SDK's
+ *       {@code euint64} encryption, producing a ciphertext handle plus the ZK
  *       input proof a confidential contract call requires. Used for operator/issuer-initiated
  *       confidential mint and confidential forceBurn ({@code ConfidentialTokenAdminService},
  *       {@code TokenAdminService.confidentialForceBurn}).</li>
  *   <li>{@link #requestOperatorDecrypt} — headless decryption for the registry operator/auditor
  *       viewer role (e.g. {@code ConfidentialBalanceReconciliationService} comparing an on-chain
  *       confidential balance against the register's plaintext {@code AssetHolder.nominalAmount}).
- *       The sidecar generates a fresh ephemeral FHE keypair, builds the KMS's
- *       {@code UserDecryptRequestVerification} EIP-712 payload, self-signs it with a dedicated
- *       decrypt-only key (never an on-chain transaction-signing wallet), and completes the
- *       decrypt — all in one round trip. Only succeeds if that key's address is already a
- *       registered viewer ({@code ConfidentialERC20.isViewer}) on the token in question.</li>
+ *       The sidecar signs a decryption permit over an ML-KEM transport key pair with a dedicated
+ *       decrypt-only key (never an on-chain transaction-signing wallet) and completes the decrypt
+ *       in one round trip, reusing the permit until it expires. It only succeeds if that key's
+ *       address is a registered viewer ({@code isViewer}) on the token in question.</li>
  *   <li>{@link #requestPublicDecrypt} — the oracle/public decryption path (see
- *       {@code ConfidentialERC20.requestSupplyDisclosure}/{@code callbackSupplyDisclosure}):
+ *       {@code EwpgConfidentialBase.requestSupplyDisclosure}/{@code fulfillSupplyDisclosure}):
  *       submits a ciphertext handle to the Relayer's KMS and returns the cleartext, for values a
  *       contract has already made publicly decryptable — no signature/viewer check needed.</li>
  * </ul>
@@ -30,14 +29,9 @@ import java.math.BigInteger;
  * <p><b>What this deliberately does NOT cover:</b> an investor/issuer/operator revealing their
  * OWN balance in the browser, and an investor encrypting a confidential-transfer amount, are
  * both handled entirely client-side by the frontends' {@code FheClientService} calling
- * {@code @zama-fhe/relayer-sdk}'s browser build directly against Zama's real relayer — this
+ * {@code @zama-fhe/sdk} directly against Zama's relayer — this
  * backend/sidecar is never in that path, by design (the backend must never see a plaintext
- * balance it isn't itself authorized to view). An earlier revision of this interface had a
- * {@code requestUserDecrypt(handle, contract, user, signature)} method for a speculative
- * "backend relays someone else's signature" case; it was removed because it was structurally
- * incomplete (Zama's real {@code userDecrypt} also requires the ephemeral keypair used to build
- * the EIP-712 payload the signature covers, which that method never had a way to supply) and had
- * zero real callers — an unfinished stub is worse than no method at all.
+ * balance it isn't itself authorized to view).
  */
 public interface ZamaRelayerClient {
 

@@ -127,7 +127,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
             };
         }
 
-        // EVM chains (Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Fhenix, Inco)
+        // EVM chains (Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism)
         return switch (standard) {
             case ERC20 -> erc20DeploymentService.deploy(assetId, descriptor, ownerAddress);
             case ERC721 -> erc721DeploymentService.deploy(assetId, descriptor, ownerAddress);

@@ -1,101 +1,132 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FHE_SUPPORTED_CHAIN_ID, FheClient, type FheSdk, type FheWallet } from '@registerwerk/ui';
+import { describe, expect, it, vi } from 'vitest';
+import { FHE_SUPPORTED_CHAIN_IDS, FheClient, loadZamaSdk, type FheSdkModules, type FheWallet } from '@registerwerk/ui';
 
 const CONTRACT = '0x00000000000000000000000000000000000000c1' as const;
 const USER = '0x00000000000000000000000000000000000000a1' as const;
+const OTHER = '0x00000000000000000000000000000000000000a2' as const;
 const HANDLE = `0x${'ab'.repeat(32)}` as const;
+const SEPOLIA = 11155111;
+const AMOY = 80002;
 
-function fakeInstance(decrypted: Record<string, unknown> = { [HANDLE]: 42n }) {
+function fakeSdk(decrypted: Record<string, unknown> = { [HANDLE]: 42n }) {
   return {
-    generateKeypair: vi.fn(() => ({ publicKey: 'pub', privateKey: 'priv' })),
-    createEIP712: vi.fn((_pub: string, contracts: string[], start: number, days: number) => ({
-      domain: { name: 'Decryption', version: '1', chainId: '10901', verifyingContract: '0x0000000000000000000000000000000000000d1' },
-      types: { UserDecryptRequestVerification: [{ name: 'publicKey', type: 'bytes' }] },
-      message: { publicKey: 'pub', contractAddresses: contracts, startTimestamp: String(start), durationDays: String(days), extraData: '0x00' },
-    })),
-    userDecrypt: vi.fn(async () => decrypted),
-    createEncryptedInput: vi.fn(() => ({
-      add64: vi.fn(),
-      encrypt: vi.fn(async () => ({ handles: [Uint8Array.of(1, 255)], inputProof: Uint8Array.of(0, 16) })),
-    })),
+    encrypt: vi.fn(async () => ({ encryptedValues: ['0x01ff'], inputProof: '0x0010' })),
+    decryption: { decryptValues: vi.fn(async () => decrypted) },
+    terminate: vi.fn(),
   };
 }
 
-function setup(over: { provider?: unknown; instance?: ReturnType<typeof fakeInstance> } = {}) {
-  const instance = over.instance ?? fakeInstance();
-  const sdk = {
-    initSDK: vi.fn(async () => true),
-    createInstance: vi.fn(async () => instance),
-    SepoliaConfig: { chainId: FHE_SUPPORTED_CHAIN_ID },
-  };
+async function setup(over: { provider?: unknown; decrypted?: Record<string, unknown> } = {}) {
+  const real = await loadZamaSdk();
+  const instances: ReturnType<typeof fakeSdk>[] = [];
+  const createConfig = vi.fn((config: unknown) => config);
+  const ZamaSDK = vi.fn(function () {
+    const sdk = fakeSdk(over.decrypted);
+    instances.push(sdk);
+    return sdk;
+  });
+  const loadSdk = vi.fn(async () => ({ ...real, createConfig, ZamaSDK }) as unknown as FheSdkModules);
+  let account: `0x${string}` | null = USER;
   const wallet = {
     injectedProvider: 'provider' in over ? over.provider : { request: vi.fn() },
-    address: vi.fn((): `0x${string}` | null => USER),
-    signTypedData: vi.fn<FheWallet['signTypedData']>(async () => '0xsig'),
+    address: vi.fn(() => account),
   } satisfies FheWallet;
-  const loadSdk = vi.fn(async () => sdk as unknown as FheSdk);
-  return { client: new FheClient(wallet, loadSdk), sdk, wallet, loadSdk, instance };
+  return {
+    client: new FheClient(wallet, loadSdk),
+    wallet,
+    loadSdk,
+    createConfig,
+    ZamaSDK,
+    instances,
+    switchAccount: (next: `0x${string}` | null) => (account = next),
+  };
 }
 
 describe('FheClient', () => {
-  beforeEach(() => vi.clearAllMocks());
+  it('creates one SDK instance per chain and account and shares it between concurrent callers', async () => {
+    const { client, ZamaSDK } = await setup();
+    await Promise.all([client.userDecrypt(HANDLE, CONTRACT, SEPOLIA), client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)]);
+    await client.encrypt64(CONTRACT, USER, 1n, SEPOLIA);
+    expect(ZamaSDK).toHaveBeenCalledTimes(1);
+  });
 
-  it('creates the SDK instance once on the wallet provider and shares it between calls and concurrent callers', async () => {
-    const { client, sdk, wallet, loadSdk } = setup();
-    await Promise.all([
-      client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID),
-      client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID),
+  it('keeps keys and permits in memory only, for one day, and sends no SDK telemetry', async () => {
+    const { client, createConfig, wallet } = await setup();
+    await client.userDecrypt(HANDLE, CONTRACT, SEPOLIA);
+    const { MemoryStorage } = await loadZamaSdk();
+    const config = createConfig.mock.calls[0][0] as Record<string, unknown>;
+    expect(config['storage']).toBeInstanceOf(MemoryStorage);
+    expect(config['permitStorage']).toBeUndefined();
+    expect(config['permitTTL']).toBe(1);
+    expect(config['transportKeyPairTTL']).toBe(86_400);
+    expect(config['telemetry']).toBe('off');
+    expect(config['runtime']).toEqual({ wasmAssetLoadMode: 'embedded-base64', singleThread: true });
+    // Chain reads go through the wallet's provider, signatures through its account.
+    expect(config['chains']).toEqual([expect.objectContaining({ id: SEPOLIA, network: wallet.injectedProvider })]);
+    expect(config['walletClient']).toMatchObject({ account: { address: USER }, chain: { id: SEPOLIA } });
+  });
+
+  it('drops the previous instance, with its keys, when the account or the chain changes', async () => {
+    const { client, instances, switchAccount } = await setup();
+    await client.userDecrypt(HANDLE, CONTRACT, SEPOLIA);
+    switchAccount(OTHER);
+    await client.userDecrypt(HANDLE, CONTRACT, SEPOLIA);
+    await client.userDecrypt(HANDLE, CONTRACT, AMOY);
+
+    expect(instances).toHaveLength(3);
+    expect(instances[0].terminate).toHaveBeenCalledTimes(1);
+    expect(instances[1].terminate).toHaveBeenCalledTimes(1);
+    expect(instances[2].terminate).not.toHaveBeenCalled();
+  });
+
+  it('forgets a failed creation, so the next call tries again', async () => {
+    const { client, loadSdk } = await setup();
+    loadSdk.mockRejectedValueOnce(new Error('chunk load failed'));
+    await expect(client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).rejects.toThrow('chunk load failed');
+    await expect(client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).resolves.toBe(42n);
+  });
+
+  it('needs a wallet provider and a connected account', async () => {
+    const noProvider = await setup({ provider: undefined });
+    await expect(noProvider.client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).rejects.toThrow(/Connect a wallet/);
+
+    const noAccount = await setup();
+    noAccount.switchAccount(null);
+    await expect(noAccount.client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).rejects.toThrow('Wallet not connected.');
+    expect(noAccount.loadSdk).not.toHaveBeenCalled();
+  });
+
+  it('supports the testnets only, on every call', async () => {
+    const { client } = await setup();
+    expect(FHE_SUPPORTED_CHAIN_IDS).toEqual([SEPOLIA, AMOY]);
+    await client.userDecrypt(HANDLE, CONTRACT, SEPOLIA);
+    await expect(client.userDecrypt(HANDLE, CONTRACT, 1)).rejects.toThrow(/got chainId=1/);
+    await expect(client.encrypt64(CONTRACT, USER, 5n, 137)).rejects.toThrow(/got chainId=137/);
+  });
+
+  it('has a Zama chain preset for every supported chain', async () => {
+    const { chainPresets } = await loadZamaSdk();
+    expect([...chainPresets.keys()]).toEqual(FHE_SUPPORTED_CHAIN_IDS);
+  });
+
+  it('decrypts one handle of one contract and rejects an unexpected result shape', async () => {
+    const { client, instances } = await setup();
+    await expect(client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).resolves.toBe(42n);
+    expect(instances[0].decryption.decryptValues).toHaveBeenCalledWith([
+      { encryptedValue: HANDLE, contractAddress: CONTRACT },
     ]);
-    await client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID);
-    expect(loadSdk).toHaveBeenCalledTimes(1);
-    expect(sdk.initSDK).toHaveBeenCalledTimes(1);
-    expect(sdk.createInstance).toHaveBeenCalledTimes(1);
-    expect(sdk.createInstance).toHaveBeenCalledWith({ chainId: FHE_SUPPORTED_CHAIN_ID, network: wallet.injectedProvider });
+
+    const wrongShape = await setup({ decrypted: { [HANDLE]: 'not a bigint' } });
+    await expect(wrongShape.client.userDecrypt(HANDLE, CONTRACT, SEPOLIA)).rejects.toThrow(/Unexpected decrypt result/);
   });
 
-  it('forgets a failed creation: connecting a wallet after "Connect a wallet" makes the next call work', async () => {
-    const { client, wallet, sdk } = setup({ provider: undefined });
-    await expect(client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID)).rejects.toThrow(/Connect a wallet/);
-
-    (wallet as { injectedProvider: unknown }).injectedProvider = { request: vi.fn() };
-    await expect(client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID)).resolves.toBe(42n);
-    expect(sdk.createInstance).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses any chain other than Sepolia on every call, also once an instance exists', async () => {
-    const { client } = setup();
-    await client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID);
-    await expect(client.userDecrypt(HANDLE, CONTRACT, 1)).rejects.toThrow(/only configured for Ethereum Sepolia.*got chainId=1/);
-    await expect(client.encrypt64(CONTRACT, USER, 5n, 8453)).rejects.toThrow(/got chainId=8453/);
-  });
-
-  it('asks the wallet to sign the KMS authorisation with a 1-day window, uint256 fields as bigint, and passes the same window to the relayer', async () => {
-    const { client, wallet, instance } = setup();
-    await client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID);
-
-    const [, , startTimestamp, days] = instance.createEIP712.mock.calls[0];
-    expect(days).toBe(1);
-    const typed = wallet.signTypedData.mock.calls[0][0];
-    expect(typed.primaryType).toBe('UserDecryptRequestVerification');
-    expect(typed.domain).toMatchObject({ name: 'Decryption', version: '1', chainId: 10901 });
-    expect(Object.keys(typed.types)).toEqual(['UserDecryptRequestVerification']);
-    expect(typed.message).toMatchObject({ startTimestamp: BigInt(startTimestamp), durationDays: 1n, contractAddresses: [CONTRACT] });
-    expect(instance.userDecrypt).toHaveBeenCalledWith(
-      [{ handle: HANDLE, contractAddress: CONTRACT }], 'priv', 'pub', '0xsig', [CONTRACT], USER, startTimestamp, 1);
-  });
-
-  it('needs a connected wallet address to reveal, and rejects an unexpected result shape', async () => {
-    const noAddress = setup();
-    noAddress.wallet.address.mockReturnValue(null);
-    await expect(noAddress.client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID)).rejects.toThrow('Wallet not connected.');
-
-    const wrongShape = setup({ instance: fakeInstance({ [HANDLE]: 'not a bigint' }) });
-    await expect(wrongShape.client.userDecrypt(HANDLE, CONTRACT, FHE_SUPPORTED_CHAIN_ID)).rejects.toThrow(/Unexpected decrypt result/);
-  });
-
-  it('encrypt64 returns the handle and the input proof as 0x-hex', async () => {
-    const { client } = setup();
-    await expect(client.encrypt64(CONTRACT, USER, 7n, FHE_SUPPORTED_CHAIN_ID))
-      .resolves.toEqual({ handle: '0x01ff', inputProof: '0x0010' });
+  it('encrypt64 returns the handle and the input proof', async () => {
+    const { client, instances } = await setup();
+    await expect(client.encrypt64(CONTRACT, USER, 7n, SEPOLIA)).resolves.toEqual({ handle: '0x01ff', inputProof: '0x0010' });
+    expect(instances[0].encrypt).toHaveBeenCalledWith({
+      values: [{ type: 'euint64', value: 7n }],
+      contractAddress: CONTRACT,
+      userAddress: USER,
+    });
   });
 });

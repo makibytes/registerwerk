@@ -103,7 +103,7 @@ public class HttpZamaRelayerClient implements ZamaRelayerClient {
             throw new IllegalStateException(
                     "Zama relayer sidecar is not configured (registerwerk.zama.relayer-url is unset). "
                     + "Confidential-token encrypt/decrypt operations are unavailable until a relayer "
-                    + "sidecar wrapping @zama-fhe/relayer-sdk is deployed and configured.");
+                    + "sidecar (zama-relayer) is deployed and configured.");
         }
     }
 }

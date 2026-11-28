@@ -40,7 +40,7 @@ The **Production** column says what production mode ([release gates](../security
 
 | Variable | Default | Purpose | Production |
 |---|---|---|---|
-| `ARBITRUM_MAINNET_RPC`, `ARBITRUM_SEPOLIA_RPC`, `AVALANCHE_MAINNET_RPC`, `AVALANCHE_FUJI_RPC`, `OPTIMISM_MAINNET_RPC`, `OPTIMISM_SEPOLIA_RPC`, `FHENIX_MAINNET_RPC`, `INCO_MAINNET_RPC`, `INCO_RIVEST_RPC` | public endpoints | RPC node per chain, like the ones in the basics page | Use a provider you have a contract with |
+| `ARBITRUM_MAINNET_RPC`, `ARBITRUM_SEPOLIA_RPC`, `AVALANCHE_MAINNET_RPC`, `AVALANCHE_FUJI_RPC`, `OPTIMISM_MAINNET_RPC`, `OPTIMISM_SEPOLIA_RPC` | public endpoints | RPC node per chain, like the ones in the basics page | Use a provider you have a contract with |
 | `CANTON_APPLICATION_ID` | `registerwerk` | Ledger application id | Review |
 | `CANTON_MAINNET_LEDGER_URL`, `CANTON_MAINNET_SYNCHRONIZER` | blank, `global-synchronizer` | Participant node and synchronizer for Canton mainnet | Set to use Canton |
 | `CANTON_DEVNET_LEDGER_URL`, `CANTON_DEVNET_SYNCHRONIZER`, `CANTON_DEVNET_TOKEN` | blank, `dev-synchronizer`, blank | Same for devnet | Not for production |

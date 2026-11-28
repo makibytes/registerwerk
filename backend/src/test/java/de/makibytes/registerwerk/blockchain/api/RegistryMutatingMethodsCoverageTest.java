@@ -61,7 +61,7 @@ class RegistryMutatingMethodsCoverageTest {
             "OnchainHandoverVerifier.java", 1,           // read
             "RepoMarketOnchainReader.java", 2,           // reads
             "EvmFactoryDeploymentSupport.java", 3,       // deployVault / deployToken + 2 reads
-            "TokenAdminService.java", 2,                 // forcedTransfer / forcedApprove
+            "TokenAdminService.java", 4,                 // forcedTransfer / forcedApprove, confidential burn and (un)block
             "Erc3643LifecycleService.java", 2,           // forcedTransfer / forcedApprove
             "Erc7540AdminService.java", 3,               // fulfil / cancel / force-cancel request
             "WhitelistService.java", 1);                 // whitelist / removeFromWhitelist
@@ -69,7 +69,8 @@ class RegistryMutatingMethodsCoverageTest {
     /** The state-changing names those dynamic sites can produce. */
     private static final Map<String, Set<String>> DYNAMIC_MUTATING_NAMES = Map.of(
             "EvmFactoryDeploymentSupport.java", Set.of("deployVault", "deployToken"),
-            "TokenAdminService.java", Set.of("forcedTransfer", "forcedApprove"),
+            "TokenAdminService.java", Set.of("forcedTransfer", "forcedApprove", "confidentialBurn",
+                    "forceConfidentialBurn", "blockUser", "unblockUser"),
             "Erc3643LifecycleService.java", Set.of("forcedTransfer", "forcedApprove"),
             "Erc7540AdminService.java", Set.of("fulfillDepositRequest", "fulfillRedeemRequest",
                     "cancelDepositRequest", "cancelRedeemRequest", "forceCancelDepositRequest",

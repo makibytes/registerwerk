@@ -232,8 +232,6 @@ export type Chain =
   | 'ETHEREUM'
   | 'POLYGON'
   | 'BASE'
-  | 'FHENIX'
-  | 'INCO'
   | 'SOLANA'
   | 'ARBITRUM'
   | 'AVALANCHE'

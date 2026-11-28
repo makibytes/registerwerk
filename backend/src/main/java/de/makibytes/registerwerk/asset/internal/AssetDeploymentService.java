@@ -65,15 +65,11 @@ public class AssetDeploymentService {
     private static final Logger log = LoggerFactory.getLogger(AssetDeploymentService.class);
     private static final EnumSet<Chain> TRACKING_ONLY_CHAINS = EnumSet.noneOf(Chain.class);
     /**
-     * Chains where Zama's fhEVM coprocessor is (or will be) actually deployed — Ethereum and
-     * Base today, per Zama's own "fhEVM Coprocessor: Run FHE smart contracts on Ethereum, Base,
-     * and other EVM chains" announcement. Deliberately excludes {@code FHENIX}/{@code INCO} —
-     * both real chains but running their OWN, separate, non-Zama FHE stacks with incompatible
-     * libraries; Registerwerk's confidential contracts (ConfidentialERC20/ERC3643) are built
-     * specifically against Zama's FHE library (fhevm-solidity 0.14) and will not function against either.
+     * The chains Zama has deployed its fhEVM host contracts to ({@code ZamaConfig}: Ethereum and Polygon, with
+     * their testnets). Registerwerk's confidential contracts are built on Zama's FHE library and run nowhere
+     * else. The Glamsterdam gate applies on top.
      */
-    private static final EnumSet<Chain> FHEVM_CHAINS =
-            EnumSet.of(Chain.ETHEREUM, Chain.BASE);
+    private static final EnumSet<Chain> FHEVM_CHAINS = EnumSet.of(Chain.ETHEREUM, Chain.POLYGON);
 
     private final AssetDeploymentRepository assetDeploymentRepository;
     private final AssetRepository assetRepository;

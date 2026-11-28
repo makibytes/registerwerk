@@ -58,7 +58,7 @@ class ChainDriftDetectionJob {
      *  Graph's lowercase indexing). Solana (base58) and Stellar (StrKey base32) are
      *  case-SENSITIVE encodings where folding can (in principle) collide two distinct addresses. */
     private static final java.util.Set<String> EVM_CHAIN_SET = java.util.Set.of(
-            "ETHEREUM", "POLYGON", "BASE", "FHENIX", "INCO", "ARBITRUM", "AVALANCHE", "OPTIMISM");
+            "ETHEREUM", "POLYGON", "BASE", "ARBITRUM", "AVALANCHE", "OPTIMISM");
 
     /** SQL IN-list literal derived from {@link #EVM_CHAIN_SET} so the two never drift apart. */
     private static final String EVM_CHAINS = EVM_CHAIN_SET.stream()

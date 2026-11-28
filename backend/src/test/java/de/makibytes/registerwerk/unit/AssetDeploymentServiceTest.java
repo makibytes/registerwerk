@@ -310,11 +310,8 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should allow confidential tokens on real Zama-coprocessor chains (Ethereum, Base)")
+    @DisplayName("deploy should allow confidential tokens on a chain with Zama's fhEVM")
     void deploy_shouldAllowConfidentialTokensOnFhevmChains() {
-        // FHEVM_CHAINS previously listed FHENIX/INCO — separate, non-Zama FHE stacks that
-        // Registerwerk's ConfidentialERC20/ERC3643 (built against Zama's FHE library) cannot
-        // actually run on. Ethereum/Base are Zama's real, documented coprocessor chains.
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
@@ -340,15 +337,15 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should reject confidential tokens on Fhenix — a separate, non-Zama FHE stack")
-    void deploy_shouldRejectConfidentialTokensOnFhenix() {
+    @DisplayName("deploy should reject confidential tokens on a chain without Zama's fhEVM")
+    void deploy_shouldRejectConfidentialTokensWithoutFhevm() {
         UUID assetId = UUID.randomUUID();
         Asset asset = new Asset();
         asset.setId(assetId);
         asset.setTokenStandard(TokenStandard.CONF_ERC20);
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
 
-        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.FHENIX, Network.TESTNET, UUID.randomUUID()))
+        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.BASE, Network.TESTNET, UUID.randomUUID()))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 

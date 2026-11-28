@@ -488,9 +488,5 @@ templates:
         - name: ConfidentialERC20
           file: ./abis/ConfidentialERC20.json
       eventHandlers:
-        - event: ConfidentialTransfer(indexed address,indexed address,bytes32)
+        - event: ConfidentialTransfer(indexed address,indexed address,indexed bytes32)
           handler: handleConfidentialTransfer
-        - event: ConfidentialMint(indexed address,bytes32)
-          handler: handleConfidentialMint
-        - event: ConfidentialBurn(indexed address,bytes32)
-          handler: handleConfidentialBurn

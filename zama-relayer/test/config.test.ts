@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { EnvVarKekProvider } from '../src/kekProvider.js';
-import { toHex } from '../src/hex.js';
+import { API_KEY, MASTER_KEY, OPERATOR_KEY, RPC_URL, baseEnv, wrappedOperatorKey } from './helpers/env.js';
 
-const OPERATOR_KEY = `0x${'1'.repeat(64)}`;
-const API_KEY = 'test-relayer-api-key';
 const STRONG_API_KEY = 'x'.repeat(40);
-/** Every scenario below needs a valid RELAYER_API_KEY present so it can exercise what it's
- *  actually testing rather than failing on the (also required, ) API key check first. */
-const withApiKey = (env: Record<string, string | undefined> = {}) => ({ RELAYER_API_KEY: API_KEY, ...env });
+const withApiKey = baseEnv;
 
 describe('loadConfig', () => {
   it('defaults to the sepolia preset with sensible defaults', () => {
@@ -22,18 +17,21 @@ describe('loadConfig', () => {
 
   it('rejects an unknown ZAMA_CONFIG_PRESET value', () => {
     expect(() => loadConfig(withApiKey({ ZAMA_CONFIG_PRESET: 'mainnet-legacy' })))
-      .toThrow(/must be "sepolia" or "custom"/);
+      .toThrow(/must be one of sepolia, mainnet, polygon, polygon-amoy, custom/);
+  });
+
+  it('requires an explicit RPC endpoint for every preset', () => {
+    expect(() => loadConfig({ RELAYER_API_KEY: API_KEY })).toThrow(/NETWORK_RPC_URL/);
   });
 
   it('requires the full custom.* block when preset=custom', () => {
-    expect(() => loadConfig(withApiKey({ ZAMA_CONFIG_PRESET: 'custom' }))).toThrow(/NETWORK_RPC_URL/);
+    expect(() => loadConfig(withApiKey({ ZAMA_CONFIG_PRESET: 'custom' }))).toThrow(/RELAYER_URL/);
   });
 
   it('builds a complete custom config when all env vars are present', () => {
     const env = withApiKey({
       ZAMA_CONFIG_PRESET: 'custom',
       CHAIN_ID: '1',
-      NETWORK_RPC_URL: 'https://mainnet.example.com',
       RELAYER_URL: 'https://relayer.example.com',
       GATEWAY_CHAIN_ID: '10901',
       ACL_CONTRACT_ADDRESS: '0xacl',
@@ -43,10 +41,10 @@ describe('loadConfig', () => {
       VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION: '0xvciv',
     });
     const config = loadConfig(env);
+    expect(config.chainId).toBe(1);
+    expect(config.networkUrl).toBe(RPC_URL);
     expect(config.custom).toEqual({
-      networkUrl: 'https://mainnet.example.com',
       relayerUrl: 'https://relayer.example.com',
-      chainId: 1,
       gatewayChainId: 10901,
       aclContractAddress: '0xacl',
       kmsContractAddress: '0xkms',
@@ -56,102 +54,57 @@ describe('loadConfig', () => {
     });
   });
 
-  it('parses a valid operator decrypt private key', () => {
-    const config = loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY: OPERATOR_KEY }));
-    expect(config.operatorDecryptPrivateKey).toBe(OPERATOR_KEY);
+  it('refuses the removed plaintext operator key instead of ignoring it', () => {
+    expect(() => loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY: OPERATOR_KEY })))
+      .toThrow(/no longer accepted/);
   });
 
-  it('rejects a malformed operator decrypt private key', () => {
-    expect(() => loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY: '0xnothex' }))).toThrow(
-      /32-byte hex private key/
-    );
-  });
-
-  it('treats a blank operator decrypt private key as unset', () => {
-    const config = loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY: '  ' }));
+  it('treats a blank wrapped operator key as unset', () => {
+    const config = loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: '  ' }));
     expect(config.operatorDecryptPrivateKey).toBeUndefined();
   });
 
   // ── Envelope-encrypted operator-decrypt key ───────────────────────────
   describe('OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED', () => {
-    const MASTER_KEY = 'test-kek-master-key';
-
     it('unwraps and resolves the operator decrypt private key', () => {
-      const wrapped = toHex(new EnvVarKekProvider(MASTER_KEY).wrap(Buffer.from(OPERATOR_KEY.slice(2), 'hex')));
-
-      const config = loadConfig(withApiKey({
-        OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: wrapped,
-        RELAYER_KEK_MASTER_KEY: MASTER_KEY,
-      }));
-
-      expect(config.operatorDecryptPrivateKey).toBe(OPERATOR_KEY);
-    });
-
-    it('takes priority over a plaintext OPERATOR_DECRYPT_PRIVATE_KEY set at the same time', () => {
-      const wrapped = toHex(new EnvVarKekProvider(MASTER_KEY).wrap(Buffer.from(OPERATOR_KEY.slice(2), 'hex')));
-      const otherPlaintextKey = `0x${'2'.repeat(64)}`;
-
-      const config = loadConfig(withApiKey({
-        OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: wrapped,
-        RELAYER_KEK_MASTER_KEY: MASTER_KEY,
-        OPERATOR_DECRYPT_PRIVATE_KEY: otherPlaintextKey,
-      }));
-
+      const config = loadConfig(withApiKey(wrappedOperatorKey()));
       expect(config.operatorDecryptPrivateKey).toBe(OPERATOR_KEY);
     });
 
     it('requires RELAYER_KEK_MASTER_KEY when the wrapped key is set', () => {
-      const wrapped = toHex(new EnvVarKekProvider(MASTER_KEY).wrap(Buffer.from(OPERATOR_KEY.slice(2), 'hex')));
-
-      expect(() => loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: wrapped })))
+      const { OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED } = wrappedOperatorKey();
+      expect(() => loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED })))
         .toThrow(/RELAYER_KEK_MASTER_KEY/);
     });
 
     it('fails loudly when unwrapped with the wrong master key', () => {
-      const wrapped = toHex(new EnvVarKekProvider(MASTER_KEY).wrap(Buffer.from(OPERATOR_KEY.slice(2), 'hex')));
-
-      expect(() => loadConfig(withApiKey({
-        OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: wrapped,
-        RELAYER_KEK_MASTER_KEY: 'wrong-master-key',
-      }))).toThrow(/Failed to unwrap/);
+      expect(() => loadConfig(withApiKey({ ...wrappedOperatorKey(), RELAYER_KEK_MASTER_KEY: 'wrong-master-key' })))
+        .toThrow(/Failed to unwrap/);
     });
 
-    it('warns when falling back to the legacy plaintext key', () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      const config = loadConfig(withApiKey({ OPERATOR_DECRYPT_PRIVATE_KEY: OPERATOR_KEY }));
-
-      expect(config.operatorDecryptPrivateKey).toBe(OPERATOR_KEY);
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/plaintext/));
-      warnSpy.mockRestore();
+    it('rejects a wrapped value that is not a 32-byte key', () => {
+      expect(() => loadConfig(withApiKey(wrappedOperatorKey('0x1234', MASTER_KEY))))
+        .toThrow(/did not unwrap to a 32-byte hex private key/);
     });
   });
 
   // ── RELAYER_API_KEY is required ───────────────────────────────────────
   it('requires RELAYER_API_KEY to be set', () => {
-    expect(() => loadConfig({})).toThrow(/RELAYER_API_KEY/);
+    expect(() => loadConfig({ NETWORK_RPC_URL: RPC_URL })).toThrow(/RELAYER_API_KEY/);
   });
 
   it('parses RELAYER_API_KEY onto config.apiKey', () => {
-    const config = loadConfig({ RELAYER_API_KEY: API_KEY });
+    const config = loadConfig(baseEnv());
     expect(config.apiKey).toBe(API_KEY);
   });
 
   describe('RELAYER_PRODUCTION_MODE', () => {
-    const wrappedEnv = () => {
-      const wrapped = toHex(new EnvVarKekProvider('master').wrap(Buffer.from(OPERATOR_KEY.slice(2), 'hex')));
-      return { OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: wrapped, RELAYER_KEK_MASTER_KEY: 'master' };
-    };
+    const wrappedEnv = () => wrappedOperatorKey();
     const prod = (extra: Record<string, string | undefined> = {}) =>
       withApiKey({ RELAYER_API_KEY: STRONG_API_KEY, RELAYER_PRODUCTION_MODE: 'true', OPERATOR_DECRYPT_DURATION_DAYS: '30', ...extra });
 
     it('refuses the ENV_VAR KEK provider unless explicitly allowed', () => {
       expect(() => loadConfig(prod(wrappedEnv()))).toThrow(/refuses the ENV_VAR KEK provider/);
-    });
-
-    it('refuses the plaintext operator key unless explicitly allowed', () => {
-      expect(() => loadConfig(prod({ OPERATOR_DECRYPT_PRIVATE_KEY: OPERATOR_KEY })))
-        .toThrow(/plaintext/);
     });
 
     it('accepts the env KEK with RELAYER_ALLOW_ENV_KEK=true and logs a warning', () => {
@@ -209,7 +162,7 @@ describe('loadConfig', () => {
 
     it('rejects a missing or malformed GATEWAY_CHAIN_ID for the custom preset', () => {
       const custom = {
-        ZAMA_CONFIG_PRESET: 'custom', NETWORK_RPC_URL: 'http://rpc', RELAYER_URL: 'http://relayer',
+        ZAMA_CONFIG_PRESET: 'custom', RELAYER_URL: 'http://relayer',
         ACL_CONTRACT_ADDRESS: '0x1', KMS_CONTRACT_ADDRESS: '0x2', INPUT_VERIFIER_CONTRACT_ADDRESS: '0x3',
         VERIFYING_CONTRACT_ADDRESS_DECRYPTION: '0x4', VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION: '0x5',
       };

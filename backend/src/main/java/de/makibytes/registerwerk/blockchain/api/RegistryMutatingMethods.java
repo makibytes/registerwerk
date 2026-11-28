@@ -33,9 +33,9 @@ public final class RegistryMutatingMethods {
             // supply and forced moves
             "mint", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
             "forcedTransfer", "forcedTransferSingle", "forcedTransferValue", "batchForcedTransfer", "forcedApprove",
-            "confidentialMint", "confidentialBurn",
+            "confidentialMint", "confidentialBurn", "forceConfidentialBurn", "forceConfidentialTransferFrom",
             // freezes and pauses (court-ordered freezes included)
-            "freezeAddress", "unfreezeAddress", "setAddressFrozen", "freezePartialTokens", "unfreezePartialTokens",
+            "freezeAddress", "unfreezeAddress", "setAddressFrozen", "blockUser", "unblockUser", "freezePartialTokens", "unfreezePartialTokens",
             "freezeToken", "unfreezeToken", "pause", "unpause", "pauseSlot", "unpauseSlot",
             // whitelist, identity, claims, trusted issuers, confidential viewers
             "whitelist", "removeFromWhitelist", "registerIdentity", "deleteIdentity", "addClaim", "removeClaim",

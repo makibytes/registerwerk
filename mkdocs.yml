@@ -192,7 +192,7 @@ plugins:
             Confidential tokens (Zama fhEVM): Vertrauliche Token (Zama fhEVM)
             Supported blockchains: Unterstützte Blockchains
             Ethereum & EVM chains: Ethereum und EVM-Chains
-            Confidential EVM (Fhenix / Inco): Vertrauliche EVM (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): Vertrauliche EVM (Zama fhEVM)
             Canton / DAML ledger: Canton / DAML-Ledger
             StarkNet & Stellar: StarkNet und Stellar
             Platform internals: Plattform-Interna
@@ -330,7 +330,7 @@ plugins:
             Confidential tokens (Zama fhEVM): Jetons confidentiels (Zama fhEVM)
             Supported blockchains: Blockchains prises en charge
             Ethereum & EVM chains: Ethereum et chaînes EVM
-            Confidential EVM (Fhenix / Inco): EVM confidentielle (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM confidentielle (Zama fhEVM)
             Canton / DAML ledger: Registre Canton / DAML
             StarkNet & Stellar: StarkNet et Stellar
             Platform internals: Internes de la plateforme
@@ -468,7 +468,7 @@ plugins:
             Confidential tokens (Zama fhEVM): Token riservati (Zama fhEVM)
             Supported blockchains: Blockchain supportate
             Ethereum & EVM chains: Ethereum e chain EVM
-            Confidential EVM (Fhenix / Inco): EVM riservata (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM riservata (Zama fhEVM)
             Canton / DAML ledger: Registro Canton / DAML
             StarkNet & Stellar: StarkNet e Stellar
             Platform internals: Interni della piattaforma
@@ -606,7 +606,7 @@ plugins:
             Confidential tokens (Zama fhEVM): Tokens confidenciales (Zama fhEVM)
             Supported blockchains: Blockchains admitidas
             Ethereum & EVM chains: Ethereum y cadenas EVM
-            Confidential EVM (Fhenix / Inco): EVM confidencial (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM confidencial (Zama fhEVM)
             Canton / DAML ledger: Registro Canton / DAML
             StarkNet & Stellar: StarkNet y Stellar
             Platform internals: Interioridades de la plataforma
@@ -851,7 +851,7 @@ nav:
     - Supported blockchains:
       - blockchains/index.md
       - Ethereum & EVM chains: blockchains/evm.md
-      - Confidential EVM (Fhenix / Inco): blockchains/confidential-evm.md
+      - Confidential EVM (Zama fhEVM): blockchains/confidential-evm.md
       - Solana: blockchains/solana.md
       - Canton / DAML ledger: blockchains/canton.md
       - StarkNet & Stellar: blockchains/starknet-stellar.md

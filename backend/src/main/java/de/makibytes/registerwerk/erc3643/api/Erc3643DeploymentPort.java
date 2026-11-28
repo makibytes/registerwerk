@@ -29,7 +29,7 @@ public interface Erc3643DeploymentPort {
 
     /**
      * Deploys a Confidential ERC-3643 (Zama fhEVM + T-REX) suite for the given asset.
-     * The chain must be an fhEVM-capable network (Fhenix or Inco).
+     * The chain must have Zama's fhEVM (Ethereum or Polygon).
      */
     CompletableFuture<String> deployConfidential(UUID assetId, ChainDescriptor chain, String ownerAddress);
 }

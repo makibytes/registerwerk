@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.makibytes.registerwerk.blockchain.web.dto.ConfidentialContextResponse;
+import de.makibytes.registerwerk.blockchain.internal.confidential.DeploymentChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
@@ -60,10 +61,9 @@ public class ConfidentialContextController {
             throw new IllegalArgumentException("confidential-context is only available for confidential token standards");
         }
 
-        // Same "CHAIN_NETWORK" identifier convention WalletSigner.credentialsForDescriptor uses.
-        String identifier = dep.getChain().name() + "_" + dep.getNetwork().name();
-        ChainConfig chainConfig = chainConfigRepository.findByIdentifier(identifier)
-                .orElseThrow(() -> new IllegalStateException("No ChainConfig configured for " + identifier));
+        ChainConfig chainConfig = DeploymentChainConfig.resolve(chainConfigRepository, dep)
+                .orElseThrow(() -> new IllegalStateException("No unambiguous chain configuration for "
+                        + dep.getChain() + " " + dep.getNetwork()));
 
         return ResponseEntity.ok(new ConfidentialContextResponse(
                 dep.getContractAddress(), dep.getChain().name(), dep.getNetwork().name(), chainConfig.getChainId()));

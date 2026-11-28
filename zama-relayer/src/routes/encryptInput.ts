@@ -1,13 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import type { RelayerConfig } from '../config.js';
-import { getFheInstance } from '../fheInstance.js';
-import { toHex } from '../hex.js';
+import { getFheSdk } from '../fheSdk.js';
 
 const UINT64_MAX = (1n << 64n) - 1n;
 
 /**
- * `POST /v1/encrypt-input` — server-side equivalent of the browser SDK's
- * `createEncryptedInput(contract, user).add64(value).encrypt()`. Used by the backend for
+ * `POST /v1/encrypt-input` — server-side equivalent of the browser's client-side `euint64` encryption. Used by the backend for
  * operator/issuer-initiated confidential mint and confidential force-burn (there is no
  * browser/wallet in either flow — see `ConfidentialTokenAdminService`/`TokenAdminService`
  * on the Java side), never for an investor's own transfer (that stays fully client-side via
@@ -36,13 +34,14 @@ export function encryptInputRouter(config: RelayerConfig): Router {
     }
 
     try {
-      const instance = await getFheInstance(config);
-      const input = instance.createEncryptedInput(contractAddress, userAddress);
-      input.add64(amount);
-      const encrypted = await input.encrypt();
+      const encrypted = await getFheSdk(config).encrypt({
+        values: [{ type: 'euint64', value: amount }],
+        contractAddress: contractAddress as `0x${string}`,
+        userAddress: userAddress as `0x${string}`,
+      });
       res.json({
-        ciphertextHandle: toHex(encrypted.handles[0]),
-        inputProof: toHex(encrypted.inputProof),
+        ciphertextHandle: encrypted.encryptedValues[0],
+        inputProof: encrypted.inputProof,
       });
     } catch (err) {
       res.status(502).json({ error: `Relayer encrypt-input failed: ${(err as Error).message}` });

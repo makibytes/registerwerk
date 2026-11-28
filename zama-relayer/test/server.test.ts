@@ -2,12 +2,12 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { createServer } from '../src/server.js';
+import { API_KEY, baseEnv } from './helpers/env.js';
 
-const API_KEY = 'test-relayer-api-key';
 const AUTH_HEADER = `Bearer ${API_KEY}`;
 
 describe('server hardening', () => {
-  const app = createServer(loadConfig({ RELAYER_API_KEY: API_KEY }));
+  const app = createServer(loadConfig(baseEnv()));
 
   it('does not advertise the framework', async () => {
     const res = await request(app).get('/health');

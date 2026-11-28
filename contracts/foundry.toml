@@ -25,6 +25,9 @@ optimizer = true
 optimizer_runs = 200
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+    # ERC-7984 and its extensions, from npm (contracts/package-lock.json). It declares @fhevm/solidity
+    # 0.11.1 as a peer; it builds and tests against the 0.13.4 pinned here.
+    "@openzeppelin/confidential-contracts/=node_modules/@openzeppelin/confidential-contracts/",
     "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
     "forge-std/=lib/forge-std/src/",
     "@erc3643/=.trex/contracts/",

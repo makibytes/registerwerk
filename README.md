@@ -259,8 +259,6 @@ Each backend module follows the pattern `<module>/api/` (public surface), `<modu
 | Polygon | chain-id 137 | Amoy (80002) |
 | Base | chain-id 8453 | Base Sepolia (84532) |
 | Arbitrum / Avalanche / Optimism | ✓ | ✓ |
-| Fhenix | chain-id 21888 | Helium (8008135) |
-| Inco | chain-id 9090 | Rivest (21097) |
 | Solana | mainnet-beta | devnet |
 | Starknet | SN_MAIN | SN_SEPOLIA |
 | Stellar | pubnet | testnet |

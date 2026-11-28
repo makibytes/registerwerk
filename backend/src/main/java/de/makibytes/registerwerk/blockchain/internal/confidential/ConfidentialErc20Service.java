@@ -34,12 +34,9 @@ import de.makibytes.registerwerk.chain.api.ChainDescriptor;
  * {@code EwpgConfidentialFactory.deployConfidentialErc20(bytes32, string, string, address[])}.
  *
  * <p>Confidential tokens encrypt balances and transfer amounts with Fully
- * Homomorphic Encryption. The factory must be pre-deployed on a chain with real
- * Zama FHEVM host contracts configured (Ethereum/Sepolia today, or T-REX Chain
- * once it publishes its own FHEVM infrastructure addresses — NOT Fhenix or Inco,
- * which are separate, non-Zama confidential-EVM stacks with incompatible
- * libraries) and its address stored in
- * {@code registerwerk.contracts.confidential-factory.{chain-identifier}}.
+ * Homomorphic Encryption. The factory must be pre-deployed on a chain with Zama's
+ * fhEVM host contracts (Ethereum or Polygon, or their testnets) and its address stored
+ * in {@code registerwerk.contracts.confidential-factory.{chain-identifier}}.
  */
 @Service
 public class ConfidentialErc20Service {

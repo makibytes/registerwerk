@@ -76,7 +76,6 @@ public class ConfidentialErc3643Service {
             String chainId = chain.chain().name().toLowerCase() + "-" + chain.network().name().toLowerCase();
             String factoryAddress = contractAddressConfig.requireConfidentialFactory(chainId);
             String identityRegistryAddress = contractAddressConfig.requireConfidentialIdentityRegistry(chainId);
-            String complianceAddress = contractAddressConfig.confidentialComplianceOrZero(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
             EvmSigner signer = evmContractService.signer(chain);
@@ -108,8 +107,7 @@ public class ConfidentialErc3643Service {
                             new Utf8String(asset.name()),
                             new Utf8String(EvmUtils.tokenSymbol(asset)),
                             new DynamicArray<>(Address.class, initialViewers),
-                            new Address(identityRegistryAddress),
-                            new Address(complianceAddress)
+                            new Address(identityRegistryAddress)
                     ),
                     Collections.singletonList(new TypeReference<Address>() {})
             );

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
+import {EwpgConfidentialBase} from "../../src/confidential/EwpgConfidentialBase.sol";
 import {FheType} from "@fhevm/solidity/lib/FheType.sol";
 
 /// @notice A cleartext stand-in for the FHEVM host stack (ACL, FHEVMExecutor, KMSVerifier), so the
@@ -8,7 +9,7 @@ import {FheType} from "@fhevm/solidity/lib/FheType.sol";
 ///         unless run against a real fhEVM network.
 ///
 /// @dev The tokens take the three host addresses as constructor arguments (see
-///      {ConfidentialERC20.FhevmInfra}), so these mocks are simply deployed and injected — nothing
+///      {EwpgConfidentialBase.FhevmInfra}), so these mocks are simply deployed and injected — nothing
 ///      is etched at a canonical address. They model what the tests need to assert:
 ///        - handles carry a cleartext value (`MockFhevmExecutor.clear`), so balance, allowance and
 ///          the silent-failure semantics of a transfer can be checked exactly;
@@ -105,6 +106,28 @@ contract MockFhevmExecutor {
 
     function fheLe(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
         return _result(clear[lhs] <= _operand(rhs, scalarByte) ? 1 : 0);
+    }
+
+    function fheGe(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
+        return _result(clear[lhs] >= _operand(rhs, scalarByte) ? 1 : 0);
+    }
+
+    function fheEq(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
+        return _result(clear[lhs] == _operand(rhs, scalarByte) ? 1 : 0);
+    }
+
+    function fheNe(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
+        return _result(clear[lhs] != _operand(rhs, scalarByte) ? 1 : 0);
+    }
+
+    function fheMin(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
+        uint256 a = clear[lhs];
+        uint256 b = _operand(rhs, scalarByte);
+        return _result(a < b ? a : b);
+    }
+
+    function fheBitAnd(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32) {
+        return _result(clear[lhs] & _operand(rhs, scalarByte));
     }
 
     function fheIfThenElse(bytes32 control, bytes32 ifTrue, bytes32 ifFalse) external returns (bytes32) {

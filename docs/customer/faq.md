@@ -51,7 +51,7 @@ Once a token is deployed, the contract may continue to exist independently of th
 
 ### Do I need a special wallet to hold security tokens?
 
-For ERC-20 tokens, any standard EVM wallet (MetaMask, Ledger, etc.) works. For ERC-3643 tokens, any EVM wallet that supports ERC-20 also works — the compliance logic is in the contract, not the wallet. For Confidential ERC-3643 tokens, you need an FHE-compatible wallet on the Fhenix or Inco network.
+For ERC-20 tokens, any standard EVM wallet (MetaMask, Ledger, etc.) works. For ERC-3643 tokens, any EVM wallet that supports ERC-20 also works — the compliance logic is in the contract, not the wallet. For confidential tokens, a standard EVM wallet also works: the portal encrypts and decrypts in the browser, and your wallet signs the transactions and the decryption permit (currently on the Sepolia and Polygon Amoy testnets).
 
 ### Why can't I receive tokens at my wallet address?
 

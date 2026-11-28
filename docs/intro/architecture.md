@@ -29,7 +29,7 @@ graph TB
     end
 
     subgraph Confidential
-        ZR["zama-relayer sidecar<br/>@zama-fhe/relayer-sdk<br/>:43005 (opt-in profile)"]
+        ZR["zama-relayer sidecar<br/>@zama-fhe/sdk<br/>:43005 (opt-in profile)"]
     end
 
     subgraph Data

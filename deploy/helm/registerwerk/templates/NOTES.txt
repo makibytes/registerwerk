@@ -37,7 +37,8 @@ failing the install itself.
    read from this same Secret (see templates/secret.yaml's own comment for why they must):
 
      kubectl create secret generic {{ .Values.zamaRelayer.existingSecret }} -n {{ .Release.Namespace }} \
-       --from-literal=OPERATOR_DECRYPT_PRIVATE_KEY=... \
+       --from-literal=OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED=0x... \
+       --from-literal=RELAYER_KEK_MASTER_KEY=... \
        --from-literal=RELAYER_API_KEY=...
 {{- end }}
 
@@ -99,8 +100,8 @@ failing the install itself.
    /actuator/* except health (README.md, "Blocking /actuator at the ingress").
 {{- if .Values.zamaRelayer.enabled }}
 
-6. zama-relayer runs with RELAYER_PRODUCTION_MODE={{ .Values.zamaRelayer.env.RELAYER_PRODUCTION_MODE }}: it refuses the environment-held KEK and plaintext
-   OPERATOR_DECRYPT_PRIVATE_KEY unless RELAYER_ALLOW_ENV_KEK=true is set (logged WARN), and needs
+6. zama-relayer runs with RELAYER_PRODUCTION_MODE={{ .Values.zamaRelayer.env.RELAYER_PRODUCTION_MODE }}: it refuses the environment-held KEK
+   (RELAYER_KEK_MASTER_KEY) unless RELAYER_ALLOW_ENV_KEK=true is set (logged WARN), and needs
    OPERATOR_DECRYPT_DURATION_DAYS set explicitly.
 {{- end }}
 

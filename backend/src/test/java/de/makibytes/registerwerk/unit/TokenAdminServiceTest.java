@@ -268,7 +268,7 @@ class TokenAdminServiceTest {
     // ── confidentialForcedTransfer ───────────────────────────────────────────
 
     @Test
-    @DisplayName("confidentialForcedTransfer rejects non-CONF_ERC3643 standards (no forcedTransfer on Confidential ERC-20)")
+    @DisplayName("confidentialForcedTransfer rejects non-CONF_ERC3643 standards (no forced transfer on Confidential ERC-20)")
     void confidentialForcedTransfer_rejectsNonConfidentialErc3643Standard() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC20);
@@ -294,7 +294,7 @@ class TokenAdminServiceTest {
     }
 
     @Test
-    @DisplayName("confidentialForcedTransfer encrypts the amount via the relayer and submits forcedTransfer")
+    @DisplayName("confidentialForcedTransfer encrypts the amount via the relayer and submits forceConfidentialTransferFrom")
     void confidentialForcedTransfer_encryptsAndSubmits() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
@@ -635,7 +635,7 @@ class TokenAdminServiceTest {
     }
 
     @Test
-    @DisplayName("freezeAddress / unfreezeAfterBlockLift reach a confidential ERC-3643 through setAddressFrozen(address,bool)")
+    @DisplayName("freezeAddress / unfreezeAfterBlockLift reach a confidential ERC-3643 through blockUser / unblockUser")
     void freezeAddress_reachesConfidentialErc3643() {
         AssetDeployment dep = deploymentFor(UUID.randomUUID(), TokenStandard.CONF_ERC3643);
         String wallet = "0x" + "8".repeat(40);
@@ -648,9 +648,7 @@ class TokenAdminServiceTest {
         org.mockito.ArgumentCaptor<Function> captor = org.mockito.ArgumentCaptor.forClass(Function.class);
         verify(durableTransactions, org.mockito.Mockito.times(2))
                 .submit(any(UUID.class), any(), captor.capture(), any());
-        assertThat(captor.getAllValues()).extracting(Function::getName).containsOnly("setAddressFrozen");
-        assertThat(captor.getAllValues().get(0).getInputParameters().get(1).getValue()).isEqualTo(true);
-        assertThat(captor.getAllValues().get(1).getInputParameters().get(1).getValue()).isEqualTo(false);
+        assertThat(captor.getAllValues()).extracting(Function::getName).containsExactly("blockUser", "unblockUser");
     }
 
     @Test

@@ -448,8 +448,6 @@ export class IssuanceWizardComponent implements OnInit {
     { value: 'ETHEREUM',  label: 'Ethereum' },
     { value: 'POLYGON',   label: 'Polygon' },
     { value: 'BASE',      label: 'Base' },
-    { value: 'FHENIX',    label: 'Fhenix' },
-    { value: 'INCO',      label: 'Inco' },
     { value: 'SOLANA',    label: 'Solana' },
     { value: 'ARBITRUM',  label: 'Arbitrum One' },
     { value: 'AVALANCHE', label: 'Avalanche C-Chain' },
@@ -463,21 +461,17 @@ export class IssuanceWizardComponent implements OnInit {
     ETHEREUM: [
       { value: 'ERC20',        label: 'ERC-20' },
       { value: 'ERC3643',      label: 'ERC-3643 (T-REX)' },
+      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
+      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     POLYGON: [
       { value: 'ERC20',        label: 'ERC-20' },
       { value: 'ERC3643',      label: 'ERC-3643 (T-REX)' },
+      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
+      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     BASE: [
       { value: 'ERC20',        label: 'ERC-20' },
-    ],
-    FHENIX: [
-      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
-      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
-    ],
-    INCO: [
-      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
-      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     SOLANA: [
       { value: 'SPL',      label: 'SPL Token' },

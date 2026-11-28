@@ -634,7 +634,7 @@ frontendCustomer:
 
 # ─── Zama Relayer Sidecar ───────────────────────────────────────────────────
 # docker-compose.yml gates this behind `profiles: [confidential]` — opt-in even in the local/demo
-# stack, because OPERATOR_DECRYPT_PRIVATE_KEY has to be registered as a viewer on whatever
+# stack, because the operator decrypt key has to be registered as a viewer on whatever
 # confidential token it's meant to reconcile, which most environments (and most `helm install`s of
 # this chart) will not have set up. enabled: false mirrors that same opt-in default here; nothing
 # below renders (see the {{- if .Values.zamaRelayer.enabled }} guards throughout
@@ -698,14 +698,13 @@ zamaRelayer:
     initialDelaySeconds: 20
   terminationGracePeriodSeconds: 30
   # Every key here is docker-compose.yml's own zama-relayer environment block (lines ~330-350)
-  # minus the two genuine secrets (OPERATOR_DECRYPT_PRIVATE_KEY, RELAYER_API_KEY — see
+  # minus the genuine secrets (the wrapped operator key and its KEK, RELAYER_API_KEY — see
   # existingSecret below and templates/zama-relayer-deployment.yaml) and PORT (set unconditionally
   # from zamaRelayer.service.port above, not duplicated here). All blank by default, same as
   # Compose's own `${VAR:-}` fallbacks — a cluster operator turning zamaRelayer.enabled on must
   # also fill these in, same values ETH_SEPOLIA_RPC/ZAMA_* would get in a real .env.
   env:
-    # true in the chart (off in Compose): refuses the ENV_VAR KEK provider and the plaintext
-    # OPERATOR_DECRYPT_PRIVATE_KEY at startup, and requires an explicit decrypt-authorisation
+    # true in the chart (off in Compose): refuses the ENV_VAR KEK provider at startup, and requires an explicit decrypt-authorisation
     # duration (see zama-relayer/src/config.ts). Acknowledge a deliberate exception with
     # RELAYER_ALLOW_ENV_KEK: "true" (logged as a WARN) until a KMS provider is wired (T7-05/T7-07).
     RELAYER_PRODUCTION_MODE: "true"
@@ -717,8 +716,8 @@ zamaRelayer:
     OPERATOR_DECRYPT_DURATION_DAYS: ""
     ZAMA_CONFIG_PRESET: "sepolia"
     CHAIN_ID: "11155111"
-    SEPOLIA_NETWORK_RPC_URL: ""
-    NETWORK_RPC_URL: ""
+    NETWORK_RPC_URL: ""  # required: RPC endpoint of the configured network
+    FHE_RELAYER_API_KEY: ""  # only for hosted Zama relayers that authenticate
     RELAYER_URL: ""
     GATEWAY_CHAIN_ID: ""
     ACL_CONTRACT_ADDRESS: ""
@@ -726,7 +725,8 @@ zamaRelayer:
     INPUT_VERIFIER_CONTRACT_ADDRESS: ""
     VERIFYING_CONTRACT_ADDRESS_DECRYPTION: ""
     VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION: ""
-  # Must contain both OPERATOR_DECRYPT_PRIVATE_KEY and RELAYER_API_KEY — see
+  # Must contain RELAYER_API_KEY and, for operator decrypt, OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED and
+  # RELAYER_KEK_MASTER_KEY — see
   # templates/secret.yaml for the exact `kubectl create secret` command and
   # templates/zama-relayer-deployment.yaml for how each key is consumed. Never point this at
   # registerwerk-secrets (the backend's own Secret): RELAYER_API_KEY is read from THIS Secret by

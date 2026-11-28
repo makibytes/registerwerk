@@ -89,10 +89,11 @@ Confidential ERC-3643 extends the T-REX standard with Fully Homomorphic Encrypti
 - Suitable for institutional use cases where position sizes must remain confidential
 
 **Cons**
-- Only available on Fhenix and Inco networks
+- Only available on Ethereum and Polygon with Zama's fhEVM; in the portal currently on their testnets
 - Higher gas cost due to FHE computation
-- Limited wallet and tooling support compared to standard ERC-3643
-- Investors need FHE-compatible wallet tooling to interact
+- Limited wallet and explorer support compared to standard ERC-3643: balances are only readable through
+  a decryption request
+- A transfer the balance cannot cover moves nothing instead of failing
 
 **Best for**: Institutional securities where confidentiality of holdings is a regulatory or commercial requirement.
 

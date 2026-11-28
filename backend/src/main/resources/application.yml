@@ -286,20 +286,6 @@ registerwerk:
       testnet:
         rpc-url: ${BASE_SEPOLIA_RPC:https://sepolia.base.org}
         chain-id: 84532
-    fhenix:
-      mainnet:
-        rpc-url: ${FHENIX_MAINNET_RPC:https://api.fhenix.zone:7747}
-        chain-id: 21888
-      testnet:
-        rpc-url: ${FHENIX_HELIUM_RPC:https://api.helium.fhenix.zone:7747}
-        chain-id: 8008135
-    inco:
-      mainnet:
-        rpc-url: ${INCO_MAINNET_RPC:https://mainnet.inco.org}
-        chain-id: 9090
-      testnet:
-        rpc-url: ${INCO_RIVEST_RPC:https://validator.rivest.inco.org}
-        chain-id: 21097
     solana:
       mainnet:
         rpc-url: ${SOLANA_MAINNET_RPC:https://api.mainnet-beta.solana.com}
@@ -424,43 +410,35 @@ registerwerk:
       avalanche-testnet: ${ID_FACTORY_AVALANCHE_TESTNET:}
       optimism-mainnet:  ${ID_FACTORY_OPTIMISM_MAINNET:}
       optimism-testnet:  ${ID_FACTORY_OPTIMISM_TESTNET:}
-    # EwpgConfidentialFactory (Zama fhEVM) — gated to Chain.ETHEREUM/Chain.BASE
-    # (AssetDeploymentService.FHEVM_CHAINS); Fhenix/Inco are separate, non-Zama FHE stacks and are
-    # NOT valid confidential-deployment targets (see docs/blockchains/confidential-evm.md). These
-    # available only for ethereum-*/base-* identifiers.
+    # EwpgConfidentialFactory (Zama fhEVM, script/DeployConfidentialFactory.s.sol) — confidential
+    # deployment is limited to the chains Zama runs on, Ethereum and Polygon
+    # (AssetDeploymentService.FHEVM_CHAINS; see docs/blockchains/confidential-evm.md).
     confidential-factory:
       ethereum-mainnet: ${CONFIDENTIAL_FACTORY_ETH_MAINNET:}
       ethereum-testnet: ${CONFIDENTIAL_FACTORY_ETH_TESTNET:}
-      base-mainnet:     ${CONFIDENTIAL_FACTORY_BASE_MAINNET:}
-      base-testnet:     ${CONFIDENTIAL_FACTORY_BASE_TESTNET:}
+      polygon-mainnet:     ${CONFIDENTIAL_FACTORY_POLYGON_MAINNET:}
+      polygon-testnet:    ${CONFIDENTIAL_FACTORY_POLYGON_TESTNET:}
     # Shared T-REX IdentityRegistry used by CONF_ERC3643 deployments on this chain — required;
     # deployment fails loudly if unset for the target chain (see ConfidentialErc3643Service).
     confidential-identity-registry:
       ethereum-mainnet: ${CONFIDENTIAL_IDENTITY_REGISTRY_ETH_MAINNET:}
       ethereum-testnet: ${CONFIDENTIAL_IDENTITY_REGISTRY_ETH_TESTNET:}
-      base-mainnet:     ${CONFIDENTIAL_IDENTITY_REGISTRY_BASE_MAINNET:}
-      base-testnet:     ${CONFIDENTIAL_IDENTITY_REGISTRY_BASE_TESTNET:}
-    # Optional confidential compliance module for CONF_ERC3643 — zero address (no extra
-    # transfer-rule module) if unset.
-    confidential-compliance:
-      ethereum-mainnet: ${CONFIDENTIAL_COMPLIANCE_ETH_MAINNET:}
-      ethereum-testnet: ${CONFIDENTIAL_COMPLIANCE_ETH_TESTNET:}
-      base-mainnet:     ${CONFIDENTIAL_COMPLIANCE_BASE_MAINNET:}
-      base-testnet:     ${CONFIDENTIAL_COMPLIANCE_BASE_TESTNET:}
+      polygon-mainnet:     ${CONFIDENTIAL_IDENTITY_REGISTRY_POLYGON_MAINNET:}
+      polygon-testnet:    ${CONFIDENTIAL_IDENTITY_REGISTRY_POLYGON_TESTNET:}
     # Registry operator's / an auditor's dedicated decrypt-only viewer addresses, granted as
-    # initialViewers at confidential-token deploy time (see ConfidentialERC20's viewer-ACL note).
+    # initialViewers at confidential-token deploy time (see EwpgConfidentialBase's viewer model).
     # NOT on-chain transaction-signing wallets — the corresponding private keys live only in the
-    # zama-relayer sidecar's OPERATOR_DECRYPT_PRIVATE_KEY, never in this backend.
+    # zama-relayer sidecar's OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED, never in this backend.
     confidential-operator-viewer:
       ethereum-mainnet: ${CONFIDENTIAL_OPERATOR_VIEWER_ETH_MAINNET:}
       ethereum-testnet: ${CONFIDENTIAL_OPERATOR_VIEWER_ETH_TESTNET:}
-      base-mainnet:     ${CONFIDENTIAL_OPERATOR_VIEWER_BASE_MAINNET:}
-      base-testnet:     ${CONFIDENTIAL_OPERATOR_VIEWER_BASE_TESTNET:}
+      polygon-mainnet:     ${CONFIDENTIAL_OPERATOR_VIEWER_POLYGON_MAINNET:}
+      polygon-testnet:    ${CONFIDENTIAL_OPERATOR_VIEWER_POLYGON_TESTNET:}
     confidential-auditor-viewer:
       ethereum-mainnet: ${CONFIDENTIAL_AUDITOR_VIEWER_ETH_MAINNET:}
       ethereum-testnet: ${CONFIDENTIAL_AUDITOR_VIEWER_ETH_TESTNET:}
-      base-mainnet:     ${CONFIDENTIAL_AUDITOR_VIEWER_BASE_MAINNET:}
-      base-testnet:     ${CONFIDENTIAL_AUDITOR_VIEWER_BASE_TESTNET:}
+      polygon-mainnet:     ${CONFIDENTIAL_AUDITOR_VIEWER_POLYGON_MAINNET:}
+      polygon-testnet:    ${CONFIDENTIAL_AUDITOR_VIEWER_POLYGON_TESTNET:}
     # Ecosystem: org identity + permission framework + dApp marketplace anchoring.
     # Deployed once per chain via `forge script script/DeployEcosystem.s.sol`.
     org-registry:

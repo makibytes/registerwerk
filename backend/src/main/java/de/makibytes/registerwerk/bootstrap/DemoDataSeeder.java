@@ -588,7 +588,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         AssetDeployment confEquityDeploy = deployment(confEquity.getId(),
                 Chain.ETHEREUM, Network.TESTNET,
-                "0xC8dE33B5D9F1E2A4B6C8D0E2F4A6B8C0D2E4F6A8",
+                "0xc8dE33b5d9F1E2A4b6C8D0E2f4a6B8c0d2E4F6A8",
                 "0x9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8",
                 daysAgo(45));
 
@@ -671,7 +671,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // Meridian Confidential Equity holders
         holder(confEquity.getId(), nordbank.getId(),
-                "0xA1B2C3D4E5F6A7B8C9D0A1B2C3D4E5F6A7B8C9D0",
+                "0xA1B2c3D4e5f6a7b8c9d0a1B2c3d4e5f6A7B8C9d0",
                 "0xa3b4c5d6e7f8a9b0c1d2a3b4c5d6e7f8a9b0c1d2",
                 bd("1500"), daysAgo(40));
 
@@ -1129,11 +1129,6 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 // Optimism Sepolia
                 new NodeDef("OPTIMISM_SEPOLIA", "https://sepolia.optimism.io", "OP Labs", true),
                 new NodeDef("OPTIMISM_SEPOLIA", "https://optimism-sepolia.publicnode.com", "PublicNode", true),
-                // Fhenix/Inco endpoints remain visible in the UI but disabled for health checks.
-                new NodeDef("FHENIX_MAINNET", "https://api.fhenix.zone:7747", "Fhenix", false),
-                new NodeDef("FHENIX_HELIUM", "https://api.helium.fhenix.zone:7747", "Fhenix", false),
-                new NodeDef("INCO_MAINNET", "https://mainnet.inco.org", "Inco", false),
-                new NodeDef("INCO_RIVEST", "https://validator.rivest.inco.org", "Inco", false),
                 // Starknet (stub chains — disabled nodes visible in operator UI)
                 new NodeDef("STARKNET_MAINNET", "https://rpc.starknet.lava.build", "Lava", false),
                 new NodeDef("STARKNET_MAINNET", "https://api.cartridge.gg/x/starknet/mainnet", "Cartridge", false),

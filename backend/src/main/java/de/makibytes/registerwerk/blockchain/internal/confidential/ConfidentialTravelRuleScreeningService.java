@@ -53,7 +53,6 @@ public class ConfidentialTravelRuleScreeningService {
 
     private static final Logger log = LoggerFactory.getLogger(ConfidentialTravelRuleScreeningService.class);
     private static final UUID SYSTEM_ACTOR = new UUID(0L, 0L);
-    static final int MAX_HANDLE_DECIMALS = 6; // matches ConfidentialERC20.decimals (see contract)
 
     /** Consecutive scheduled runs a decrypt failure is retried before the cursor gives up and
      *  advances past it anyway — bounds how long Travel Rule screening
@@ -111,18 +110,23 @@ public class ConfidentialTravelRuleScreeningService {
      *  chain or a single failed decrypt cannot abort screening for every other confidential asset. */
     @Transactional
     void screenDeployment(AssetLookupPort.AssetInfo asset, AssetDeployment dep) {
-        String identifier = dep.getChain().name() + "_" + dep.getNetwork().name();
-        ChainConfig chainConfig = chainConfigRepository.findByIdentifier(identifier).orElse(null);
-        if (chainConfig == null) {
-            return;
-        }
-
         ConfidentialTransferScreeningState state = stateRepository.findByAssetDeploymentId(dep.getId())
                 .orElseGet(() -> {
                     ConfidentialTransferScreeningState s = new ConfidentialTransferScreeningState();
                     s.setAssetDeploymentId(dep.getId());
                     return s;
                 });
+
+        ChainConfig chainConfig = DeploymentChainConfig.resolve(chainConfigRepository, dep).orElse(null);
+        if (chainConfig == null) {
+            // An unscreened deployment must be visible, not skipped silently.
+            String error = "No unambiguous chain configuration for " + dep.getChain() + " " + dep.getNetwork()
+                    + ": confidential transfers are NOT being screened";
+            log.error("Confidential transfer screening: asset={} deployment={}: {}", asset.id(), dep.getId(), error);
+            state.setLastError(error);
+            stateRepository.save(state);
+            return;
+        }
 
         List<ConfidentialTokenEvent> events;
         try {
@@ -196,7 +200,8 @@ public class ConfidentialTravelRuleScreeningService {
         // MINT has no originator wallet to screen (issuance, not a transfer between holders);
         // Travel Rule concerns who receives funds from whom, so only evaluate real transfers.
         if ("TRANSFER".equals(event.eventType()) && decrypted != null) {
-            BigDecimal nativeAmount = new BigDecimal(decrypted).movePointLeft(MAX_HANDLE_DECIMALS);
+            // Whole units: both confidential tokens have 0 decimals.
+            BigDecimal nativeAmount = new BigDecimal(decrypted);
             try {
                 travelRuleGate.enforceOutbound(asset.id(), event.from(), event.to(), null,
                         nativeAmount, EvmUtils.tokenSymbol(asset.name()));

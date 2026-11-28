@@ -35,7 +35,7 @@ const CONFIDENTIAL_BALANCE_ABI = [
  * all investors and the auditor role needs to be able to decrypt amount[s]." Two independent
  * decrypt paths, both real:
  *   - "Run Reconciliation" — headless, backend-side, via the registry's dedicated
- *     operator-decrypt key (`zama-relayer`'s `OPERATOR_DECRYPT_PRIVATE_KEY`). No wallet needed.
+ *     operator-decrypt key (`zama-relayer`'s `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED`). No wallet needed.
  *   - "Reveal via my wallet" — connect a viewer wallet in THIS browser and decrypt directly
  *     against Zama's relayer client-side, as an independent cross-check of the same value.
  * Both only work for a wallet/key actually registered as a viewer

@@ -69,7 +69,7 @@ The registry supports several blockchains, chosen per issuance. Each has mainnet
 | Family | |
 |---|---|
 | **EVM** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism |
-| **Confidential EVM** | Fhenix, Inco — amounts encrypted on-chain |
+| **Confidential EVM** | Ethereum and Polygon with Zama's fhEVM — amounts encrypted on-chain |
 | **Solana** | SPL and SPL-2022 |
 | **Canton** | A private ledger where counterparties see only their own transactions |
 | **Other** | StarkNet, Stellar |

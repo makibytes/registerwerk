@@ -34,7 +34,7 @@ spec:
         - port: 53
           protocol: TCP
     # The relayer sidecar itself talks outbound to Zama's coprocessor/gateway/relayer stack and to
-    # the configured chain's RPC endpoint (SEPOLIA_NETWORK_RPC_URL / NETWORK_RPC_URL,
+    # the configured chain's RPC endpoint (NETWORK_RPC_URL,
     # zamaRelayer.env below) — both are plain HTTPS to hosts outside the cluster, so this is a
     # 443-to-anywhere egress rule rather than a specific podSelector/ipBlock, the same trade the
     # backend's own NetworkPolicy already makes for its "Kong upstream health checks and KMS" rule.
