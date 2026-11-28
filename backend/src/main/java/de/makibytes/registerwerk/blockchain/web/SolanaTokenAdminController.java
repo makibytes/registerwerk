@@ -36,9 +36,8 @@ import java.util.UUID;
  *
  * <p>Base path: {@code /api/v1/assets/{assetId}/deployments/{depId}/solana-admin}
  *
- * <p>Step-up / 4-eyes mirrors the EVM surface: forced-transfer and force-burn carry
- * {@code requireSecondApprover=true} (moving or destroying tokens without holder consent);
- * freeze/thaw do not, matching {@code TokenAdminController}'s freeze/unfreeze.
+ * <p>Step-up / 4-eyes mirrors the EVM surface: forced-transfer, force-burn and thaw (the equivalent of
+ * unfreeze) carry {@code requireSecondApprover=true}; freeze, pause and resume do not.
  */
 @RestController
 @RequestMapping("/api/v1/assets/{assetId}/deployments/{depId}/solana-admin")
@@ -72,8 +71,8 @@ public class SolanaTokenAdminController {
             @Valid @RequestBody SolanaForcedTransferRequest request, Authentication auth) {
         AssetDeployment deployment = loadDeployment(assetId, depId);
         destinationGate.require(assetId, request.toOwnerWallet(), "solanaForcedTransfer");
-        String txHash = adminService.permanentDelegateTransfer(
-                depId, request.fromTokenAccount(), request.toTokenAccount(), request.amount(), request.decimals()).join();
+        String txHash = adminService.permanentDelegateTransfer(depId, request.fromTokenAccount(),
+                request.toTokenAccount(), request.toOwnerWallet(), request.amount());
         return accepted(recordAndAudit(deployment, txHash, "solanaForcedTransfer", Map.of(
                 "fromTokenAccount", request.fromTokenAccount(),
                 "toTokenAccount", request.toTokenAccount(),
@@ -89,8 +88,7 @@ public class SolanaTokenAdminController {
             @PathVariable UUID assetId, @PathVariable UUID depId,
             @Valid @RequestBody SolanaForceBurnRequest request, Authentication auth) {
         AssetDeployment deployment = loadDeployment(assetId, depId);
-        String txHash = adminService.permanentDelegateBurn(
-                depId, request.tokenAccount(), request.amount(), request.decimals()).join();
+        String txHash = adminService.permanentDelegateBurn(depId, request.tokenAccount(), request.amount());
         return accepted(recordAndAudit(deployment, txHash, "solanaForceBurn", Map.of(
                 "tokenAccount", request.tokenAccount(),
                 "amount", request.amount().toString(),
@@ -103,19 +101,42 @@ public class SolanaTokenAdminController {
             @PathVariable UUID assetId, @PathVariable UUID depId,
             @Valid @RequestBody SolanaTokenAccountRequest request, Authentication auth) {
         AssetDeployment deployment = loadDeployment(assetId, depId);
-        String txHash = adminService.freezeTokenAccount(depId, request.tokenAccount()).join();
+        String txHash = adminService.freezeTokenAccount(depId, request.tokenAccount());
         return accepted(recordAndAudit(deployment, txHash, "solanaFreeze",
                 Map.of("tokenAccount", request.tokenAccount()), auth));
     }
 
+    /**
+     * Thawing admits a holder (mints freeze new accounts by default) and lifts a freeze, so it is gated like
+     * EVM unfreeze: step-up with a second approver, the account's actual owner must be a screened register
+     * holder, and no active Sperrvermerk.
+     */
     @PostMapping("/thaw")
+    @RequiresStepUp(requireSecondApprover = true, reason = "UNFREEZE")
     public ResponseEntity<TxSubmissionResponse> thaw(
             @PathVariable UUID assetId, @PathVariable UUID depId,
             @Valid @RequestBody SolanaTokenAccountRequest request, Authentication auth) {
         AssetDeployment deployment = loadDeployment(assetId, depId);
-        String txHash = adminService.thawTokenAccount(depId, request.tokenAccount()).join();
+        String owner = adminService.describeTokenAccount(depId, request.tokenAccount()).owner();
+        destinationGate.require(assetId, owner, "solanaThaw");
+        String txHash = adminService.thawTokenAccount(depId, request.tokenAccount(), owner);
         return accepted(recordAndAudit(deployment, txHash, "solanaThaw",
-                Map.of("tokenAccount", request.tokenAccount()), auth));
+                Map.of("tokenAccount", request.tokenAccount(), "owner", owner), auth));
+    }
+
+    /** Pauses the whole token ({@code BOND} and {@code CONFIDENTIAL} presets). */
+    @PostMapping("/pause")
+    public ResponseEntity<TxSubmissionResponse> pause(
+            @PathVariable UUID assetId, @PathVariable UUID depId, Authentication auth) {
+        AssetDeployment deployment = loadDeployment(assetId, depId);
+        return accepted(recordAndAudit(deployment, adminService.pause(depId), "solanaPause", Map.of(), auth));
+    }
+
+    @PostMapping("/resume")
+    public ResponseEntity<TxSubmissionResponse> resume(
+            @PathVariable UUID assetId, @PathVariable UUID depId, Authentication auth) {
+        AssetDeployment deployment = loadDeployment(assetId, depId);
+        return accepted(recordAndAudit(deployment, adminService.resume(depId), "solanaResume", Map.of(), auth));
     }
 
     /**

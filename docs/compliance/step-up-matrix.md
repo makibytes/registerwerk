@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-171 annotated routes, 136 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+172 annotated routes, 136 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -96,6 +96,7 @@ Columns:
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/issuer/mint-confidential` | `ISSUER_MINT_CONFIDENTIAL` | 10 | yes | yes | REGISTRY_ADMIN | `IssuerTokenController.mintConfidential` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/force-burn` | `FORCE_BURN_EWG26` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.forceBurn` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/forced-transfer` | `FORCED_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.forcedTransfer` |
+| `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/thaw` | `UNFREEZE` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.thaw` |
 
 ## chain
 

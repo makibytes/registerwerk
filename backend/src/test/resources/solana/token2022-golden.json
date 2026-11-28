@@ -1,0 +1,281 @@
+{
+  "generatedBy": "@solana-program/token-2022 (solana-zk/tools/generate-token2022-golden.mjs)",
+  "keys": {
+    "payer": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+    "mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+    "holder": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+    "source": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+    "destination": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+    "auditor": "QWmroo4YnnMqYW3cnxWkFdaTxGD3P7vMSzwMHGbUzwF",
+    "auditorHex": "0606060606060606060606060606060606060606060606060606060606060606",
+    "associatedTokenAccount": "HDxoYtuXehgoBMt1NiPDTBChiEbYr6JpH8XiTNhQ8S5J"
+  },
+  "metadata": {
+    "name": "Registerwerk Bond 2030 ü",
+    "symbol": "DE000A3H2XS6",
+    "uri": "urn:registerwerk:asset:0b6f"
+  },
+  "instructions": {
+    "initializeMint2": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "14000101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101"
+    },
+    "initializeMintCloseAuthority": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "19010101010101010101010101010101010101010101010101010101010101010101"
+    },
+    "initializePermanentDelegate": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "230101010101010101010101010101010101010101010101010101010101010101"
+    },
+    "initializeDefaultAccountStateFrozen": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "1c0002"
+    },
+    "initializePausableConfig": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "2c000101010101010101010101010101010101010101010101010101010101010101"
+    },
+    "initializeInterestBearingMint": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "210001010101010101010101010101010101010101010101010101010101010101010000"
+    },
+    "initializeMetadataPointer": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "270001010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202"
+    },
+    "initializeConfidentialTransferMint": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        }
+      ],
+      "data": "1b000101010101010101010101010101010101010101010101010101010101010101000606060606060606060606060606060606060606060606060606060606060606"
+    },
+    "initializeTokenMetadata": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "--"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "--"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "d2e11ea258b84d8d1900000052656769737465727765726b20426f6e64203230333020c3bc0c0000004445303030413348325853361b00000075726e3a72656769737465727765726b3a61737365743a30623666"
+    },
+    "createAssociatedTokenIdempotent": {
+      "programId": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "accounts": [
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "ws"
+        },
+        {
+          "pubkey": "HDxoYtuXehgoBMt1NiPDTBChiEbYr6JpH8XiTNhQ8S5J",
+          "role": "w-"
+        },
+        {
+          "pubkey": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+          "role": "--"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "--"
+        },
+        {
+          "pubkey": "11111111111111111111111111111111",
+          "role": "--"
+        },
+        {
+          "pubkey": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "role": "--"
+        }
+      ],
+      "data": "01"
+    },
+    "freezeAccount": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+          "role": "w-"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "--"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "0a"
+    },
+    "thawAccount": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+          "role": "w-"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "--"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "0b"
+    },
+    "pause": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "2c01"
+    },
+    "resume": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "2c02"
+    },
+    "mintToChecked": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        },
+        {
+          "pubkey": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "0edc0500000000000000"
+    },
+    "transferChecked": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+          "role": "w-"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "--"
+        },
+        {
+          "pubkey": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "0c010000000000200000"
+    },
+    "burnChecked": {
+      "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "accounts": [
+        {
+          "pubkey": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq",
+          "role": "w-"
+        },
+        {
+          "pubkey": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+          "role": "w-"
+        },
+        {
+          "pubkey": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+          "role": "-s"
+        }
+      ],
+      "data": "0f070000000000000000"
+    }
+  },
+  "mintSizes": {
+    "NONE": 82,
+    "BOND": 404,
+    "BOND_WITH_METADATA": 552,
+    "CONFIDENTIAL": 381,
+    "CONFIDENTIAL_WITH_METADATA": 529
+  }
+}

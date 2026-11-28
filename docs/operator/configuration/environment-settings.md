@@ -44,7 +44,7 @@ The **Production** column says what production mode ([release gates](../security
 | `CANTON_APPLICATION_ID` | `registerwerk` | Ledger application id | Review |
 | `CANTON_MAINNET_LEDGER_URL`, `CANTON_MAINNET_SYNCHRONIZER` | blank, `global-synchronizer` | Participant node and synchronizer for Canton mainnet | Set to use Canton |
 | `CANTON_DEVNET_LEDGER_URL`, `CANTON_DEVNET_SYNCHRONIZER`, `CANTON_DEVNET_TOKEN` | blank, `dev-synchronizer`, blank | Same for devnet | Not for production |
-| `SOLANA_TRANSFER_HOOK_PROGRAM_ID`, `SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY` | blank | The SPL Token-2022 bond and confidential presets refuse to deploy until both are set | Set to use those presets |
+| `SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY` | blank | The auditor's 32-byte ElGamal public key as 64 hex characters; `SPL_2022_CONFIDENTIAL` refuses to deploy without it | Set it only if you issue confidential Solana mints |
 
 ### Contract addresses per chain
 

@@ -848,7 +848,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
         <!-- Solana Admin (SPL Token-2022 — Permanent Delegate forced-transfer/force-burn, freeze/thaw) -->
         @if (canMutate && isSolanaSplStandard && primaryDeploymentId) {
           <mat-tab label="Solana Admin">
-            <app-solana-admin [assetId]="id" [deploymentId]="primaryDeploymentId" />
+            <app-solana-admin [assetId]="id" [deploymentId]="primaryDeploymentId" [tokenStandard]="asset!.tokenStandard" />
           </mat-tab>
         }
 

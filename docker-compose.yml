@@ -523,6 +523,8 @@ services:
       BASE_SEPOLIA_RPC: ${BASE_SEPOLIA_RPC}
       SOLANA_MAINNET_RPC: ${SOLANA_MAINNET_RPC}
       SOLANA_DEVNET_RPC: ${SOLANA_DEVNET_RPC}
+      # SPL_2022_CONFIDENTIAL refuses to deploy without the auditor's 32-byte ElGamal public key (hex).
+      SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY: ${SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY:-}
       ARBITRUM_MAINNET_RPC: ${ARBITRUM_MAINNET_RPC:-https://arbitrum.publicnode.com}
       ARBITRUM_SEPOLIA_RPC: ${ARBITRUM_SEPOLIA_RPC:-https://sepolia-rollup.arbitrum.io/rpc}
       AVALANCHE_MAINNET_RPC: ${AVALANCHE_MAINNET_RPC:-https://api.avax.network/ext/bc/C/rpc}

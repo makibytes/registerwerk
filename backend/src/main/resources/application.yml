@@ -291,8 +291,7 @@ registerwerk:
         rpc-url: ${SOLANA_MAINNET_RPC:https://api.mainnet-beta.solana.com}
       testnet:
         rpc-url: ${SOLANA_DEVNET_RPC:https://api.devnet.solana.com}
-      # SPL Token-2022 BOND/CONFIDENTIAL presets refuse to deploy until both are set.
-      transfer-hook-program-id: ${SOLANA_TRANSFER_HOOK_PROGRAM_ID:}
+      # SPL_2022_CONFIDENTIAL refuses to deploy until the auditor's 32-byte ElGamal public key (hex) is set.
       confidential-transfer-auditor-elgamal-pubkey: ${SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY:}
     canton:
       mainnet:
