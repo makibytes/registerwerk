@@ -409,6 +409,8 @@ const { operatorUrl } = environment;
       border-radius: 8px !important;
       color: var(--rw-nav-fg) !important;
       height: auto !important;
+      flex-shrink: 0;
+      white-space: nowrap;
 
       &:hover { background: var(--rw-nav-hover-bg) !important; }
     }
@@ -427,7 +429,17 @@ const { operatorUrl } = environment;
       flex-shrink: 0;
     }
 
+    /* Material wraps the button content in its own label span, so the button's flex layout does not reach
+       the avatar and the name: both are laid out inline here (max-width is ignored on inline boxes). */
+    .user-btn .avatar {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
     .user-label {
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 8px;
       font-size: 13px;
       font-weight: 500;
       color: var(--rw-nav-user-label);
