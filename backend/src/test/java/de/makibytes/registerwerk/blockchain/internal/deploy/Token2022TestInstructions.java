@@ -23,8 +23,12 @@ public final class Token2022TestInstructions {
     }
 
     public static PublicKey associatedTokenAccount(PublicKey owner, PublicKey mint) {
+        return associatedTokenAccount(owner, mint, Token2022.PROGRAM_ID);
+    }
+
+    public static PublicKey associatedTokenAccount(PublicKey owner, PublicKey mint, PublicKey tokenProgram) {
         try {
-            return PublicKey.findProgramAddress(List.of(owner.toByteArray(), Token2022.PROGRAM_ID.toByteArray(),
+            return PublicKey.findProgramAddress(List.of(owner.toByteArray(), tokenProgram.toByteArray(),
                     mint.toByteArray()), ASSOCIATED_TOKEN_PROGRAM_ID).getAddress();
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -33,13 +37,18 @@ public final class Token2022TestInstructions {
 
     public static TransactionInstruction createAssociatedTokenIdempotent(PublicKey payer, PublicKey owner,
                                                                          PublicKey mint) {
+        return createAssociatedTokenIdempotent(payer, owner, mint, Token2022.PROGRAM_ID);
+    }
+
+    public static TransactionInstruction createAssociatedTokenIdempotent(PublicKey payer, PublicKey owner,
+                                                                         PublicKey mint, PublicKey tokenProgram) {
         return new TransactionInstruction(ASSOCIATED_TOKEN_PROGRAM_ID, List.of(
                 new AccountMeta(payer, true, true),
-                new AccountMeta(associatedTokenAccount(owner, mint), false, true),
+                new AccountMeta(associatedTokenAccount(owner, mint, tokenProgram), false, true),
                 new AccountMeta(owner, false, false),
                 new AccountMeta(mint, false, false),
                 new AccountMeta(SYSTEM_PROGRAM_ID, false, false),
-                new AccountMeta(Token2022.PROGRAM_ID, false, false)), new byte[]{1});
+                new AccountMeta(tokenProgram, false, false)), new byte[]{1});
     }
 
     public static TransactionInstruction mintToChecked(PublicKey mint, PublicKey destination, PublicKey authority,

@@ -56,7 +56,7 @@ const confidential = [fixed.permanentDelegate, fixed.defaultAccountState, fixed.
 const tokenMetadata = x('TokenMetadata', { updateAuthority: PAYER, mint: MINT, ...metadata, additionalMetadata: new Map() });
 
 const golden = {
-  generatedBy: '@solana-program/token-2022 (solana-zk/tools/generate-token2022-golden.mjs)',
+  generatedBy: '@solana-program/token-2022 (backend/tools/solana-golden)',
   keys: { payer: PAYER, mint: MINT, holder: HOLDER, source: SOURCE, destination: DESTINATION, auditor: AUDITOR,
     auditorHex: hex(new Uint8Array(32).fill(6)), associatedTokenAccount: ata },
   metadata,
@@ -73,6 +73,6 @@ const golden = {
     CONFIDENTIAL_WITH_METADATA: t.getMintSize([...confidential, tokenMetadata]),
   },
 };
-const out = new URL('../../backend/src/test/resources/solana/token2022-golden.json', import.meta.url);
+const out = new URL('../../src/test/resources/solana/token2022-golden.json', import.meta.url);
 writeFileSync(out, JSON.stringify(golden, null, 2) + '\n');
 console.log('wrote', out.pathname);

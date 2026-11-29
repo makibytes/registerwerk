@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The Token-2022 encoder against the bytes the official {@code @solana-program/token-2022} client produces
- * for the same inputs ({@code solana-zk/tools/generate-token2022-golden.mjs}).
+ * for the same inputs ({@code backend/tools/solana-golden}).
  */
 @DisplayName("Token-2022 encoding matches the official client byte for byte")
 class Token2022GoldenTest {

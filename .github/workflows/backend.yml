@@ -3,10 +3,10 @@ name: Backend CI
 on:
   push:
     branches: [main, feat/**, fix/**, release/**, develop, review/**]
-    paths: [backend/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**]
+    paths: [backend/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
   pull_request:
     branches: [main, develop]
-    paths: [backend/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**]
+    paths: [backend/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
 
 # Read-only by default; the jobs that upload SARIF to code scanning ask for `security-events: write` themselves.
 permissions:
@@ -65,6 +65,9 @@ jobs:
           distribution: temurin
           cache: maven
 
+      - name: Set up solana-test-validator
+        uses: ./.github/actions/setup-solana-test-validator
+
       - name: Build and verify (tests + JaCoCo)
         run: ./mvnw verify -B
         env:
@@ -77,6 +80,14 @@ jobs:
           DB_PASSWORD: testpassword
           JWT_DEV_SECRET: ci-test-jwt-secret-not-for-production-use-at-all
           REGISTERWERK_WALLET_MASTER_KEY: ci-wallet-master-key-32-chars-min
+
+      # SolanaTokenValidatorIT skips itself without a validator, which must not pass for a green run here.
+      - name: Check that the Solana validator test ran
+        run: |
+          report=target/failsafe-reports/TEST-de.makibytes.registerwerk.blockchain.internal.deploy.SolanaTokenValidatorIT.xml
+          if ! grep -Eq '<testsuite [^>]*tests="3"' "$report" || ! grep -Eq '<testsuite [^>]*skipped="0"' "$report"; then
+            echo "::error::SolanaTokenValidatorIT did not run its 3 tests"; exit 1
+          fi
 
       - name: Upload JaCoCo report
         uses: actions/upload-artifact@v7

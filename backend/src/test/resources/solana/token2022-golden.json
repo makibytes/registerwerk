@@ -1,5 +1,5 @@
 {
-  "generatedBy": "@solana-program/token-2022 (solana-zk/tools/generate-token2022-golden.mjs)",
+  "generatedBy": "@solana-program/token-2022 (backend/tools/solana-golden)",
   "keys": {
     "payer": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
     "mint": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
