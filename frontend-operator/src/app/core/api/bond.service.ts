@@ -15,8 +15,8 @@ export class BondService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}`;
 
-  getBondTerms(assetId: string): Observable<AssetBondTerms> {
-    return this.http.get<AssetBondTerms>(`${this.base}/assets/${assetId}/bond-terms`);
+  getBondTerms(assetId: string): Observable<AssetBondTerms | null> {
+    return this.http.get<AssetBondTerms | null>(`${this.base}/assets/${assetId}/bond-terms`);
   }
 
   /** Allowed until the asset is issued (step-up, reason BOND_TERMS_UPSERT); afterwards 409 → amend instead. */

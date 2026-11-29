@@ -242,7 +242,8 @@ class OutboxRecoveryIT {
         // The scheduled poller is ShedLock-guarded (lockAtLeastFor); call the unproxied bean directly.
         BlockchainTransactionService poller = AopTestUtils.getUltimateTargetObject(txService);
         Web3j web3j = mock(Web3j.class, RETURNS_DEEP_STUBS);
-        when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_TESTNET")).thenReturn(web3j);
+        // The node pool of the chain row the transaction was broadcast on, not of <chain>_<network>.
+        when(clientRegistry.getEvmClientByIdentifier("outbox-it-" + cfg)).thenReturn(web3j);
         when(finalityResolver.levelOf(any(String.class), any(Web3j.class), anyLong())).thenReturn(FinalityLevel.FINALIZED);
         when(web3j.ethGetTransactionReceipt(hash).send().getTransactionReceipt()).thenReturn(Optional.empty());
 

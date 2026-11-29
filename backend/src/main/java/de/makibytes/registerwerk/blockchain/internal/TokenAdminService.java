@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
@@ -75,6 +76,7 @@ public class TokenAdminService implements TokenAdminPort {
     private final OutboundDestinationGate destinationGate;
     private final ApplicationEventPublisher eventPublisher;
     private final ZamaRelayerClient zamaRelayerClient;
+    private final SolanaTokenAdminService solanaTokenAdminService;
 
     public TokenAdminService(
             AssetDeploymentRepository deploymentRepository,
@@ -86,7 +88,9 @@ public class TokenAdminService implements TokenAdminPort {
             HolderBlockGate holderBlockGate,
             OutboundDestinationGate destinationGate,
             ApplicationEventPublisher eventPublisher,
-            ZamaRelayerClient zamaRelayerClient) {
+            ZamaRelayerClient zamaRelayerClient,
+            SolanaTokenAdminService solanaTokenAdminService) {
+        this.solanaTokenAdminService = solanaTokenAdminService;
         this.deploymentRepository = deploymentRepository;
         this.assetLookupPort = assetLookupPort;
         this.evmContractService = evmContractService;
@@ -570,6 +574,9 @@ public class TokenAdminService implements TokenAdminPort {
     public UUID mint(UUID deploymentId, String toAddress, BigInteger amount, UUID actorId, String actorRole) {
         log.info("Issuer MINT to={} amount={} on deployment={}", toAddress, amount, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
+        if (dep.getChain() == Chain.SOLANA) {
+            return mintOnSolana(dep, toAddress, amount, actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
         RegisterFreeze.requireOpen(asset.status(), asset.id(), "mint");
         requireNotBlocked(toAddress);
@@ -579,6 +586,15 @@ public class TokenAdminService implements TokenAdminPort {
                 Collections.emptyList());
         return submitAdmin(dep, asset, fn, "mint", Map.of("toAddress", toAddress, "amount", amount.toString()),
                 actorId, actorRole);
+    }
+
+    /** {@link SolanaTokenAdminService#mintToHolder} runs the register-freeze and Sperrvermerk gates. */
+    private UUID mintOnSolana(AssetDeployment dep, String ownerWallet, BigInteger amount, UUID actorId,
+                              String actorRole) {
+        destinationGate.require(dep.getAssetId(), ownerWallet, "mint");
+        String signature = solanaTokenAdminService.mintToHolder(dep.getId(), ownerWallet, amount);
+        return recordAdmin(dep, dep.getAssetId(), signature, "solanaMint",
+                Map.of("toAddress", ownerWallet, "amount", amount.toString()), actorId, actorRole);
     }
 
     public UUID regularBurn(UUID deploymentId, String fromAddress, BigInteger amount, UUID actorId, String actorRole) {
@@ -716,7 +732,12 @@ public class TokenAdminService implements TokenAdminPort {
                               Map<String, Object> params, UUID actorId, String actorRole) {
         String txHash = durableTransactions.submit(
                 requireChainConfigId(dep), dep.getContractAddress(), fn, params);
+        return recordAdmin(dep, asset.id(), txHash, methodName, params, actorId, actorRole);
+    }
 
+    /** Audit event and the {@code blockchain_transaction} row of one submitted admin transaction. */
+    private UUID recordAdmin(AssetDeployment dep, UUID assetId, String txHash, String methodName,
+                             Map<String, Object> params, UUID actorId, String actorRole) {
         Map<String, Object> auditParams = params;
         String caseReference = RequestEvidence.caseReference();
         if (caseReference != null) {
@@ -728,7 +749,7 @@ public class TokenAdminService implements TokenAdminPort {
         eventPublisher.publishEvent(new TokenAdminActionEvent(dep.getId(), methodName, actorId, actorRole,
                 auditParams, RequestEvidence.approverId(), RequestEvidence.requestId()));
 
-        return txService.record(txHash, methodName, dep.getId(), asset.id(),
+        return txService.record(txHash, methodName, dep.getId(), assetId,
                 dep.getChain().name(), dep.getNetwork().name(), dep.getContractAddress(), params);
     }
 

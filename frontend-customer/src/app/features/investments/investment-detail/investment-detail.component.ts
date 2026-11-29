@@ -918,8 +918,10 @@ export class InvestmentDetailComponent implements OnInit {
   private loadBondTerms(assetId: string): void {
     this.bondTermsService.getBondTerms(assetId).subscribe({
       next: (terms) => {
+        // null (204): the asset has no bond terms.
         this.bondTerms = terms;
         this.cdr.markForCheck();
+        if (!terms) return;
         this.bondTermsService.getCouponSchedule(assetId).subscribe({
           next: (rows) => {
             this.upcomingCoupons = couponWindow(rows);
@@ -928,9 +930,7 @@ export class InvestmentDetailComponent implements OnInit {
           error: () => { /* schedule is supplementary; the terms card still renders */ },
         });
       },
-      error: () => {
-        // 404 for the (common) case of a non-bond asset — no terms to show, not an error.
-      },
+      error: () => { /* the terms card is supplementary */ },
     });
   }
 

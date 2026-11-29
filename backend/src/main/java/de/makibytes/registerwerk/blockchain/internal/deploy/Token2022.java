@@ -24,7 +24,12 @@ public final class Token2022 {
     public static final PublicKey PROGRAM_ID = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
     public static final PublicKey CLASSIC_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 
+    public static final PublicKey ASSOCIATED_TOKEN_PROGRAM_ID =
+            new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+    private static final PublicKey SYSTEM_PROGRAM_ID = new PublicKey("11111111111111111111111111111111");
+
     private static final byte TRANSFER_CHECKED = 12;
+    private static final byte MINT_TO_CHECKED = 14;
     private static final byte FREEZE_ACCOUNT = 10;
     private static final byte THAW_ACCOUNT = 11;
     private static final byte BURN_CHECKED = 15;
@@ -160,6 +165,40 @@ public final class Token2022 {
                 new AccountMeta(mint, false, true),
                 new AccountMeta(authority, true, false)),
                 amountData(BURN_CHECKED, amount, decimals));
+    }
+
+    public static TransactionInstruction mintToChecked(
+            PublicKey programId, PublicKey mint, PublicKey destination, PublicKey authority,
+            BigInteger amount, int decimals) {
+        return new TransactionInstruction(programId, List.of(
+                new AccountMeta(mint, false, true),
+                new AccountMeta(destination, false, true),
+                new AccountMeta(authority, true, false)),
+                amountData(MINT_TO_CHECKED, amount, decimals));
+    }
+
+    // ── Associated token accounts ─────────────────────────────────────────
+
+    /** The one canonical token account of {@code owner} for {@code mint}. */
+    public static PublicKey associatedTokenAddress(PublicKey owner, PublicKey mint, PublicKey tokenProgram) {
+        try {
+            return PublicKey.findProgramAddress(List.of(owner.toByteArray(), tokenProgram.toByteArray(),
+                    mint.toByteArray()), ASSOCIATED_TOKEN_PROGRAM_ID).getAddress();
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not derive the token account of " + owner.toBase58(), e);
+        }
+    }
+
+    /** Creates {@link #associatedTokenAddress} unless it exists; the payer funds the rent. */
+    public static TransactionInstruction createAssociatedTokenIdempotent(
+            PublicKey payer, PublicKey owner, PublicKey mint, PublicKey tokenProgram) {
+        return new TransactionInstruction(ASSOCIATED_TOKEN_PROGRAM_ID, List.of(
+                new AccountMeta(payer, true, true),
+                new AccountMeta(associatedTokenAddress(owner, mint, tokenProgram), false, true),
+                new AccountMeta(owner, false, false),
+                new AccountMeta(mint, false, false),
+                new AccountMeta(SYSTEM_PROGRAM_ID, false, false),
+                new AccountMeta(tokenProgram, false, false)), new byte[]{1});
     }
 
     // ── Encoding helpers ──────────────────────────────────────────────────────────────────────

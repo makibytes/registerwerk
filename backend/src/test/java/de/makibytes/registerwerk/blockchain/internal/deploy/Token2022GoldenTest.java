@@ -91,10 +91,10 @@ class Token2022GoldenTest {
         assertMatches("transferChecked", Token2022.transferChecked(PROGRAM, SOURCE, MINT, DESTINATION, PAYER,
                 new BigInteger("9007199254740993"), 0));
         assertMatches("burnChecked", Token2022.burnChecked(PROGRAM, SOURCE, MINT, PAYER, BigInteger.valueOf(7), 0));
-        assertMatches("mintToChecked", Token2022TestInstructions.mintToChecked(MINT, DESTINATION, PAYER,
-                BigInteger.valueOf(1500)));
+        assertMatches("mintToChecked", Token2022.mintToChecked(Token2022.PROGRAM_ID, MINT, DESTINATION, PAYER,
+                BigInteger.valueOf(1500), 0));
         assertMatches("createAssociatedTokenIdempotent",
-                Token2022TestInstructions.createAssociatedTokenIdempotent(PAYER, key("holder"), MINT));
+                Token2022.createAssociatedTokenIdempotent(PAYER, key("holder"), MINT, Token2022.PROGRAM_ID));
     }
 
     @Test

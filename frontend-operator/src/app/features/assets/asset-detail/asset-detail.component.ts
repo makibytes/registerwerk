@@ -628,12 +628,14 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
         }
 
         <!-- Mint Control (only if CONTROL level) -->
-        @if (canMutate && asset.onchainLevel === 'CONTROL') {
+        <!-- SPL_2022_CONFIDENTIAL gets no tab: the registry issues no units on it. -->
+        @if (canMutate && asset.onchainLevel === 'CONTROL' && asset.tokenStandard !== 'SPL_2022_CONFIDENTIAL') {
           <mat-tab label="Mint Control">
             <div class="tab-content">
               <h3 style="font-size:16px;font-weight:500;margin-bottom:16px">Mint Tokens</h3>
               <div class="mint-form">
-                <mat-form-field appearance="outline">
+                <!-- dynamic: the hint wraps to a second line, which a fixed subscript would draw over "Amount" -->
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Recipient (registered holder)</mat-label>
                   <mat-select [(ngModel)]="mintAddress">
                     @for (h of mintRecipients; track h.walletAddress) {
@@ -654,6 +656,12 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 </div>
               </div>
 
+              @if (isSolanaSplStandard) {
+                <p style="margin:8px 0 0;color:var(--rw-text-secondary)">
+                  The units go to the holder's associated token account, which is created if needed. A frozen account
+                  must be thawed first. Cancelling units is a registry correction on the Solana Admin tab.
+                </p>
+              } @else {
               <mat-divider />
 
               <h3 style="font-size:16px;font-weight:500;margin:16px 0">Burn Tokens</h3>
@@ -721,6 +729,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 @if (mintRules.length === 0) {
                   <p style="text-align:center;padding:16px;color:var(--rw-text-secondary)">No mint control rules defined.</p>
                 }
+              }
               }
             </div>
           </mat-tab>
@@ -1455,7 +1464,7 @@ export class AssetDetailComponent implements OnInit {
         this.deploymentsLoading = false;
         this.cdr.markForCheck();
         if (d.length > 0) {
-          if (this.asset?.onchainLevel === 'CONTROL') {
+          if (this.asset?.onchainLevel === 'CONTROL' && !this.isSolanaSplStandard) {
             this.loadMintRules(d[0].id);
           }
           // The suite row is created when a deployment is CONFIRMED: asking for a PENDING / FAILED one

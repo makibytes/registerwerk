@@ -1371,9 +1371,7 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
   private loadBondTerms(assetId: string): void {
     this.bondTermsService.getBondTerms(assetId).subscribe({
       next: (terms) => { this.bondTerms = terms; this.cdr.markForCheck(); },
-      error: () => {
-        // 404 for the (common) case of a non-bond asset — no terms to show, not an error.
-      },
+      error: () => { /* the terms card is supplementary */ },
     });
   }
 

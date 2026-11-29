@@ -11,6 +11,7 @@ import de.makibytes.registerwerk.chain.api.Network;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
+import de.makibytes.registerwerk.deployment.api.RegisterUnits;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.finality.api.ChainSubmissionExecutor;
 import de.makibytes.registerwerk.kyc.api.HolderBlockGate;
@@ -135,21 +136,30 @@ class SolanaTokenValidatorIT {
 
         PublicKey alice = new Account().getPublicKey();
         PublicKey bob = new Account().getPublicKey();
-        String aliceTokens = Token2022TestInstructions.associatedTokenAccount(alice, mint).toBase58();
-        String bobTokens = Token2022TestInstructions.associatedTokenAccount(bob, mint).toBase58();
-        send(Token2022TestInstructions.createAssociatedTokenIdempotent(REGISTRY.getPublicKey(), alice, mint),
-                Token2022TestInstructions.createAssociatedTokenIdempotent(REGISTRY.getPublicKey(), bob, mint));
+        String aliceTokens = Token2022.associatedTokenAddress(alice, mint, Token2022.PROGRAM_ID).toBase58();
+        String bobTokens = Token2022.associatedTokenAddress(bob, mint, Token2022.PROGRAM_ID).toBase58();
+        send(Token2022.createAssociatedTokenIdempotent(REGISTRY.getPublicKey(), bob, mint, Token2022.PROGRAM_ID));
 
-        // Frozen by default: nothing can arrive before the registry admits the account.
-        assertThat(registry.state(aliceTokens).frozen()).isTrue();
-        TransactionInstruction issue = Token2022TestInstructions.mintToChecked(
-                mint, new PublicKey(aliceTokens), REGISTRY.getPublicKey(), BigInteger.valueOf(1000));
-        assertThatThrownBy(() -> send(issue)).isInstanceOf(RpcException.class);
-
-        assertThatThrownBy(() -> registry.admin.thawTokenAccount(registry.deploymentId, aliceTokens, bob.toBase58()))
+        // Frozen by default: nothing can arrive at an account the registry has not admitted.
+        assertThat(registry.state(bobTokens).frozen()).isTrue();
+        TransactionInstruction toFrozen = Token2022.mintToChecked(Token2022.PROGRAM_ID, mint,
+                new PublicKey(bobTokens), REGISTRY.getPublicKey(), BigInteger.ONE, 0);
+        assertThatThrownBy(() -> send(toFrozen)).isInstanceOf(RpcException.class);
+        assertThatThrownBy(() -> registry.admin.mintToHolder(registry.deploymentId, bob.toBase58(), BigInteger.ONE))
                 .isInstanceOf(ComplianceGateException.class);
-        await(registry.admin.thawTokenAccount(registry.deploymentId, aliceTokens, alice.toBase58()));
-        send(issue);
+
+        // Issuing to a new holder creates the account, admits it and mints in one transaction.
+        await(registry.admin.mintToHolder(registry.deploymentId, alice.toBase58(), BigInteger.valueOf(900)));
+        await(registry.admin.mintToHolder(registry.deploymentId, alice.toBase58(), BigInteger.valueOf(100)));
+        assertThat(registry.state(aliceTokens)).satisfies(s -> {
+            assertThat(s.owner()).isEqualTo(alice.toBase58());
+            assertThat(s.publicBalance()).isEqualTo(BigInteger.valueOf(1000));
+            assertThat(s.frozen()).isFalse();
+        });
+        assertThatThrownBy(() -> registry.admin.mintToHolder(registry.deploymentId, aliceTokens, BigInteger.ONE))
+                .as("a token account is not a wallet").isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> registry.admin.thawTokenAccount(registry.deploymentId, bobTokens, alice.toBase58()))
+                .isInstanceOf(ComplianceGateException.class);
         await(registry.admin.freezeTokenAccount(registry.deploymentId, aliceTokens));
 
         // §24: from a frozen account to a never-admitted (frozen) one; both stay frozen afterwards.
@@ -193,11 +203,11 @@ class SolanaTokenValidatorIT {
             Registry registry = new Registry(standard);
             PublicKey program = standard == TokenStandard.SPL ? Token2022.CLASSIC_PROGRAM_ID : Token2022.PROGRAM_ID;
             PublicKey holder = new Account().getPublicKey();
-            String tokens = Token2022TestInstructions.associatedTokenAccount(holder, registry.mint, program).toBase58();
-            send(Token2022TestInstructions.createAssociatedTokenIdempotent(
-                    REGISTRY.getPublicKey(), holder, registry.mint, program));
+            String tokens = Token2022.associatedTokenAddress(holder, registry.mint, program).toBase58();
+            await(registry.admin.mintToHolder(registry.deploymentId, holder.toBase58(), BigInteger.valueOf(5)));
 
             assertThat(account(registry.mint).getValue().getOwner()).isEqualTo(program.toBase58());
+            assertThat(registry.state(tokens).publicBalance()).isEqualTo(BigInteger.valueOf(5));
             assertThat(registry.state(tokens).frozen()).isFalse();
             await(registry.admin.freezeTokenAccount(registry.deploymentId, tokens));
             assertThat(registry.state(tokens).frozen()).isTrue();
@@ -259,6 +269,7 @@ class SolanaTokenValidatorIT {
             deployment.setChain(Chain.SOLANA);
             deployment.setNetwork(Network.TESTNET);
             deployment.setContractAddress(mint.toBase58());
+            deployment.setTokenDecimals(RegisterUnits.deployedDecimals(standard));
             AssetDeploymentRepository deployments = mock(AssetDeploymentRepository.class);
             when(deployments.findById(deploymentId)).thenReturn(Optional.of(deployment));
             admin = new SolanaTokenAdminService(deployments, clients, wallets, chains, direct, assets,

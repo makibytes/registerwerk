@@ -1,5 +1,11 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import java.util.Map;
+import org.p2p.solanaj.rpc.types.AccountInfo;
+import org.p2p.solanaj.rpc.RpcException;
+import org.p2p.solanaj.rpc.RpcClient;
+import de.makibytes.registerwerk.shared.RegisterUnitsException;
+import de.makibytes.registerwerk.deployment.api.RegisterUnits;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.internal.SolanaTokenAdminService.TokenAccountState;
 import de.makibytes.registerwerk.blockchain.internal.deploy.Token2022;
@@ -33,6 +39,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -70,6 +81,7 @@ class SolanaTokenAdminServiceTest {
         deployment.setChain(Chain.SOLANA);
         deployment.setNetwork(Network.TESTNET);
         deployment.setContractAddress(MINT);
+        deployment.setTokenDecimals(RegisterUnits.deployedDecimals(standard));
         when(deployments.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(assets.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(
                 assetId, "Bond", null, standard, "SOLANA", "TESTNET", null, null, assetStatus)));
@@ -169,5 +181,116 @@ class SolanaTokenAdminServiceTest {
         assertThat(instructions.stream().map(i -> HexFormat.of().formatHex(i.getData(), 0, 1)))
                 .containsExactly("0b", "0f", "0a"); // thaw, burn, freeze: the open account is left alone
         assertThat(instructions.getFirst().getKeys().getFirst().getPublicKey().toBase58()).isEqualTo(frozen.address());
+    }
+
+    // ── Issuance ──────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("issuance is refused before anything is signed")
+    void issuanceGuards() {
+        String wallet = new Account().getPublicKey().toBase58();
+
+        givenDeployment(TokenStandard.SPL_2022_CONFIDENTIAL, "ISSUED");
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, wallet, BigInteger.ONE))
+                .hasMessageContaining("No units are issued on SPL_2022_CONFIDENTIAL");
+
+        givenDeployment(TokenStandard.SPL_2022_BOND, "TRANSFER_PENDING");
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, wallet, BigInteger.ONE))
+                .hasMessageContaining("frozen");
+
+        givenDeployment(TokenStandard.SPL_2022_BOND, "ISSUED");
+        for (String notAWallet : new String[]{"0x" + "ab".repeat(20), "abc", ""}) {
+            assertThatThrownBy(() -> service.mintToHolder(deploymentId, notAWallet, BigInteger.ONE))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not a Solana wallet");
+        }
+
+        when(blocks.isBlocked(null, wallet)).thenReturn(true);
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, wallet, BigInteger.ONE))
+                .isInstanceOf(ComplianceGateException.class).hasMessageContaining("Sperrvermerk");
+        verifyNoInteractions(submissions);
+    }
+
+    @Test
+    @DisplayName("a deployment without whole units gets no issuance")
+    void issuanceNeedsWholeUnits() {
+        givenDeployment(TokenStandard.SPL_2022_BOND, "ISSUED");
+        deployments.findById(deploymentId).orElseThrow().setTokenDecimals(null);
+
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, new Account().getPublicKey().toBase58(),
+                BigInteger.ONE)).isInstanceOf(RegisterUnitsException.class);
+        verifyNoInteractions(submissions);
+    }
+
+    /** A cluster that holds exactly the given accounts; the submission runs in place. */
+    private RpcClient givenCluster(Map<String, AccountInfo> accounts) throws RpcException {
+        ChainConfig chain = new ChainConfig();
+        chain.setIdentifier("SOLANA_DEVNET");
+        chain.setChainType(ChainConfig.ChainType.SOLANA);
+        chain.setEnabled(true);
+        when(chains.findById(chainId)).thenReturn(Optional.of(chain));
+        when(submissions.execute(eq(chainId), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        RpcClient client = mock(RpcClient.class, RETURNS_DEEP_STUBS);
+        when(clients.getSolanaClientByIdentifier("SOLANA_DEVNET")).thenReturn(client);
+        when(wallets.solanaAccountForChain(any())).thenReturn(new Account());
+        when(client.getApi().getAccountInfo(any(PublicKey.class), anyMap()))
+                .thenAnswer(call -> accounts.get(call.<PublicKey>getArgument(0).toBase58()));
+        return client;
+    }
+
+    private static AccountInfo accountOf(String program, byte[] data) {
+        AccountInfo info = mock(AccountInfo.class, RETURNS_DEEP_STUBS);
+        when(info.getValue().getOwner()).thenReturn(program);
+        lenient().when(info.getDecodedData()).thenReturn(data);
+        return info;
+    }
+
+    @Test
+    @DisplayName("a mint does not lift a freeze")
+    void issuanceRefusesAFrozenAccount() throws RpcException {
+        givenDeployment(TokenStandard.SPL_2022_BOND, "ISSUED");
+        PublicKey holder = new Account().getPublicKey();
+        PublicKey held = Token2022.associatedTokenAddress(holder, new PublicKey(MINT), Token2022.PROGRAM_ID);
+        RpcClient client = givenCluster(Map.of(held.toBase58(), accountOf(Token2022.PROGRAM_ID.toBase58(),
+                tokenAccount(new PublicKey(MINT), holder, 5, 2))));
+
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, holder.toBase58(), BigInteger.ONE))
+                .isInstanceOf(ComplianceGateException.class).hasMessageContaining("is frozen");
+        verify(client.getApi(), never()).sendTransaction(any(), anyList(), anyString());
+    }
+
+    @Test
+    @DisplayName("an address owned by a program is not a wallet")
+    void issuanceRefusesProgramAccounts() throws RpcException {
+        givenDeployment(TokenStandard.SPL_2022, "ISSUED");
+        PublicKey tokenAccountAddress = new Account().getPublicKey();
+        RpcClient client = givenCluster(Map.of(tokenAccountAddress.toBase58(),
+                accountOf(Token2022.PROGRAM_ID.toBase58(), new byte[165])));
+
+        assertThatThrownBy(() -> service.mintToHolder(deploymentId, tokenAccountAddress.toBase58(), BigInteger.ONE))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("is not a wallet");
+        verify(client.getApi(), never()).sendTransaction(any(), anyList(), anyString());
+    }
+
+    @Test
+    @DisplayName("a new holder account is created and, on a frozen-by-default mint, admitted before the mint")
+    void issuanceInstructionOrder() {
+        PublicKey registry = new Account().getPublicKey();
+        PublicKey holder = new Account().getPublicKey();
+        PublicKey mint = new PublicKey(MINT);
+
+        assertThat(opcodes(SolanaTokenAdminService.issuanceInstructions(
+                Token2022.PROGRAM_ID, mint, registry, holder, false, true, BigInteger.TEN)))
+                .containsExactly("01", "0b", "0e"); // create, thaw, mint
+        assertThat(opcodes(SolanaTokenAdminService.issuanceInstructions(
+                Token2022.PROGRAM_ID, mint, registry, holder, false, false, BigInteger.TEN)))
+                .containsExactly("01", "0e");
+        assertThat(opcodes(SolanaTokenAdminService.issuanceInstructions(
+                Token2022.PROGRAM_ID, mint, registry, holder, true, true, BigInteger.TEN)))
+                .containsExactly("0e");
+    }
+
+    private static List<String> opcodes(List<TransactionInstruction> instructions) {
+        return instructions.stream().map(i -> HexFormat.of().formatHex(i.getData(), 0, 1)).toList();
     }
 }

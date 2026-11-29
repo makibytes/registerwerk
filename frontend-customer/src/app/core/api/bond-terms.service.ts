@@ -15,8 +15,8 @@ export class BondTermsService {
   private readonly http = inject(HttpClient);
 
   /** Returns null (not an error toast) when the asset has no bond terms — most assets don't. */
-  getBondTerms(assetId: string): Observable<AssetBondTerms> {
-    return this.http.get<AssetBondTerms>(`${environment.apiUrl}/assets/${assetId}/bond-terms`);
+  getBondTerms(assetId: string): Observable<AssetBondTerms | null> {
+    return this.http.get<AssetBondTerms | null>(`${environment.apiUrl}/assets/${assetId}/bond-terms`);
   }
 
   /** Generated coupon schedule — same readers as the terms (issuer, holders, operator). */

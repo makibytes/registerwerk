@@ -10,6 +10,7 @@ import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 import de.makibytes.registerwerk.deployment.api.RegisterUnits;
+import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.finality.api.ChainSubmissionExecutor;
 import de.makibytes.registerwerk.kyc.api.HolderBlockGate;
 import de.makibytes.registerwerk.shared.ComplianceGateException;
@@ -17,6 +18,7 @@ import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.travelrule.api.TravelRuleGate;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
+import org.p2p.solanaj.utils.Base58;
 import org.p2p.solanaj.core.Account;
 import org.p2p.solanaj.core.PublicKey;
 import org.p2p.solanaj.core.Transaction;
@@ -37,11 +39,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Registry-operator controls of a deployed Solana mint. The registry wallet is the freeze authority of every
+ * Issuance and registry-operator controls of a deployed Solana mint. The registry wallet is the freeze authority of every
  * mint and, on the {@code BOND} and {@code CONFIDENTIAL} presets, also the pause authority and permanent
  * delegate (eWpG §24 Berichtigung, §26 Einziehung without the holder's cooperation).
  *
@@ -59,6 +62,7 @@ public class SolanaTokenAdminService {
     private static final Logger log = LoggerFactory.getLogger(SolanaTokenAdminService.class);
 
     private static final int DECIMALS = RegisterUnits.WHOLE_UNIT_DECIMALS;
+    private static final String SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
     /** Length of a token account without extensions; Token-2022 accounts are at least this long. */
     private static final int TOKEN_ACCOUNT_LENGTH = 165;
     private static final int STATE_OFFSET = 108;
@@ -99,6 +103,79 @@ public class SolanaTokenAdminService {
                           PublicKey program, SplExtensionSet preset) {}
 
     private record Session(RpcClient client, Account registry) {}
+
+    // ── Issuance ──────────────────────────────────────────────────────────────
+
+    /**
+     * Issues {@code amount} units to the associated token account of {@code ownerWallet}, creating it if
+     * needed. On a mint that freezes accounts by default, a newly created account is thawed in the same
+     * transaction; the caller has run the same screening a thaw requires. An existing frozen account is
+     * refused, because lifting a freeze is the separate, dual-controlled thaw.
+     *
+     * @param ownerWallet the screened holder wallet, not one of its token accounts
+     */
+    public String mintToHolder(UUID deploymentId, String ownerWallet, BigInteger amount) {
+        Target target = requireTarget(deploymentId);
+        if (target.asset().tokenStandard() == TokenStandard.SPL_2022_CONFIDENTIAL) {
+            throw new IllegalArgumentException("No units are issued on SPL_2022_CONFIDENTIAL: the registry "
+                    + "cannot move or cancel a confidential balance (eWpG §24, §26).");
+        }
+        RegisterUnits.requireWholeUnit(target.deployment(), "mint");
+        requireRegisterOpen(target, "mint");
+        requireNotBlocked(ownerWallet);
+        PublicKey owner = walletKey(ownerWallet);
+        log.info("SPL issuance: deployment={} owner={} amount={}", deploymentId, ownerWallet, amount);
+        return onChain(target, session -> {
+            requireWallet(session, owner);
+            PublicKey account = Token2022.associatedTokenAddress(owner, target.mint(), target.program());
+            Optional<TokenAccountState> existing = findTokenAccount(session, target, account.toBase58());
+            existing.ifPresent(state -> {
+                requireOwner(state, ownerWallet);
+                if (state.frozen()) {
+                    throw new ComplianceGateException("Token account " + state.address() + " is frozen. Thaw it "
+                            + "first (second approver required), then mint — operation refused.");
+                }
+            });
+            return send(session, issuanceInstructions(target.program(), target.mint(),
+                    session.registry().getPublicKey(), owner, existing.isPresent(),
+                    target.preset().hasRegistryControls(), amount));
+        });
+    }
+
+    static List<TransactionInstruction> issuanceInstructions(PublicKey program, PublicKey mint, PublicKey registry,
+            PublicKey owner, boolean accountExists, boolean frozenByDefault, BigInteger amount) {
+        PublicKey account = Token2022.associatedTokenAddress(owner, mint, program);
+        List<TransactionInstruction> instructions = new ArrayList<>();
+        if (!accountExists) {
+            instructions.add(Token2022.createAssociatedTokenIdempotent(registry, owner, mint, program));
+            if (frozenByDefault) {
+                instructions.add(Token2022.thawAccount(program, account, mint, registry));
+            }
+        }
+        instructions.add(Token2022.mintToChecked(program, mint, account, registry, amount, DECIMALS));
+        return instructions;
+    }
+
+    /** A wallet has no account yet or one owned by the system program; anything else would strand the units. */
+    private static void requireWallet(Session session, PublicKey owner) {
+        AccountInfo info = accountInfo(session, owner.toBase58());
+        if (info != null && info.getValue() != null
+                && !SYSTEM_PROGRAM_ID.equals(info.getValue().getOwner())) {
+            throw new IllegalArgumentException(owner.toBase58() + " is not a wallet: it is an account of program "
+                    + info.getValue().getOwner() + ". Mint to the holder's wallet address.");
+        }
+    }
+
+    private static PublicKey walletKey(String address) {
+        try {
+            if (Base58.decode(address).length == 32) {
+                return new PublicKey(address);
+            }
+        } catch (RuntimeException notBase58) {
+            // refused below
+        }
+        throw new IllegalArgumentException(address + " is not a Solana wallet address");
+    }
 
     // ── Corrections via the permanent delegate ────────────────────────────────
 
@@ -205,7 +282,7 @@ public class SolanaTokenAdminService {
         AssetLookupPort.AssetInfo asset = assetLookupPort.findById(deployment.getAssetId())
                 .orElseThrow(() -> new EntityNotFoundException("Asset", deployment.getAssetId()));
         SplExtensionSet preset = SplExtensionSet.forStandard(asset.tokenStandard());
-        PublicKey program = asset.tokenStandard() == de.makibytes.registerwerk.deployment.api.TokenStandard.SPL
+        PublicKey program = asset.tokenStandard() == TokenStandard.SPL
                 ? Token2022.CLASSIC_PROGRAM_ID : Token2022.PROGRAM_ID;
         return new Target(deployment, asset, key(deployment.getContractAddress()), program, preset);
     }
@@ -271,20 +348,28 @@ public class SolanaTokenAdminService {
     }
 
     private static TokenAccountState readTokenAccount(Session session, Target target, String address) {
-        AccountInfo info;
+        return findTokenAccount(session, target, address)
+                .orElseThrow(() -> new IllegalArgumentException("There is no Solana account " + address));
+    }
+
+    private static AccountInfo accountInfo(Session session, String address) {
         try {
-            info = session.client().getApi().getAccountInfo(key(address),
+            return session.client().getApi().getAccountInfo(key(address),
                     Map.of("commitment", "confirmed", "encoding", "base64"));
         } catch (RpcException e) {
             throw new IllegalStateException("Could not read Solana account " + address + ": " + e.getMessage(), e);
         }
+    }
+
+    private static Optional<TokenAccountState> findTokenAccount(Session session, Target target, String address) {
+        AccountInfo info = accountInfo(session, address);
         if (info == null || info.getValue() == null) {
-            throw new IllegalArgumentException("There is no Solana account " + address);
+            return Optional.empty();
         }
         if (!target.program().toBase58().equals(info.getValue().getOwner())) {
             throw new IllegalArgumentException(address + " is not a token account of the mint's token program");
         }
-        return parseTokenAccount(address, info.getDecodedData(), target.mint());
+        return Optional.of(parseTokenAccount(address, info.getDecodedData(), target.mint()));
     }
 
     /** SPL token account layout: mint (32), owner (32), amount (u64 LE), …, state at offset 108. */

@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TokenAdminService unit tests — rejection paths for new token standards")
@@ -56,6 +57,7 @@ class TokenAdminServiceTest {
     @Mock private de.makibytes.registerwerk.kyc.api.OutboundDestinationGate destinationGate;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private ZamaRelayerClient zamaRelayerClient;
+    @Mock private de.makibytes.registerwerk.blockchain.internal.SolanaTokenAdminService solanaTokenAdminService;
 
     @InjectMocks
     private TokenAdminService tokenAdminService;
@@ -72,7 +74,8 @@ class TokenAdminServiceTest {
         dep.setDeploymentStatus(AssetDeployment.DeploymentStatus.CONFIRMED);
 
         when(deploymentRepository.findById(depId)).thenReturn(Optional.of(dep));
-        when(assetLookupPort.findById(assetId)).thenReturn(
+        // Not every route reads the asset: the Solana mint leaves that to the SPL service.
+        org.mockito.Mockito.lenient().when(assetLookupPort.findById(assetId)).thenReturn(
                 Optional.of(new AssetLookupPort.AssetInfo(assetId, "Test Asset", null, standard, null, null, null, "AST-001", null)));
         return dep;
     }
@@ -313,6 +316,45 @@ class TokenAdminServiceTest {
                 UUID.randomUUID(), "REGISTRY_ADMIN");
 
         assertThat(txId).isNotNull();
+    }
+
+    // ── mint on Solana ───────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("mint on a Solana deployment screens the wallet, issues there and records the signature")
+    void mint_onSolanaGoesThroughTheSplService() {
+        UUID assetId = UUID.randomUUID();
+        AssetDeployment dep = deploymentFor(assetId, TokenStandard.SPL_2022_BOND);
+        dep.setChain(Chain.SOLANA);
+        String wallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+        when(solanaTokenAdminService.mintToHolder(dep.getId(), wallet, BigInteger.TEN)).thenReturn("signature");
+        UUID recorded = UUID.randomUUID();
+        when(txService.record(eq("signature"), eq("solanaMint"), eq(dep.getId()), eq(assetId), eq("SOLANA"),
+                eq("TESTNET"), any(), any())).thenReturn(recorded);
+
+        UUID txId = tokenAdminService.mint(dep.getId(), wallet, BigInteger.TEN, UUID.randomUUID(), "ISSUER");
+
+        assertThat(txId).isEqualTo(recorded);
+        var order = org.mockito.Mockito.inOrder(destinationGate, solanaTokenAdminService);
+        order.verify(destinationGate).require(assetId, wallet, "mint");
+        order.verify(solanaTokenAdminService).mintToHolder(dep.getId(), wallet, BigInteger.TEN);
+        verifyNoInteractions(durableTransactions);
+    }
+
+    @Test
+    @DisplayName("mint on Solana stops at a refused destination")
+    void mint_onSolanaRefusedDestinationSignsNothing() {
+        UUID assetId = UUID.randomUUID();
+        AssetDeployment dep = deploymentFor(assetId, TokenStandard.SPL_2022_BOND);
+        dep.setChain(Chain.SOLANA);
+        when(destinationGate.require(assetId, "stranger", "mint"))
+                .thenThrow(new org.springframework.security.access.AccessDeniedException("not a holder"));
+
+        assertThatThrownBy(() -> tokenAdminService.mint(
+                dep.getId(), "stranger", BigInteger.ONE, UUID.randomUUID(), "ISSUER"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        verifyNoInteractions(solanaTokenAdminService);
     }
 
     // ── confidentialMint ─────────────────────────────────────────────────────

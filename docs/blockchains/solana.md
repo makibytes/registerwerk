@@ -28,7 +28,8 @@ The Java client is **Solanaj**.
 - Each holder needs a **token account** for the mint, usually its Associated Token Account.
 - On the `BOND` and `CONFIDENTIAL` presets every new token account starts frozen.
 
-The registry does not create holders' token accounts.
+The registry creates a holder's Associated Token Account only when it
+[issues units](../token-standards/spl-2022.md#issuing-units) to the holder's wallet.
 
 ---
 
@@ -43,6 +44,14 @@ Base path `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin` (operator 
 | `/pause`, `/resume` | `BOND`, `CONFIDENTIAL` | `REGISTRY_ADMIN` |
 | `/forced-transfer` | `BOND`, `CONFIDENTIAL` | step-up and second approver, legal basis, screened destination, Travel Rule; public balance only |
 | `/force-burn` | `BOND`, `CONFIDENTIAL` | step-up and second approver, legal basis; public balance only |
+
+---
+
+## Transaction status
+
+A submitted mint or registry operation stays `PENDING` until the cluster reports its signature as
+`finalized`, then becomes `SUCCESS` or `FAILED`. A signature not finalised within the transaction timeout
+becomes `TIMEOUT` and is still checked for a late result.
 
 ---
 

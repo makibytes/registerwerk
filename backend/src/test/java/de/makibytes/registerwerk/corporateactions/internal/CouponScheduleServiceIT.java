@@ -127,6 +127,12 @@ class CouponScheduleServiceIT {
         Asset asset = asset(AssetStatus.APPROVED);
         String path = "/api/v1/assets/" + asset.getId() + "/bond-terms";
 
+        // No terms is the normal state of most assets, not an error.
+        ResponseEntity<String> none = rest.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers(false)),
+                String.class);
+        assertThat(none.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(none.getBody()).isNull();
+
         // Upsert is step-up gated.
         assertThat(rest.exchange(url(path), HttpMethod.POST, new HttpEntity<>(terms(today.minusYears(2), today),
                 headers(false)), String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
