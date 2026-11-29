@@ -2,32 +2,32 @@
 title: Jetons confidentiels (Zama fhEVM)
 ---
 
-# Configuration des jetons confidentiels (Zama fhEVM)
+# Mise en place des jetons confidentiels (Zama fhEVM) { #confidential-token-setup-zama-fhevm }
 
-Ce guide couvre le déploiement et l'administration des jetons confidentiels ERC-20/ERC-3643 à l'aide de
-fhEVM.
+Ce guide traite du déploiement et de l'administration de jetons ERC-20/ERC-3643 confidentiels avec le
+fhEVM de Zama.
 
-## Conditions préalables
+## Prérequis { #prerequisites }
 
-1. Une chaîne avec une **véritable infrastructure Zama fhEVM** — Ethereum Sepolia aujourd'hui (les adresses documentées
-sont vendues dans `contracts/node_modules/@fhevm/solidity/config/` et regroupées dans `@zama-fhe/relayer-sdk` sous le nom de
-`SepoliaConfig`), ou le réseau principal Ethereum/Base une fois que Zama y publie les adresses finales.
-Le déploiement confidentiel est limité à `Chain.ETHEREUM`/`Chain.BASE` — **pas** Fhenix/Inco.
-2. `EwpgConfidentialFactory` déployé et configuré avec les adresses FHEVM réelles de cette chaîne
-(`setFhevmInfra`) — voir `docs/blockchains/confidential-evm.md` dans le référentiel.
-3. Pour `CONF_ERC3643` uniquement : un véritable T-REX `IdentityRegistry` provisionné pour les actifs confidentiels sur
-cette chaîne, configuré via `registerwerk.contracts.confidential-identity-registry.<chain>`. Le déploiement échoue bruyamment s'il n'est pas défini.
-4. Les adresses viewer (déchiffrement uniquement) dédiées de l'opérateur et d'un auditeur, configurées via
-`registerwerk.contracts.confidential-operator-viewer.<chain>` /
-`.confidential-auditor-viewer.<chain>` — celles-ci deviennent des viewers sur chaque jeton confidentiel
-déployé sur cette chaîne à partir du bloc un.
-5. `zama-relayer` en cours d'exécution (`docker compose --profile confidential up`) avec
-`OPERATOR_DECRYPT_PRIVATE_KEY` défini sur la clé privée correspondant à l'adresse operator-viewer
-ci-dessus et le `registerwerk.zama.relayer-url` du backend pointé dessus.
+1. Une chaîne dotée du fhEVM de Zama : Ethereum ou Polygon, ou leurs testnets Sepolia et Polygon Amoy.
+   Elle doit être marquée comme [compatible avec Amsterdam](../../platform/glamsterdam.md) dans la
+   configuration des chaînes (Sepolia l'est par défaut).
+2. `EwpgConfidentialFactory` déployée sur cette chaîne (`script/DeployConfidentialFactory.s.sol`) et
+   définie comme `registerwerk.contracts.confidential-factory.<chain>`.
+3. Pour `CONF_ERC3643` : un `IdentityRegistry` T-REX pour cette chaîne, défini comme
+   `registerwerk.contracts.confidential-identity-registry.<chain>`. S'il n'est pas défini, le déploiement
+   échoue.
+4. Les adresses de lecteur, limitées au déchiffrement, de l'opérateur et d'un auditeur, définies comme
+   `registerwerk.contracts.confidential-operator-viewer.<chain>` et
+   `.confidential-auditor-viewer.<chain>`. Elles deviennent dès le premier bloc des lecteurs de chaque
+   jeton confidentiel déployé sur cette chaîne.
+5. `zama-relayer` en fonctionnement (`docker compose --profile confidential up`) avec la clé privée du
+   lecteur de l'opérateur **chiffrée sous enveloppe** (voir [ci-dessous](#the-relayer-sidecar)), et
+   `registerwerk.zama.relayer-url` du backend pointant vers lui.
 
-## Déploiement
+## Déploiement { #deploying }
 
-Flux de déploiement d'actifs standard, identique à toute autre norme :
+Le parcours habituel de déploiement d'un actif, comme pour tout autre standard :
 
 ```bash
 curl -X POST http://localhost:48080/api/v1/assets/{assetId}/deploy \
@@ -36,57 +36,89 @@ curl -X POST http://localhost:48080/api/v1/assets/{assetId}/deploy \
 ```
 
 Le backend achemine `CONF_ERC20`/`CONF_ERC3643` vers `ConfidentialErc20Service`/
-`ConfidentialErc3643Service`, qui appellent `EwpgConfidentialFactory.deployConfidentialErc20`/
-`deployConfidentialErc3643` — de vraies transactions Web3j, en transmettant les adresses viewer configurées de l'opérateur/auditeur comme `initialViewers`.
+`ConfidentialErc3643Service`, qui appellent
+`EwpgConfidentialFactory.deployConfidentialErc20`/`deployConfidentialErc3643` : de véritables transactions
+Web3j, qui transmettent comme `initialViewers` les adresses de lecteur configurées de l'opérateur et de
+l'auditeur.
 
-## Actions de l'opérateur disponibles aujourd'hui
+## Actions de l'opérateur { #operator-actions }
 
-| Actions | Point de terminaison | Remarques |
+Tous les chemins ci-dessous commencent par `/api/v1/assets/{id}/deployments/{depId}`. « Quatre yeux »
+signifie step-up plus un second approbateur dont l'approbation est liée à la requête.
+
+| Action | Point de terminaison | Remarques |
 |---|---|---|
-| Émission confidentielle (mint) (émission par l'émetteur/l'opérateur) | `POST /api/v1/assets/{id}/deployments/{depId}/issuer/mint-confidential` | Chiffre le montant côté serveur via le side-car `zama-relayer` — aucun navigateur/portefeuille requis. Exige un step-up (`ISSUER_MINT_CONFIDENTIAL`) et un second approbateur lié au corps de la requête ; la destination doit être un détenteur du registre filtré, comme pour le mint ordinaire |
-| Destruction forcée confidentielle (burning) (§26 Einziehung) | `POST .../admin/force-burn-confidential` | Même chemin de chiffrement côté serveur ; déjà soumis à un contrôle agent/propriétaire — ce contrôle EST l'autorité de destruction forcée |
-| Ajouter un viewer confidentiel | `POST .../admin/confidential-add-viewer` | Accorde des droits de déchiffrement sur le solde de chaque titulaire à l'avenir — par ex. ajout d'un auditeur ou du propre portefeuille de l'émetteur après le déploiement |
-| Supprimer un viewer confidentiel | `POST .../admin/confidential-remove-viewer` | Arrête les octrois futurs — ne révoque pas rétroactivement les handles historiques déjà déchiffrables (l'ACL de Zama n'a pas de primitive de révocation) |
-| Réconciliation entre registre et chaîne | `GET /api/v1/assets/{id}/confidential-reconciliation` | Sans interface (headless) : déchiffre le solde en chaîne de chaque détenteur via la propre clé de déchiffrement de l'opérateur du backend et le compare au texte en clair `nominalAmount` du registre. Rôle `REGISTRY_ADMIN` ou `AUDIT`. |
-| Révéler + réconcilier via votre propre portefeuille | Portail de l'opérateur → Actif → onglet **Soldes confidentiels** | Connectez un portefeuille viewer dans le navigateur et déchiffrez directement avec le relais de Zama — une vérification croisée indépendante de la réconciliation sans interface (headless) ci-dessus |
-| Divulgation publique/par oracle de l'offre (supply) | `ConfidentialERC20.requestSupplyDisclosure()` (appel en chaîne ; aucun point de terminaison API de l'opérateur ne l'encapsule encore) | Pour une divulgation globale déclenchée par le régulateur, pas le solde d'un détenteur spécifique |
+| Émission confidentielle | `POST .../issuer/mint-confidential` | Le sidecar chiffre le montant ; aucun portefeuille n'est nécessaire. Quatre yeux (`ISSUER_MINT_CONFIDENTIAL`) ; la destination doit être un titulaire inscrit et filtré, comme pour une émission ordinaire |
+| Destruction forcée (§26 Einziehung) | `POST .../admin/force-burn-confidential` | Quatre yeux (`FORCE_BURN_EWG26`). Sur `CONF_ERC3643`, elle appelle `forceConfidentialBurn`, qui fonctionne malgré une pause, un blocage, un gel ou un module de règles |
+| Transfert forcé (§24), `CONF_ERC3643` uniquement | `POST .../admin/confidential-forced-transfer` | Quatre yeux (`FORCED_TRANSFER_EWG24`) |
+| Pause / reprise, `CONF_ERC3643` | `POST .../admin/confidential-pause`, `-unpause` | |
+| Bloquer / débloquer une adresse, `CONF_ERC3643` | `POST .../admin/confidential-freeze`, `-unfreeze` (et les génériques `/freeze`, `/unfreeze`) | Appelle `blockUser` / `unblockUser` : l'adresse entière, pas un montant. Le déblocage exige quatre yeux (`UNFREEZE`) et il est refusé sous un Sperrvermerk actif |
+| Ajouter un lecteur | `POST .../admin/confidential-add-viewer` | Quatre yeux (`CONFIDENTIAL_VIEWER_GRANT`). S'applique aux handles créés à partir de ce moment |
+| Retirer un lecteur | `POST .../admin/confidential-remove-viewer` | N'arrête que les autorisations futures ; l'ACL de Zama n'a pas de révocation |
+| Rapprochement registre-chaîne | `GET /api/v1/assets/{id}/confidential-reconciliation` | Déchiffre le solde de chaque titulaire avec la clé de lecteur du sidecar et le compare au registre. `REGISTRY_ADMIN` ou `AUDIT` |
+| Révéler avec votre propre portefeuille | Portail opérateur → actif → **Confidential Balances** | Sepolia ou Polygon Amoy ; un contrôle croisé indépendant du rapprochement sans navigateur |
+| Divulgation publique de l'offre | `requestSupplyDisclosure()`, puis `fulfillSupplyDisclosure(requestId, cleartexts, proof)` | Appels on-chain, sans point de terminaison d'API. Chaque demande est liée au handle de l'offre au moment de la demande ; `lastDisclosedSupply` conserve le chiffre de la demande honorée la plus récente |
 
-Le gel/pause/transfert forcé sur `CONF_ERC3643` ne sont **pas encore câblés** via l'opérateur API —
-le contrôleur administrateur ERC-3643 existant cible le texte en clair ABI du contrat `EwpgERC3643`, qui
-ne correspond pas aux signatures de montant crypté de `ConfidentialERC3643`.
+Le gel d'un **montant** chiffré (`setConfidentialFrozen`), `recoverAddress` et l'installation de modules
+hook n'ont pas encore de point de terminaison d'API ; ce sont des appels au contrat par l'agent ou
+l'administrateur du jeton.
 
-## Le side-car de relais
+Une opération forcée soumise est vérifiée à partir du reçu : le handle de montant de l'événement
+`ConfidentialTransfer` est déchiffré, car un transfert que le solde ne couvre pas déplace zéro sans
+annuler la transaction.
 
-`zama-relayer` (racine du dépôt `zama-relayer/`) est le propre service de Registerwerk qui encapsule le véritable
-`@zama-fhe/relayer-sdk` — construit et livré dans ce monorepo, pas quelque chose que vous devez écrire.
-Zama ne publie aucun client Java/JVM, ce qui est la seule raison pour laquelle ce side-car existe ; chaque action confidentielle
-initiée par le navigateur (investisseur/émetteur/auditeur révélant un solde, transfert confidentiel
-d'un investisseur) communique avec le relais de Zama directement depuis le navigateur et ne touche jamais ce side-car. Activez-le avec :
+## Le sidecar relayer { #the-relayer-sidecar }
+
+`zama-relayer/` est le service propre à Registerwerk autour de `@zama-fhe/sdk`, construit et livré depuis
+ce dépôt. Il chiffre les montants des transactions soumises par le backend et effectue le déchiffrement
+sans navigateur. Les portails dialoguent directement avec le relayer de Zama et ne l'utilisent jamais.
+
+La clé de lecteur n'est acceptée que chiffrée sous enveloppe. Générez une clé dédiée (jamais un
+portefeuille qui signe des transactions) et enveloppez-la une fois, hors ligne :
+
+```bash
+cd zama-relayer
+RELAYER_KEK_MASTER_KEY=<master-key> npm run wrap-operator-key -- <0x-private-key>
+```
+
+Définissez le résultat comme `ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` et la clé maîtresse comme
+`ZAMA_RELAYER_KEK_MASTER_KEY`. Avec un `OPERATOR_DECRYPT_PRIVATE_KEY` en clair, le sidecar refuse de
+démarrer. Autres variables : `ZAMA_CONFIG_PRESET` (`sepolia`, `mainnet`, `polygon`, `polygon-amoy` ou
+`custom`), `ZAMA_NETWORK_RPC_URL` (par défaut `ETH_SEPOLIA_RPC` dans Compose),
+`ZAMA_FHE_RELAYER_API_KEY` pour un relayer hébergé qui authentifie et, côté backend,
+`REGISTERWERK_ZAMA_RELAYER_URL`.
 
 ```bash
 docker compose --profile confidential up
 ```
 
-Voir sa section `.env.example` (« Jetons confidentiels (Zama fhEVM) ») pour les variables
-d'environnement — `ZAMA_CONFIG_PRESET=sepolia`, `ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY` et
-`REGISTERWERK_ZAMA_RELAYER_URL` côté backend.
-
-### Mode production du relayer et révocation des clés de visualisation
+### Mode production du relayer et révocation de la clé de lecteur { #relayer-production-mode-and-viewer-key-revocation }
 
 !!! warning "Gestion de la clé de déchiffrement de l'opérateur"
-    Avec `RELAYER_PRODUCTION_MODE=true` (défini par défaut dans le chart Helm ; désactivé dans Compose), le relayer refuse de démarrer avec le fournisseur KEK en variable d'environnement (`ENV_VAR`) ou avec un `OPERATOR_DECRYPT_PRIVATE_KEY` en clair. Utilisez un fournisseur KMS (`RELAYER_KEK_PROVIDER=AWS_KMS|GCP_KMS|AZURE_KEY_VAULT` ; actuellement des espaces réservés signalant « not configured », décision en suspens T7-05) ou reconnaissez explicitement l'exception avec `RELAYER_ALLOW_ENV_KEK=true` (journalisée en avertissement). Le mode production exige aussi `OPERATOR_DECRYPT_DURATION_DAYS` explicite (défaut de démo : 365 jours ; décision ouverte T7-07). La dérivation de clé reste volontairement inchangée.
+    Avec `RELAYER_PRODUCTION_MODE=true` (valeur par défaut du chart Helm ; désactivé dans Compose), le
+    sidecar refuse le fournisseur de KEK conservée dans l'environnement (`ENV_VAR`), car ce secret se
+    trouve à côté de la clé qu'il protège. Les fournisseurs KMS
+    (`RELAYER_KEK_PROVIDER=AWS_KMS|GCP_KMS|AZURE_KEY_VAULT`) sont des emplacements réservés qui signalent
+    « non configuré » tant qu'aucun client du fournisseur n'est branché (décision suspendue T7-05) ;
+    aujourd'hui, le mode production requiert donc l'exception explicite, journalisée comme avertissement,
+    `RELAYER_ALLOW_ENV_KEK=true`. Il exige aussi un `RELAYER_API_KEY` d'au moins 32 octets et un
+    `OPERATOR_DECRYPT_DURATION_DAYS` explicite (1 à 365, le maximum du KMS ; 365 par défaut) : la durée de
+    vie de l'autorisation de déchiffrement et de la paire de clés de transport du sidecar (décision ouverte
+    T7-07). Le sidecar conserve les deux uniquement en mémoire.
 
-En cas de compromission possible de la clé, la révoquer token par token :
+Si la clé de lecteur a pu être compromise, révoquez-la jeton par jeton :
 
-1. Appeler `POST .../admin/confidential-remove-viewer` (`removeViewer`) pour l'adresse du viewer sur **chaque** token.
-2. Générer une nouvelle paire de clés, l'enregistrer avec `confidential-add-viewer` et redéployer `OPERATOR_DECRYPT_PRIVATE_KEY(_WRAPPED)`.
-3. Le retrait n'arrête que les octrois futurs ; les handles déjà déchiffrables le restent.
+1. `POST .../admin/confidential-remove-viewer` pour cette adresse sur **chaque** jeton confidentiel où elle
+   était enregistrée.
+2. Générez une nouvelle clé, enregistrez son adresse avec `confidential-add-viewer` sur chaque jeton,
+   enveloppez-la et redéployez le sidecar.
+3. Le retrait n'arrête que les autorisations futures : les handles que l'ancienne clé pouvait déjà
+   déchiffrer restent déchiffrables.
 
-## Décryptage du solde investisseur/émetteur/auditeur
+## Déchiffrement des soldes dans les portails { #balance-decryption-in-the-portals }
 
-La révélation d'un solde confidentiel (ou le cryptage d'un montant de transfert confidentiel) est une opération **côté client**
-dans les deux frontaux : le portefeuille connecté signe une requête EIP-712 et la propre instance
-`@zama-fhe/relayer-sdk` du navigateur communique directement avec le relais de Zama — voir `FheClientService` dans
-`frontend-customer` (auto-révélation de l'investisseur + transfert confidentiel ; divulgation par l'émetteur de tous les détenteurs) et
-`frontend-operator` (opérateur/auditeur `ConfidentialViewerPanelComponent`). Rien de tout cela ne route
-via ce backend.
+La révélation d'un solde et le chiffrement d'un montant de transfert se font **dans le navigateur** : le
+portefeuille connecté signe une autorisation de déchiffrement et `@zama-fhe/sdk` dialogue directement avec
+le relayer de Zama (`FheClientService` : révélation et transfert par l'investisseur et vue de l'émetteur
+dans `frontend-customer`, panneau opérateur et auditeur dans `frontend-operator`). Le backend n'intervient
+pas. Cela fonctionne sur Sepolia et Polygon Amoy.

@@ -15,21 +15,26 @@ DORA oder DSGVO erfordern gesonderte Nachweise und eine externe Prüfung.
 
 ## Schema { #schema }
 
+Die maßgeblichen Spalten (verbindlich sind die Migrationen in `backend/src/main/resources/db/migration/`):
+
 ```sql
 CREATE TABLE audit_event (
-    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    sequence_no     BIGINT       GENERATED ALWAYS AS IDENTITY,
-    event_type      TEXT         NOT NULL,
-    actor_id        UUID,                        -- NULL for system-initiated events
-    entity_id       UUID,                        -- The primary entity affected
-    asset_id        UUID,                        -- If asset-related
-    jurisdiction    TEXT,                        -- Jurisdiction context
-    payload         JSONB        NOT NULL,       -- Full event details
-    prev_hash       BYTEA,                       -- SHA-256 of previous entry
-    entry_hash      BYTEA        NOT NULL,       -- SHA-256(prev_hash ‖ payload ‖ sequence_no)
-    signature       BYTEA,                       -- Ed25519 over entry_hash (optional)
-    occurred_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    trace_id        TEXT                         -- OpenTelemetry trace ID
+    id                UUID,
+    event_type        VARCHAR,
+    subject_type      VARCHAR,
+    subject_id        UUID,
+    actor_id          UUID,         -- NULL for system-initiated events
+    actor_role        VARCHAR,
+    payload           JSONB,
+    occurred_at       TIMESTAMPTZ,  -- event time, captured at publish
+    sequence_no       BIGINT,       -- from audit_event_seq, reserved under the chain-tip lock
+    prev_hash         BYTEA,
+    entry_hash        BYTEA,        -- SHA-384 from canon_version 3 (SHA-256 before)
+    entry_sig         BYTEA,        -- hybrid Ed25519 + ML-DSA-65 from canon_version 3 (Ed25519 before)
+    reverses_event_id UUID,
+    correlation_id    UUID,
+    canon_version     SMALLINT,     -- which envelope and algorithms the row uses
+    recorded_at       TIMESTAMPTZ   -- insert time
 ) PARTITION BY RANGE (occurred_at);
 ```
 
@@ -37,13 +42,12 @@ CREATE TABLE audit_event (
 
 ## Hash-Kette { #hash-chain }
 
-Jedes `AuditEvent` trägt:
+Jede Zeile trägt:
 
-- `prev_hash` — der `entry_hash` der unmittelbar vorangehenden Zeile (nach `sequence_no`)
-- `entry_hash` — `SHA-256(prev_hash ‖ canonical_json(payload) ‖ sequence_no)`
+- `prev_hash` — den `entry_hash` der unmittelbar vorangehenden Zeile (nach `sequence_no`)
+- `entry_hash` — `SHA-384(prev_hash ‖ canonical_json(row) ‖ sequence_no)`
 
-Das erste Ereignis in der Kette hat `prev_hash = null`; sein `entry_hash` ist
-`SHA-256(null ‖ payload ‖ 1)`.
+Das erste Ereignis der Kette hat keinen `prev_hash`.
 
 ```mermaid
 graph LR
@@ -52,10 +56,39 @@ graph LR
     E3 --> En["seq=n<br/>prev_hash=H(n-1)<br/>entry_hash=Hn"]
 ```
 
-**Manipulationserkennung:** Wird eine Zeile verändert, stimmt ihr `entry_hash` nicht mehr mit
-`SHA-256(prev_hash ‖ payload ‖ sequence_no)` überein. Auch der `prev_hash` jeder nachfolgenden Zeile
-ist dann falsch. `AuditChainVerificationService.verify()` erkennt das und gibt die Sequenznummer des
-ersten gebrochenen Kettenglieds zurück.
+**Manipulationserkennung:** Wird eine Zeile verändert, stimmt ihr `entry_hash` nicht mehr mit dem neu
+berechneten Hash überein. Die Prüfung meldet die erste gebrochene Sequenznummer.
+
+### Zeilenversionen und Algorithmen { #row-versions-and-algorithms }
+
+| `canon_version` | Umfasst | Hash | Signatur |
+|---|---|---|---|
+| 1 | Ereignistyp, Subjekt, Payload | SHA-256 | Ed25519 |
+| 2 | zusätzlich Akteur, Rolle, Ereigniszeit, Korrelation, Korrekturverweis und die Version | SHA-256 | Ed25519 |
+| 3 | wie Version 2 | SHA-384 | hybrid Ed25519 + ML-DSA-65 (beide müssen gültig sein) |
+
+Neue Zeilen haben Version 3. Ältere Zeilen werden weiterhin mit ihren eigenen Algorithmen geprüft. Sobald
+eine Zeile der Version 3 existiert, **darf keine ältere Zeile mehr folgen**. Ohne diese Regel könnte
+jemand, der allein Ed25519 fälschen kann (ein künftiger Quantencomputer), die Historie als „alte“ Zeilen
+neu schreiben. Deshalb müssen alle Backend-Instanzen gemeinsam aktualisiert werden: Eine alte Instanz, die
+Zeilen der Version 2 neben neue schreibt, bricht die Prüfung.
+
+Eine hybride Signatur wird als `RWH1 ‖ Ed25519 (64 Bytes) ‖ ML-DSA-65 (3309 Bytes)` gespeichert, rund
+3,4 kB je Zeile.
+
+### Signaturschlüssel { #signing-keys }
+
+Setzen Sie `registerwerk.audit.signing.provider`:
+
+| Provider | Schlüssel | Verwendung |
+|---|---|---|
+| `AWS_KMS` | je ein Schlüssel `ECC_NIST_EDWARDS25519` und `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | Produktion |
+| `GCP_KMS` | je eine Schlüsselversion `EC_SIGN_ED25519` und `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | Produktion |
+| `ENV_VAR` | beide aus `…signing.seed` abgeleitet | nur Entwicklung und Tests |
+
+Azure Key Vault bietet keinen der beiden Algorithmen; eine Azure-Installation kann Schlüssel in AWS oder
+GCP verwenden. Die Prüfung läuft im Backend gegen die öffentlichen Schlüssel, ohne den KMS aufzurufen.
+Siehe [Post-Quanten-Kryptografie](post-quantum.md).
 
 ---
 
@@ -77,16 +110,12 @@ erzeugt.
 
 ## Täglicher Anker { #daily-anchor }
 
-Alle 24 Stunden hängt `AuditChainVerificationService` ein **Anker-Ereignis** an:
-
-- `event_type = AUDIT_ANCHOR`
-- `payload` enthält den `entry_hash` des letzten Ereignisses des Tages sowie einen UTC-Zeitstempel
-- Optional wird der Anker-Hash als Calldata-Transaktion auf das Ethereum-Mainnet geschrieben, wodurch
-  ein öffentlicher, unveränderlicher Querverweis entsteht
-
-Der Anker erlaubt es externen Prüfern zu verifizieren, dass die Audit-Kette an einem bestimmten Datum
-mit einem bekannten Hash übereinstimmte, ohne die gesamte Kette ab Genesis erneut durchlaufen zu
-müssen.
+Jede Nacht signiert `AuditAnchorService` die Spitze der Kette, `H(sequence_no ‖ entry_hash)` mit der
+Hashfunktion der verankerten Zeile, und speichert das Ergebnis in der unveränderlichen Tabelle
+`audit_chain_anchor`. Mit `registerwerk.audit.anchor-sink=s3` wird der Anker zusätzlich in einen S3-Bucket
+mit Object Lock geschrieben, sodass ein Angreifer mit Datenbankzugriff die Ankerhistorie nicht umschreiben
+kann. Die Prüfung gleicht jeden Anker mit der Kette ab, sodass das Entfernen von Zeilen nach einem Anker
+erkannt wird.
 
 ---
 
@@ -159,13 +188,33 @@ Die Quittierung ist nur `REGISTRY_ADMIN` vorbehalten und erfordert Step-up **und
 
 ---
 
-## Integritätsmodell (Kanonisierung v2, Anker, Wiederholung)
+## Integritätsmodell (Kanonisierung, Anker, Wiederholung) { #integrity-model }
 
-- **Kanonische Version.** Jede Zeile trägt `canon_version`. Version 2 umfasst `eventType`, Subjekt, Payload, **Akteur-ID, Akteursrolle, Ereigniszeit (`occurred_at`, Epoche in Mikrosekunden), Korrelations-ID und den Korrekturverweis**; wer eines davon ändert, bricht die Kette. Zeilen der Version 1 (vor dieser Änderung geschrieben) werden weiterhin nach dem alten Format geprüft; eine unbekannte Version lässt die Prüfung fehlschlagen.
+- **Kanonische Version.** Jede Zeile trägt `canon_version` (siehe die Tabelle oben). Ab Version 2 umfasst die Hülle `eventType`, Subjekt, Payload, **Akteur-ID, Akteursrolle, Ereigniszeit (`occurred_at`, Epoche in Mikrosekunden), Korrelations-ID und den Korrekturverweis**; wer eines davon ändert, bricht die Kette. Eine unbekannte Version lässt die Prüfung fehlschlagen.
 - **Ereigniszeit.** `occurred_at` wird synchron bei der Veröffentlichung des Ereignisses erfasst, nicht beim asynchronen Schreiben; `recorded_at` ist der Einfügezeitpunkt. Handlungen, die ein Operator im Namen eines Kunden ausführt (Impersonation), werden mit der Rolle `REGISTRY_ADMIN_IMPERSONATING` und einem gehashten `_imp`-Objekt (Sitzung, Operator, Entität, Modus) festgehalten.
 - **Die Prüfung** erkennt: eine erste Zeile, die nicht der Anfang der Kette ist (abgeschnittener Kopf, entfernte Partition), eine letzte Zeile, die von `audit_chain_tip` abweicht, nach einem signierten Tagesanker (`audit_chain_anchor`, optional über eine externe `AuditAnchorSink` veröffentlicht) entfernte Zeilen sowie eine fehlende `entry_sig` ab der Signatur-Wasserlinie (erste signierte Sequenznummer, nur einmal beschreibbar). Eine später aktivierte Signierung signiert frühere Zeilen nicht nachträglich.
-- **Nachweis-Export.** `/audit/events/export[/signed]` ist nach `sequence_no` sortiert und beginnt mit einem `# key=value`-Block (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`); die Zeilen enthalten `prevHash` und `entryHash`. Die Signatur deckt Kopfblock und Zeilen ab. Mit `afterSeq` wird ein abgeschnittener Export fortgesetzt.
+- **Nachweis-Export.** `/audit/events/export[/signed]` ist nach `sequence_no` sortiert und beginnt mit einem `# key=value`-Block (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`); die Zeilen enthalten `prevHash` und `entryHash`. Die signierte Variante umfasst höchstens 10.000 Zeilen (`X-Export-Truncated`); mit `afterSeq` setzen Sie fort. Zur Signatur siehe unten.
 - **Fehlgeschlagene Schreibvorgänge** werden jede Minute wiederholt (Veröffentlichungen älter als zwei Minuten) und nach `registerwerk.audit.max-attempts` (20) Versuchen in `audit_event_dead_letter` verschoben. Alarmieren Sie auf `registerwerk_audit_oldest_incomplete_seconds` und `registerwerk_audit_dead_letter_count`.
 - **Tabelleneigentümer.** `REVOKE UPDATE, DELETE, TRUNCATE` und die WORM-Trigger binden den Tabelleneigentümer nicht; deshalb darf die Laufzeit-Anmeldung `audit_event` nicht besitzen. Verwenden Sie getrennte Anmeldungen: Migrator/Eigentümer (`DB_USER`, per `SPRING_FLYWAY_USER` an Flyway übergeben) und die Laufzeit-Anmeldung `registerwerk_app` (`DB_APP_USER`), die auf den Audit-Tabellen kein UPDATE, DELETE oder TRUNCATE und im Schema kein CREATE hält. Im Produktionsmodus schlägt die Startprüfung fehl, wenn die Laufzeit-Anmeldung die Tabelle besitzt oder diese Rechte noch hält oder wenn beide Anmeldungen identisch sind; `registerwerk.audit.allow-owner-runtime-role=true` ist eine ausdrückliche Bestätigung des Übergangsrisikos nur für den Eigentümerfall. Der Produktionsmodus verlangt außerdem einen Signaturschlüssel-Provider.
 - **Externer Anker.** Tägliche Anker können in einen S3-Bucket mit Object Lock veröffentlicht werden (`registerwerk.audit.anchor-sink=s3`, Standard `none`), sodass ein Angreifer mit Datenbankzugriff die Ankerhistorie nicht umschreiben kann; fehlgeschlagene Veröffentlichungen werden stündlich wiederholt und gezählt (`registerwerk_audit_anchor_sink_failures_total`).
-- **Umstellung.** `registerwerk.audit.legacy-listener=true` (Standard) arbeitet vor dem Upgrade erzeugte Veröffentlichungen ab; abschalten, sobald `event_publication` keine unvollständigen Audit-Zeilen mehr enthält.
+
+### Signierte Exporte und ihre Prüfung { #signed-exports-and-how-to-verify-them }
+
+Ein signierter Export endet mit einem Abschlussblock:
+
+```
+# digest-sha384=<SHA-384 of every byte before this line>
+# signature-ed25519=<base64>
+# signature-ml-dsa-65=<base64>
+```
+
+Beide Signaturen gelten für den Digest. Digest und Ed25519-Signatur stehen zusätzlich in den Headern
+`X-Export-Digest-SHA-384` und `X-Export-Signature-Ed25519`; die ML-DSA-65-Signatur ist für einen
+Antwort-Header zu groß. Prüfen Sie offline mit Node 24 oder neuer und den unabhängig über
+`GET /api/v1/audit/signing-key` bezogenen öffentlichen Schlüsseln:
+
+```bash
+node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
+# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
+```

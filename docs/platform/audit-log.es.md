@@ -12,21 +12,26 @@ La tabla `audit_event` es de solo inserción (append-only), encadenada mediante 
 
 ## Esquema { #schema }
 
+Las columnas relevantes (las migraciones de `backend/src/main/resources/db/migration/` son la referencia autorizada):
+
 ```sql
 CREATE TABLE audit_event (
-    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    sequence_no     BIGINT       GENERATED ALWAYS AS IDENTITY,
-    event_type      TEXT         NOT NULL,
-    actor_id        UUID,                        -- NULL for system-initiated events
-    entity_id       UUID,                        -- The primary entity affected
-    asset_id        UUID,                        -- If asset-related
-    jurisdiction    TEXT,                        -- Jurisdiction context
-    payload         JSONB        NOT NULL,       -- Full event details
-    prev_hash       BYTEA,                       -- SHA-256 of previous entry
-    entry_hash      BYTEA        NOT NULL,       -- SHA-256(prev_hash ‖ payload ‖ sequence_no)
-    signature       BYTEA,                       -- Ed25519 over entry_hash (optional)
-    occurred_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    trace_id        TEXT                         -- OpenTelemetry trace ID
+    id                UUID,
+    event_type        VARCHAR,
+    subject_type      VARCHAR,
+    subject_id        UUID,
+    actor_id          UUID,         -- NULL for system-initiated events
+    actor_role        VARCHAR,
+    payload           JSONB,
+    occurred_at       TIMESTAMPTZ,  -- event time, captured at publish
+    sequence_no       BIGINT,       -- from audit_event_seq, reserved under the chain-tip lock
+    prev_hash         BYTEA,
+    entry_hash        BYTEA,        -- SHA-384 from canon_version 3 (SHA-256 before)
+    entry_sig         BYTEA,        -- hybrid Ed25519 + ML-DSA-65 from canon_version 3 (Ed25519 before)
+    reverses_event_id UUID,
+    correlation_id    UUID,
+    canon_version     SMALLINT,     -- which envelope and algorithms the row uses
+    recorded_at       TIMESTAMPTZ   -- insert time
 ) PARTITION BY RANGE (occurred_at);
 ```
 
@@ -34,12 +39,12 @@ CREATE TABLE audit_event (
 
 ## Cadena hash { #hash-chain }
 
-Cada `AuditEvent` lleva:
+Cada fila lleva:
 
-- `prev_hash` — el `entry_hash` de la fila inmediatamente anterior (por `sequence_no`)
-- `entry_hash` — `SHA-256(prev_hash ‖ canonical_json(payload) ‖ sequence_no)`
+- `prev_hash`: el `entry_hash` de la fila inmediatamente anterior (por `sequence_no`)
+- `entry_hash`: `SHA-384(prev_hash ‖ canonical_json(row) ‖ sequence_no)`
 
-El primer evento de la cadena tiene `prev_hash = null`; su `entry_hash` es `SHA-256(null ‖ payload ‖ 1)`.
+El primer evento de la cadena no tiene `prev_hash`.
 
 ```mermaid
 graph LR
@@ -48,7 +53,39 @@ graph LR
     E3 --> En["seq=n<br/>prev_hash=H(n-1)<br/>entry_hash=Hn"]
 ```
 
-**Detección de manipulación:** Si se modifica alguna fila, su `entry_hash` ya no coincidirá con `SHA-256(prev_hash ‖ payload ‖ sequence_no)`. El `prev_hash` de cada fila posterior también será incorrecto. `AuditChainVerificationService.verify()` detecta esto y devuelve el número de secuencia del primer enlace roto.
+**Detección de manipulaciones:** si se modifica una fila, su `entry_hash` deja de coincidir con el hash
+recalculado. El verificador informa del primer número de secuencia roto.
+
+### Versiones de fila y algoritmos { #row-versions-and-algorithms }
+
+| `canon_version` | Abarca | Hash | Firma |
+|---|---|---|---|
+| 1 | tipo de evento, sujeto, payload | SHA-256 | Ed25519 |
+| 2 | además actor, rol, hora del evento, correlación, enlace de corrección y la versión | SHA-256 | Ed25519 |
+| 3 | como la versión 2 | SHA-384 | híbrida Ed25519 + ML-DSA-65 (ambas deben verificarse) |
+
+Las filas nuevas son de la versión 3. Las antiguas se siguen verificando con sus propios algoritmos. Una vez
+que existe una fila de la versión 3, **ninguna fila más antigua puede seguirla**. Sin esta regla, alguien
+capaz de falsificar solo Ed25519 (un futuro ordenador cuántico) podría reescribir la historia como filas
+«antiguas». Por eso todas las instancias del backend deben actualizarse a la vez: una instancia antigua que
+escriba filas de la versión 2 junto a las nuevas rompe la verificación.
+
+Una firma híbrida se guarda como `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, unos 3,4 kB por
+fila.
+
+### Claves de firma { #signing-keys }
+
+Configure `registerwerk.audit.signing.provider`:
+
+| Proveedor | Claves | Uso |
+|---|---|---|
+| `AWS_KMS` | una clave `ECC_NIST_EDWARDS25519` y una `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | producción |
+| `GCP_KMS` | una versión de clave `EC_SIGN_ED25519` y una `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | producción |
+| `ENV_VAR` | ambas derivadas de `…signing.seed` | solo desarrollo y pruebas |
+
+Azure Key Vault no ofrece ninguno de los dos algoritmos; una instalación en Azure puede usar claves en AWS o
+GCP. La verificación se ejecuta dentro del backend contra las claves públicas, sin llamar al KMS. Consulte
+[Criptografía poscuántica](post-quantum.md).
 
 ---
 
@@ -68,13 +105,11 @@ Incluso el superusuario de la base de datos no puede modificar registros sin des
 
 ## Ancla diaria { #daily-anchor }
 
-Cada 24 horas, `AuditChainVerificationService` agrega un **evento ancla**:
-
-- `event_type = AUDIT_ANCHOR`
-- `payload` contiene el `entry_hash` del último evento del día y una marca de tiempo UTC
-- Opcionalmente, el hash de anclaje se escribe en la red principal de Ethereum como una transacción con datos de llamada (calldata), creando una referencia cruzada pública e inmutable
-
-El ancla permite a los auditores externos verificar que la cadena de auditoría en una fecha determinada coincida con un hash conocido, sin necesidad de reproducir toda la cadena desde génesis.
+Cada noche, `AuditAnchorService` firma la punta de la cadena, `H(sequence_no ‖ entry_hash)` con la función
+hash de la fila anclada, y la guarda en la tabla inmutable `audit_chain_anchor`. Con
+`registerwerk.audit.anchor-sink=s3`, el ancla se escribe además en un bucket S3 con Object Lock, de modo que
+un atacante con acceso a la base de datos no puede reescribir el historial de anclas. El verificador
+contrasta cada ancla con la cadena, así que se detecta la eliminación de filas posteriores a un ancla.
 
 ---
 
@@ -144,13 +179,33 @@ El reconocimiento es exclusivo de `REGISTRY_ADMIN` y exige autenticación reforz
 
 ---
 
-## Modelo de integridad (canónico v2, anclas, reintento)
+## Modelo de integridad (canonicalización, anclas, reintento) { #integrity-model }
 
-- **Versión canónica.** Cada fila lleva `canon_version`. La versión 2 cubre `eventType`, sujeto, carga útil, **id y rol del actor, hora del evento (`occurred_at`, época en microsegundos), id de correlación y vínculo de reversión**: modificar cualquiera rompe la cadena. Las filas de versión 1 (escritas antes de este cambio) se siguen verificando con el formato anterior; una versión desconocida hace fallar la verificación.
+- **Versión canónica.** Cada fila lleva `canon_version` (véase la tabla anterior). A partir de la versión 2, el sobre abarca `eventType`, sujeto, payload, **id del actor, rol del actor, hora del evento (`occurred_at`, microsegundos desde la época), id de correlación y el enlace de corrección**, así que modificar cualquiera de ellos rompe la cadena. Una versión desconocida hace fallar la verificación.
 - **Hora del evento.** `occurred_at` se captura de forma síncrona al publicar el evento, no al escribirlo de forma asíncrona; `recorded_at` es la hora de inserción. Las acciones que un operador realiza en nombre de un cliente (suplantación) se registran con el rol `REGISTRY_ADMIN_IMPERSONATING` y un objeto `_imp` con hash (sesión, operador, entidad, modo).
 - **La verificación** detecta: una primera fila que no es el origen de la cadena (cabecera truncada, partición eliminada), una última fila distinta de `audit_chain_tip`, filas eliminadas tras un ancla diaria firmada (`audit_chain_anchor`, publicada opcionalmente mediante un `AuditAnchorSink` externo) y una `entry_sig` ausente a partir del umbral de firma (primer número de secuencia firmado, de escritura única). Activar la firma más tarde no firma retroactivamente las filas anteriores.
-- **Exportación probatoria.** `/audit/events/export[/signed]` se ordena por `sequence_no` y comienza con un bloque `# key=value` (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`); las filas incluyen `prevHash` y `entryHash`. La firma cubre cabecera y filas. `afterSeq` permite continuar una exportación truncada.
+- **Exportación probatoria.** `/audit/events/export[/signed]` está ordenada por `sequence_no` y comienza con un bloque `# key=value` (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`); las filas incluyen `prevHash` y `entryHash`. La variante firmada contiene como máximo 10.000 filas (`X-Export-Truncated`); use `afterSeq` para continuar. Su firma se describe más abajo.
 - **Las escrituras fallidas** se reintentan cada minuto (publicaciones de más de dos minutos) y, tras `registerwerk.audit.max-attempts` (20) intentos, se mueven a `audit_event_dead_letter`. Configure alertas sobre `registerwerk_audit_oldest_incomplete_seconds` y `registerwerk_audit_dead_letter_count`.
 - **Propiedad de la tabla.** `REVOKE UPDATE, DELETE, TRUNCATE` y los disparadores WORM no vinculan al propietario de la tabla, por lo que el login de ejecución no debe ser propietario de `audit_event`. Use logins separados: el migrador/propietario (`DB_USER`, pasado a Flyway como `SPRING_FLYWAY_USER`) y el login de ejecución `registerwerk_app` (`DB_APP_USER`), que no tiene UPDATE, DELETE ni TRUNCATE sobre las tablas de auditoría ni CREATE sobre el esquema. En modo producción la comprobación de arranque falla cuando el login de ejecución es propietario de la tabla o aún tiene esos privilegios, o cuando ambos logins coinciden; `registerwerk.audit.allow-owner-runtime-role=true` es un reconocimiento explícito del riesgo transitorio solo para el caso del propietario. El modo producción también exige un proveedor de clave de firma.
 - **Ancla externa.** Las anclas diarias pueden publicarse en un bucket S3 con Object Lock (`registerwerk.audit.anchor-sink=s3`, `none` por defecto), de modo que un atacante con acceso a la base de datos no pueda reescribir el historial de anclas; las publicaciones fallidas se reintentan cada hora y se cuentan (`registerwerk_audit_anchor_sink_failures_total`).
-- **Transición.** `registerwerk.audit.legacy-listener=true` (por defecto) procesa las publicaciones creadas antes de la actualización; desactívelo cuando `event_publication` ya no contenga filas de auditoría incompletas.
+
+### Exportaciones firmadas y cómo verificarlas { #signed-exports-and-how-to-verify-them }
+
+Una exportación firmada termina con un bloque final:
+
+```
+# digest-sha384=<SHA-384 of every byte before this line>
+# signature-ed25519=<base64>
+# signature-ml-dsa-65=<base64>
+```
+
+Ambas firmas recaen sobre el digest. El digest y la firma Ed25519 se repiten en las cabeceras
+`X-Export-Digest-SHA-384` y `X-Export-Signature-Ed25519`; la firma ML-DSA-65 es demasiado grande para una
+cabecera de respuesta. Verifíquela sin conexión con Node 24 o posterior y las claves públicas obtenidas de
+forma independiente con `GET /api/v1/audit/signing-key`:
+
+```bash
+node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
+# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
+```
