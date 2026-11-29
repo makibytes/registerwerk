@@ -58,7 +58,7 @@ class SolanaFinalityReaderImplTest {
         when(api.getSignatureStatuses(List.of("signature"), true))
                 .thenReturn(statuses("finalized", slot));
         ConfirmedTransaction transaction = transactionWithError(null);
-        when(api.getTransaction("signature", Commitment.FINALIZED, 0)).thenReturn(transaction);
+        when(api.getTransaction("signature", Commitment.FINALIZED, 1)).thenReturn(transaction);
         Block block = new Block();
         ReflectionTestUtils.setField(block, "blockHash", "FinalizedBlockHash");
         when(client.call(eq("getBlock"), anyList(), eq(Block.class))).thenReturn(block);
@@ -74,7 +74,7 @@ class SolanaFinalityReaderImplTest {
     void finalizedFailedSignatureIsNotReportedAsSuccessful() throws Exception {
         when(api.getSignatureStatuses(List.of("signature"), true))
                 .thenReturn(statuses("finalized", 42L));
-        when(api.getTransaction("signature", Commitment.FINALIZED, 0))
+        when(api.getTransaction("signature", Commitment.FINALIZED, 1))
                 .thenReturn(transactionWithError("InstructionError"));
 
         SolanaFinalityReader.Result result = reader.read(chainId, "signature");

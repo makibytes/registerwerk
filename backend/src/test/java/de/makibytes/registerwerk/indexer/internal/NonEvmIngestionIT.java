@@ -113,6 +113,8 @@ class NonEvmIngestionIT {
         server.expect(requestTo(RPC))
                 .andExpect(content().string(containsString("getTransaction")))
                 .andExpect(content().string(containsString("\"" + signature + "\"")))
+                // Clusters carry version 1 transactions: asking for less answers -32015 and stalls the mint.
+                .andExpect(content().string(containsString("\"maxSupportedTransactionVersion\":1")))
                 .andRespond(withSuccess("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" + resultJson + "}", MediaType.APPLICATION_JSON));
     }
 

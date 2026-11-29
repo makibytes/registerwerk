@@ -54,6 +54,10 @@ post-token-balances **per owner wallet**. This is independent of the instruction
 of the token program. A transaction that cannot be fetched stops that mint's poll without advancing the
 cursor.
 
+Reads request `maxSupportedTransactionVersion: 1`: version 1 transactions
+(SIMD-0385, up to 4,096 bytes) are
+active on mainnet and devnet, and a node answers a lower value with error `-32015`.
+
 A plain `transfer` instruction does not name the mint and would be missed; the Token-2022 presets and
 current wallets use `transferChecked`.
 

@@ -8,21 +8,25 @@ WHERE chain_config_id IN (SELECT id FROM chain_config
 DELETE FROM chain_config
 WHERE identifier IN ('FHENIX_MAINNET','FHENIX_HELIUM','INCO_MAINNET','INCO_RIVEST');
 
+-- migration-safety: ack (re-created directly below without FHENIX/INCO; adding it fails if any row still names them)
 ALTER TABLE asset DROP CONSTRAINT chk_asset_chain;
 ALTER TABLE asset ADD CONSTRAINT chk_asset_chain CHECK (
     chain IS NULL OR chain IN (
         'ETHEREUM','POLYGON','BASE','SOLANA','ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'));
 
+-- migration-safety: ack (re-created directly below without FHENIX/INCO; adding it fails if any row still names them)
 ALTER TABLE asset_deployment DROP CONSTRAINT chk_chain;
 ALTER TABLE asset_deployment ADD CONSTRAINT chk_chain CHECK (
     chain IN (
         'ETHEREUM','POLYGON','BASE','SOLANA','ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'));
 
+-- migration-safety: ack (re-created directly below without FHENIX/INCO; adding it fails if any row still names them)
 ALTER TABLE trade_listing DROP CONSTRAINT chk_trade_listing_chain;
 ALTER TABLE trade_listing ADD CONSTRAINT chk_trade_listing_chain CHECK (
     chain IS NULL OR chain IN (
         'ETHEREUM','POLYGON','BASE','SOLANA','ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'));
 
+-- migration-safety: ack (re-created directly below without FHENIX/INCO; adding it fails if any row still names them)
 ALTER TABLE trade_execution DROP CONSTRAINT chk_trade_execution_chain;
 ALTER TABLE trade_execution ADD CONSTRAINT chk_trade_execution_chain CHECK (
     chain IS NULL OR chain IN (

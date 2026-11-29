@@ -19,7 +19,7 @@ import java.util.UUID;
 )
 public class IndexerState {
 
-    public enum IndexerType { GRAPH_NODE, SOLANA_GEYSER, SOLANA_POLL, CANTON_STREAM, STARKNET_POLL, STELLAR_HORIZON }
+    public enum IndexerType { GRAPH_NODE, SOLANA_POLL, CANTON_STREAM, STARKNET_POLL, STELLAR_HORIZON }
 
     public enum IndexerStatus { ACTIVE, PAUSED, ERROR }
 

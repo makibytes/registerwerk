@@ -87,13 +87,8 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
-      <!-- Solanaj and the PDF-signing stack use different Bouncy Castle artifact lines. Pin
-           every provider/PKIX artifact so dependency mediation cannot retain older releases. -->
-      <dependency>
-        <groupId>org.bouncycastle</groupId>
-        <artifactId>bcprov-jdk15to18</artifactId>
-        <version>${bouncycastle.version}</version>
-      </dependency>
+      <!-- Pin every Bouncy Castle provider/PKIX artifact (one jdk18on line) so dependency mediation
+           cannot retain older releases. -->
       <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcprov-jdk18on</artifactId>
@@ -196,6 +191,19 @@
       <groupId>com.mmorrell</groupId>
       <artifactId>solanaj</artifactId>
       <version>${solanaj.version}</version>
+      <!-- SolanaJ needs these two only for BIP32 key derivation, which is not used (signing is its own
+           TweetNaCl). bcprov-jdk15to18 duplicates the packages of the jdk18on provider this application
+           uses, and the i2p EdDSA fork is unmaintained. SolanaSigningDependencyTest guards this. -->
+      <exclusions>
+        <exclusion>
+          <groupId>org.bouncycastle</groupId>
+          <artifactId>bcprov-jdk15to18</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.bloxbean.cardano</groupId>
+          <artifactId>net-i2p-crypto-eddsa</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
 
     <!-- Canton/DAML bindings and gRPC are in the 'canton' Maven profile (-Pcanton). -->

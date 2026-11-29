@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.indexer.internal;
 
+import de.makibytes.registerwerk.blockchain.api.SolanaTransactionVersions;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.chain.api.ExplorerUrlBuilder;
@@ -474,7 +475,7 @@ public class SolanaTransferSyncService {
     private Map<String, Object> fetchTransaction(String rpcUrl, String signature) {
         Object result = rpc(rpcUrl, "getTransaction", List.of(signature, Map.of(
                 "encoding", "jsonParsed",
-                "maxSupportedTransactionVersion", 0,
+                "maxSupportedTransactionVersion", SolanaTransactionVersions.MAX_SUPPORTED,
                 "commitment", "finalized")));
         if (!(result instanceof Map<?, ?> map)) {
             throw new IllegalStateException("getTransaction returned no result for " + signature);
