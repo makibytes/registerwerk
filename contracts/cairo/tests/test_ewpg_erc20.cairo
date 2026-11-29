@@ -1,14 +1,17 @@
 // EwpgERC20 — compliance and registry-handover tests (snforge).
 
-use starknet::ContractAddress;
-use snforge_std::{
-    declare, ContractClassTrait, DeclareResultTrait, start_cheat_caller_address,
-    stop_cheat_caller_address,
+use openzeppelin_interfaces::erc20::{
+    IERC20Dispatcher, IERC20DispatcherTrait, IERC20MetadataDispatcher,
+    IERC20MetadataDispatcherTrait,
 };
 use registerwerk_cairo::erc20::interface::{
-    IEwpgERC20Dispatcher, IEwpgERC20DispatcherTrait, IEwpgERC20AdminDispatcher,
-    IEwpgERC20AdminDispatcherTrait,
+    IEwpgERC20AdminDispatcher, IEwpgERC20AdminDispatcherTrait,
 };
+use snforge_std::{
+    ContractClassTrait, DeclareResultTrait, declare, start_cheat_caller_address,
+    stop_cheat_caller_address,
+};
+use starknet::ContractAddress;
 
 fn registry() -> ContractAddress {
     0x111.try_into().unwrap()
@@ -26,12 +29,17 @@ fn stranger() -> ContractAddress {
     0x99.try_into().unwrap()
 }
 
-fn deploy_token() -> (IEwpgERC20Dispatcher, IEwpgERC20AdminDispatcher, ContractAddress) {
+fn deploy_token() -> (IERC20Dispatcher, IEwpgERC20AdminDispatcher, ContractAddress) {
     let contract = declare("EwpgERC20").unwrap().contract_class();
-    let calldata = array!['Test Bond', 'TBND', registry().into()];
+    let mut calldata = array![];
+    let name: ByteArray = "Test Bond";
+    let symbol: ByteArray = "TBND";
+    name.serialize(ref calldata);
+    symbol.serialize(ref calldata);
+    calldata.append(registry().into());
     let (address, _) = contract.deploy(@calldata).unwrap();
     (
-        IEwpgERC20Dispatcher { contract_address: address },
+        IERC20Dispatcher { contract_address: address },
         IEwpgERC20AdminDispatcher { contract_address: address },
         address,
     )
@@ -39,7 +47,10 @@ fn deploy_token() -> (IEwpgERC20Dispatcher, IEwpgERC20AdminDispatcher, ContractA
 
 /// Whitelists `account` and mints `amount` to it, acting as the registry.
 fn whitelist_and_mint(
-    admin: IEwpgERC20AdminDispatcher, address: ContractAddress, account: ContractAddress, amount: u256,
+    admin: IEwpgERC20AdminDispatcher,
+    address: ContractAddress,
+    account: ContractAddress,
+    amount: u256,
 ) {
     start_cheat_caller_address(address, registry());
     admin.whitelist(account);
@@ -47,7 +58,8 @@ fn whitelist_and_mint(
     stop_cheat_caller_address(address);
 }
 
-// ── Issuance ─────────────────────────────────────────────────────────────────
+// ── Issuance
+// ─────────────────────────────────────────────────────────────────
 
 #[test]
 fn test_mint_to_whitelisted_account() {
@@ -83,7 +95,8 @@ fn test_supply_cap_enforced() {
     admin.mint(investor_a(), 501_u256);
 }
 
-// ── Transfers and compliance ─────────────────────────────────────────────────
+// ── Transfers and compliance
+// ─────────────────────────────────────────────────
 
 #[test]
 fn test_transfer_between_whitelisted_accounts() {
@@ -158,7 +171,8 @@ fn test_transfer_from_spends_allowance() {
     assert!(token.allowance(investor_a(), stranger()) == 100_u256, "remaining allowance");
 }
 
-// ── Forced regulatory operations ─────────────────────────────────────────────
+// ── Forced regulatory operations
+// ─────────────────────────────────────────────
 
 #[test]
 fn test_forced_transfer_bypasses_freeze_and_whitelist() {
@@ -187,7 +201,8 @@ fn test_force_burn_reduces_supply() {
     assert!(token.total_supply() == 600_u256, "post-burn supply");
 }
 
-// ── Registry handover ─────────────────────────────────────────────────────────
+// ── Registry handover
+// ─────────────────────────────────────────────────────────
 
 #[test]
 fn test_registry_handover_two_step() {
@@ -234,4 +249,50 @@ fn test_stranger_cannot_accept_handover() {
 
     start_cheat_caller_address(address, stranger());
     admin.accept_registry();
+}
+
+// ── Standard surface
+// ─────────────────────────────────────────────────────────
+
+#[test]
+fn test_metadata_with_whole_units() {
+    let (_, _, address) = deploy_token();
+    let metadata = IERC20MetadataDispatcher { contract_address: address };
+    assert!(metadata.name() == "Test Bond", "name");
+    assert!(metadata.symbol() == "TBND", "symbol");
+    assert!(metadata.decimals() == 0, "register units are whole");
+}
+
+#[test]
+#[should_panic(expected: "EwpgERC20: recipient not whitelisted")]
+fn test_forced_exemption_ends_with_the_forced_operation() {
+    let (token, admin, address) = deploy_token();
+    whitelist_and_mint(admin, address, investor_a(), 1000_u256);
+    start_cheat_caller_address(address, registry());
+    admin.forced_transfer(investor_a(), investor_b(), 1_u256, 'BaFin-Az-2026-003');
+    stop_cheat_caller_address(address);
+
+    // The next ordinary transfer is checked again.
+    start_cheat_caller_address(address, investor_a());
+    token.transfer(stranger(), 1_u256);
+}
+
+#[test]
+#[should_panic(expected: "EwpgERC20: transfers are paused")]
+fn test_pause_blocks_registry_mint() {
+    let (_, admin, address) = deploy_token();
+    start_cheat_caller_address(address, registry());
+    admin.whitelist(investor_a());
+    admin.pause();
+    admin.mint(investor_a(), 1_u256);
+}
+
+#[test]
+#[should_panic(expected: "EwpgERC20: sender is frozen")]
+fn test_frozen_holder_cannot_be_burned_without_force() {
+    let (_, admin, address) = deploy_token();
+    whitelist_and_mint(admin, address, investor_a(), 10_u256);
+    start_cheat_caller_address(address, registry());
+    admin.freeze_address(investor_a(), 'AWG17');
+    admin.burn(investor_a(), 1_u256);
 }

@@ -12,8 +12,9 @@
 //   - asset_id link to the off-chain Registerwerk asset record
 //
 // Constructor calldata matches the backend StarknetTokenService builder:
-//   (name: felt252, symbol: felt252, value_decimals: u8,
-//    registry_admin: ContractAddress, asset_id: u256)  — six felts on the wire.
+//   (name: ByteArray, symbol: ByteArray, value_decimals: u8,
+//    registry_admin: ContractAddress, asset_id: u256). The backend passes value_decimals 0 (whole
+//    units).
 //
 // Design notes:
 //   - ERC-721 operator approvals are intentionally not implemented in v1;
@@ -27,7 +28,8 @@
 
 use starknet::ContractAddress;
 
-// ── Events (mirroring the Solidity EwpgERC3525 event set) ────────────────────
+// ── Events (mirroring the Solidity EwpgERC3525 event set)
+// ────────────────────
 
 #[derive(Drop, starknet::Event)]
 pub struct Transfer {
@@ -160,24 +162,24 @@ pub struct RegistryTransferred {
 #[starknet::contract]
 pub mod EwpgERC3525 {
     use core::num::traits::Zero;
-    use starknet::{ContractAddress, get_caller_address};
-    use starknet::storage::{
-        Map, StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapReadAccess,
-        StorageMapWriteAccess,
-    };
     use registerwerk_cairo::erc3525::interface::{IERC3525, IEwpgERC3525Admin};
+    use starknet::storage::{
+        Map, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
+        StoragePointerWriteAccess,
+    };
+    use starknet::{ContractAddress, get_caller_address};
     use super::{
-        Transfer, TransferValue, ApprovalValue, SlotPaused, SlotUnpaused, SlotSupplyCapSet,
-        TokenFrozen, TokenUnfrozen, ForcedValueTransfer, ForcedValueBurn, SlotMetadataHashSet,
-        GlobalPaused, GlobalUnpaused, RegistryTransferStarted, RegistryTransferred, Whitelisted,
-        RemovedFromWhitelist, AddressFrozen, AddressUnfrozen,
+        AddressFrozen, AddressUnfrozen, ApprovalValue, ForcedValueBurn, ForcedValueTransfer,
+        GlobalPaused, GlobalUnpaused, RegistryTransferStarted, RegistryTransferred,
+        RemovedFromWhitelist, SlotMetadataHashSet, SlotPaused, SlotSupplyCapSet, SlotUnpaused,
+        TokenFrozen, TokenUnfrozen, Transfer, TransferValue, Whitelisted,
     };
 
     #[storage]
     struct Storage {
         // Metadata
-        name: felt252,
-        symbol: felt252,
+        name: ByteArray,
+        symbol: ByteArray,
         value_decimals: u8,
         // Off-chain asset linkage
         asset_id: u256,
@@ -235,8 +237,8 @@ pub mod EwpgERC3525 {
     #[constructor]
     fn constructor(
         ref self: ContractState,
-        name: felt252,
-        symbol: felt252,
+        name: ByteArray,
+        symbol: ByteArray,
         value_decimals: u8,
         registry_admin: ContractAddress,
         asset_id: u256,
@@ -250,15 +252,16 @@ pub mod EwpgERC3525 {
         self.next_token_id.write(1_u256);
     }
 
-    // ── EIP-3525 investor surface ─────────────────────────────────────────────
+    // ── EIP-3525 investor surface
+    // ─────────────────────────────────────────────
 
     #[abi(embed_v0)]
     impl ERC3525Impl of IERC3525<ContractState> {
-        fn name(self: @ContractState) -> felt252 {
+        fn name(self: @ContractState) -> ByteArray {
             self.name.read()
         }
 
-        fn symbol(self: @ContractState) -> felt252 {
+        fn symbol(self: @ContractState) -> ByteArray {
             self.symbol.read()
         }
 
@@ -373,7 +376,8 @@ pub mod EwpgERC3525 {
         }
     }
 
-    // ── Registry admin surface ─────────────────────────────────────────────────
+    // ── Registry admin surface
+    // ─────────────────────────────────────────────────
 
     #[abi(embed_v0)]
     impl EwpgERC3525AdminImpl of IEwpgERC3525Admin<ContractState> {
@@ -393,9 +397,12 @@ pub mod EwpgERC3525 {
 
             let token_id = self.create_token(to, slot);
             self.token_value.write(token_id, value);
-            self.emit(Event::TransferValue(TransferValue {
-                from_token_id: 0_u256, to_token_id: token_id, value,
-            }));
+            self
+                .emit(
+                    Event::TransferValue(
+                        TransferValue { from_token_id: 0_u256, to_token_id: token_id, value },
+                    ),
+                );
             token_id
         }
 
@@ -455,7 +462,8 @@ pub mod EwpgERC3525 {
             self.token_frozen.read(token_id)
         }
 
-        // ── Holder whitelist + address freeze (mirrors EwpgERC20) ────────────
+        // ── Holder whitelist + address freeze (mirrors EwpgERC20)
+        // ────────────
 
         fn whitelist(ref self: ContractState, account: ContractAddress) {
             self.only_registry();
@@ -502,7 +510,9 @@ pub mod EwpgERC3525 {
             self.only_registry();
             let from_slot = self.token_slot.read(from_token_id);
             let to_slot = self.token_slot.read(to_token_id);
-            assert!(!self.token_owner.read(from_token_id).is_zero(), "EwpgERC3525: invalid token id");
+            assert!(
+                !self.token_owner.read(from_token_id).is_zero(), "EwpgERC3525: invalid token id"
+            );
             assert!(!self.token_owner.read(to_token_id).is_zero(), "EwpgERC3525: invalid token id");
             assert!(from_slot == to_slot, "EwpgERC3525: tokens in different slots");
             let from_balance = self.token_value.read(from_token_id);
@@ -510,9 +520,12 @@ pub mod EwpgERC3525 {
             self.token_value.write(from_token_id, from_balance - value);
             self.token_value.write(to_token_id, self.token_value.read(to_token_id) + value);
             self.emit(Event::TransferValue(TransferValue { from_token_id, to_token_id, value }));
-            self.emit(Event::ForcedValueTransfer(ForcedValueTransfer {
-                from_token_id, to_token_id, value, legal_basis,
-            }));
+            self
+                .emit(
+                    Event::ForcedValueTransfer(
+                        ForcedValueTransfer { from_token_id, to_token_id, value, legal_basis },
+                    ),
+                );
         }
 
         // Force burn value — eWpG §26. Bypasses pause/slot-pause/freeze.
@@ -525,9 +538,12 @@ pub mod EwpgERC3525 {
             self.token_value.write(token_id, current - value);
             let slot = self.token_slot.read(token_id);
             self.slot_total_minted.write(slot, self.slot_total_minted.read(slot) - value);
-            self.emit(Event::TransferValue(TransferValue {
-                from_token_id: token_id, to_token_id: 0_u256, value,
-            }));
+            self
+                .emit(
+                    Event::TransferValue(
+                        TransferValue { from_token_id: token_id, to_token_id: 0_u256, value },
+                    ),
+                );
             self.emit(Event::ForcedValueBurn(ForcedValueBurn { token_id, value, legal_basis }));
         }
 
@@ -567,17 +583,29 @@ pub mod EwpgERC3525 {
             self.only_registry();
             assert!(!new_registry.is_zero(), "EwpgERC3525: zero registry address");
             self.pending_registry.write(new_registry);
-            self.emit(Event::RegistryTransferStarted(RegistryTransferStarted {
-                current_registry: self.registry_admin.read(), pending_registry: new_registry,
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferStarted(
+                        RegistryTransferStarted {
+                            current_registry: self.registry_admin.read(),
+                            pending_registry: new_registry,
+                        },
+                    ),
+                );
         }
 
         fn cancel_registry_transfer(ref self: ContractState) {
             self.only_registry();
             self.pending_registry.write(Zero::zero());
-            self.emit(Event::RegistryTransferStarted(RegistryTransferStarted {
-                current_registry: self.registry_admin.read(), pending_registry: Zero::zero(),
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferStarted(
+                        RegistryTransferStarted {
+                            current_registry: self.registry_admin.read(),
+                            pending_registry: Zero::zero(),
+                        },
+                    ),
+                );
         }
 
         fn accept_registry(ref self: ContractState) {
@@ -586,15 +614,21 @@ pub mod EwpgERC3525 {
                 !pending.is_zero() && get_caller_address() == pending,
                 "EwpgERC3525: caller is not pending registry",
             );
-            self.emit(Event::RegistryTransferred(RegistryTransferred {
-                previous_registry: self.registry_admin.read(), new_registry: pending,
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferred(
+                        RegistryTransferred {
+                            previous_registry: self.registry_admin.read(), new_registry: pending,
+                        },
+                    ),
+                );
             self.registry_admin.write(pending);
             self.pending_registry.write(Zero::zero());
         }
     }
 
-    // ── Internal helpers ──────────────────────────────────────────────────────
+    // ── Internal helpers
+    // ──────────────────────────────────────────────────────
 
     #[generate_trait]
     impl InternalImpl of InternalTrait {
@@ -636,8 +670,7 @@ pub mod EwpgERC3525 {
             ref self: ContractState, from_token_id: u256, to_token_id: u256, value: u256,
         ) {
             assert!(
-                !self.token_owner.read(to_token_id).is_zero(),
-                "EwpgERC3525: invalid token id",
+                !self.token_owner.read(to_token_id).is_zero(), "EwpgERC3525: invalid token id",
             );
             assert!(
                 self.token_slot.read(from_token_id) == self.token_slot.read(to_token_id),

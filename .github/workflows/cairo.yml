@@ -26,18 +26,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Pinned to match the toolchain this suite was developed and last verified against
-      # (scarb 2.21.0 / cairo 2.21.0, snforge 0.64.1) — see Scarb.toml for the corresponding
-      # edition/cairo-version pin.
+      # Both versions come from contracts/cairo/.tool-versions (asdf reads the same file locally);
+      # Scarb.toml pins `starknet` and `snforge_std` to the matching packages.
+      - name: Read toolchain versions
+        id: versions
+        run: |
+          echo "scarb=$(awk '$1=="scarb"{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+          echo "snforge=$(awk '$1=="starknet-foundry"{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+
       - name: Install Scarb
         uses: software-mansion/setup-scarb@v1
         with:
-          scarb-version: "2.21.0"
+          scarb-version: ${{ steps.versions.outputs.scarb }}
 
       - name: Install Starknet Foundry
         uses: foundry-rs/setup-snfoundry@v6
         with:
-          starknet-foundry-version: "0.64.1"
+          starknet-foundry-version: ${{ steps.versions.outputs.snforge }}
 
       - name: Build
         run: scarb build

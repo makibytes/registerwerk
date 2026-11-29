@@ -24,12 +24,21 @@ StarkNet is a ZK-rollup on Ethereum using the **Cairo** smart contract language.
 ### Status
 
 `StarknetTokenService` submits signed Invoke v3 transactions through the Universal Deployer
-Contract. Deployment confirmation waits for `ACCEPTED_ON_L1`, and
-`StarknetTransferSyncService` indexes ERC-20/ERC-3525 transfer events.
+Contract. A deployment is confirmed only when its transaction `SUCCEEDED` and is `ACCEPTED_ON_L1`;
+a reverted or rejected transaction marks it failed. `StarknetTransferSyncService` indexes
+ERC-20/ERC-3525 transfer events.
+
+### Contracts
+
+Cairo sources are in `contracts/cairo/` (Scarb 2.22.0, Starknet Foundry 0.65.0, pinned in
+`.tool-versions`). `EwpgERC20` is built on OpenZeppelin Cairo Contracts 4.0.1's ERC-20 component with
+the registry controls (whitelist, freeze, pause, supply cap, forced operations, two-step handover)
+enforced in its transfer hook. `EwpgERC3525` implements ERC-3525 itself (no audited Cairo base
+exists). Both count whole units (0 decimals) and take `ByteArray` names and symbols.
 
 The default ERC-20 and ERC-3525 class hashes are zero and fail fast. Before deploying:
 
-1. Compile the Cairo contracts under `contracts/cairo/`
+1. Compile the Cairo contracts under `contracts/cairo/` (`scarb build`)
 2. Declare the contract class: `starkli declare target/dev/EwpgERC3525.json`
 3. Set `registerwerk.chains.starknet.erc20-class-hash` and/or
    `registerwerk.chains.starknet.erc3525-class-hash`

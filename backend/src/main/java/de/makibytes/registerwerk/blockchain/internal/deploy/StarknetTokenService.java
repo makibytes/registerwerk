@@ -430,7 +430,7 @@ public class StarknetTokenService {
         try {
             ObjectNode req = buildRpcRequest("starknet_getNonce",
                     objectMapper.createArrayNode()
-                            .add("pending")
+                            .add("pre_confirmed")
                             .add(accountAddress));
             JsonNode result = callRpc(rpcUrl, req);
             return parseHexFelt(result.asText());
@@ -449,9 +449,8 @@ public class StarknetTokenService {
             JsonNode result = callRpc(rpcUrl, req);
             return parseHexFelt(result.asText());
         } catch (Exception e) {
-            // SN_SEPOLIA chain_id = 0x534e5f5345504f4c4941
-            log.warn("Could not fetch chainId, using SN_SEPOLIA: {}", e.getMessage());
-            return new BigInteger("534e5f5345504f4c4941", 16);
+            // Never guess: the chain id is part of the signed hash.
+            throw new IllegalStateException("Could not fetch the Starknet chain id: " + e.getMessage(), e);
         }
     }
 
@@ -545,15 +544,15 @@ public class StarknetTokenService {
                 "registerwerk.chains.starknet.erc20-class-hash");
         BigInteger ownerFelt = ownerAddress.isBlank() ? BigInteger.ZERO : parseHexFelt(ownerAddress);
 
-        // Constructor of contracts/cairo EwpgERC20: (name: felt252, symbol: felt252,
+        // Constructor of contracts/cairo EwpgERC20: (name: ByteArray, symbol: ByteArray,
         // registry: ContractAddress). Supply is zero at deployment — issuance happens
         // later through registry-gated mint with whitelist + cap enforcement.
         String name   = "Registerwerk Asset";
         String symbol = assetId.toString().substring(0, 8).toUpperCase();
-        BigInteger nameFelt   = shortStringToFelt(name);
-        BigInteger symbolFelt = shortStringToFelt(symbol);
 
-        List<BigInteger> constructorCalldata = List.of(nameFelt, symbolFelt, ownerFelt);
+        List<BigInteger> constructorCalldata = new ArrayList<>(byteArrayFelts(name));
+        constructorCalldata.addAll(byteArrayFelts(symbol));
+        constructorCalldata.add(ownerFelt);
         BigInteger contractAddress = computeUdcContractAddress(salt, classHash, constructorCalldata);
 
         log.info("Precomputed Starknet ERC-20 address for asset {}: 0x{}",
@@ -592,8 +591,8 @@ public class StarknetTokenService {
      * Builds UDC calldata for the Cairo ERC-3525 (SFT) constructor.
      *
      * <p>The EwpgERC3525 Cairo constructor takes
-     * {@code (name: felt252, symbol: felt252, value_decimals: u8, registry_admin: ContractAddress,
-     * asset_id: u256)} — six felts on the wire, since u256 serializes as (low, high).
+     * {@code (name: ByteArray, symbol: ByteArray, value_decimals: u8, registry_admin: ContractAddress,
+     * asset_id: u256)}; u256 serializes as (low, high).
      */
     private UdcCallBuild buildErc3525UdcCalldata(UUID assetId, BigInteger salt, String ownerAddress) {
         BigInteger classHash = requireClassHash(erc3525ClassHash, "EwpgERC3525",
@@ -602,8 +601,6 @@ public class StarknetTokenService {
 
         String name   = "Registerwerk Bond";
         String symbol = "RWB" + assetId.toString().substring(0, 4).toUpperCase();
-        BigInteger nameFelt   = shortStringToFelt(name);
-        BigInteger symbolFelt = shortStringToFelt(symbol);
         BigInteger decimalsFelt = BigInteger.valueOf(ERC3525_VALUE_DECIMALS);
 
         // Encode assetId as a Cairo u256 (low: u128, high: u128): combine the UUID into one
@@ -619,7 +616,9 @@ public class StarknetTokenService {
         BigInteger assetIdLow  = assetIdValue.and(mask128);
         BigInteger assetIdHigh = assetIdValue.shiftRight(128).and(mask128);
 
-        List<BigInteger> constructorCalldata = List.of(nameFelt, symbolFelt, decimalsFelt, ownerFelt, assetIdLow, assetIdHigh);
+        List<BigInteger> constructorCalldata = new ArrayList<>(byteArrayFelts(name));
+        constructorCalldata.addAll(byteArrayFelts(symbol));
+        constructorCalldata.addAll(List.of(decimalsFelt, ownerFelt, assetIdLow, assetIdHigh));
         BigInteger contractAddress = computeUdcContractAddress(salt, classHash, constructorCalldata);
 
         log.info("Precomputed Starknet ERC-3525 address for asset {}: 0x{}",
@@ -819,6 +818,25 @@ public class StarknetTokenService {
 
     public static BigInteger parseHexFelt(String hex) {
         return de.makibytes.registerwerk.blockchain.api.StarknetFeltUtils.parseHexFelt(hex);
+    }
+
+    /**
+     * Serde of a Cairo {@code ByteArray}: the number of full 31-byte words, those words, then the remaining
+     * bytes as a pending word and their count.
+     */
+    static List<BigInteger> byteArrayFelts(String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        int fullWords = bytes.length / 31;
+        List<BigInteger> felts = new ArrayList<>(fullWords + 3);
+        felts.add(BigInteger.valueOf(fullWords));
+        for (int i = 0; i < fullWords; i++) {
+            felts.add(new BigInteger(1, java.util.Arrays.copyOfRange(bytes, i * 31, (i + 1) * 31)));
+        }
+        int pending = bytes.length - fullWords * 31;
+        felts.add(pending == 0 ? BigInteger.ZERO
+                : new BigInteger(1, java.util.Arrays.copyOfRange(bytes, fullWords * 31, bytes.length)));
+        felts.add(BigInteger.valueOf(pending));
+        return felts;
     }
 
     private static BigInteger shortStringToFelt(String s) {

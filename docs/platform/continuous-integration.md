@@ -132,6 +132,7 @@ listed here where it cannot be:
 |---|---|---|
 | Node 26.12.0 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:26.12.0-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `26.x` and need no change for a patch release) |
 | Foundry v1.10.1 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
+| Scarb 2.22.0 and Starknet Foundry 0.65.0 | `contracts/cairo/.tool-versions` (`cairo.yml` reads it) | the exact `starknet` and `snforge_std` versions in `contracts/cairo/Scarb.toml` |
 | solc 0.8.39 | `solc_version` in `contracts/foundry.toml` | the compiler downloaded by `contracts/Dockerfile.demo` |
 | Agave v4.4.2 (`solana-test-validator`, with its SHA-256) | `.github/actions/setup-solana-test-validator` | none. `SolanaTokenValidatorIT` is skipped unless `SOLANA_TEST_VALIDATOR` names a validator binary; the backend workflow fails if it did not run |
 | `@solana-program/token-2022` 0.20.1 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |

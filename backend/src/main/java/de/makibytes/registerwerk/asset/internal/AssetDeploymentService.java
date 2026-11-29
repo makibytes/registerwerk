@@ -642,9 +642,10 @@ public class AssetDeploymentService {
      * instead the deployment tx's own {@code finality_status} (via
      * {@code starknet_getTransactionStatus}) is the source of truth, exactly as
      * {@link de.makibytes.registerwerk.indexer.internal.StarknetTransferSyncService} already
-     * does for token transfers. Only ACCEPTED_ON_L1 is treated as final; REJECTED marks the
-     * deployment FAILED; every other status (RECEIVED, ACCEPTED_ON_L2, or the RPC call itself
-     * failing) leaves the deployment PENDING for the next poll.
+     * does for token transfers. A transaction can be accepted and still have <em>reverted</em>
+     * ({@code execution_status}), in which case nothing was deployed: REVERTED once accepted on L2 or
+     * L1, or REJECTED, marks the deployment FAILED. Only a SUCCEEDED transaction accepted on L1 is
+     * CONFIRMED; every other status (or the RPC call itself failing) leaves it PENDING for the next poll.
      */
     private void syncStarknetDeployment(AssetDeployment deployment) {
         UUID deploymentId = deployment.getId();
@@ -663,15 +664,34 @@ public class AssetDeploymentService {
                 return;
             }
 
-            String finalityStatus = fetchStarknetTxFinalityStatus(chain.getRpcUrl(), txHash);
-            if (finalityStatus == null) {
-                log.debug("syncFromChain: could not determine Starknet finality_status for tx={} "
+            StarknetTxStatus status = fetchStarknetTxStatus(chain.getRpcUrl(), txHash);
+            if (status == null) {
+                log.debug("syncFromChain: could not determine the Starknet status of tx={} "
                         + "deploymentId={} — will retry next poll", txHash, deploymentId);
+                return;
+            }
+            String finalityStatus = status.finality();
+            if ("REVERTED".equals(status.execution())) {
+                if (!"ACCEPTED_ON_L2".equals(finalityStatus) && !"ACCEPTED_ON_L1".equals(finalityStatus)) {
+                    return; // pre-confirmation results are not final
+                }
+                deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.FAILED);
+                assetDeploymentRepository.save(deployment);
+                log.warn("syncFromChain: Starknet deploymentId={} tx={} REVERTED; marking FAILED",
+                        deploymentId, txHash);
+                eventPublisher.publishEvent(new DeploymentFailedEvent(
+                        deploymentId, null, null, "Starknet transaction reverted: " + txHash));
                 return;
             }
 
             switch (finalityStatus) {
                 case "ACCEPTED_ON_L1" -> {
+                    if (!"SUCCEEDED".equals(status.execution())) {
+                        log.warn("syncFromChain: Starknet tx={} deploymentId={} is accepted without a "
+                                + "SUCCEEDED execution status ({}); not confirming", txHash, deploymentId,
+                                status.execution());
+                        return;
+                    }
                     deployment.setDeployedAt(Instant.now());
                     deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.CONFIRMED);
                     assetDeploymentRepository.save(deployment);
@@ -697,8 +717,11 @@ public class AssetDeploymentService {
         }
     }
 
+    /** {@code starknet_getTransactionStatus}; {@code execution} is null before execution. */
+    private record StarknetTxStatus(String finality, String execution) {}
+
     @SuppressWarnings("unchecked")
-    private String fetchStarknetTxFinalityStatus(String rpcUrl, String txHash) {
+    private StarknetTxStatus fetchStarknetTxStatus(String rpcUrl, String txHash) {
         Map<String, Object> requestBody = Map.of(
                 "jsonrpc", "2.0", "id", 1, "method", "starknet_getTransactionStatus",
                 "params", List.of(txHash));
@@ -712,9 +735,11 @@ public class AssetDeploymentService {
             return null;
         }
         Object result = response.get("result");
-        if (result instanceof Map<?, ?> map) {
-            Object status = ((Map<String, Object>) map).get("finality_status");
-            return status instanceof String s ? s : null;
+        if (result instanceof Map<?, ?> map
+                && ((Map<String, Object>) map).get("finality_status") instanceof String finality) {
+            return new StarknetTxStatus(finality,
+                    ((Map<String, Object>) map).get("execution_status") instanceof String execution
+                            ? execution : null);
         }
         return null;
     }

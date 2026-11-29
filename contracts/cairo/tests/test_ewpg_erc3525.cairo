@@ -1,14 +1,14 @@
 // EwpgERC3525 — slot/value semantics, compliance, and handover tests (snforge).
 
-use starknet::ContractAddress;
-use snforge_std::{
-    declare, ContractClassTrait, DeclareResultTrait, start_cheat_caller_address,
-    stop_cheat_caller_address,
-};
 use registerwerk_cairo::erc3525::interface::{
     IERC3525Dispatcher, IERC3525DispatcherTrait, IEwpgERC3525AdminDispatcher,
     IEwpgERC3525AdminDispatcherTrait,
 };
+use snforge_std::{
+    ContractClassTrait, DeclareResultTrait, declare, start_cheat_caller_address,
+    stop_cheat_caller_address,
+};
+use starknet::ContractAddress;
 
 fn registry() -> ContractAddress {
     0x111.try_into().unwrap()
@@ -37,8 +37,14 @@ fn slot_2030() -> u256 {
 
 fn deploy_token() -> (IERC3525Dispatcher, IEwpgERC3525AdminDispatcher, ContractAddress) {
     let contract = declare("EwpgERC3525").unwrap().contract_class();
-    // (name, symbol, value_decimals, registry, asset_id.low, asset_id.high)
-    let calldata = array!['RW Bond 2026', 'RWB26', 18, registry().into(), 0x42, 0];
+    // (name, symbol, value_decimals, registry, asset_id) as the backend deploys it: 0 value
+    // decimals.
+    let mut calldata = array![];
+    let name: ByteArray = "RW Bond 2026";
+    let symbol: ByteArray = "RWB26";
+    name.serialize(ref calldata);
+    symbol.serialize(ref calldata);
+    calldata.append_span(array![0, registry().into(), 0x42, 0].span());
     let (address, _) = contract.deploy(@calldata).unwrap();
     let admin = IEwpgERC3525AdminDispatcher { contract_address: address };
     // KYC-onboard the two standard investors; investor_c() stays off the whitelist.
@@ -63,19 +69,21 @@ fn mint_as_registry(
     token_id
 }
 
-// ── Constructor and views ─────────────────────────────────────────────────────
+// ── Constructor and views
+// ─────────────────────────────────────────────────────
 
 #[test]
 fn test_constructor_views() {
     let (token, admin, _) = deploy_token();
-    assert!(token.name() == 'RW Bond 2026', "name");
-    assert!(token.symbol() == 'RWB26', "symbol");
-    assert!(token.value_decimals() == 18, "decimals");
+    assert!(token.name() == "RW Bond 2026", "name");
+    assert!(token.symbol() == "RWB26", "symbol");
+    assert!(token.value_decimals() == 0, "register units are whole");
     assert!(admin.asset_id() == 0x42_u256, "asset id");
     assert!(admin.registry() == registry(), "registry");
 }
 
-// ── Mint / slot accounting ────────────────────────────────────────────────────
+// ── Mint / slot accounting
+// ────────────────────────────────────────────────────
 
 #[test]
 fn test_mint_tracks_slot_value_and_owner() {
@@ -98,7 +106,8 @@ fn test_slot_supply_cap_enforced() {
     admin.mint(investor_a(), slot_2026(), 501_u256);
 }
 
-// ── Value transfers ───────────────────────────────────────────────────────────
+// ── Value transfers
+// ───────────────────────────────────────────────────────────
 
 #[test]
 fn test_owner_transfers_value_between_same_slot_tokens() {
@@ -158,7 +167,8 @@ fn test_transfer_value_to_mints_new_token_in_same_slot() {
     assert!(token.balance_of_token(from_id) == 750_u256, "source value");
 }
 
-// ── Compliance enforcement vs. forced operations ─────────────────────────────
+// ── Compliance enforcement vs. forced operations
+// ─────────────────────────────
 
 #[test]
 #[should_panic(expected: "EwpgERC3525: slot is paused")]
@@ -216,7 +226,8 @@ fn test_force_burn_value_reduces_slot_total() {
     assert!(admin.slot_total_minted(slot_2026()) == 600_u256, "slot total reduced");
 }
 
-// ── Whole-token transfer ──────────────────────────────────────────────────────
+// ── Whole-token transfer
+// ──────────────────────────────────────────────────────
 
 #[test]
 fn test_owner_transfers_whole_token() {
@@ -242,7 +253,8 @@ fn test_non_owner_cannot_transfer_whole_token() {
     token.transfer_from(investor_a(), investor_b(), token_id);
 }
 
-// ── Registry handover ─────────────────────────────────────────────────────────
+// ── Registry handover
+// ─────────────────────────────────────────────────────────
 
 #[test]
 fn test_registry_handover_two_step() {
@@ -275,7 +287,8 @@ fn test_stranger_cannot_accept_handover() {
     admin.accept_registry();
 }
 
-// ── Holder whitelist + address freeze (T1-03) ─────────────────────────────────
+// ── Holder whitelist + address freeze (T1-03)
+// ─────────────────────────────────
 
 #[test]
 #[should_panic(expected: "EwpgERC3525: recipient not whitelisted")]
@@ -498,7 +511,8 @@ fn test_approve_value_while_paused_reverts() {
     token.approve_value(token_id, investor_b(), 1_u256);
 }
 
-// ── H15: revoking a delegate (value 0) is never restricted ─────────────────────
+// ── H15: revoking a delegate (value 0) is never restricted
+// ─────────────────────
 
 /// Mirrors the Solidity `approve(…, 0)` fix: a holder whose position is frozen/paused (e.g.
 /// because a delegate's key was compromised) must still be able to cancel that delegate's

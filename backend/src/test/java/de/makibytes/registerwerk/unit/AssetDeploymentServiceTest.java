@@ -1117,7 +1117,7 @@ class AssetDeploymentServiceTest {
 
         mockServer.expect(requestTo(STARKNET_RPC_URL))
                 .andRespond(withSuccess(
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\"}}",
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\",\"execution_status\":\"SUCCEEDED\"}}",
                         MediaType.APPLICATION_JSON));
 
         assetDeploymentService.syncFromChain(deploymentId);
@@ -1155,6 +1155,38 @@ class AssetDeploymentServiceTest {
         assertThat(deployment.getDeploymentStatus()).isEqualTo(AssetDeployment.DeploymentStatus.FAILED);
         verify(eventPublisher).publishEvent(any(DeploymentFailedEvent.class));
         mockServer.verify();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "reverted at {0} -> {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "ACCEPTED_ON_L1, FAILED",
+            "ACCEPTED_ON_L2, FAILED",
+            "PRE_CONFIRMED,  PENDING"})
+    @DisplayName("syncFromChain (Starknet): a REVERTED transaction deployed nothing and is never CONFIRMED")
+    void syncFromChain_starknetRevertedIsNeverConfirmed(String finality, AssetDeployment.DeploymentStatus expected) {
+        UUID deploymentId = UUID.randomUUID();
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setId(deploymentId);
+        deployment.setChain(Chain.STARKNET);
+        deployment.setNetwork(Network.TESTNET);
+        deployment.setDeployedByTx("0xstarknettx");
+        deployment.setContractAddress("0xudcaddress");
+        deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.PENDING);
+        when(assetDeploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
+        ChainConfig starknetChain = new ChainConfig();
+        starknetChain.setRpcUrl(STARKNET_RPC_URL);
+        starknetChain.setNetworkType(ChainConfig.NetworkType.TESTNET);
+        when(chainConfigRepository.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STARKNET))
+                .thenReturn(List.of(starknetChain));
+        mockServer.expect(requestTo(STARKNET_RPC_URL))
+                .andRespond(withSuccess("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\""
+                        + finality + "\",\"execution_status\":\"REVERTED\",\"failure_reason\":\"x\"}}",
+                        MediaType.APPLICATION_JSON));
+
+        assetDeploymentService.syncFromChain(deploymentId);
+
+        assertThat(deployment.getDeploymentStatus()).isEqualTo(expected);
+        verify(eventPublisher, org.mockito.Mockito.never()).publishEvent(any(DeploymentConfirmedEvent.class));
     }
 
     @Test
@@ -1220,7 +1252,7 @@ class AssetDeploymentServiceTest {
                 .thenReturn(List.of(starknetChain));
         mockServer.expect(requestTo(STARKNET_RPC_URL))
                 .andRespond(withSuccess(
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\"}}",
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\",\"execution_status\":\"SUCCEEDED\"}}",
                         MediaType.APPLICATION_JSON));
 
         assetDeploymentService.pollPendingDeploymentConfirmations();

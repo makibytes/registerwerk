@@ -53,7 +53,7 @@ const scanExtensions = new Set([
   ".sh", ".sol", ".sql", ".toml", ".ts", ".tsx", ".xml", ".yaml", ".yml"
 ]);
 const excludedDirectories = new Set([
-  ".git", ".docusaurus", ".next", ".turbo", "artifacts", "build", "cache", "coverage",
+  ".git", ".snfoundry_cache", ".docusaurus", ".next", ".turbo", "artifacts", "build", "cache", "coverage",
   "dist", "generated", "lib", "node_modules", "out", "target"
 ]);
 const scannerFixtureFiles = new Set([
