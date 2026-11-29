@@ -10,6 +10,6 @@ import java.math.BigDecimal;
 public record CantonForceTransferRequest(
         @NotBlank String holdingContractId,
         @NotBlank String toPartyId,
-        @JsonDeserialize(using = StrictAmount.BigDecimalAmount.class) @NotNull @DecimalMin("0.000001") BigDecimal amount,
+        @JsonDeserialize(using = StrictAmount.BigDecimalAmount.class) @NotNull @DecimalMin("1") BigDecimal amount,
         @NotBlank String reason
 ) {}

@@ -3,10 +3,10 @@ name: Backend CI
 on:
   push:
     branches: [main, feat/**, fix/**, release/**, develop, review/**]
-    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
+    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, daml/**, indexer/canton/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
   pull_request:
     branches: [main, develop]
-    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
+    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, daml/**, indexer/canton/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
 
 # Read-only by default; the jobs that upload SARIF to code scanning ask for `security-events: write` themselves.
 permissions:
@@ -36,7 +36,7 @@ jobs:
   build-test:
     name: Build & Test
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     services:
       postgres:
         # Service containers are pulled before any step runs, so the daemon mirror below cannot help;
@@ -81,9 +81,11 @@ jobs:
           JWT_DEV_SECRET: ci-test-jwt-secret-not-for-production-use-at-all
           REGISTERWERK_WALLET_MASTER_KEY: ci-wallet-master-key-32-chars-min
           # StarknetDevnetIT builds contracts/cairo in a throwaway image and runs it on starknet-devnet;
-          # StellarQuickstartIT does the same for contracts/soroban on a local Stellar network.
+          # StellarQuickstartIT does the same for contracts/soroban on a local Stellar network, and
+          # CantonSandboxIT for daml/ on the indexer/canton sandbox.
           STARKNET_DEVNET_IT: "true"
           STELLAR_QUICKSTART_IT: "true"
+          CANTON_SANDBOX_IT: "true"
 
       # SolanaTokenValidatorIT skips itself without a validator, which must not pass for a green run here.
       - name: Check that the Solana validator test ran
@@ -93,12 +95,14 @@ jobs:
             echo "::error::SolanaTokenValidatorIT did not run its 3 tests"; exit 1
           fi
 
-      - name: Check that the Starknet and Stellar network tests ran
+      - name: Check that the Starknet, Stellar and Canton network tests ran
         run: |
-          for test in StarknetDevnetIT StellarQuickstartIT; do
-            report=target/failsafe-reports/TEST-de.makibytes.registerwerk.indexer.internal.$test.xml
-            if ! grep -Eq '<testsuite [^>]*tests="1"' "$report" || ! grep -Eq '<testsuite [^>]*skipped="0"' "$report"; then
-              echo "::error::$test did not run"; exit 1
+          for test in indexer.internal.StarknetDevnetIT:1 indexer.internal.StellarQuickstartIT:1 \
+              blockchain.api.CantonSandboxIT:2; do
+            report=target/failsafe-reports/TEST-de.makibytes.registerwerk.${test%:*}.xml
+            if ! grep -Eq "<testsuite [^>]*tests=\"${test#*:}\"" "$report" \
+                || ! grep -Eq '<testsuite [^>]*skipped="0"' "$report"; then
+              echo "::error::${test%:*} did not run"; exit 1
             fi
           done
 
@@ -108,27 +112,6 @@ jobs:
         with:
           name: jacoco-report
           path: backend/target/site/jacoco/
-
-  # Canton sources (CantonBondService, CantonLedgerClient, ...) and their CantonProfile* tests
-  # are excluded from the default build and only compile under -Pcanton; without this job a
-  # compile break or regression there is invisible to CI.
-  canton-profile:
-    name: Canton Profile Tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up Java 25
-        uses: actions/setup-java@v6
-        with:
-          java-version: "25"
-          distribution: temurin
-          cache: maven
-      - name: Compile and test with -Pcanton
-        run: ./mvnw test -B -Pcanton -Dtest='CantonProfile*' -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
 
   # Scan what is actually deployed. A source-tree scan cannot see patched/unpatched Alpine
   # packages and does not reliably resolve every transitive dependency inside the Boot jar.

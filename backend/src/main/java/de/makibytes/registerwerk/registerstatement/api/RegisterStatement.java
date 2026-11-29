@@ -35,7 +35,7 @@ public class RegisterStatement {
     @Column(name = "nominal_amount", nullable = false, precision = 96, scale = 18)
     private BigDecimal nominalAmount;
 
-    @Column(name = "wallet_address", length = 66)
+    @Column(name = "wallet_address", length = 255)
     private String walletAddress;
 
     @Column(name = "holder_reference", length = 64)

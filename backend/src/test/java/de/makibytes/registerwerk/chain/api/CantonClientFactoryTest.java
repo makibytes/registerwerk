@@ -5,7 +5,21 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-class CantonProfileClientFactoryTest {
+class CantonClientFactoryTest {
+
+    @Test
+    void aConfiguredTokenIsOnlySentToTheEndpointItWasConfiguredFor() {
+        CantonProperties properties = new CantonProperties();
+        CantonProperties.NetworkProps devnet = new CantonProperties.NetworkProps();
+        devnet.setLedgerApiUrl("grpcs://participant.example.com:5001");
+        devnet.setAuthToken("secret-token");
+        properties.setDevnet(devnet);
+        CantonClientFactory factory = new CantonClientFactory(properties);
+
+        assertThat(factory.configuredToken("grpcs://participant.example.com:5001")).isEqualTo("secret-token");
+        assertThat(factory.configuredToken("grpcs://elsewhere.example.com:5001")).isNull();
+        assertThat(factory.configuredToken("grpc://participant.example.com:5001")).isNull();
+    }
 
     @Test
     void parsesTlsEndpointAndDefaultsToTlsPort() {

@@ -98,7 +98,7 @@ public class TradeExecution {
     @Column(name = "wallet_endpoint_id")
     private UUID walletEndpointId;
 
-    @Column(name = "wallet_address", nullable = false, length = 128)
+    @Column(name = "wallet_address", nullable = false, length = 255)
     private String walletAddress;
 
     /** Settlement currency (5A-02), copied from the listing; NULL on legacy rows = "currency not recorded". */

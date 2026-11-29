@@ -1,20 +1,19 @@
 -- | Fixed-rate eWpG bond instrument.
 --
--- This template tracks the on-ledger lifecycle status of a fixed-rate bond
--- (assetId link, registryAdmin party, regulator observer, coupon terms). It does
--- **not** move cash or CIP-0056 holdings. The current Registerwerk backend requires
--- issuer/operator attestation before it submits these choices, but a production
--- payment/holding adapter and reconciliation remain deployment responsibilities.
--- Exercising a lifecycle choice here is the on-ledger record
--- of registry authorization for that payment, kept separately auditable from the
--- backend's own `corporate_action` / `audit_event` tables.
+-- This template records the bond's terms and lifecycle (assetId link, registry party, issuer and
+-- regulator observers). It does **not** move cash or holdings: positions are CIP-0056 holdings of the
+-- instrument with the same asset id, which the registry issues, corrects and cancels. The Registerwerk
+-- backend requires issuer/operator attestation before it submits these choices; a payment adapter and
+-- reconciliation remain deployment responsibilities. Exercising a lifecycle choice is the on-ledger
+-- record of the registry's authorization, auditable separately from the backend's own
+-- `corporate_action` / `audit_event` tables.
 --
 -- Lifecycle:
---   1. Registry creates a FixedRateBond instrument via Create choice.
---   2. On each pay date, the backend computes the coupon and the registry
---      exercises PayCoupon to authorize/record the lifecycle event.
---   3. At maturity, registry exercises Redeem.
---   4. If callable, registry exercises EarlyCall on a date/price from callSchedule.
+--   1. The registry creates the bond together with the instrument's rules.
+--   2. On each pay date, the backend computes the coupon and the registry exercises PayCoupon.
+--   3. At maturity, the registry exercises Redeem.
+--   4. If callable, the registry exercises EarlyCall on a date/price from callSchedule.
+-- Suspension (AWG §17 / GwG §40) is the pause of the instrument's rules, which stops transfers.
 module Registerwerk.Bond.FixedBond where
 
 import Registerwerk.Bond.Types
@@ -27,10 +26,11 @@ template FixedRateBond with
     regulatorObserver : Party              -- ^ BaFin or regulator (observer, receives all events)
     terms            : EwpgBondTerms
     couponRate       : Decimal             -- ^ Annual coupon rate (e.g. 0.05 for 5%)
-    status           : Text                -- ^ "ACTIVE" | "MATURED" | "CALLED" | "REDEEMED"
   where
-    signatory registryAdmin, issuer
-    observer regulatorObserver
+    -- The registry keeps the record, as it does the positions (Registerwerk.Registry.Holding);
+    -- positions in this bond are holdings of the instrument whose id is `assetId`.
+    signatory registryAdmin
+    observer issuer, regulatorObserver
 
     ensure terms.assetId == assetId
 
@@ -41,17 +41,15 @@ template FixedRateBond with
           txRef         : Text
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — coupon cannot be paid" (status == "ACTIVE")
         assertMsg "Coupon amount must be positive" (amountPerUnit > 0.0)
         assertMsg "Coupon payment date cannot be after maturity" (paymentDate <= terms.maturityDate)
-        create this with status = status
+        create this
 
     -- | Redeem at maturity. Terminal choice — archives the instrument.
     choice Redeem : ()
         with redemptionDate : Date
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot redeem" (status == "ACTIVE")
         assertMsg "Redemption date must be on or after maturity" (redemptionDate >= terms.maturityDate)
         return ()
 
@@ -60,20 +58,7 @@ template FixedRateBond with
         with callDate : Date; callPrice : Decimal
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot call" (status == "ACTIVE")
         assertMsg "Bond terms do not permit early call" terms.callable
         assertMsg "callDate/callPrice do not match an entry in the call schedule"
           (any (\c -> c.callDate == callDate && c.callPrice == callPrice) terms.callSchedule)
         return ()
-
-    -- | Regulatory freeze (AWG §17 / GwG §40) — suspends the instrument.
-    choice SuspendInstrument : ContractId FixedRateBond
-        controller registryAdmin
-      do
-        create this with status = "SUSPENDED"
-
-    -- | Lift suspension.
-    choice ResumeInstrument : ContractId FixedRateBond
-        controller registryAdmin
-      do
-        create this with status = "ACTIVE"

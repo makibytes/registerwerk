@@ -9,5 +9,5 @@ import java.math.BigDecimal;
 
 public record CantonIssueRequest(
         @NotBlank String recipientPartyId,
-        @JsonDeserialize(using = StrictAmount.BigDecimalAmount.class) @NotNull @DecimalMin("0.000001") BigDecimal amount
+        @JsonDeserialize(using = StrictAmount.BigDecimalAmount.class) @NotNull @DecimalMin("1") BigDecimal amount
 ) {}

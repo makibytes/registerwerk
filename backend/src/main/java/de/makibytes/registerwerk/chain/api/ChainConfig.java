@@ -100,9 +100,9 @@ public class ChainConfig {
     @Column(name = "graph_subgraph_name", length = 200)
     private String graphSubgraphName;
 
-    /** Canton: application ID registered with the participant (e.g. "registerwerk"). */
-    @Column(name = "application_id", length = 255)
-    private String applicationId;
+    /** Canton: participant user that commands are submitted as (e.g. "registerwerk"). */
+    @Column(name = "user_id", length = 255)
+    private String userId;
 
     /** Canton: synchronizer/domain alias (e.g. "global-synchronizer" for public CN). */
     @Column(name = "synchronizer_id", length = 255)
@@ -243,8 +243,8 @@ public class ChainConfig {
     public String getGraphSubgraphName() { return graphSubgraphName; }
     public void setGraphSubgraphName(String graphSubgraphName) { this.graphSubgraphName = graphSubgraphName; }
 
-    public String getApplicationId() { return applicationId; }
-    public void setApplicationId(String applicationId) { this.applicationId = applicationId; }
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
 
     public String getSynchronizerId() { return synchronizerId; }
     public void setSynchronizerId(String synchronizerId) { this.synchronizerId = synchronizerId; }

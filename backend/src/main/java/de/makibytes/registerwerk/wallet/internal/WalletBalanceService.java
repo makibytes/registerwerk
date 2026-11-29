@@ -38,8 +38,10 @@ public class WalletBalanceService implements WalletBalancePort {
         OperatorWallet wallet = walletService.getById(walletId);
         ChainConfig.ChainType targetType = wallet.getType().primaryChainType();
 
+        // Canton has no native currency or account balance.
         List<ChainConfig> chains = chainConfigService.listEnabled().stream()
-                .filter(c -> c.getChainType() == targetType).toList();
+                .filter(c -> c.getChainType() == targetType)
+                .filter(c -> c.getChainType() != ChainConfig.ChainType.CANTON).toList();
 
         List<WalletBalanceResponse> results = new ArrayList<>();
         for (ChainConfig chain : chains) {

@@ -8,12 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Public API contract for Registerwerk's custom Canton Daml bond lifecycle operations.
- * Decouples callers from the DAML-backed implementation so they compile
- * without the {@code canton} Maven profile.
- *
- * <p>When the {@code canton} profile is not active, {@code CantonBondDisabledStub}
- * is registered; all methods throw {@link UnsupportedOperationException}.
+ * Registerwerk's Daml bond lifecycle on Canton, as the corporate-action and deployment modules use it.
  */
 public interface CantonBondOperations {
 

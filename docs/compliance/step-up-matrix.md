@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-173 annotated routes, 137 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+174 annotated routes, 138 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -292,6 +292,7 @@ Columns:
 | `POST /api/v1/admin/wallets/{id}/rotate-kek` | `WALLET_KEK_ROTATION` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.rotateKek` |
 | `POST /api/v1/admin/wallets/attach-hsm` | `WALLET_ATTACH_HSM` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachHsm` |
 | `POST /api/v1/admin/wallets/attach-kms` | `WALLET_ATTACH_KMS` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachKms` |
+| `POST /api/v1/admin/wallets/canton-party` | `WALLET_CANTON_PARTY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.registerCantonParty` |
 | `POST /api/v1/admin/wallets/generate` | `WALLET_GENERATE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.generate` |
 | `POST /api/v1/admin/wallets/import-keystore` | `WALLET_IMPORT_KEYSTORE` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.importKeystore` |
 | `POST /api/v1/admin/wallets/import-raw` | `WALLET_IMPORT_RAW` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.importRaw` |

@@ -27,7 +27,7 @@ public class AssetDeployment {
     @Column(nullable = false, length = 10)
     private Network network;
 
-    @Column(name = "contract_address", length = 66)
+    @Column(name = "contract_address", length = 300)
     private String contractAddress;
 
     @Column(name = "deployed_at")

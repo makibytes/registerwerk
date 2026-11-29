@@ -118,8 +118,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
                 // uniformly across every chain/standard in this switch, and deployment itself is
                 // a creation event already covered elsewhere (asset lifecycle), not a correction.
                 case CANTON_TOKEN -> cantonTokenOperations.createInstrument(
-                        assetId, network, ownerAddress, 0, null, "SYSTEM")
-                        .thenApply(TokenDeploymentResult::txOnly);
+                        assetId, network, ownerAddress, null, "SYSTEM");
                 case DAML_BOND_FIXED -> cantonBondOperations.createFixedBond(assetId, network, ownerAddress, null, null, "SYSTEM");
                 case DAML_BOND_FLOATING -> cantonBondOperations.createFloatingBond(assetId, network, ownerAddress, null, null, "SYSTEM");
                 case DAML_BOND_ZERO -> cantonBondOperations.createZeroBond(assetId, network, ownerAddress, null, null, "SYSTEM");

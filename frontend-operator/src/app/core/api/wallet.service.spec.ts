@@ -40,14 +40,16 @@ describe('WalletService', () => {
         req.flush({});
     });
 
-    it('importRaw() includes partyId and jwt only when provided', () => {
-        service.importRaw('Canton Wallet', 'CANTON', '0xkey', tokens, 'party-1', 'jwt-1').subscribe();
-        const req = httpMock.expectOne(`${base}/import-raw`);
-        expect(req.request.body).toEqual({ name: 'Canton Wallet', type: 'CANTON', privateKey: '0xkey', partyId: 'party-1', jwt: 'jwt-1' });
+    it('registerCantonParty() posts the party to its own endpoint with the dual-control tokens', () => {
+        service.registerCantonParty({ name: 'Registry', partyId: 'Registry::1220ab' }, tokens).subscribe();
+        const req = httpMock.expectOne((r) => r.url.endsWith('/admin/wallets/canton-party'));
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body).toEqual({ name: 'Registry', partyId: 'Registry::1220ab' });
+        expect(req.request.headers.get('X-Dual-Control-Token')).toBeTruthy();
         req.flush({});
     });
 
-    it('importRaw() omits partyId/jwt when not provided', () => {
+    it('importRaw() sends only name, type and key', () => {
         service.importRaw('EVM Wallet', 'EVM', '0xkey', tokens).subscribe();
         const req = httpMock.expectOne(`${base}/import-raw`);
         expect(req.request.body).toEqual({ name: 'EVM Wallet', type: 'EVM', privateKey: '0xkey' });

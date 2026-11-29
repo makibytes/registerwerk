@@ -7,11 +7,12 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatIconModule } from '@angular/material/icon';
 import { OperatorWallet } from '../../../core/models';
+import { CantonChainFieldComponent } from './canton-chain-field.component';
 
 @Component({
   selector: 'app-import-raw-dialog',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatIconModule],
+  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatIconModule, CantonChainFieldComponent],
   styles: [`
     h2 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
     .subtitle { font-size: 13px; color: var(--rw-text-muted); margin: 0 0 20px; }
@@ -24,14 +25,19 @@ import { OperatorWallet } from '../../../core/models';
   `],
   template: `
     <div mat-dialog-title style="padding: 20px 24px 0">
-      <h2>Import Raw Private Key</h2>
-      <p class="subtitle">The key is transmitted over local TLS and immediately encrypted on the server.</p>
+      <h2>{{ type === 'CANTON' ? 'Register Canton Party' : 'Import Raw Private Key' }}</h2>
+      <p class="subtitle">
+        {{ type === 'CANTON' ? 'The party must be hosted on the Canton participant, which holds its keys.'
+                             : 'The key is transmitted over local TLS and immediately encrypted on the server.' }}
+      </p>
     </div>
     <mat-dialog-content style="padding: 0 24px 8px">
-      <div class="warning-banner">
-        <mat-icon>warning_amber</mat-icon>
-        <span>Never enter a private key on an untrusted network. This key will be encrypted server-side and never returned in plaintext.</span>
-      </div>
+      @if (type !== 'CANTON') {
+        <div class="warning-banner">
+          <mat-icon>warning_amber</mat-icon>
+          <span>Never enter a private key on an untrusted network. This key will be encrypted server-side and never returned in plaintext.</span>
+        </div>
+      }
       <mat-form-field appearance="outline">
         <mat-label>Wallet name</mat-label>
         <input matInput [(ngModel)]="name" placeholder="e.g. Imported EVM wallet" />
@@ -51,11 +57,7 @@ import { OperatorWallet } from '../../../core/models';
           <mat-label>Party ID</mat-label>
           <input matInput [(ngModel)]="partyId" placeholder="PartyName::1220abc..." autocomplete="off" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>Participant JWT (optional)</mat-label>
-          <input matInput [(ngModel)]="privateKey" type="password" placeholder="eyJ..." autocomplete="off" />
-          <mat-hint>Leave blank to use the participant-level admin token</mat-hint>
-        </mat-form-field>
+        <app-canton-chain-field [(chainConfigId)]="chainConfigId" />
       } @else {
         <mat-form-field appearance="outline">
           <mat-label>{{ type === 'STELLAR' ? 'Secret seed (S… or hex)' : 'Private key (hex)' }}</mat-label>
@@ -66,7 +68,7 @@ import { OperatorWallet } from '../../../core/models';
     <mat-dialog-actions style="padding: 0 24px 20px">
       <div class="actions">
         <button type="button" mat-button mat-dialog-close>Cancel</button>
-        <button type="button" mat-flat-button color="primary" [disabled]="!name.trim() || (type !== 'CANTON' && !privateKey.trim()) || (type === 'CANTON' && !partyId.trim())" (click)="submit()">Import</button>
+        <button type="button" mat-flat-button color="primary" [disabled]="!name.trim() || (type !== 'CANTON' && !privateKey.trim()) || (type === 'CANTON' && !partyId.trim())" (click)="submit()">{{ type === 'CANTON' ? 'Register' : 'Import' }}</button>
       </div>
     </mat-dialog-actions>
   `,
@@ -74,12 +76,14 @@ import { OperatorWallet } from '../../../core/models';
 export class ImportRawDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<ImportRawDialogComponent>);
   name = ''; type: OperatorWallet['type'] = 'EVM'; privateKey = ''; partyId = '';
+  chainConfigId?: string;
 
   submit() {
     if (!this.name.trim()) return;
     if (this.type === 'CANTON') {
       if (!this.partyId.trim()) return;
-      this.dialogRef.close({ name: this.name.trim(), type: this.type, partyId: this.partyId.trim(), privateKey: this.privateKey.trim() });
+      this.dialogRef.close({ name: this.name.trim(), type: this.type, partyId: this.partyId.trim(),
+        chainConfigId: this.chainConfigId });
     } else {
       if (!this.privateKey.trim()) return;
       this.dialogRef.close({ name: this.name.trim(), type: this.type, privateKey: this.privateKey.trim() });

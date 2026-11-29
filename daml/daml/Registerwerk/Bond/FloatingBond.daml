@@ -20,10 +20,11 @@ template FloatingRateBond with
     referenceRate     : Text             -- ^ Reference rate code (e.g. "EURIBOR_3M")
     spread            : Decimal          -- ^ Additional spread over the reference rate
     latestFixedRate   : Optional Decimal -- ^ Most recently fixed rate; None before first fixing
-    status            : Text
   where
-    signatory registryAdmin, issuer
-    observer regulatorObserver
+    -- The registry keeps the record, as it does the positions (Registerwerk.Registry.Holding);
+    -- positions in this bond are holdings of the instrument whose id is `assetId`.
+    signatory registryAdmin
+    observer issuer, regulatorObserver
 
     ensure terms.assetId == assetId
 
@@ -33,7 +34,6 @@ template FloatingRateBond with
           rate       : Decimal
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — rate cannot be fixed" (status == "ACTIVE")
         create this with latestFixedRate = Some rate
 
     -- | Record coupon authorization for the current period using the fixed rate.
@@ -44,18 +44,16 @@ template FloatingRateBond with
           txRef         : Text
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — coupon cannot be paid" (status == "ACTIVE")
         assertMsg "Coupon amount must be positive" (amountPerUnit > 0.0)
         assertMsg "Rate must be fixed before the coupon can be paid" (latestFixedRate /= None)
         assertMsg "Coupon payment date cannot be after maturity" (paymentDate <= terms.maturityDate)
-        create this with status = status
+        create this
 
     -- | Redeem at maturity.
     choice Redeem : ()
         with redemptionDate : Date
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot redeem" (status == "ACTIVE")
         assertMsg "Redemption date must be on or after maturity" (redemptionDate >= terms.maturityDate)
         return ()
 
@@ -64,19 +62,7 @@ template FloatingRateBond with
         with callDate : Date; callPrice : Decimal
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot call" (status == "ACTIVE")
         assertMsg "Bond terms do not permit early call" terms.callable
         assertMsg "callDate/callPrice do not match an entry in the call schedule"
           (any (\c -> c.callDate == callDate && c.callPrice == callPrice) terms.callSchedule)
         return ()
-
-    -- | Regulatory suspension.
-    choice SuspendInstrument : ContractId FloatingRateBond
-        controller registryAdmin
-      do
-        create this with status = "SUSPENDED"
-
-    choice ResumeInstrument : ContractId FloatingRateBond
-        controller registryAdmin
-      do
-        create this with status = "ACTIVE"

@@ -25,8 +25,9 @@
     <solanaj.version>1.28.0</solanaj.version>
     <!-- Official Stellar SDK: XDR, signing and the Stellar RPC client. -->
     <stellar-sdk.version>6.0.0</stellar-sdk.version>
-    <daml-bindings.version>3.6.2</daml-bindings.version>
-    <grpc.version>1.85.0</grpc.version>
+    <daml-bindings.version>3.7.5</daml-bindings.version>
+    <!-- Spring Boot's gRPC BOM property: overriding it keeps every io.grpc module on one version. -->
+    <grpc-java.version>1.85.0</grpc-java.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <springdoc.version>3.1.1</springdoc.version>
     <testcontainers.version>2.0.5</testcontainers.version>
@@ -214,7 +215,16 @@
       <version>${stellar-sdk.version}</version>
     </dependency>
 
-    <!-- Canton/DAML bindings and gRPC are in the 'canton' Maven profile (-Pcanton). -->
+    <!-- ── Canton (Ledger API v2 Java bindings, gRPC transport) ─────────── -->
+    <dependency>
+      <groupId>com.daml</groupId>
+      <artifactId>bindings-java</artifactId>
+      <version>${daml-bindings.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+    </dependency>
 
     <!-- ── Object Storage (S3) ─────────────────────────────────────────────── -->
     <dependency>
@@ -228,25 +238,24 @@
       <artifactId>kms</artifactId>
       <version>${awssdk.version}</version>
     </dependency>
-    <!-- ── Azure Key Vault (optional — activate via REGISTERWERK_WALLET_KEK_PROVIDER=AZURE_KEY_VAULT) -->
+    <!-- ── Azure Key Vault (activate via REGISTERWERK_WALLET_KEK_PROVIDER=AZURE_KEY_VAULT) ──
+         Not <optional>: Spring Boot 4 leaves optional dependencies out of the repackaged jar, and the
+         provider then fails with a missing class in the shipped image (PackagedJarIT). -->
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-security-keyvault-keys</artifactId>
       <version>4.11.3</version>
-      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-identity</artifactId>
       <version>1.18.7</version>
-      <optional>true</optional>
     </dependency>
-    <!-- ── GCP Cloud KMS (optional — activate via REGISTERWERK_WALLET_KEK_PROVIDER=GCP_KMS) ── -->
+    <!-- ── GCP Cloud KMS (activate via REGISTERWERK_WALLET_KEK_PROVIDER=GCP_KMS) ─────────── -->
     <dependency>
       <groupId>com.google.cloud</groupId>
       <artifactId>google-cloud-kms</artifactId>
       <version>2.102.0</version>
-      <optional>true</optional>
     </dependency>
     <!-- ── Apache MINA SSHD SFTP (regulatory report filing) ─────────────── -->
     <dependency>
@@ -426,16 +435,6 @@
     </dependency>
   </dependencies>
 
-  <repositories>
-    <!-- Digital Asset JFrog — hosts com.daml:bindings-java and related Canton artifacts -->
-    <repository>
-      <id>digitalasset-releases</id>
-      <url>https://digitalasset.jfrog.io/artifactory/libs-release/</url>
-      <releases><enabled>true</enabled></releases>
-      <snapshots><enabled>false</enabled></snapshots>
-    </repository>
-  </repositories>
-
   <build>
     <plugins>
       <!-- ── Toolchain floor ──────────────────────────────────────────────── -->
@@ -477,19 +476,6 @@
               <version>${mapstruct.version}</version>
             </path>
           </annotationProcessorPaths>
-          <!-- Canton/DAML sources require the authenticated JFrog repository.
-               Activate the 'canton' profile (-Pcanton) to compile them. -->
-          <excludes>
-            <exclude>**/CantonLedgerClient.java</exclude>
-            <exclude>**/CantonClientFactory.java</exclude>
-            <exclude>**/CantonTokenService.java</exclude>
-            <exclude>**/CantonBondService.java</exclude>
-            <exclude>**/CantonPartyAllocator.java</exclude>
-            <exclude>**/CantonTransferSyncService.java</exclude>
-          </excludes>
-          <testExcludes>
-            <testExclude>**/CantonProfile*.java</testExclude>
-          </testExcludes>
         </configuration>
       </plugin>
 
@@ -769,45 +755,6 @@
                 </configuration>
               </execution>
             </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
-    <!--
-      Canton / DAML profile — requires JFrog credentials in ~/.m2/settings.xml:
-        <server><id>digitalasset-releases</id><username>…</username><password>…</password></server>
-      Activate with: mvn verify -Pcanton
-    -->
-    <profile>
-      <id>canton</id>
-      <dependencies>
-        <dependency>
-          <groupId>com.daml</groupId>
-          <artifactId>bindings-java</artifactId>
-          <version>${daml-bindings.version}</version>
-        </dependency>
-        <dependency>
-          <groupId>io.grpc</groupId>
-          <artifactId>grpc-netty-shaded</artifactId>
-          <version>${grpc.version}</version>
-        </dependency>
-      </dependencies>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <!-- Override: include all Canton sources; DAML libs are on the classpath. -->
-            <configuration combine.self="override">
-              <annotationProcessorPaths>
-                <path>
-                  <groupId>org.mapstruct</groupId>
-                  <artifactId>mapstruct-processor</artifactId>
-                  <version>${mapstruct.version}</version>
-                </path>
-              </annotationProcessorPaths>
-            </configuration>
           </plugin>
         </plugins>
       </build>

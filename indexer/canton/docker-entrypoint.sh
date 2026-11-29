@@ -1,9 +1,9 @@
 #!/bin/sh
 # Starts the Canton sandbox with the ports the Registerwerk backend expects, and uploads the bond DAR when one is
-# mounted at /dars (the backend addresses its templates by package name, #registerwerk-canton).
+# mounted at /dars (the backend addresses its templates by package name, #registerwerk-registry).
 set -eu
 
-dar=/dars/registerwerk-canton-0.1.0.dar
+dar=/dars/registerwerk-registry-1.0.0.dar
 set -- sandbox --no-tty \
   -c /opt/canton/config/registerwerk-sandbox.conf \
   --ledger-api-port 5001 --admin-api-port 5002 --json-api-port 5013

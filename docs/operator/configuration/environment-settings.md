@@ -41,9 +41,9 @@ The **Production** column says what production mode ([release gates](../security
 | Variable | Default | Purpose | Production |
 |---|---|---|---|
 | `ARBITRUM_MAINNET_RPC`, `ARBITRUM_SEPOLIA_RPC`, `AVALANCHE_MAINNET_RPC`, `AVALANCHE_FUJI_RPC`, `OPTIMISM_MAINNET_RPC`, `OPTIMISM_SEPOLIA_RPC` | public endpoints | RPC node per chain, like the ones in the basics page | Use a provider you have a contract with |
-| `CANTON_APPLICATION_ID` | `registerwerk` | Ledger application id | Review |
-| `CANTON_MAINNET_LEDGER_URL`, `CANTON_MAINNET_SYNCHRONIZER` | blank, `global-synchronizer` | Participant node and synchronizer for Canton mainnet | Set to use Canton |
-| `CANTON_DEVNET_LEDGER_URL`, `CANTON_DEVNET_SYNCHRONIZER`, `CANTON_DEVNET_TOKEN` | blank, `dev-synchronizer`, blank | Same for devnet | Not for production |
+| `CANTON_USER_ID` | `registerwerk` | Participant user that commands are submitted as | Review |
+| `CANTON_MAINNET_LEDGER_URL`, `CANTON_MAINNET_SYNCHRONIZER`, `CANTON_MAINNET_TOKEN` | blank | Participant Ledger API (`grpcs://`), synchronizer id or alias (blank: the participant chooses) and the user's token for Canton mainnet | Set to use Canton |
+| `CANTON_DEVNET_LEDGER_URL`, `CANTON_DEVNET_SYNCHRONIZER`, `CANTON_DEVNET_TOKEN` | blank | Same for devnet | Not for production |
 | `SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY` | blank | The auditor's 32-byte ElGamal public key as 64 hex characters; `SPL_2022_CONFIDENTIAL` refuses to deploy without it | Set it only if you issue confidential Solana mints |
 
 ### Contract addresses per chain

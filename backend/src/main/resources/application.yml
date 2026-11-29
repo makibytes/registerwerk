@@ -313,13 +313,13 @@ registerwerk:
     canton:
       mainnet:
         ledger-api-url: ${CANTON_MAINNET_LEDGER_URL:}
-        synchronizer-id: ${CANTON_MAINNET_SYNCHRONIZER:global-synchronizer}
-        application-id: ${CANTON_APPLICATION_ID:registerwerk}
+        synchronizer-id: ${CANTON_MAINNET_SYNCHRONIZER:}
+        user-id: ${CANTON_USER_ID:registerwerk}
         auth-token: ${CANTON_MAINNET_TOKEN:}
       devnet:
         ledger-api-url: ${CANTON_DEVNET_LEDGER_URL:}
-        synchronizer-id: ${CANTON_DEVNET_SYNCHRONIZER:dev-synchronizer}
-        application-id: ${CANTON_APPLICATION_ID:registerwerk}
+        synchronizer-id: ${CANTON_DEVNET_SYNCHRONIZER:}
+        user-id: ${CANTON_USER_ID:registerwerk}
         auth-token: ${CANTON_DEVNET_TOKEN:}
     arbitrum:
       mainnet:

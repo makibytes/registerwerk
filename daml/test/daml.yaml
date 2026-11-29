@@ -1,8 +1,8 @@
 # Daml Script tests for the bond templates. Kept as a separate package so the production
 # DAR (../daml.yaml) does not take a daml-script dependency — that would change its package
 # contents and upgrade surface. Build the main package first: `cd .. && dpm build`.
-sdk-version: 3.6.0
-name: registerwerk-canton-tests
+sdk-version: 3.7.4
+name: registerwerk-registry-tests
 version: 0.1.0
 source: daml
 dependencies:
@@ -10,6 +10,11 @@ dependencies:
   - daml-stdlib
   - daml-script
 data-dependencies:
-  - ../.daml/dist/registerwerk-canton-0.1.0.dar
+  - ../.daml/dist/registerwerk-registry-1.0.0.dar
+  - ../dars/splice-api-token-metadata-v1-1.0.0.dar
+  - ../dars/splice-api-token-holding-v1-1.0.0.dar
+  - ../dars/splice-api-token-transfer-instruction-v1-1.0.0.dar
+  - ../dars/splice-api-token-allocation-v1-1.0.0.dar
+  - ../dars/splice-api-token-allocation-instruction-v1-1.0.0.dar
 build-options:
   - --target=2.1

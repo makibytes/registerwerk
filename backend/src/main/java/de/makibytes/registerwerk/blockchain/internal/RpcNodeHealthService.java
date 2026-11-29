@@ -5,8 +5,8 @@ import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.RpcNode;
 import de.makibytes.registerwerk.chain.api.RpcUrls;
 import de.makibytes.registerwerk.chain.api.RpcNodeChainVerifier;
-import de.makibytes.registerwerk.chain.api.CantonClientProvider;
-import de.makibytes.registerwerk.chain.api.CantonLedgerEndpoint;
+import de.makibytes.registerwerk.chain.api.CantonClientFactory;
+import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
 import de.makibytes.registerwerk.blockchain.api.Web3jClientFactory;
 import de.makibytes.registerwerk.blockchain.api.SolanaClientFactory;
 import de.makibytes.registerwerk.chain.api.RpcNodeRepository;
@@ -81,7 +81,7 @@ public class RpcNodeHealthService {
     private final BlockchainClientRegistry registry;
     private final RpcChainIdentityChecker identityChecker;
 
-    private final CantonClientProvider cantonClientFactory;
+    private final CantonClientFactory cantonClientFactory;
 
     /**
      * Consecutive failures past which a node is only re-probed on an exponentially growing
@@ -96,7 +96,7 @@ public class RpcNodeHealthService {
     /** Cached clients keyed by node ID to avoid creating new connections on every tick. */
     private final Map<UUID, Web3j>              evmHealthClients    = new ConcurrentHashMap<>();
     private final Map<UUID, RpcClient>          solanaHealthClients = new ConcurrentHashMap<>();
-    private final Map<UUID, CantonLedgerEndpoint> cantonHealthClients = new ConcurrentHashMap<>();
+    private final Map<UUID, CantonLedgerClient> cantonHealthClients = new ConcurrentHashMap<>();
 
     /** nodeId → ticks still to skip before the next probe (backoff for persistently dead nodes). */
     private final Map<UUID, Integer> skipTicks = new ConcurrentHashMap<>();
@@ -106,7 +106,7 @@ public class RpcNodeHealthService {
             RpcNodeHealthPersister healthPersister,
             Web3jClientFactory web3jClientFactory,
             SolanaClientFactory solanaClientFactory,
-            @Nullable CantonClientProvider cantonClientFactory,
+            @Nullable CantonClientFactory cantonClientFactory,
             BlockchainClientRegistry registry,
             RpcChainIdentityChecker identityChecker,
             MeterRegistry meterRegistry) {
@@ -399,11 +399,11 @@ public class RpcNodeHealthService {
 
             Instant checkStart = Instant.now();
             try {
-                CantonLedgerEndpoint client = cantonHealthClients.computeIfAbsent(node.getId(),
+                CantonLedgerClient client = cantonHealthClients.computeIfAbsent(node.getId(),
                         id -> cantonClientFactory.createClient(
                                 node.getUrl(),
                                 chain.getSynchronizerId(),
-                                chain.getApplicationId() != null ? chain.getApplicationId() : "registerwerk",
+                                chain.getUserId() != null ? chain.getUserId() : "registerwerk",
                                 null));
 
                 // Ping via ledger-end — lightweight, no streaming

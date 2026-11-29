@@ -7,7 +7,6 @@ import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefaultRepository;
 import de.makibytes.registerwerk.wallet.api.WalletStorage;
-import de.makibytes.registerwerk.wallet.api.WalletStorage.CantonContext;
 import org.p2p.solanaj.core.Account;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +40,6 @@ public class WalletSigner {
 
     private final ConcurrentHashMap<UUID, EvmSigner>      evmCache      = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Account>        solanaCache   = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, CantonContext>  cantonCache   = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, byte[]>         rawBytesCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, String>         addressCache  = new ConcurrentHashMap<>();
 
@@ -113,16 +111,14 @@ public class WalletSigner {
 
     // ── Canton ────────────────────────────────────────────────────────────────
 
-    /**
-     * Returns the Canton {@link CantonContext} (party ID + JWT) for the default wallet of the given chain.
-     */
-    public CantonContext cantonContextForChain(UUID chainConfigId) {
-        UUID walletId = resolveWalletId(chainConfigId);
-        return cantonCache.computeIfAbsent(walletId, id -> {
-            OperatorWallet wallet = loadWallet(id);
-            log.debug("Loading Canton context for wallet '{}' ({})", wallet.getName(), id);
-            return walletStorage.loadCanton(wallet.getKeystorePath());
-        });
+    /** The party of the chain's default wallet, which must be a Canton wallet. */
+    public String cantonPartyForChain(UUID chainConfigId) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+        if (wallet.getType() != OperatorWallet.WalletType.CANTON) {
+            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+                    + wallet.getType() + " wallet, not a CANTON party. Set a Canton wallet as the default.");
+        }
+        return wallet.getAddress();
     }
 
     // ── Starknet / Stellar (raw-bytes, same AES-GCM envelope as Solana) ──────
@@ -181,7 +177,6 @@ public class WalletSigner {
     public void evict(UUID walletId) {
         evmCache.remove(walletId);
         solanaCache.remove(walletId);
-        cantonCache.remove(walletId);
         rawBytesCache.remove(walletId);
         addressCache.remove(walletId);
         log.debug("Evicted cached credentials for wallet {}", walletId);

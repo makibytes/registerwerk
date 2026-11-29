@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.blockchain.web;
 
 import de.makibytes.registerwerk.idempotency.api.RequiresIdempotencyKey;
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -375,6 +376,13 @@ public class TokenAdminController {
 
     // ── Canton-only endpoints ─────────────────────────────────────────────────
 
+    /** The Canton instrument's active holdings: the contract ids the holding operations take. */
+    @GetMapping("/canton-holdings")
+    public ResponseEntity<List<CantonTokenOperations.HoldingView>> cantonHoldings(
+            @PathVariable UUID assetId, @PathVariable UUID depId) {
+        return ResponseEntity.ok(cantonTokenService.holdings(depId));
+    }
+
     /** Issues (mints) Canton tokens to a recipient party. */
     @PostMapping("/issue")
     public ResponseEntity<CantonUpdateResponse> issue(
@@ -401,9 +409,8 @@ public class TokenAdminController {
     }
 
     /**
-     * Unfreezes a Canton holding — step-up + 4-eyes like every other unfreeze (T3-16). The request
-     * names only a holding contract id, which the reserved Canton adapter cannot resolve to an
-     * owner party, so no Sperrvermerk check is possible here; the second approver must verify it.
+     * Unfreezes a Canton holding — step-up + 4-eyes like every other unfreeze (T3-16). Refused while the
+     * holding's owner is under a Sperrvermerk.
      */
     @PostMapping("/unfreeze-holding")
     @RequiresStepUp(requireSecondApprover = true, reason = "UNFREEZE")
@@ -445,7 +452,8 @@ public class TokenAdminController {
         log.info("ADMIN Canton burn holdingCid={} amount={} on deployment={} by actor={}",
                 request.holdingContractId(), request.amount(), depId, actorName(auth));
         String updateId = cantonTokenService.burn(
-                depId, request.holdingContractId(), request.amount(), actorId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN")).join();
+                depId, request.holdingContractId(), request.amount(), request.reason(),
+                actorId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN")).join();
         return cantonAccepted(updateId);
     }
 

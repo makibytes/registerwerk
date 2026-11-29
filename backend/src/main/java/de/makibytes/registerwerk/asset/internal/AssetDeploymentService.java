@@ -249,6 +249,7 @@ public class AssetDeploymentService {
                     TokenStandard.STARKNET_ERC3525).contains(standard);
             case STELLAR -> standard == TokenStandard.SOROBAN_RWA;
             case CANTON -> EnumSet.of(
+                    TokenStandard.CANTON_TOKEN,
                     TokenStandard.DAML_BOND_FIXED,
                     TokenStandard.DAML_BOND_FLOATING,
                     TokenStandard.DAML_BOND_ZERO).contains(standard);

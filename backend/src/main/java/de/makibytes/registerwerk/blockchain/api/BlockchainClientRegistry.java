@@ -3,8 +3,8 @@ package de.makibytes.registerwerk.blockchain.api;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainDescriptor;
 import de.makibytes.registerwerk.chain.api.RpcNode;
-import de.makibytes.registerwerk.chain.api.CantonClientProvider;
-import de.makibytes.registerwerk.chain.api.CantonLedgerEndpoint;
+import de.makibytes.registerwerk.chain.api.CantonClientFactory;
+import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
 import de.makibytes.registerwerk.blockchain.api.Web3jClientFactory;
 import de.makibytes.registerwerk.blockchain.api.SolanaClientFactory;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
@@ -56,13 +56,13 @@ public class BlockchainClientRegistry {
 
     private final Map<ChainDescriptor, Web3j>              staticEvmClients;
     private final Map<ChainDescriptor, RpcClient>          staticSolanaClients;
-    private final Map<ChainDescriptor, CantonLedgerEndpoint> staticCantonClients;
+    private final Map<ChainDescriptor, CantonLedgerClient> staticCantonClients;
 
     // ── Dynamic single clients (legacy, from chain_config table) ─────────────
 
     private volatile Map<String, Web3j>              dynamicEvmClients    = new ConcurrentHashMap<>();
     private volatile Map<String, RpcClient>          dynamicSolanaClients = new ConcurrentHashMap<>();
-    private volatile Map<String, CantonLedgerEndpoint> dynamicCantonClients = new ConcurrentHashMap<>();
+    private volatile Map<String, CantonLedgerClient> dynamicCantonClients = new ConcurrentHashMap<>();
 
     // ── Node pool (from rpc_node table, populated by health checker) ──────────
 
@@ -70,8 +70,8 @@ public class BlockchainClientRegistry {
     private volatile Map<UUID, Web3j>              nodeEvmClients    = new ConcurrentHashMap<>();
     /** nodeId → RpcClient */
     private volatile Map<UUID, RpcClient>          nodeSolanaClients = new ConcurrentHashMap<>();
-    /** nodeId → CantonLedgerEndpoint */
-    private volatile Map<UUID, CantonLedgerEndpoint> nodeCantonClients = new ConcurrentHashMap<>();
+    /** nodeId → CantonLedgerClient */
+    private volatile Map<UUID, CantonLedgerClient> nodeCantonClients = new ConcurrentHashMap<>();
     /** chainIdentifier → ordered node states for routing */
     private volatile Map<String, List<NodeState>> nodesByChain = new ConcurrentHashMap<>();
     /** nodeId → the RPC URL its cached client was built against, so URL edits invalidate it */
@@ -96,18 +96,18 @@ public class BlockchainClientRegistry {
     private ChainConfigRepository chainConfigRepository;
     private Web3jClientFactory web3jClientFactory;
     private SolanaClientFactory solanaClientFactory;
-    private CantonClientProvider cantonClientFactory;
+    private CantonClientFactory cantonClientFactory;
 
     // ── Constructor ───────────────────────────────────────────────────────────
 
     public BlockchainClientRegistry(
             Map<ChainDescriptor, Web3j>              evmClients,
             Map<ChainDescriptor, RpcClient>          solanaClients,
-            Map<ChainDescriptor, CantonLedgerEndpoint> cantonClients,
+            Map<ChainDescriptor, CantonLedgerClient> cantonClients,
             java.util.Optional<ChainConfigRepository> chainConfigRepository,
             java.util.Optional<Web3jClientFactory>    web3jClientFactory,
             java.util.Optional<SolanaClientFactory>   solanaClientFactory,
-            java.util.Optional<CantonClientProvider>  cantonClientFactory) {
+            java.util.Optional<CantonClientFactory>  cantonClientFactory) {
         this.staticEvmClients      = Collections.unmodifiableMap(new HashMap<>(evmClients));
         this.staticSolanaClients   = Collections.unmodifiableMap(new HashMap<>(solanaClients));
         this.staticCantonClients   = Collections.unmodifiableMap(new HashMap<>(cantonClients));
@@ -169,16 +169,16 @@ public class BlockchainClientRegistry {
     /**
      * Returns the best available Canton client for the given chain identifier.
      */
-    public CantonLedgerEndpoint getCantonClientByIdentifier(String identifier) {
+    public CantonLedgerClient getCantonClientByIdentifier(String identifier) {
         List<NodeState> nodes = nodesByChain.get(identifier);
         if (nodes != null && !nodes.isEmpty()) {
             return selectBestCantonNode(identifier, nodes);
         }
 
-        CantonLedgerEndpoint dynamic = dynamicCantonClients.get(identifier);
+        CantonLedgerClient dynamic = dynamicCantonClients.get(identifier);
         if (dynamic != null) return dynamic;
 
-        for (Map.Entry<ChainDescriptor, CantonLedgerEndpoint> entry : staticCantonClients.entrySet()) {
+        for (Map.Entry<ChainDescriptor, CantonLedgerClient> entry : staticCantonClients.entrySet()) {
             String key = entry.getKey().chain().name() + "_" + entry.getKey().network().name();
             if (key.equalsIgnoreCase(identifier)) return entry.getValue();
         }
@@ -217,7 +217,7 @@ public class BlockchainClientRegistry {
         return client;
     }
 
-    public CantonLedgerEndpoint getCantonClient(ChainDescriptor descriptor) {
+    public CantonLedgerClient getCantonClient(ChainDescriptor descriptor) {
         String identifier = resolveIdentifier(descriptor, ChainConfig.ChainType.CANTON);
         if (identifier != null) {
             try {
@@ -226,7 +226,7 @@ public class BlockchainClientRegistry {
                 // Static descriptor clients remain a supported bootstrap fallback.
             }
         }
-        CantonLedgerEndpoint client = staticCantonClients.get(descriptor);
+        CantonLedgerClient client = staticCantonClients.get(descriptor);
         if (client == null) throw new IllegalArgumentException(
                 "No Canton client configured for chain descriptor: " + descriptor);
         return client;
@@ -262,7 +262,7 @@ public class BlockchainClientRegistry {
 
         Map<UUID, Web3j>              newEvmClients    = new ConcurrentHashMap<>();
         Map<UUID, RpcClient>          newSolanaClients = new ConcurrentHashMap<>();
-        Map<UUID, CantonLedgerEndpoint> newCantonClients = new ConcurrentHashMap<>();
+        Map<UUID, CantonLedgerClient> newCantonClients = new ConcurrentHashMap<>();
         Map<String, List<NodeState>>  newByChain       = new ConcurrentHashMap<>();
         Map<UUID, String>             newClientUrls    = new ConcurrentHashMap<>();
         Map<UUID, org.web3j.protocol.Web3jService> newEvmServices = new ConcurrentHashMap<>();
@@ -301,12 +301,12 @@ public class BlockchainClientRegistry {
                 newSolanaClients.put(node.getId(), client);
                 newClientUrls.put(node.getId(), url);
             } else if (type == ChainConfig.ChainType.CANTON && cantonClientFactory != null) {
-                CantonLedgerEndpoint client = reusable(nodeCantonClients, node.getId(), url)
+                CantonLedgerClient client = reusable(nodeCantonClients, node.getId(), url)
                         ? nodeCantonClients.get(node.getId())
                         : cantonClientFactory.createClient(
                                 url,
                                 chain.getSynchronizerId(),
-                                chain.getApplicationId() != null ? chain.getApplicationId() : "registerwerk",
+                                chain.getUserId() != null ? chain.getUserId() : "registerwerk",
                                 null);
                 newCantonClients.put(node.getId(), client);
                 newClientUrls.put(node.getId(), url);
@@ -315,7 +315,7 @@ public class BlockchainClientRegistry {
             newByChain.computeIfAbsent(identifier, k -> new ArrayList<>()).add(state);
         }
 
-        Map<UUID, CantonLedgerEndpoint> previousCantonClients = this.nodeCantonClients;
+        Map<UUID, CantonLedgerClient> previousCantonClients = this.nodeCantonClients;
         suspectUntil.keySet().retainAll(newClientUrls.keySet());
 
         this.nodeEvmServices   = newEvmServices;
@@ -329,7 +329,7 @@ public class BlockchainClientRegistry {
         // simply dropped, but a Canton endpoint owns a gRPC channel with its own event-loop
         // threads. Close any that this refresh orphaned — a removed node, or one whose URL
         // changed so a replacement client was built.
-        for (Map.Entry<UUID, CantonLedgerEndpoint> previous : previousCantonClients.entrySet()) {
+        for (Map.Entry<UUID, CantonLedgerClient> previous : previousCantonClients.entrySet()) {
             if (newCantonClients.get(previous.getKey()) != previous.getValue()) {
                 try {
                     previous.getValue().close();
@@ -387,7 +387,7 @@ public class BlockchainClientRegistry {
         Map<String, Web3j>    newEvm    = new ConcurrentHashMap<>();
         Map<String, RpcClient> newSolana = new ConcurrentHashMap<>();
 
-        Map<String, CantonLedgerEndpoint> newCanton = new ConcurrentHashMap<>();
+        Map<String, CantonLedgerClient> newCanton = new ConcurrentHashMap<>();
 
         for (ChainConfig chain : chainConfigRepository.findByEnabledTrue()) {
             try {
@@ -400,9 +400,9 @@ public class BlockchainClientRegistry {
                 } else if (chain.getChainType() == ChainConfig.ChainType.CANTON
                         && cantonClientFactory != null && chain.getRpcUrl() != null
                         && !chain.getRpcUrl().isBlank()) {
-                    String appId = chain.getApplicationId() != null ? chain.getApplicationId() : "registerwerk";
+                    String userId = chain.getUserId() != null ? chain.getUserId() : "registerwerk";
                     newCanton.put(chain.getIdentifier(), cantonClientFactory.createClient(
-                            chain.getRpcUrl(), chain.getSynchronizerId(), appId, null));
+                            chain.getRpcUrl(), chain.getSynchronizerId(), userId, null));
                 }
             } catch (Exception e) {
                 log.error("Failed to refresh client for chain {}: {}", chain.getIdentifier(), e.getMessage(), e);
@@ -420,7 +420,7 @@ public class BlockchainClientRegistry {
 
     public Map<ChainDescriptor, Web3j>              getEvmClients()    { return staticEvmClients; }
     public Map<ChainDescriptor, RpcClient>          getSolanaClients() { return staticSolanaClients; }
-    public Map<ChainDescriptor, CantonLedgerEndpoint> getCantonClients() { return staticCantonClients; }
+    public Map<ChainDescriptor, CantonLedgerClient> getCantonClients() { return staticCantonClients; }
 
     /** Returns the current node states grouped by chain identifier (for the health API). */
     public Map<String, List<NodeState>> getNodesByChain() { return Collections.unmodifiableMap(nodesByChain); }
@@ -437,7 +437,7 @@ public class BlockchainClientRegistry {
         return nodeSolanaClients.get(id);
     }
 
-    private CantonLedgerEndpoint selectBestCantonNode(String identifier, List<NodeState> nodes) {
+    private CantonLedgerClient selectBestCantonNode(String identifier, List<NodeState> nodes) {
         UUID id = selectBestNodeId(identifier, nodes);
         return nodeCantonClients.get(id);
     }

@@ -1,0 +1,310 @@
+-- | The registry's rules for one instrument: the CIP-0056 transfer and allocation factories, issuance and
+-- pause, and the pending transfers and allocations they create.
+--
+-- A holder-initiated movement needs, at every step that moves units to somebody else, two contracts in the
+-- choice context: the instrument's current rules (so a pause takes effect immediately; pausing replaces the
+-- contract) and the receiver's 'HolderEligibility'. Both are provided by the registry.
+module Registerwerk.Registry.Rules where
+
+import DA.Assert (assertDeadlineExceeded, assertWithinDeadline)
+import DA.TextMap qualified as TextMap
+
+import Splice.Api.Token.MetadataV1
+import Splice.Api.Token.HoldingV1 qualified as HoldingV1
+import Splice.Api.Token.TransferInstructionV1 qualified as TransferV1
+import Splice.Api.Token.AllocationV1 qualified as AllocationV1
+import Splice.Api.Token.AllocationInstructionV1 qualified as AllocationInstructionV1
+
+import Registerwerk.Registry.Eligibility
+import Registerwerk.Registry.Holding
+
+-- | Choice-context key of the instrument's current 'InstrumentRules'.
+rulesContextKey : Text
+rulesContextKey = "registerwerk.de/rules"
+
+-- | Choice-context key of the receiver's 'HolderEligibility'.
+eligibilityContextKey : Text
+eligibilityContextKey = "registerwerk.de/receiver-eligibility"
+
+template InstrumentRules with
+    instrumentId : HoldingV1.InstrumentId
+    name : Text
+    paused : Bool
+  where
+    signatory instrumentId.admin
+
+    -- | Issuance. Not blocked by a pause, like every registry operation.
+    nonconsuming choice InstrumentRules_Mint : ContractId RegisteredHolding
+      with
+        owner : Party
+        amount : Decimal
+      controller instrumentId.admin
+      do
+        create RegisteredHolding with
+          owner
+          instrumentId
+          amount
+          lock = None
+
+    -- | Pauses or resumes holder-initiated movements.
+    choice InstrumentRules_SetPaused : ContractId InstrumentRules
+      with
+        pause : Bool
+      controller instrumentId.admin
+      do
+        assertMsg (if pause then "The instrument is already paused" else "The instrument is not paused")
+          (pause /= paused)
+        create this with paused = pause
+
+    interface instance TransferV1.TransferFactory for InstrumentRules where
+      view = TransferV1.TransferFactoryView with
+        admin = instrumentId.admin
+        meta = emptyMetadata
+
+      transferFactory_publicFetchImpl _self arg = do
+        assertMsg "expectedAdmin does not match" (arg.expectedAdmin == instrumentId.admin)
+        pure TransferV1.TransferFactoryView with
+          admin = instrumentId.admin
+          meta = emptyMetadata
+
+      transferFactory_transferImpl self arg = do
+        let transfer = arg.transfer
+        assertMsg "expectedAdmin does not match" (arg.expectedAdmin == instrumentId.admin)
+        assertMsg "The factory is for another instrument" (transfer.instrumentId == instrumentId)
+        assertMsg "The instrument is paused" (not paused)
+        assertMsg "Amount must be a positive whole number of units" (isWholeAndPositive transfer.amount)
+        assertDeadlineExceeded "Transfer.requestedAt" transfer.requestedAt
+        assertWithinDeadline "Transfer.executeBefore" transfer.executeBefore
+        change <- spend transfer.sender instrumentId transfer.amount transfer.inputHoldingCids
+        let senderChangeCids = map toInterfaceContractId change
+        if transfer.receiver == transfer.sender
+          then do
+            -- A transfer to oneself only merges or splits the sender's holdings.
+            own <- create RegisteredHolding with
+              owner = transfer.sender
+              instrumentId
+              amount = transfer.amount
+              lock = None
+            pure TransferV1.TransferInstructionResult with
+              output = TransferV1.TransferInstructionResult_Completed with
+                receiverHoldingCids = [toInterfaceContractId own]
+              senderChangeCids
+              meta = emptyMetadata
+          else do
+            requireEligible instrumentId transfer.receiver arg.extraArgs
+            locked <- create RegisteredHolding with
+              owner = transfer.sender
+              instrumentId
+              amount = transfer.amount
+              lock = Some (pendingLock instrumentId.admin transfer.executeBefore "pending transfer")
+            offer <- create RegisteredTransferOffer with
+              transfer
+              lockedHoldingCid = locked
+            pure TransferV1.TransferInstructionResult with
+              output = TransferV1.TransferInstructionResult_Pending with
+                transferInstructionCid = toInterfaceContractId offer
+              senderChangeCids
+              meta = emptyMetadata
+
+    interface instance AllocationInstructionV1.AllocationFactory for InstrumentRules where
+      view = AllocationInstructionV1.AllocationFactoryView with
+        admin = instrumentId.admin
+        meta = emptyMetadata
+
+      allocationFactory_publicFetchImpl _self arg = do
+        assertMsg "expectedAdmin does not match" (arg.expectedAdmin == instrumentId.admin)
+        pure AllocationInstructionV1.AllocationFactoryView with
+          admin = instrumentId.admin
+          meta = emptyMetadata
+
+      allocationFactory_allocateImpl _self arg = do
+        let settlement = arg.allocation.settlement
+            leg = arg.allocation.transferLeg
+        assertMsg "expectedAdmin does not match" (arg.expectedAdmin == instrumentId.admin)
+        assertMsg "The factory is for another instrument" (leg.instrumentId == instrumentId)
+        assertMsg "The instrument is paused" (not paused)
+        assertMsg "Amount must be a positive whole number of units" (isWholeAndPositive leg.amount)
+        assertDeadlineExceeded "Allocation.settlement.requestedAt" settlement.requestedAt
+        assertWithinDeadline "Allocation.settlement.allocateBefore" settlement.allocateBefore
+        assertMsg "allocateBefore must not be after settleBefore" (settlement.allocateBefore <= settlement.settleBefore)
+        assertDeadlineExceeded "requestedAt" arg.requestedAt
+        requireEligible instrumentId leg.receiver arg.extraArgs
+        change <- spend leg.sender instrumentId leg.amount arg.inputHoldingCids
+        locked <- create RegisteredHolding with
+          owner = leg.sender
+          instrumentId
+          amount = leg.amount
+          lock = Some (pendingLock instrumentId.admin settlement.settleBefore "pending allocation")
+        allocation <- create RegisteredAllocation with
+          allocation = arg.allocation
+          lockedHoldingCid = locked
+        pure AllocationInstructionV1.AllocationInstructionResult with
+          output = AllocationInstructionV1.AllocationInstructionResult_Completed with
+            allocationCid = toInterfaceContractId allocation
+          senderChangeCids = map toInterfaceContractId change
+          meta = emptyMetadata
+
+-- | A transfer waiting for the receiver's acceptance. The units stay in a locked holding of the sender.
+template RegisteredTransferOffer with
+    transfer : TransferV1.Transfer
+    lockedHoldingCid : ContractId RegisteredHolding
+  where
+    signatory transfer.instrumentId.admin
+    observer transfer.sender, transfer.receiver
+
+    -- | The registry's cancellation, e.g. before freezing or correcting the sender's units.
+    choice RegisteredTransferOffer_Cancel : ContractId RegisteredHolding
+      controller transfer.instrumentId.admin
+      do release lockedHoldingCid
+
+    interface instance TransferV1.TransferInstruction for RegisteredTransferOffer where
+      view = TransferV1.TransferInstructionView with
+        originalInstructionCid = None
+        transfer
+        status = TransferV1.TransferPendingReceiverAcceptance
+        meta = emptyMetadata
+
+      transferInstruction_acceptImpl _self arg = do
+        assertWithinDeadline "Transfer.executeBefore" transfer.executeBefore
+        requireOpen transfer.instrumentId arg.extraArgs
+        requireEligible transfer.instrumentId transfer.receiver arg.extraArgs
+        received <- deliver lockedHoldingCid transfer.receiver
+        pure TransferV1.TransferInstructionResult with
+          output = TransferV1.TransferInstructionResult_Completed with
+            receiverHoldingCids = [toInterfaceContractId received]
+          senderChangeCids = []
+          meta = emptyMetadata
+
+      transferInstruction_rejectImpl _self _arg = returnToSender lockedHoldingCid
+
+      transferInstruction_withdrawImpl _self _arg = returnToSender lockedHoldingCid
+
+      transferInstruction_updateImpl _self _arg =
+        fail "TransferInstruction_Update is not supported: a transfer needs only the receiver's acceptance"
+
+-- | Units set aside for one leg of a settlement (delivery versus payment).
+template RegisteredAllocation with
+    allocation : AllocationV1.AllocationSpecification
+    lockedHoldingCid : ContractId RegisteredHolding
+  where
+    signatory allocation.transferLeg.instrumentId.admin
+    observer allocation.transferLeg.sender, allocation.transferLeg.receiver, allocation.settlement.executor
+
+    -- | The registry's cancellation.
+    choice RegisteredAllocation_RegistryCancel : ContractId RegisteredHolding
+      controller allocation.transferLeg.instrumentId.admin
+      do release lockedHoldingCid
+
+    interface instance AllocationV1.Allocation for RegisteredAllocation where
+      view = AllocationV1.AllocationView with
+        allocation
+        holdingCids = [toInterfaceContractId lockedHoldingCid]
+        meta = emptyMetadata
+
+      allocation_executeTransferImpl _self arg = do
+        let leg = allocation.transferLeg
+        assertWithinDeadline "Allocation.settlement.settleBefore" allocation.settlement.settleBefore
+        requireOpen leg.instrumentId arg.extraArgs
+        requireEligible leg.instrumentId leg.receiver arg.extraArgs
+        received <- deliver lockedHoldingCid leg.receiver
+        pure AllocationV1.Allocation_ExecuteTransferResult with
+          senderHoldingCids = []
+          receiverHoldingCids = [toInterfaceContractId received]
+          meta = emptyMetadata
+
+      allocation_cancelImpl _self _arg = do
+        returned <- release lockedHoldingCid
+        pure AllocationV1.Allocation_CancelResult with
+          senderHoldingCids = [toInterfaceContractId returned]
+          meta = emptyMetadata
+
+      allocation_withdrawImpl _self _arg = do
+        returned <- release lockedHoldingCid
+        pure AllocationV1.Allocation_WithdrawResult with
+          senderHoldingCids = [toInterfaceContractId returned]
+          meta = emptyMetadata
+
+-- * Helpers
+
+-- | Archives the sender's input holdings and returns the change.
+--
+-- The inputs arrive as interface contract ids, so anybody can write a template that claims to be a holding of
+-- this instrument. Each one is therefore fetched as a 'RegisteredHolding', which only the registry signs:
+-- the ledger rejects any other template.
+spend : Party -> HoldingV1.InstrumentId -> Decimal -> [ContractId HoldingV1.Holding]
+     -> Update [ContractId RegisteredHolding]
+spend sender instrument needed inputs = do
+  assertMsg "At least one input holding is required" (not (null inputs))
+  amounts <- forA inputs \input -> do
+    let holdingCid : ContractId RegisteredHolding = coerceContractId input
+    holding <- fetch holdingCid
+    assertMsg "An input holding belongs to somebody else" (holding.owner == sender)
+    assertMsg "An input holding is of another instrument" (holding.instrumentId == instrument)
+    assertMsg "An input holding is locked or frozen" (isNone holding.lock)
+    archive holdingCid
+    pure holding.amount
+  let rest = sum amounts - needed
+  assertMsg "The input holdings do not cover the amount" (rest >= 0.0)
+  if rest == 0.0
+    then pure []
+    else do
+      change <- create RegisteredHolding with
+        owner = sender
+        instrumentId = instrument
+        amount = rest
+        lock = None
+      pure [change]
+
+-- | Moves the locked units of a pending transfer or allocation to the receiver.
+deliver : ContractId RegisteredHolding -> Party -> Update (ContractId RegisteredHolding)
+deliver lockedCid receiver = do
+  holding <- fetch lockedCid
+  archive lockedCid
+  create holding with
+    owner = receiver
+    lock = None
+
+-- | Gives the locked units back to their owner.
+release : ContractId RegisteredHolding -> Update (ContractId RegisteredHolding)
+release lockedCid = do
+  holding <- fetch lockedCid
+  archive lockedCid
+  create holding with lock = None
+
+returnToSender : ContractId RegisteredHolding -> Update TransferV1.TransferInstructionResult
+returnToSender lockedCid = do
+  returned <- release lockedCid
+  pure TransferV1.TransferInstructionResult with
+    output = TransferV1.TransferInstructionResult_Failed
+    senderChangeCids = [toInterfaceContractId returned]
+    meta = emptyMetadata
+
+-- | The lock of a pending transfer or allocation.
+pendingLock : Party -> Time -> Text -> HoldingV1.Lock
+pendingLock registry expiry purpose = HoldingV1.Lock with
+  holders = [registry]
+  expiresAt = Some expiry
+  expiresAfter = None
+  context = Some purpose
+
+-- | The instrument's current rules, from the choice context, must not be paused.
+requireOpen : HoldingV1.InstrumentId -> ExtraArgs -> Update ()
+requireOpen instrument extraArgs = do
+  rulesCid : ContractId InstrumentRules <- contextContract rulesContextKey extraArgs
+  rules <- fetch rulesCid
+  assertMsg "The rules are for another instrument" (rules.instrumentId == instrument)
+  assertMsg "The instrument is paused" (not rules.paused)
+
+-- | The receiver's eligibility, from the choice context.
+requireEligible : HoldingV1.InstrumentId -> Party -> ExtraArgs -> Update ()
+requireEligible instrument receiver extraArgs = do
+  eligibilityCid : ContractId HolderEligibility <- contextContract eligibilityContextKey extraArgs
+  eligibility <- fetch eligibilityCid
+  assertMsg "The eligibility is for another instrument" (eligibility.instrumentId == instrument)
+  assertMsg "The eligibility is for another holder" (eligibility.holder == receiver)
+
+contextContract : Text -> ExtraArgs -> Update (ContractId a)
+contextContract key extraArgs =
+  case TextMap.lookup key extraArgs.context.values of
+    Some (AV_ContractId cid) -> pure (coerceContractId cid)
+    _ -> fail ("The choice context has no contract under " <> key)

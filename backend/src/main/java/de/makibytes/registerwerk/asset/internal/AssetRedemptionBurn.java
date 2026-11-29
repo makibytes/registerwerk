@@ -36,7 +36,7 @@ class AssetRedemptionBurn {
     @Column(name = "deployment_id", nullable = false)
     private UUID deploymentId;
 
-    @Column(name = "wallet_address", nullable = false, length = 128)
+    @Column(name = "wallet_address", nullable = false, length = 255)
     private String walletAddress;
 
     @Column(name = "amount", nullable = false, precision = 96, scale = 18)

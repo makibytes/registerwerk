@@ -1,0 +1,13 @@
+module Registerwerk.Registry.Eligibility where
+
+import Splice.Api.Token.HoldingV1 qualified as HoldingV1
+
+-- | The register's approval that @holder@ may receive units of an instrument through a holder-initiated
+-- transfer or allocation (the on-ledger counterpart of an ERC-3643 identity registration). The registry
+-- revokes it by archiving the contract, which also stops pending transfers to the holder.
+template HolderEligibility with
+    instrumentId : HoldingV1.InstrumentId
+    holder : Party
+  where
+    signatory instrumentId.admin
+    observer holder

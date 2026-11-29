@@ -43,6 +43,7 @@ class WalletDefaultServiceTest {
     @Mock private ChainConfigRepository chainConfigRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private WalletSigner walletSigner;
+    @Mock private de.makibytes.registerwerk.wallet.api.CantonParties cantonParties;
 
     private WalletDefaultService service;
 
@@ -51,7 +52,7 @@ class WalletDefaultServiceTest {
     @BeforeEach
     void setUp() {
         service = new WalletDefaultService(defaultRepository, walletRepository, chainConfigRepository,
-                eventPublisher, walletSigner);
+                eventPublisher, walletSigner, cantonParties);
         lenient().when(defaultRepository.save(any(WalletChainDefault.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -208,5 +209,40 @@ class WalletDefaultServiceTest {
 
         verify(defaultRepository, never()).deleteAll(any());
         verify(walletSigner, never()).evict(any());
+    }
+
+    @Test
+    @DisplayName("a Canton party cannot become the default of a chain whose participant does not host it")
+    void setDefault_refusesAPartyTheParticipantDoesNotHost() {
+        UUID chainId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        OperatorWallet party = wallet(walletId, WalletType.CANTON);
+        party.setAddress("Registry::1220abc");
+        when(chainConfigRepository.findById(chainId))
+                .thenReturn(java.util.Optional.of(chain(chainId, ChainConfig.ChainType.CANTON)));
+        when(walletRepository.findById(walletId)).thenReturn(java.util.Optional.of(party));
+        when(cantonParties.isHosted(chainId, "Registry::1220abc")).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.setDefault(
+                        chainId, walletId, actorId, "REGISTRY_ADMIN", UUID.randomUUID()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not host");
+        verify(defaultRepository, org.mockito.Mockito.never()).save(any(WalletChainDefault.class));
+    }
+
+    @Test
+    @DisplayName("the first default of a chain comes back with its chain, which the response names")
+    void setDefault_firstDefaultCarriesTheChain() {
+        UUID chainId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        ChainConfig evm = chain(chainId, ChainConfig.ChainType.EVM);
+        when(chainConfigRepository.findById(chainId)).thenReturn(java.util.Optional.of(evm));
+        when(walletRepository.findById(walletId)).thenReturn(java.util.Optional.of(wallet(walletId, WalletType.EVM)));
+        when(defaultRepository.findByChainConfigId(chainId)).thenReturn(java.util.Optional.empty());
+
+        WalletChainDefault saved = service.setDefault(chainId, walletId, actorId, "REGISTRY_ADMIN", UUID.randomUUID());
+
+        org.assertj.core.api.Assertions.assertThat(saved.getChainConfig()).isSameAs(evm);
+        org.assertj.core.api.Assertions.assertThat(saved.getChainConfigId()).isEqualTo(chainId);
     }
 }

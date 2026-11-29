@@ -134,18 +134,6 @@ class WalletStorageTest {
         assertThat(loaded).isEqualTo(secretKey);
     }
 
-    @Test
-    @DisplayName("storeCanton/loadCanton round-trips the party ID and JWT")
-    void cantonRoundTrip() throws Exception {
-        UUID id = UUID.randomUUID();
-        String relativePath = storage.storeCanton(id, "Alice::abc123", "eyJhbGciOiJIUzI1NiJ9.test.sig");
-
-        WalletStorage.CantonContext ctx = storage.loadCanton(relativePath);
-
-        assertThat(ctx.partyId()).isEqualTo("Alice::abc123");
-        assertThat(ctx.jwt()).isEqualTo("eyJhbGciOiJIUzI1NiJ9.test.sig");
-    }
-
     // ── Delete ────────────────────────────────────────────────────────────────
 
     @Test

@@ -33,7 +33,7 @@ public final class RegisterUnits {
      * Decimals a NEW deployment of {@code standard} is created with by this code base, recorded on the deployment
      * row. {@code 0} for tokens deployed as whole-unit register tokens and for integer-only contracts; the
      * contract's fixed value for standards that cannot be deployed whole; {@code null} where the decimals are not ours to choose (vault shares follow
-     * their underlying asset, confidential amounts are encrypted, Canton tokens are not deployable here) - refused.
+     * their underlying asset, confidential amounts are encrypted) - refused.
      */
     public static Integer deployedDecimals(TokenStandard standard) {
         if (standard == null) {
@@ -41,8 +41,9 @@ public final class RegisterUnits {
         }
         return switch (standard) {
             case ERC20, ERC3643, ERC721, ERC1155, ERC3525, STARKNET_ERC20, STARKNET_ERC3525, SOROBAN_RWA, SPL,
-                 SPL_2022, SPL_2022_BOND, DAML_BOND_FIXED, DAML_BOND_FLOATING, DAML_BOND_ZERO -> WHOLE_UNIT_DECIMALS;
-            case ERC4626, ERC7540, CONF_ERC20, CONF_ERC3643, SPL_2022_CONFIDENTIAL, CANTON_TOKEN -> null;
+                 SPL_2022, SPL_2022_BOND, CANTON_TOKEN, DAML_BOND_FIXED, DAML_BOND_FLOATING, DAML_BOND_ZERO ->
+                    WHOLE_UNIT_DECIMALS;
+            case ERC4626, ERC7540, CONF_ERC20, CONF_ERC3643, SPL_2022_CONFIDENTIAL -> null;
         };
     }
 

@@ -6,6 +6,12 @@ import { environment } from '../../../environments/environment';
 import { DualControlTokens, dualControlHeaders } from './dual-control-headers';
 import { OperatorWallet, StarknetAccountStatus, WalletBalance, WalletDefault } from '../models';
 
+export interface CantonPartyRequest {
+  name: string;
+  chainConfigId?: string;
+  partyId?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WalletService {
   private readonly http = inject(HttpClient);
@@ -21,11 +27,13 @@ export class WalletService {
     return this.http.post<OperatorWallet>(`${this.base}/generate`, { name, type }, { headers: dualControlHeaders(tokens) });
   }
 
-  importRaw(name: string, type: OperatorWallet['type'], privateKey: string, tokens: DualControlTokens, partyId?: string, jwt?: string): Observable<OperatorWallet> {
-    const body: Record<string, string> = { name, type, privateKey };
-    if (partyId) body['partyId'] = partyId;
-    if (jwt) body['jwt'] = jwt;
-    return this.http.post<OperatorWallet>(`${this.base}/import-raw`, body, { headers: dualControlHeaders(tokens) });
+  importRaw(name: string, type: OperatorWallet['type'], privateKey: string, tokens: DualControlTokens): Observable<OperatorWallet> {
+    return this.http.post<OperatorWallet>(`${this.base}/import-raw`, { name, type, privateKey }, { headers: dualControlHeaders(tokens) });
+  }
+
+  /** Registers a Canton party (`WALLET_CANTON_PARTY`); without `partyId` a new one is allocated. */
+  registerCantonParty(body: CantonPartyRequest, tokens: DualControlTokens): Observable<OperatorWallet> {
+    return this.http.post<OperatorWallet>(`${this.base}/canton-party`, body, { headers: dualControlHeaders(tokens) });
   }
 
   importKeystore(name: string, password: string, file: File, tokens: DualControlTokens): Observable<OperatorWallet> {

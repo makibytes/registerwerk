@@ -141,8 +141,8 @@ cd backend
 # Integration tests use Testcontainers + Docker. On OrbStack (macOS):
 # export DOCKER_HOST=unix:///var/run/docker.sock
 
-# Canton/DAML support (requires JFrog credentials in ~/.m2/settings.xml):
-# ./mvnw verify -Pcanton
+# Network tests against real local chains in containers (otherwise skipped):
+# STARKNET_DEVNET_IT=true STELLAR_QUICKSTART_IT=true CANTON_SANDBOX_IT=true ./mvnw verify
 ```
 
 ### 5. Smart contract tests
@@ -163,8 +163,8 @@ cd backend && ./mvnw verify -Pcontracts
 # Starknet contracts (requires scarb + starknet-foundry)
 cd contracts/cairo && scarb build && snforge test
 
-# Canton bond templates (requires dpm, https://docs.digitalasset.com)
-cd daml && dpm build
+# Canton registry and bond templates (requires dpm, https://docs.digitalasset.com)
+cd daml && dpm build && (cd test && dpm test)
 ```
 
 ## Project Structure
@@ -249,7 +249,7 @@ Each backend module follows the pattern `<module>/api/` (public surface), `<modu
 | SPL / SPL-2022 (Solana) | Repository integration present; production readiness unverified |
 | Starknet ERC-20 / ERC-3525 (Cairo) | Repository integration present; production readiness unverified |
 | Soroban RWA token (Stellar) | Repository integration present; production readiness unverified |
-| Custom Daml bond lifecycle (Canton) | Optional `-Pcanton` implementation; live participant/payment conformance still required |
+| Canton token (CIP-0056) and Daml bonds | Repository implementation present, tested on a Canton sandbox; live participant and payment conformance still required |
 
 ### Supported Chains
 

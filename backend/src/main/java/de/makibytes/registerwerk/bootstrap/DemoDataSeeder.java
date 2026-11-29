@@ -528,7 +528,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         deployment(cantonBond.getId(),
                 Chain.CANTON, Network.TESTNET,
-                "1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3",
+                // An instrument address (registry party # asset id); no such instrument exists on a participant.
+                "RegisterwerkDemo::1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5#"
+                        + cantonBond.getId(),
                 "1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5",
                 daysAgo(75));
         seedCantonBondTerms(cantonBond.getId());

@@ -36,7 +36,7 @@ public class CompanyTraderWalletDefault {
     @Column(name = "endpoint_id")
     private UUID endpointId;
 
-    @Column(name = "wallet_address", length = 128)
+    @Column(name = "wallet_address", length = 255)
     private String walletAddress;
 
     @Column(name = "updated_at", nullable = false)

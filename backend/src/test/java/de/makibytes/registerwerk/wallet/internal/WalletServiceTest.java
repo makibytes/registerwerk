@@ -51,6 +51,8 @@ class WalletServiceTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private de.makibytes.registerwerk.wallet.api.WalletUsagePort usagePort;
     @Mock private de.makibytes.registerwerk.wallet.api.StarknetAccountKeys starknetKeys;
+    @Mock private de.makibytes.registerwerk.wallet.api.CantonParties cantonParties;
+    @Mock private de.makibytes.registerwerk.chain.api.ChainConfigRepository chainConfigRepository;
 
     private WalletService service;
 
@@ -59,7 +61,8 @@ class WalletServiceTest {
     @BeforeEach
     void setUp() {
         service = new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
-                pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys);
+                pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys,
+                cantonParties, chainConfigRepository);
         lenient().when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(inv -> {
             OperatorWallet w = inv.getArgument(0);
             if (w.getId() == null) {
@@ -353,6 +356,64 @@ class WalletServiceTest {
 
     // ── KMS custody (T7-05) ───────────────────────────────────────────────────
 
+    // ── Canton parties ────────────────────────────────────────────────────────
+
+    private static final String PARTY = "Registry::1220" + "ab".repeat(32);
+
+    private de.makibytes.registerwerk.chain.api.ChainConfig cantonChain(String identifier) {
+        var chain = new de.makibytes.registerwerk.chain.api.ChainConfig();
+        ReflectionTestUtils.setField(chain, "id", UUID.randomUUID());
+        chain.setIdentifier(identifier);
+        chain.setChainType(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.CANTON);
+        return chain;
+    }
+
+    private void enabledCantonChains(de.makibytes.registerwerk.chain.api.ChainConfig... chains) {
+        when(chainConfigRepository.findByChainTypeAndEnabledTrue(
+                de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.CANTON))
+                .thenReturn(java.util.List.of(chains));
+    }
+
+    @Test
+    @DisplayName("a Canton wallet without a party id allocates one on the participant and stores no key")
+    void registerCantonParty_allocates() {
+        var devnet = cantonChain("CANTON_DEVNET");
+        enabledCantonChains(devnet);
+        when(cantonParties.allocate(devnet.getId(), "Registry-Main-")).thenReturn(PARTY);
+
+        OperatorWallet wallet = service.registerCantonParty("Registry (Main)", null, " ", actorId, "REGISTRY_ADMIN");
+
+        assertThat(wallet.getType()).isEqualTo(WalletType.CANTON);
+        assertThat(wallet.getAddress()).isEqualTo(PARTY);
+        assertThat(wallet.getCustodyType()).isEqualTo(OperatorWallet.CustodyType.PARTICIPANT);
+        assertThat(wallet.getKeyReference()).isEqualTo("CANTON_DEVNET");
+        assertThat(wallet.getKeystorePath()).isNull();
+        verifyNoInteractions(walletStorage);
+    }
+
+    @Test
+    @DisplayName("an existing party is registered only when the participant hosts it")
+    void registerCantonParty_requiresAHostedParty() {
+        var devnet = cantonChain("CANTON_DEVNET");
+        enabledCantonChains(devnet);
+        when(cantonParties.isHosted(devnet.getId(), PARTY)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.registerCantonParty("Foreign", null, PARTY, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not host");
+        verify(walletRepository, org.mockito.Mockito.never()).save(any(OperatorWallet.class));
+    }
+
+    @Test
+    @DisplayName("with several enabled Canton chains the chain must be chosen")
+    void registerCantonParty_needsAnUnambiguousChain() {
+        enabledCantonChains(cantonChain("CANTON_DEVNET"), cantonChain("CANTON_MAINNET"));
+
+        assertThatThrownBy(() -> service.registerCantonParty("Registry", null, null, actorId, "REGISTRY_ADMIN"))
+                .hasMessageContaining("CANTON_DEVNET").hasMessageContaining("CANTON_MAINNET");
+        verifyNoInteractions(cantonParties);
+    }
+
     private WalletService serviceWithKms(FakeKmsSigningClient fake, boolean enabled) {
         KmsProperties props = new KmsProperties();
         if (enabled) {
@@ -362,7 +423,8 @@ class WalletServiceTest {
         KmsSignerService kms = new KmsSignerService(props, Optional.of(fake),
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         return new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
-                pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys);
+                pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys,
+                cantonParties, chainConfigRepository);
     }
 
     @Test

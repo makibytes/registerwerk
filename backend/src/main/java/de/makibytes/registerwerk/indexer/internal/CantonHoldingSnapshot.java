@@ -30,7 +30,7 @@ class CantonHoldingSnapshot {
     @Column(name = "chain_config_id", nullable = false)
     private UUID chainConfigId;
 
-    @Column(name = "instrument", nullable = false, length = 255)
+    @Column(name = "instrument", nullable = false, length = 300)
     private String instrument;
 
     @Column(name = "owner", nullable = false, length = 255)

@@ -6,11 +6,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { OperatorWallet } from '../../../core/models';
+import { CantonChainFieldComponent } from './canton-chain-field.component';
 
 @Component({
   selector: 'app-generate-wallet-dialog',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule],
+  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule, CantonChainFieldComponent],
   styles: [`
     h2 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
     .subtitle { font-size: 13px; color: var(--rw-text-muted); margin: 0 0 20px; }
@@ -39,6 +40,10 @@ import { OperatorWallet } from '../../../core/models';
           <mat-radio-button value="CANTON">Canton (Daml)</mat-radio-button>
         </mat-radio-group>
       </div>
+      @if (type === 'CANTON') {
+        <p class="subtitle">A new party is allocated on the Canton participant, which holds its keys.</p>
+        <app-canton-chain-field [(chainConfigId)]="chainConfigId" />
+      }
       @if (type === 'STELLAR') {
         <p class="subtitle">The account exists on chain once it has received XLM (Friendbot on testnet).</p>
       }
@@ -62,9 +67,11 @@ export class GenerateWalletDialogComponent {
 
   name = '';
   type: OperatorWallet['type'] = 'EVM';
+  chainConfigId?: string;
 
   submit() {
     if (!this.name.trim()) return;
-    this.dialogRef.close({ name: this.name.trim(), type: this.type });
+    this.dialogRef.close({ name: this.name.trim(), type: this.type,
+      chainConfigId: this.type === 'CANTON' ? this.chainConfigId : undefined });
   }
 }

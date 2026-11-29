@@ -4,6 +4,7 @@ import de.makibytes.registerwerk.wallet.events.WalletDefaultChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.wallet.api.CantonParties;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
@@ -32,13 +33,16 @@ public class WalletDefaultService {
     private final ChainConfigRepository        chainConfigRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final WalletSigner                 walletSigner;
+    private final CantonParties                cantonParties;
 
     public WalletDefaultService(
             WalletChainDefaultRepository defaultRepository,
             OperatorWalletRepository walletRepository,
             ChainConfigRepository chainConfigRepository,
             ApplicationEventPublisher eventPublisher,
-            WalletSigner walletSigner) {
+            WalletSigner walletSigner,
+            CantonParties cantonParties) {
+        this.cantonParties         = cantonParties;
         this.defaultRepository     = defaultRepository;
         this.walletRepository      = walletRepository;
         this.chainConfigRepository = chainConfigRepository;
@@ -70,13 +74,19 @@ public class WalletDefaultService {
                     " but wallet '" + wallet.getName() + "' is " + wallet.getType());
         }
 
+        if (requiredType == OperatorWallet.WalletType.CANTON
+                && !cantonParties.isHosted(chainConfigId, wallet.getAddress())) {
+            throw new IllegalArgumentException("The participant of chain '" + chain.getIdentifier()
+                    + "' does not host the party of wallet '" + wallet.getName() + "'");
+        }
+
         UUID previousWalletId = defaultRepository.findByChainConfigId(chainConfigId)
                 .map(d -> d.getWallet().getId()).orElse(null);
 
         WalletChainDefault record = defaultRepository.findByChainConfigId(chainConfigId)
                 .orElseGet(() -> {
                     WalletChainDefault d = new WalletChainDefault();
-                    d.setChainConfigId(chainConfigId);
+                    d.setChain(chain);
                     return d;
                 });
         record.setWallet(wallet);
@@ -119,6 +129,11 @@ public class WalletDefaultService {
 
         List<ChainConfig> chains = chainConfigRepository.findByChainTypeAndEnabledTrue(targetType);
         for (ChainConfig chain : chains) {
+            // A Canton party exists on the participant it was registered on, not on every Canton chain.
+            if (wallet.getType() == OperatorWallet.WalletType.CANTON
+                    && !chain.getIdentifier().equals(wallet.getKeyReference())) {
+                continue;
+            }
             if (defaultRepository.findByChainConfigId(chain.getId()).isEmpty()) {
                 WalletChainDefault d = new WalletChainDefault();
                 d.setChainConfigId(chain.getId());

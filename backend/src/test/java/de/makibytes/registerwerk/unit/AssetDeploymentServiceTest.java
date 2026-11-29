@@ -588,21 +588,26 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("generic CANTON_TOKEN is rejected until a registry-specific CIP-0056 adapter exists")
-    void deploy_rejectsFabricatedGenericCantonTokenCommands() {
+    @DisplayName("CANTON_TOKEN deploys on Canton and is refused on an EVM chain")
+    void deploy_cantonTokenOnlyOnCanton() {
         UUID assetId = UUID.randomUUID();
         Asset asset = new Asset();
         asset.setId(assetId);
         asset.setTokenStandard(TokenStandard.CANTON_TOKEN);
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+        when(assetDeploymentRepository.save(any(AssetDeployment.class))).thenAnswer(invocation -> {
+            AssetDeployment dep = invocation.getArgument(0);
+            dep.setId(UUID.randomUUID());
+            return dep;
+        });
+        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.CANTON_TOKEN), eq(Chain.CANTON), eq(Network.TESTNET), any()))
+                .thenReturn(new CompletableFuture<>());
 
-        assertThatThrownBy(() -> assetDeploymentService.deploy(
-                assetId, Chain.CANTON, Network.TESTNET, UUID.randomUUID()))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("does not support token standard CANTON_TOKEN");
+        AssetDeployment result = assetDeploymentService.deploy(assetId, Chain.CANTON, Network.TESTNET, UUID.randomUUID());
 
-        verify(assetDeploymentRepository, never()).save(any());
-        verify(tokenDeploymentPort, never()).deploy(any(), any(), any(), any(), any());
+        assertThat(result.getTokenDecimals()).isZero();
+        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.ETHEREUM, Network.TESTNET, UUID.randomUUID()))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

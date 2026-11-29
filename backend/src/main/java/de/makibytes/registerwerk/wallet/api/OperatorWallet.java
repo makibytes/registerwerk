@@ -19,16 +19,14 @@ public class OperatorWallet {
     public enum WalletType {
         EVM, SOLANA, STARKNET, STELLAR, CANTON;
 
-        /**
-         * The wallet type that signs on a chain of {@code chainType}. Canton chains still use the Ed25519
-         * (Solana) wallet format.
-         */
+        /** The wallet type that signs on a chain of {@code chainType}. */
         public static WalletType forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType chainType) {
             return switch (chainType) {
                 case EVM -> EVM;
                 case STARKNET -> STARKNET;
                 case STELLAR -> STELLAR;
-                case SOLANA, CANTON -> SOLANA;
+                case SOLANA -> SOLANA;
+                case CANTON -> CANTON;
             };
         }
 
@@ -38,7 +36,8 @@ public class OperatorWallet {
         }
     }
     public enum CustodyType {
-        SOFTWARE, PKCS11, KMS;
+        /** {@code PARTICIPANT}: a Canton party; its Canton participant holds the keys. */
+        SOFTWARE, PKCS11, KMS, PARTICIPANT;
 
         /** Opaque custody: the private key never exists in this process, so it can never be exported. */
         public boolean isOpaque() { return this != SOFTWARE; }
@@ -57,7 +56,7 @@ public class OperatorWallet {
     private WalletType type;
 
     /** Checksummed EVM address (0x…), base58 Solana address, or Canton party ID (Name::fingerprint). */
-    @Column(nullable = false, length = 300)
+    @Column(nullable = false, length = 255)
     private String address;
 
     /** Path to the encrypted keystore file, relative to the configured storage root. */

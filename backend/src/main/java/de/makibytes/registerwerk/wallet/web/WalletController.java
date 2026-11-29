@@ -106,6 +106,19 @@ public class WalletController {
                 .body(toResponse(wallet, defaultService.listAll()));
     }
 
+    /** Registers a Canton party (new or existing) as a wallet; the participant holds its keys. */
+    @RequiresIdempotencyKey
+    @PostMapping("/canton-party")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_CANTON_PARTY")
+    public ResponseEntity<WalletResponse> registerCantonParty(
+            @RequestBody @Valid WalletCantonPartyRequest req, Authentication auth) {
+        OperatorWallet wallet = walletService.registerCantonParty(
+                req.name(), req.chainConfigId(), req.partyId(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(toResponse(wallet, defaultService.listAll()));
+    }
+
     @RequiresIdempotencyKey
     @PostMapping(value = "/import-keystore", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_IMPORT_KEYSTORE")

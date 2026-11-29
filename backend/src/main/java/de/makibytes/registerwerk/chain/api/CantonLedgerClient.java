@@ -11,13 +11,14 @@ import com.daml.ledger.javaapi.data.Command;
 import com.daml.ledger.javaapi.data.CommandsSubmission;
 import com.daml.ledger.javaapi.data.CreatedEvent;
 import com.daml.ledger.javaapi.data.CumulativeFilter;
-import com.daml.ledger.javaapi.data.GetActiveContractsRequest;
-import com.daml.ledger.javaapi.data.GetActiveContractsResponse;
+import com.daml.ledger.javaapi.data.DamlRecord;
 import com.daml.ledger.javaapi.data.EventFormat;
 import com.daml.ledger.javaapi.data.Filter;
+import com.daml.ledger.javaapi.data.GetActiveContractsRequest;
+import com.daml.ledger.javaapi.data.GetActiveContractsResponse;
 import com.daml.ledger.javaapi.data.GetUpdatesRequest;
 import com.daml.ledger.javaapi.data.GetUpdatesResponse;
-import com.daml.ledger.javaapi.data.Text;
+import com.daml.ledger.javaapi.data.Identifier;
 import com.daml.ledger.javaapi.data.Transaction;
 import com.daml.ledger.javaapi.data.TransactionFormat;
 import com.daml.ledger.javaapi.data.TransactionShape;
@@ -27,164 +28,137 @@ import io.grpc.ManagedChannel;
 import io.grpc.stub.StreamObserver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Thin wrapper around the generated Ledger API v2 gRPC services used by Registerwerk.
- * Mirrors the role of Solanaj's {@code RpcClient} in the Solana integration — one instance
- * per Canton participant endpoint.
+ * The Ledger API v2 calls Registerwerk makes against one Canton participant.
  *
- * <p>Construct via {@link CantonClientFactory}; manage lifecycle through
- * {@link de.makibytes.registerwerk.application.blockchain.BlockchainClientRegistry}.
+ * <p>Construct with {@link CantonClientFactory}; the blockchain client registry owns the lifecycle.
  */
-public class CantonLedgerClient implements CantonLedgerEndpoint {
+public class CantonLedgerClient implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(CantonLedgerClient.class);
 
     private final ManagedChannel channel;
-    private final String applicationId;
-    private final String synchronizerId;
+    private final String userId;
+    /** The configured synchronizer: an id ({@code name::fingerprint}), an alias, or blank. */
+    private final String configuredSynchronizer;
+    private final boolean authenticated;
     private final String ledgerApiUrl;
+    private volatile Optional<String> synchronizerId;
 
-    CantonLedgerClient(
-            ManagedChannel channel,
-            String applicationId,
-            String synchronizerId,
-            String ledgerApiUrl) {
-        this.channel        = channel;
-        this.applicationId  = applicationId;
-        this.synchronizerId = synchronizerId;
-        this.ledgerApiUrl   = ledgerApiUrl;
+    CantonLedgerClient(ManagedChannel channel, String userId, String configuredSynchronizer,
+                       boolean authenticated, String ledgerApiUrl) {
+        this.channel = channel;
+        this.userId = userId;
+        this.configuredSynchronizer = configuredSynchronizer;
+        this.authenticated = authenticated;
+        this.ledgerApiUrl = ledgerApiUrl;
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    /** An active contract: its id and create arguments (with field labels). */
+    public record ActiveContract(String contractId, DamlRecord arguments) {}
+
+    // ── Commands ──────────────────────────────────────────────────────────────
 
     /**
-     * Submits a command and waits for the transaction to be committed.
-     * Returns the update ID (analogous to a transaction hash).
+     * Submits the commands as one atomic transaction and waits for its commit.
      *
-     * @param actingParty the party submitting the command
-     * @param commands    list of Ledger API commands to execute atomically
-     * @return update ID from the committed transaction
+     * @param actAs the parties whose authority the commands need
+     * @return the committed transaction with the events visible to those parties
      */
-    public String submitAndWait(String actingParty, List<Command> commands) {
-        return submitAndWaitForTransaction(actingParty, commands).getUpdateId();
-    }
-
-    /** Submits atomically and returns the committed transaction including visible events. */
-    public Transaction submitAndWaitForTransaction(String actingParty, List<Command> commands) {
-        CommandsSubmission submission = CommandsSubmission.create(
-                        applicationId, java.util.UUID.randomUUID().toString(),
-                        Optional.empty(), commands)
-                .withActAs(actingParty);
-        var commandProto = submission.toProto().toBuilder()
-                .setSynchronizerId(synchronizerId)
-                .build();
+    public Transaction submit(List<String> actAs, List<? extends Command> commands) {
+        List<String> parties = actAs.stream().distinct().toList();
+        CommandsSubmission submission = CommandsSubmission
+                .create(userId, UUID.randomUUID().toString(), synchronizerId(), commands)
+                .withActAs(parties);
         var request = CommandServiceOuterClass.SubmitAndWaitForTransactionRequest.newBuilder()
-                .setCommands(commandProto)
-                .setTransactionFormat(transactionFormatFor(actingParty).toProto())
+                .setCommands(submission.toProto())
+                .setTransactionFormat(visibleTo(parties).toProto())
                 .build();
-        var response = CommandServiceGrpc.newBlockingStub(channel)
-                .submitAndWaitForTransaction(request);
+        var response = CommandServiceGrpc.newBlockingStub(channel).submitAndWaitForTransaction(request);
         return Transaction.fromProto(response.getTransaction());
     }
 
-    /**
-     * Submits a create command and extracts the durable contract ID from the committed ledger
-     * transaction. An update ID is not a contract ID and cannot later be used in an exercise.
-     */
-    public CommittedContract submitAndWaitForCreatedContract(
-            String actingParty,
-            List<Command> commands,
-            com.daml.ledger.javaapi.data.Identifier expectedTemplate) {
-        Transaction transaction = submitAndWaitForTransaction(actingParty, commands);
-        List<CreatedEvent> matches = transaction.getEvents().stream()
-                .filter(CreatedEvent.class::isInstance)
-                .map(CreatedEvent.class::cast)
-                .filter(event -> event.getTemplateId().getModuleName()
-                        .equals(expectedTemplate.getModuleName()))
-                .filter(event -> event.getTemplateId().getEntityName()
-                        .equals(expectedTemplate.getEntityName()))
-                .toList();
-        if (matches.size() != 1) {
-            throw new IllegalStateException("Canton submission " + transaction.getUpdateId()
-                    + " created " + matches.size() + " visible " + expectedTemplate.getModuleName()
-                    + ":" + expectedTemplate.getEntityName() + " contracts; expected exactly one");
-        }
-        return new CommittedContract(transaction.getUpdateId(), matches.getFirst().getContractId());
-    }
-
-    public record CommittedContract(String updateId, String contractId) {}
-
-    /**
-     * Looks up the currently active contract of {@code template} whose {@code assetId} field
-     * equals {@code assetId}, as visible to {@code party} at the current ledger end. Used to
-     * re-point a stored contract id that a consuming choice archived (a Registerwerk bond
-     * template recreates itself on every non-terminal lifecycle choice, so the id changes).
-     *
-     * @return the live contract id; empty when no active instance exists (e.g. after the
-     *         terminal {@code Redeem}/{@code EarlyCall} archived it)
-     * @throws IllegalStateException when more than one active instance matches — the caller
-     *         must not guess which one is authoritative
-     */
-    public Optional<String> findActiveContract(
-            String party,
-            com.daml.ledger.javaapi.data.Identifier template,
-            String assetId) {
-        long ledgerEnd = Long.parseLong(getLedgerEnd());
-        Filter templateFilter = new CumulativeFilter(
+    /** The active contracts of {@code template} that {@code party} sees at the current ledger end. */
+    public List<ActiveContract> activeContracts(String party, Identifier template) {
+        Filter filter = new CumulativeFilter(
                 Map.of(), Map.of(template, Filter.Template.HIDE_CREATED_EVENT_BLOB), Optional.empty());
-        // verbose=true so the create arguments carry field labels (looked up by name below).
-        EventFormat events = new EventFormat(Map.of(party, templateFilter), Optional.empty(), true);
-        var request = new GetActiveContractsRequest(events, ledgerEnd).toProto();
-        List<String> matches = new java.util.ArrayList<>();
+        // verbose=true so the create arguments carry their field labels.
+        EventFormat events = new EventFormat(Map.of(party, filter), Optional.empty(), true);
+        var request = new GetActiveContractsRequest(events, ledgerEndOffset()).toProto();
+        List<ActiveContract> contracts = new ArrayList<>();
         StateServiceGrpc.newBlockingStub(channel).getActiveContracts(request).forEachRemaining(proto ->
                 GetActiveContractsResponse.fromProto(proto).getContractEntry()
                         .map(entry -> entry.getCreatedEvent())
-                        .filter(event -> event.getTemplateId().getModuleName().equals(template.getModuleName())
-                                && event.getTemplateId().getEntityName().equals(template.getEntityName()))
-                        .filter(event -> event.getArguments().getFieldsMap().get("assetId") instanceof Text text
-                                && assetId.equals(text.getValue()))
-                        .ifPresent(event -> matches.add(event.getContractId())));
-        if (matches.size() > 1) {
-            throw new IllegalStateException("Canton ACS holds " + matches.size() + " active "
-                    + template.getModuleName() + ":" + template.getEntityName()
-                    + " contracts for assetId=" + assetId + "; expected at most one");
-        }
-        return matches.stream().findFirst();
+                        .filter(event -> sameTemplate(event.getTemplateId(), template))
+                        .ifPresent(event -> contracts.add(
+                                new ActiveContract(event.getContractId(), event.getArguments()))));
+        return contracts;
     }
 
-    /** Allocates a locally hosted party through the current Ledger API v2 admin service. */
+    /** Package ids differ between package versions; module and entity name identify the template. */
+    private static boolean sameTemplate(Identifier actual, Identifier expected) {
+        return actual.getModuleName().equals(expected.getModuleName())
+                && actual.getEntityName().equals(expected.getEntityName());
+    }
+
+    /** Whether {@code created} was made from {@code template} of the package named {@code packageName}. */
+    public static boolean isInstanceOf(CreatedEvent created, String packageName, Identifier template) {
+        return packageName.equals(created.getPackageName()) && sameTemplate(created.getTemplateId(), template);
+    }
+
+    // ── Parties ───────────────────────────────────────────────────────────────
+
+    /** Allocates a party hosted on this participant. */
     public String allocateParty(String partyIdHint) {
         var request = PartyManagementServiceOuterClass.AllocatePartyRequest.newBuilder()
-                .setPartyIdHint(partyIdHint)
-                .setSynchronizerId(synchronizerId)
-                .setUserId(applicationId)
-                .build();
-        var response = PartyManagementServiceGrpc.newBlockingStub(channel).allocateParty(request);
+                .setPartyIdHint(partyIdHint);
+        synchronizerId().ifPresent(request::setSynchronizerId);
+        if (authenticated) {
+            // Grants the participant user act-as rights on the new party. An unauthenticated participant
+            // (development) has no such user and needs no rights.
+            request.setUserId(userId);
+        }
+        var response = PartyManagementServiceGrpc.newBlockingStub(channel).allocateParty(request.build());
         if (!response.hasPartyDetails() || response.getPartyDetails().getParty().isBlank()) {
             throw new IllegalStateException("Canton allocateParty returned no party identity");
         }
         return response.getPartyDetails().getParty();
     }
 
-    /** Cancellable server-stream subscription over transaction-shaped ledger updates. */
-    public Subscription subscribeTransactions(
-            long beginExclusive,
-            Consumer<Transaction> onTransaction,
-            Consumer<Throwable> onError) {
-        Filter anyParty = wildcardFilter();
-        EventFormat events = new EventFormat(Map.of(), Optional.of(anyParty), true);
-        TransactionFormat transactions =
-                new TransactionFormat(events, TransactionShape.LEDGER_EFFECTS);
-        GetUpdatesRequest request = new GetUpdatesRequest(
-                beginExclusive, Optional.empty(),
-                new UpdateFormat(Optional.of(transactions), Optional.empty(), Optional.empty()));
+    /** Whether the participant knows {@code party} and hosts it itself. */
+    public boolean isLocalParty(String party) {
+        var request = PartyManagementServiceOuterClass.GetPartiesRequest.newBuilder().addParties(party).build();
+        return PartyManagementServiceGrpc.newBlockingStub(channel).getParties(request).getPartyDetailsList()
+                .stream().anyMatch(details -> details.getParty().equals(party) && details.getIsLocal());
+    }
+
+    // ── Updates ───────────────────────────────────────────────────────────────
+
+    /**
+     * Streams the creates and archives of contracts implementing {@code interfaceId}, with their interface
+     * views, for every party of the participant (the user needs read-as-any-party rights).
+     */
+    public Subscription subscribeInterface(
+            Identifier interfaceId, long beginExclusive,
+            Consumer<Transaction> onTransaction, Consumer<Throwable> onError) {
+        Filter filter = new CumulativeFilter(
+                Map.of(interfaceId, Filter.Interface.INCLUDE_VIEW_HIDE_CREATED_EVENT_BLOB),
+                Map.of(), Optional.empty());
+        EventFormat events = new EventFormat(Map.of(), Optional.of(filter), true);
+        // ACS_DELTA reports creates and archives; the ledger-effects shape reports exercises instead.
+        GetUpdatesRequest request = new GetUpdatesRequest(beginExclusive, Optional.empty(),
+                new UpdateFormat(Optional.of(new TransactionFormat(events, TransactionShape.ACS_DELTA)),
+                        Optional.empty(), Optional.empty()));
 
         Context.CancellableContext context = Context.current().withCancellation();
         context.run(() -> UpdateServiceGrpc.newStub(channel).getUpdates(
@@ -194,23 +168,82 @@ public class CantonLedgerClient implements CantonLedgerEndpoint {
                         GetUpdatesResponse.fromProto(value).getTransaction().ifPresent(onTransaction);
                     }
 
-                    @Override public void onError(Throwable error) { onError.accept(error); }
+                    @Override public void onError(Throwable error) {
+                        // Closing the subscription ends the stream with CANCELLED: that is no failure.
+                        if (!context.isCancelled()) {
+                            onError.accept(error);
+                        }
+                    }
 
                     @Override public void onCompleted() {
-                        onError.accept(new IllegalStateException("Canton update stream completed"));
+                        if (!context.isCancelled()) {
+                            onError.accept(new IllegalStateException("Canton update stream completed"));
+                        }
                     }
                 }));
         return () -> context.cancel(null);
     }
 
-    private static TransactionFormat transactionFormatFor(String actingParty) {
-        EventFormat events = new EventFormat(
-                Map.of(actingParty, wildcardFilter()), Optional.empty(), true);
-        return new TransactionFormat(events, TransactionShape.LEDGER_EFFECTS);
+    @FunctionalInterface
+    public interface Subscription extends AutoCloseable {
+        @Override void close();
     }
 
-    private static Filter wildcardFilter() {
-        return new Filter() {
+    // ── Participant state ─────────────────────────────────────────────────────
+
+    /**
+     * Pings the participant by requesting the ledger end.
+     *
+     * @return the absolute offset
+     * @throws RuntimeException if the participant is unreachable
+     */
+    public String getLedgerEnd() {
+        return Long.toString(ledgerEndOffset());
+    }
+
+    private long ledgerEndOffset() {
+        return StateServiceGrpc.newBlockingStub(channel)
+                .getLedgerEnd(StateServiceOuterClass.GetLedgerEndRequest.getDefaultInstance())
+                .getOffset();
+    }
+
+    /**
+     * The id of the synchronizer to submit to: a configured id as it is, a configured alias resolved against
+     * the participant's connected synchronizers, or none (the participant chooses) when nothing is configured.
+     */
+    public Optional<String> synchronizerId() {
+        Optional<String> resolved = synchronizerId;
+        if (resolved == null) {
+            resolved = resolveSynchronizerId();
+            synchronizerId = resolved;
+        }
+        return resolved;
+    }
+
+    private Optional<String> resolveSynchronizerId() {
+        if (!StringUtils.hasText(configuredSynchronizer)) {
+            return Optional.empty();
+        }
+        if (configuredSynchronizer.contains("::")) {
+            return Optional.of(configuredSynchronizer);
+        }
+        var connected = StateServiceGrpc.newBlockingStub(channel)
+                .getConnectedSynchronizers(
+                        StateServiceOuterClass.GetConnectedSynchronizersRequest.getDefaultInstance())
+                .getConnectedSynchronizersList();
+        return connected.stream()
+                .filter(candidate -> configuredSynchronizer.equals(candidate.getSynchronizerAlias()))
+                .map(candidate -> candidate.getSynchronizerId())
+                .findFirst()
+                .or(() -> {
+                    throw new IllegalStateException("The Canton participant " + ledgerApiUrl
+                            + " is not connected to a synchronizer with alias '" + configuredSynchronizer
+                            + "'; connected: " + connected.stream().map(c -> c.getSynchronizerAlias()).toList());
+                });
+    }
+
+    private static TransactionFormat visibleTo(List<String> parties) {
+        Filter everything = new Filter() {
             @Override
             public com.daml.ledger.api.v2.TransactionFilterOuterClass.Filters toProto() {
                 return com.daml.ledger.api.v2.TransactionFilterOuterClass.Filters.newBuilder()
@@ -220,37 +253,23 @@ public class CantonLedgerClient implements CantonLedgerEndpoint {
                         .build();
             }
         };
+        Map<String, Filter> byParty = new java.util.LinkedHashMap<>();
+        parties.forEach(party -> byParty.put(party, everything));
+        return new TransactionFormat(new EventFormat(byParty, Optional.empty(), true), TransactionShape.ACS_DELTA);
     }
 
-    @FunctionalInterface
-    public interface Subscription extends AutoCloseable {
-        @Override void close();
-    }
-
-    /**
-     * Pings the Ledger API by requesting the ledger end offset.
-     * Used by {@link de.makibytes.registerwerk.application.chain.RpcNodeHealthService}.
-     *
-     * @return absolute offset string if healthy
-     * @throws RuntimeException if the participant is unreachable
-     */
-    public String getLedgerEnd() {
-        long offset = StateServiceGrpc.newBlockingStub(channel)
-                .getLedgerEnd(StateServiceOuterClass.GetLedgerEndRequest.getDefaultInstance())
-                .getOffset();
-        return Long.toString(offset);
-    }
-
-    public String getApplicationId() { return applicationId; }
-    public String getSynchronizerId() { return synchronizerId; }
+    public String getUserId() { return userId; }
     public String getLedgerApiUrl() { return ledgerApiUrl; }
 
     @Override
     public void close() {
         try {
-            channel.shutdown().awaitTermination(5, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            log.warn("Error closing Canton gRPC channel for {}: {}", ledgerApiUrl, e.getMessage());
+            if (!channel.shutdown().awaitTermination(5, TimeUnit.SECONDS)) {
+                channel.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("Interrupted while closing the Canton channel for {}", ledgerApiUrl);
         }
     }
 }

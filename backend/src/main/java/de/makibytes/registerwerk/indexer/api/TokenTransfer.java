@@ -49,15 +49,15 @@ public class TokenTransfer {
     @Column(name = "chain_config_id", nullable = false)
     private UUID chainConfigId;
 
-    @Column(name = "contract_address", nullable = false, length = 128)
+    @Column(name = "contract_address", nullable = false, length = 300)
     private String contractAddress;
 
     /** Sender address (null for mints where the token is created from thin air). */
-    @Column(name = "from_address", length = 128)
+    @Column(name = "from_address", length = 255)
     private String fromAddress;
 
     /** Recipient address (null for burns). */
-    @Column(name = "to_address", length = 128)
+    @Column(name = "to_address", length = 255)
     private String toAddress;
 
     /** Token ID for ERC-721 / ERC-1155. Null for ERC-20. */

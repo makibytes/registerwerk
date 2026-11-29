@@ -198,7 +198,16 @@ interface StarknetAccountRow {
         </div>
       }
 
-      <!-- Balances card -->
+      <!-- Balances card (Canton has no native balance) -->
+      @if (wallet()?.type === 'CANTON') {
+        <div class="content-card">
+          <div class="loading-overlay">
+            <p style="color:var(--rw-text-muted)">
+              Canton has no native currency. This party's units appear on the pages of the assets it holds.
+            </p>
+          </div>
+        </div>
+      } @else {
       <div class="content-card">
         <div class="card-header">
           <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--rw-text-muted)">account_balance</mat-icon>
@@ -261,6 +270,7 @@ interface StarknetAccountRow {
           </table>
         }
       </div>
+      }
     }
   `,
 })

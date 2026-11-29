@@ -35,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
  * and stored as a {@code .dek.bin} sidecar blob alongside the keystore JSON. Legacy
  * keystores (no sidecar) fall back to the master key as password.
  *
- * <h3>Solana/Canton wallets</h3>
+ * <h3>Solana wallets</h3>
  * Stored as a JSON envelope. Version 2 envelopes use a random per-wallet DEK wrapped
  * via {@link KekProvider} for AES-256-GCM encryption. Version 1 (legacy) uses
  * PBKDF2-HMAC-SHA256 from the master key for backward compatibility.
@@ -244,77 +244,6 @@ public class WalletStorage {
             throw new WalletStorageException("Failed to load Solana keystore at " + relativePath, e);
         }
     }
-
-    // ── Canton (AES-256-GCM envelope, same scheme as Solana) ─────────────────
-
-    /**
-     * Stores a Canton party JWT (and optional party ID) encrypted with AES-256-GCM.
-     * Uses the same version 2 envelope format as Solana keystores.
-     *
-     * @param walletId the wallet's UUID (used as filename base)
-     * @param partyId  Canton party ID string
-     * @param jwt      bearer JWT granting submission rights for this party
-     * @return relative path of the stored file
-     */
-    public String storeCanton(UUID walletId, String partyId, String jwt) {
-        try {
-            byte[] payload = (partyId + "\n" + jwt).getBytes(StandardCharsets.UTF_8);
-
-            byte[] dek = randomBytes(DEK_BYTES);
-            byte[] wrappedDek = kekProvider.wrap(dek);
-            byte[] iv  = randomBytes(GCM_IV_LENGTH);
-            SecretKey aesKey = new SecretKeySpec(dek, "AES");
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, aesKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            byte[] ciphertext = cipher.doFinal(payload);
-
-            HexFormat hex = HexFormat.of();
-            Map<String, String> envelope = Map.of(
-                    "version",    "2",
-                    "type",       "canton",
-                    "wrappedDek", hex.formatHex(wrappedDek),
-                    "iv",         hex.formatHex(iv),
-                    "ciphertext", hex.formatHex(ciphertext)
-            );
-
-            String path = walletId + ".json";
-            blobStore.write(path, MAPPER.writeValueAsString(envelope).getBytes(StandardCharsets.UTF_8));
-            log.debug("Stored Canton keystore: {}", path);
-            return path;
-        } catch (Exception e) {
-            throw new WalletStorageException("Failed to store Canton keystore for wallet " + walletId, e);
-        }
-    }
-
-    /**
-     * Decrypts and returns a {@link CantonContext} containing the party ID and JWT.
-     * Version 2 envelopes use KekProvider; version 1 falls back to PBKDF2 from master key.
-     */
-    public CantonContext loadCanton(String relativePath) {
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, String> envelope = MAPPER.readValue(
-                    new String(blobStore.read(relativePath), StandardCharsets.UTF_8), Map.class);
-
-            HexFormat hex = HexFormat.of();
-            byte[] iv         = hex.parseHex(envelope.get("iv"));
-            byte[] ciphertext = hex.parseHex(envelope.get("ciphertext"));
-
-            SecretKey aesKey = resolveAesKey(envelope, hex);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, aesKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            byte[] plaintext = cipher.doFinal(ciphertext);
-
-            String[] parts = new String(plaintext, StandardCharsets.UTF_8).split("\n", 2);
-            return new CantonContext(parts[0].strip(), parts.length > 1 ? parts[1].strip() : "");
-        } catch (Exception e) {
-            throw new WalletStorageException("Failed to load Canton keystore at " + relativePath, e);
-        }
-    }
-
-    /** Holder for Canton authentication context. */
-    public record CantonContext(String partyId, String jwt) {}
 
     // ── Delete ────────────────────────────────────────────────────────────────
 

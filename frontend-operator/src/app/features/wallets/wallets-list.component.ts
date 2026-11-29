@@ -10,7 +10,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
-import { WalletService } from '../../core/api/wallet.service';
+import { CantonPartyRequest, WalletService } from '../../core/api/wallet.service';
 import { OperatorWallet, WalletDefault } from '../../core/models';
 import { AddressComponent } from '../../shared/components/address.component';
 import { DualControlTokens } from '../../core/api/dual-control-headers';
@@ -124,7 +124,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
                 <td><a class="wallet-name-link" [routerLink]="['/wallets', wallet.id]">{{ wallet.name }}</a></td>
                 <td><span class="type-chip" [class.evm]="wallet.type === 'EVM'" [class.solana]="wallet.type === 'SOLANA'" [class.canton]="wallet.type === 'CANTON'" [class.starknet]="wallet.type === 'STARKNET'" [class.stellar]="wallet.type === 'STELLAR'">{{ wallet.type }}</span></td>
                 <td><app-address [address]="wallet.address" /></td>
-                <td><span class="custody-chip"><mat-icon style="font-size:14px;width:14px;height:14px">{{ wallet.custodyType === 'PKCS11' ? 'security' : wallet.custodyType === 'KMS' ? 'cloud_lock' : 'encrypted' }}</mat-icon>{{ wallet.custodyType }}</span></td>
+                <td><span class="custody-chip"><mat-icon style="font-size:14px;width:14px;height:14px">{{ wallet.custodyType === 'PKCS11' ? 'security' : wallet.custodyType === 'KMS' ? 'cloud_lock' : wallet.custodyType === 'PARTICIPANT' ? 'hub' : 'encrypted' }}</mat-icon>{{ wallet.custodyType }}</span></td>
                 <td>
                   <div class="default-chips">
                     @for (chainId of wallet.defaultForChains; track chainId) {
@@ -195,6 +195,10 @@ export class WalletsListComponent implements OnInit {
   openGenerate() {
     this.dialog.open(GenerateWalletDialogComponent, { width: '440px' }).afterClosed().subscribe(r => {
       if (!r) return;
+      if (r.type === 'CANTON') {
+        this.registerCantonParty({ name: r.name, chainConfigId: r.chainConfigId });
+        return;
+      }
       this.withDualControl('WALLET_GENERATE', `Generate signing wallet "${r.name}"`, tokens => this.walletService.generate(r.name, r.type, tokens).subscribe({
         next: () => { this.load(); this.snackBar.open('Wallet generated', 'OK', { duration: 3000 }); },
         error: e => this.snackBar.open(e.error?.message ?? 'Failed to generate wallet', 'OK', { duration: 4000 }),
@@ -202,9 +206,21 @@ export class WalletsListComponent implements OnInit {
     });
   }
 
+  private registerCantonParty(body: CantonPartyRequest) {
+    this.withDualControl('WALLET_CANTON_PARTY', `Register Canton party wallet "${body.name}"`,
+      tokens => this.walletService.registerCantonParty(body, tokens).subscribe({
+        next: () => { this.load(); this.snackBar.open('Canton party registered', 'OK', { duration: 3000 }); },
+        error: e => this.snackBar.open(e.error?.message ?? 'Failed to register the Canton party', 'OK', { duration: 5000 }),
+      }), `POST /api/v1/admin/wallets/canton-party`, body);
+  }
+
   openImportRaw() {
     this.dialog.open(ImportRawDialogComponent, { width: '440px' }).afterClosed().subscribe(r => {
       if (!r) return;
+      if (r.type === 'CANTON') {
+        this.registerCantonParty({ name: r.name, partyId: r.partyId, chainConfigId: r.chainConfigId });
+        return;
+      }
       this.withDualControl('WALLET_IMPORT_RAW', `Import signing key "${r.name}"`, tokens => this.walletService.importRaw(r.name, r.type, r.privateKey, tokens).subscribe({
         next: () => { this.load(); this.snackBar.open('Wallet imported', 'OK', { duration: 3000 }); },
         error: e => this.snackBar.open(e.error?.message ?? 'Import failed', 'OK', { duration: 4000 }),

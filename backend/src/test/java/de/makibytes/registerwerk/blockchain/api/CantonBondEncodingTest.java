@@ -6,6 +6,7 @@ import com.daml.ledger.javaapi.data.DamlList;
 import com.daml.ledger.javaapi.data.DamlRecord;
 import com.daml.ledger.javaapi.data.Date;
 import com.daml.ledger.javaapi.data.Numeric;
+import com.daml.ledger.javaapi.data.Party;
 import de.makibytes.registerwerk.deployment.api.AssetBondTerms;
 import de.makibytes.registerwerk.deployment.api.DayCountConvention;
 import de.makibytes.registerwerk.deployment.api.PaymentFrequency;
@@ -19,7 +20,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class CantonProfileBondEncodingTest {
+class CantonBondEncodingTest {
 
     @Test
     void fixedBondMatchesTemplateIdentifierAndFieldOrder() {
@@ -28,17 +29,21 @@ class CantonProfileBondEncodingTest {
 
         DamlRecord encoded = CantonBondService.bondRecord(
                 assetId,
+                "Registry::1220abc",
                 "Issuer::1220abc",
                 terms,
                 new DamlRecord.Field("couponRate", new Numeric(new BigDecimal("0.042"))));
 
         assertThat(CantonBondService.id("FixedRateBond").getPackageId())
-                .isEqualTo("#registerwerk-canton");
+                .isEqualTo("#registerwerk-registry");
         assertThat(CantonBondService.id("FixedRateBond").getModuleName())
                 .isEqualTo("Registerwerk.Bond.FixedBond");
         assertThat(encoded.getFields()).extracting(field -> field.getLabel().orElseThrow())
                 .containsExactly("assetId", "registryAdmin", "issuer", "regulatorObserver",
-                        "terms", "couponRate", "status");
+                        "terms", "couponRate");
+        // The registry signs; the issuer observes.
+        assertThat(((Party) encoded.getFieldsMap().get("registryAdmin")).getValue()).isEqualTo("Registry::1220abc");
+        assertThat(((Party) encoded.getFieldsMap().get("issuer")).getValue()).isEqualTo("Issuer::1220abc");
     }
 
     @Test
@@ -46,6 +51,7 @@ class CantonProfileBondEncodingTest {
         UUID assetId = UUID.randomUUID();
         DamlRecord encoded = CantonBondService.bondRecord(
                 assetId,
+                "Registry::1220abc",
                 "Issuer::1220abc",
                 terms(assetId),
                 new DamlRecord.Field("couponRate", new Numeric(new BigDecimal("0.042"))));

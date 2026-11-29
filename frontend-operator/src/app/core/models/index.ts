@@ -861,7 +861,7 @@ export interface OperatorWallet {
   name: string;
   type: 'EVM' | 'SOLANA' | 'STARKNET' | 'STELLAR' | 'CANTON';
   address: string;
-  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS';
+  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS' | 'PARTICIPANT';
   keyReference: string | null;
   defaultForChains: string[]; // chain config UUIDs
   createdAt: string;
@@ -1605,6 +1605,7 @@ export function custodyLabel(type: OperatorWallet['custodyType']): string {
   switch (type) {
     case 'PKCS11': return 'PKCS#11 HSM (non-exportable)';
     case 'KMS': return 'Cloud KMS (non-exportable)';
+    case 'PARTICIPANT': return 'Canton participant (non-exportable)';
     default: return 'Encrypted software keystore';
   }
 }

@@ -5,8 +5,8 @@ import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.chain.api.ChainDescriptor;
 import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.chain.api.Network;
-import de.makibytes.registerwerk.chain.api.CantonClientProvider;
-import de.makibytes.registerwerk.chain.api.CantonLedgerEndpoint;
+import de.makibytes.registerwerk.chain.api.CantonClientFactory;
+import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
 import de.makibytes.registerwerk.chain.api.CantonProperties;
 import de.makibytes.registerwerk.blockchain.api.EvmProperties;
 import de.makibytes.registerwerk.blockchain.api.Web3jClientFactory;
@@ -35,7 +35,7 @@ public class BlockchainConfig {
     private final CantonProperties cantonProperties;
     private final Web3jClientFactory web3jClientFactory;
     private final SolanaClientFactory solanaClientFactory;
-    private final CantonClientProvider cantonClientFactory;
+    private final CantonClientFactory cantonClientFactory;
     private final ChainConfigRepository chainConfigRepository;
 
     @Autowired
@@ -45,7 +45,7 @@ public class BlockchainConfig {
             CantonProperties cantonProperties,
             Web3jClientFactory web3jClientFactory,
             SolanaClientFactory solanaClientFactory,
-            @Nullable CantonClientProvider cantonClientFactory,
+            @Nullable CantonClientFactory cantonClientFactory,
             ChainConfigRepository chainConfigRepository) {
         this.evmProperties = evmProperties;
         this.solanaProperties = solanaProperties;
@@ -60,7 +60,7 @@ public class BlockchainConfig {
     public BlockchainClientRegistry blockchainClientRegistry() {
         Map<ChainDescriptor, Web3j>              evmClients    = new HashMap<>();
         Map<ChainDescriptor, RpcClient>          solanaClients = new HashMap<>();
-        Map<ChainDescriptor, CantonLedgerEndpoint> cantonClients = new HashMap<>();
+        Map<ChainDescriptor, CantonLedgerClient> cantonClients = new HashMap<>();
 
         if (evmProperties.getChains() != null) {
             evmProperties.getChains().forEach((chainName, networkMap) -> {
@@ -126,7 +126,7 @@ public class BlockchainConfig {
     }
 
     private void registerCantonClient(
-            Map<ChainDescriptor, CantonLedgerEndpoint> clients,
+            Map<ChainDescriptor, CantonLedgerClient> clients,
             CantonProperties.NetworkProps props,
             Chain chain, Network network) {
         if (props == null || !StringUtils.hasText(props.getLedgerApiUrl())) return;
@@ -135,7 +135,7 @@ public class BlockchainConfig {
             clients.put(descriptor, cantonClientFactory.createClient(
                     props.getLedgerApiUrl(),
                     props.getSynchronizerId(),
-                    props.getApplicationId(),
+                    props.getUserId(),
                     props.getAuthToken()));
             log.info("Registered Canton client for {}", descriptor);
         } catch (Exception e) {

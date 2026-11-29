@@ -187,7 +187,7 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX reguliert
             ERC-4626 — tokenised vault: ERC-4626 — tokenisierter Vault
             ERC-7540 — async vault: ERC-7540 — asynchroner Vault
-            DAML Finance bonds: DAML-Finance-Anleihen
+            Canton bonds (Daml): Canton-Anleihen (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Vertrauliche Token (Zama fhEVM)
             Supported blockchains: Unterstützte Blockchains
@@ -325,7 +325,7 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX réglementé
             ERC-4626 — tokenised vault: ERC-4626 — coffre tokenisé
             ERC-7540 — async vault: ERC-7540 — coffre asynchrone
-            DAML Finance bonds: Obligations DAML Finance
+            Canton bonds (Daml): Obligations Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Jetons confidentiels (Zama fhEVM)
             Supported blockchains: Blockchains prises en charge
@@ -463,7 +463,7 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX regolamentato
             ERC-4626 — tokenised vault: ERC-4626 — vault tokenizzato
             ERC-7540 — async vault: ERC-7540 — vault asincrono
-            DAML Finance bonds: Obbligazioni DAML Finance
+            Canton bonds (Daml): Obbligazioni Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Token riservati (Zama fhEVM)
             Supported blockchains: Blockchain supportate
@@ -601,7 +601,7 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX regulado
             ERC-4626 — tokenised vault: ERC-4626 — bóveda tokenizada
             ERC-7540 — async vault: ERC-7540 — bóveda asíncrona
-            DAML Finance bonds: Bonos DAML Finance
+            Canton bonds (Daml): Bonos Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Tokens confidenciales (Zama fhEVM)
             Supported blockchains: Blockchains admitidas
@@ -845,7 +845,7 @@ nav:
       - ERC-3643 — T-REX regulated: token-standards/erc3643.md
       - ERC-4626 — tokenised vault: token-standards/erc4626.md
       - ERC-7540 — async vault: token-standards/erc7540.md
-      - DAML Finance bonds: token-standards/canton-daml.md
+      - Canton bonds (Daml): token-standards/canton-daml.md
       - Solana SPL-2022: token-standards/spl-2022.md
       - Confidential tokens (Zama fhEVM): token-standards/confidential.md
     - Supported blockchains:

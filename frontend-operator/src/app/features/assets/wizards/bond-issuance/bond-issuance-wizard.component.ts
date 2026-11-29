@@ -693,7 +693,7 @@ export class BondIssuanceWizardComponent {
   stdDesc(std: TokenStandard): string {
     const map: Record<string, string> = {
       ERC3525: 'Semi-fungible on EVM — slot+value, ideal for bond tranches',
-      DAML_BOND_FIXED: 'Fixed-rate on Canton via DAML Finance',
+      DAML_BOND_FIXED: 'Fixed-rate on Canton (Registerwerk Daml bond with CIP-0056 positions)',
       DAML_BOND_FLOATING: 'Floating-rate on Canton, FRN with rate-fixing',
       DAML_BOND_ZERO: 'Zero-coupon on Canton, single maturity payment',
       SPL_2022_BOND: 'Interest-bearing on Solana with regulatory controls',

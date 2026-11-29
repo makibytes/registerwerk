@@ -10,6 +10,9 @@ import de.makibytes.registerwerk.wallet.events.WalletDeletedEvent;
 import de.makibytes.registerwerk.wallet.events.WalletKekRotatedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
+import de.makibytes.registerwerk.wallet.api.CantonParties;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet.WalletType;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
@@ -54,6 +57,8 @@ public class WalletService implements WalletManagement {
     private final ApplicationEventPublisher eventPublisher;
     private final WalletUsagePort          usagePort;
     private final StarknetAccountKeys      starknetKeys;
+    private final CantonParties            cantonParties;
+    private final ChainConfigRepository    chainConfigRepository;
 
     public WalletService(
             OperatorWalletRepository walletRepository,
@@ -64,7 +69,11 @@ public class WalletService implements WalletManagement {
             KmsSignerService kmsSignerService,
             ApplicationEventPublisher eventPublisher,
             WalletUsagePort usagePort,
-            StarknetAccountKeys starknetKeys) {
+            StarknetAccountKeys starknetKeys,
+            CantonParties cantonParties,
+            ChainConfigRepository chainConfigRepository) {
+        this.cantonParties      = cantonParties;
+        this.chainConfigRepository = chainConfigRepository;
         this.starknetKeys       = starknetKeys;
         this.usagePort          = usagePort;
         this.walletRepository   = walletRepository;
@@ -250,6 +259,58 @@ public class WalletService implements WalletManagement {
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         log.info("Attached KMS key as wallet '{}': address={}", name, saved.getAddress());
         return saved;
+    }
+
+    // ── Canton ────────────────────────────────────────────────────────────────
+
+    /**
+     * Registers a Canton party as an operator wallet. Without {@code partyId} a new party is allocated on the
+     * chain's participant; a given one must already be hosted there, so a wallet can never name a party the
+     * participant cannot sign for.
+     */
+    public OperatorWallet registerCantonParty(String name, UUID chainConfigId, String partyId,
+                                              UUID actorId, String actorRole) {
+        requireUniqueName(name);
+        ChainConfig chain = cantonChain(chainConfigId);
+        boolean allocate = partyId == null || partyId.isBlank();
+        String party = allocate ? cantonParties.allocate(chain.getId(), partyHint(name)) : partyId.strip();
+        if (!allocate && !cantonParties.isHosted(chain.getId(), party)) {
+            throw new IllegalArgumentException("The participant of chain '" + chain.getIdentifier()
+                    + "' does not host the party " + party);
+        }
+        OperatorWallet wallet = new OperatorWallet();
+        wallet.setName(name);
+        wallet.setType(WalletType.CANTON);
+        wallet.setAddress(party);
+        wallet.setCustodyType(OperatorWallet.CustodyType.PARTICIPANT);
+        wallet.setKeyReference(chain.getIdentifier());
+        wallet.setCreatedBy(actorId);
+        OperatorWallet saved = walletRepository.save(wallet);
+        defaultService.bootstrapDefaultIfFirstWalletEver(saved);
+        eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
+        log.info("Registered Canton party {} as wallet '{}' on {}", party, name, chain.getIdentifier());
+        return saved;
+    }
+
+    private ChainConfig cantonChain(UUID chainConfigId) {
+        List<ChainConfig> enabled =
+                chainConfigRepository.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.CANTON);
+        if (chainConfigId != null) {
+            return enabled.stream().filter(c -> c.getId().equals(chainConfigId)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "No enabled Canton chain with id " + chainConfigId));
+        }
+        if (enabled.size() != 1) {
+            throw new IllegalArgumentException("Choose the Canton chain: " + enabled.size() + " are enabled "
+                    + enabled.stream().map(ChainConfig::getIdentifier).toList());
+        }
+        return enabled.getFirst();
+    }
+
+    /** Canton party id hints allow letters, digits, {@code :-_} and spaces. */
+    private static String partyHint(String name) {
+        String hint = name.replaceAll("[^A-Za-z0-9_-]+", "-");
+        return hint.substring(0, Math.min(hint.length(), 100));
     }
 
     // ── Export ────────────────────────────────────────────────────────────────

@@ -1,0 +1,334 @@
+-- | The registry through the CIP-0056 interfaces: what moves units, and what must not.
+module Registerwerk.Registry.Test.RegistryTest where
+
+import Daml.Script
+import DA.Assert ((===))
+import DA.Foldable (forA_)
+import DA.Time (hours, minutes, addRelTime, subTime)
+import DA.TextMap qualified as TextMap
+
+import Splice.Api.Token.MetadataV1
+import Splice.Api.Token.HoldingV1 qualified as HoldingV1
+import Splice.Api.Token.TransferInstructionV1 qualified as TransferV1
+import Splice.Api.Token.AllocationV1 qualified as AllocationV1
+import Splice.Api.Token.AllocationInstructionV1 qualified as AllocationInstructionV1
+
+import Registerwerk.Registry.Eligibility
+import Registerwerk.Registry.Holding
+import Registerwerk.Registry.Rules
+
+-- * Fixture
+
+data Env = Env with
+  registry : Party
+  alice : Party
+  bob : Party
+  mallory : Party
+  instrument : HoldingV1.InstrumentId
+  rules : ContractId InstrumentRules
+  bobEligible : ContractId HolderEligibility
+
+setup : Script Env
+setup = do
+  registry <- allocateParty "Registry"
+  alice <- allocateParty "Alice"
+  bob <- allocateParty "Bob"
+  mallory <- allocateParty "Mallory"
+  let instrument = HoldingV1.InstrumentId with admin = registry; id = "11111111-1111-1111-1111-111111111111"
+  rules <- submit registry do
+    createCmd InstrumentRules with instrumentId = instrument; name = "Test share"; paused = False
+  bobEligible <- submit registry do
+    createCmd HolderEligibility with instrumentId = instrument; holder = bob
+  pure Env with ..
+
+mint : Env -> Party -> Decimal -> Script (ContractId RegisteredHolding)
+mint env owner amount =
+  submit env.registry do exerciseCmd env.rules InstrumentRules_Mint with owner; amount
+
+-- | Units a party owns, as (free, locked).
+position : Env -> Party -> Script (Decimal, Decimal)
+position env party = do
+  holdings <- query @RegisteredHolding env.registry
+  let own = [h | (_, h) <- holdings, h.owner == party, h.instrumentId == env.instrument]
+  pure (sum [h.amount | h <- own, isNone h.lock], sum [h.amount | h <- own, not (isNone h.lock)])
+
+choiceArgs : ContractId InstrumentRules -> Optional (ContractId HolderEligibility) -> ExtraArgs
+choiceArgs rules eligibility = ExtraArgs with
+  context = ChoiceContext with
+    values = TextMap.fromList
+      ( (rulesContextKey, AV_ContractId (coerceContractId rules))
+      :: case eligibility of
+           Some cid -> [(eligibilityContextKey, AV_ContractId (coerceContractId cid))]
+           None -> [] )
+  meta = emptyMetadata
+
+transferOf : Env -> Party -> Party -> Decimal -> [ContractId HoldingV1.Holding] -> Script TransferV1.Transfer
+transferOf env sender receiver amount inputHoldingCids = do
+  now <- getTime
+  pure TransferV1.Transfer with
+    sender
+    receiver
+    amount
+    instrumentId = env.instrument
+    requestedAt = addRelTime now (minutes (-1))
+    executeBefore = addRelTime now (hours 1)
+    inputHoldingCids
+    meta = emptyMetadata
+
+transferCmd env transfer eligibility =
+  exerciseCmd (toInterfaceContractId @TransferV1.TransferFactory env.rules) TransferV1.TransferFactory_Transfer with
+    expectedAdmin = env.registry
+    transfer
+    extraArgs = choiceArgs env.rules eligibility
+
+-- | A holder submits with the registry's contracts disclosed (modelled as readAs).
+as : Env -> Party -> SubmitOptions
+as env party = actAs party <> readAs env.registry
+
+inputs : [ContractId RegisteredHolding] -> [ContractId HoldingV1.Holding]
+inputs = map toInterfaceContractId
+
+pendingInstruction : TransferV1.TransferInstructionResult -> Script (ContractId TransferV1.TransferInstruction)
+pendingInstruction result = case result.output of
+  TransferV1.TransferInstructionResult_Pending cid -> pure cid
+  _ -> abort "expected a pending transfer"
+
+acceptCmd instruction extraArgs =
+  exerciseCmd instruction TransferV1.TransferInstruction_Accept with extraArgs
+
+noContext : ExtraArgs
+noContext = ExtraArgs with context = emptyChoiceContext; meta = emptyMetadata
+
+-- * Transfers
+
+-- | Offer and accept: the amount is locked while pending, the change stays with the sender.
+transferIsOfferedAndAccepted : Script ()
+transferIsOfferedAndAccepted = script do
+  env <- setup
+  h <- mint env env.alice 100.0
+  t <- transferOf env env.alice env.bob 40.0 (inputs [h])
+  result <- submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  position env env.alice >>= (=== (60.0, 40.0))
+  instruction <- pendingInstruction result
+  submit (as env env.bob) do acceptCmd instruction (choiceArgs env.rules (Some env.bobEligible))
+  position env env.alice >>= (=== (60.0, 0.0))
+  position env env.bob >>= (=== (40.0, 0.0))
+
+-- | A transfer to oneself merges holdings and needs neither eligibility nor acceptance.
+selfTransferMerges : Script ()
+selfTransferMerges = script do
+  env <- setup
+  h1 <- mint env env.alice 30.0
+  h2 <- mint env env.alice 12.0
+  t <- transferOf env env.alice env.alice 42.0 (inputs [h1, h2])
+  submit (as env env.alice) do transferCmd env t None
+  holdings <- query @RegisteredHolding env.alice
+  [h.amount | (_, h) <- holdings] === [42.0]
+
+rejectAndWithdrawReturnTheUnits : Script ()
+rejectAndWithdrawReturnTheUnits = script do
+  env <- setup
+  h <- mint env env.alice 10.0
+  t <- transferOf env env.alice env.bob 10.0 (inputs [h])
+  first <- submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  rejected <- pendingInstruction first
+  submitMustFail (as env env.mallory) do
+    exerciseCmd rejected TransferV1.TransferInstruction_Reject with extraArgs = noContext
+  submit (as env env.bob) do
+    exerciseCmd rejected TransferV1.TransferInstruction_Reject with extraArgs = noContext
+  position env env.alice >>= (=== (10.0, 0.0))
+  [(again, _)] <- query @RegisteredHolding env.alice
+  t2 <- transferOf env env.alice env.bob 10.0 (inputs [again])
+  second <- submit (as env env.alice) do transferCmd env t2 (Some env.bobEligible)
+  withdrawn <- pendingInstruction second
+  submit (as env env.alice) do
+    exerciseCmd withdrawn TransferV1.TransferInstruction_Withdraw with extraArgs = noContext
+  position env env.alice >>= (=== (10.0, 0.0))
+  position env env.bob >>= (=== (0.0, 0.0))
+
+-- * What must not move units
+
+-- | Anybody can write a template that claims to be a holding of this instrument.
+template CounterfeitHolding with
+    owner : Party
+    instrumentId : HoldingV1.InstrumentId
+    amount : Decimal
+  where
+    signatory owner
+
+    interface instance HoldingV1.Holding for CounterfeitHolding where
+      view = HoldingV1.HoldingView with owner, instrumentId, amount, lock = None, meta = emptyMetadata
+
+counterfeitHoldingIsRefused : Script ()
+counterfeitHoldingIsRefused = script do
+  env <- setup
+  fake <- submit env.mallory do
+    createCmd CounterfeitHolding with owner = env.mallory; instrumentId = env.instrument; amount = 1000000.0
+  let fakeInput = toInterfaceContractId @HoldingV1.Holding fake
+  -- As a transfer to another holder and as a self-transfer (which would mint a genuine holding).
+  offered <- transferOf env env.mallory env.bob 1000.0 [fakeInput]
+  submitMustFail (as env env.mallory) do transferCmd env offered (Some env.bobEligible)
+  toSelf <- transferOf env env.mallory env.mallory 1000.0 [fakeInput]
+  submitMustFail (as env env.mallory) do transferCmd env toSelf None
+  position env env.mallory >>= (=== (0.0, 0.0))
+
+somebodyElsesHoldingIsRefused : Script ()
+somebodyElsesHoldingIsRefused = script do
+  env <- setup
+  h <- mint env env.alice 100.0
+  t <- transferOf env env.mallory env.bob 100.0 (inputs [h])
+  submitMustFail (as env env.mallory) do transferCmd env t (Some env.bobEligible)
+
+invalidAmountsAreRefused : Script ()
+invalidAmountsAreRefused = script do
+  env <- setup
+  submitMustFail env.registry do exerciseCmd env.rules InstrumentRules_Mint with owner = env.alice; amount = 1.5
+  submitMustFail env.registry do exerciseCmd env.rules InstrumentRules_Mint with owner = env.alice; amount = 0.0
+  h <- mint env env.alice 10.0
+  forA_ [0.0, 0.5, 11.0] \amount -> do
+    t <- transferOf env env.alice env.bob amount (inputs [h])
+    submitMustFail (as env env.alice) do transferCmd env t (Some env.bobEligible)
+
+holdersCannotActAsTheRegistry : Script ()
+holdersCannotActAsTheRegistry = script do
+  env <- setup
+  h <- mint env env.alice 10.0
+  submitMustFail (as env env.alice) do
+    exerciseCmd env.rules InstrumentRules_Mint with owner = env.alice; amount = 10.0
+  submitMustFail (as env env.alice) do
+    exerciseCmd h RegisteredHolding_ForceTransfer with receiver = env.mallory; transferAmount = 1.0; reason = "x"
+  submitMustFail (as env env.alice) do exerciseCmd h RegisteredHolding_Freeze with reason = "x"
+  submitMustFail (as env env.alice) do exerciseCmd env.rules InstrumentRules_SetPaused with pause = True
+
+-- | Only an eligible receiver, checked again at acceptance, against its own eligibility.
+receiverMustStayEligible : Script ()
+receiverMustStayEligible = script do
+  env <- setup
+  h <- mint env env.alice 10.0
+  toMallory <- transferOf env env.alice env.mallory 10.0 (inputs [h])
+  submitMustFail (as env env.alice) do transferCmd env toMallory None
+  submitMustFail (as env env.alice) do transferCmd env toMallory (Some env.bobEligible)
+  t <- transferOf env env.alice env.bob 10.0 (inputs [h])
+  result <- submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  instruction <- pendingInstruction result
+  submit env.registry do archiveCmd env.bobEligible
+  submitMustFail (as env env.bob) do acceptCmd instruction (choiceArgs env.rules (Some env.bobEligible))
+
+expiredTransferCannotBeAccepted : Script ()
+expiredTransferCannotBeAccepted = script do
+  env <- setup
+  h <- mint env env.alice 10.0
+  t <- transferOf env env.alice env.bob 10.0 (inputs [h])
+  result <- submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  instruction <- pendingInstruction result
+  passTime (hours 2)
+  submitMustFail (as env env.bob) do acceptCmd instruction (choiceArgs env.rules (Some env.bobEligible))
+
+pauseStopsHolderMovements : Script ()
+pauseStopsHolderMovements = script do
+  env <- setup
+  h <- mint env env.alice 20.0
+  t <- transferOf env env.alice env.bob 5.0 (inputs [h])
+  result <- submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  instruction <- pendingInstruction result
+  paused <- submit env.registry do exerciseCmd env.rules InstrumentRules_SetPaused with pause = True
+  -- Neither with the replaced rules nor with the paused ones.
+  submitMustFail (as env env.bob) do acceptCmd instruction (choiceArgs env.rules (Some env.bobEligible))
+  submitMustFail (as env env.bob) do acceptCmd instruction (choiceArgs paused (Some env.bobEligible))
+  [(change, _)] <- queryFilter @RegisteredHolding env.alice (\c -> isNone c.lock)
+  t2 <- transferOf env env.alice env.alice 15.0 (inputs [change])
+  submitMustFail (as env env.alice) do transferCmd (env with rules = paused) t2 None
+  -- The registry keeps working while paused.
+  submit env.registry do exerciseCmd paused InstrumentRules_Mint with owner = env.alice; amount = 1.0
+  resumed <- submit env.registry do exerciseCmd paused InstrumentRules_SetPaused with pause = False
+  submit (as env env.bob) do acceptCmd instruction (choiceArgs resumed (Some env.bobEligible))
+  position env env.bob >>= (=== (5.0, 0.0))
+
+-- * Registry corrections
+
+frozenUnitsMoveOnlyByTheRegistry : Script ()
+frozenUnitsMoveOnlyByTheRegistry = script do
+  env <- setup
+  h <- mint env env.alice 100.0
+  frozen <- submit env.registry do exerciseCmd h RegisteredHolding_Freeze with reason = "Sperrvermerk"
+  t <- transferOf env env.alice env.alice 100.0 (inputs [frozen])
+  submitMustFail (as env env.alice) do transferCmd env t None
+  (_, remainder) <- submit env.registry do
+    exerciseCmd frozen RegisteredHolding_ForceTransfer with
+      receiver = env.bob; transferAmount = 30.0; reason = "court order"
+  position env env.bob >>= (=== (30.0, 0.0))
+  position env env.alice >>= (=== (0.0, 70.0))
+  burnt <- case remainder of
+    Some cid -> submit env.registry do
+      exerciseCmd cid RegisteredHolding_Burn with burnAmount = 20.0; reason = "cancellation"
+    None -> abort "expected a frozen remainder"
+  position env env.alice >>= (=== (0.0, 50.0))
+  free <- case burnt of
+    Some cid -> submit env.registry do exerciseCmd cid RegisteredHolding_Unfreeze
+    None -> abort "expected a frozen remainder"
+  submitMustFail env.registry do exerciseCmd free RegisteredHolding_Unfreeze
+  submitMustFail env.registry do
+    exerciseCmd free RegisteredHolding_Burn with burnAmount = 51.0; reason = "too much"
+  none <- submit env.registry do
+    exerciseCmd free RegisteredHolding_Burn with burnAmount = 50.0; reason = "redeemed"
+  none === None
+  position env env.alice >>= (=== (0.0, 0.0))
+
+pendingUnitsMustBeReleasedFirst : Script ()
+pendingUnitsMustBeReleasedFirst = script do
+  env <- setup
+  h <- mint env env.alice 10.0
+  t <- transferOf env env.alice env.bob 10.0 (inputs [h])
+  submit (as env env.alice) do transferCmd env t (Some env.bobEligible)
+  [(locked, _)] <- query @RegisteredHolding env.registry
+  submitMustFail env.registry do exerciseCmd locked RegisteredHolding_Freeze with reason = "x"
+  submitMustFail env.registry do
+    exerciseCmd locked RegisteredHolding_Burn with burnAmount = 10.0; reason = "x"
+  submitMustFail env.registry do
+    exerciseCmd locked RegisteredHolding_ForceTransfer with receiver = env.bob; transferAmount = 1.0; reason = "x"
+  [(offer, _)] <- query @RegisteredTransferOffer env.registry
+  released <- submit env.registry do exerciseCmd offer RegisteredTransferOffer_Cancel
+  submit env.registry do exerciseCmd released RegisteredHolding_Freeze with reason = "x"
+  position env env.alice >>= (=== (0.0, 10.0))
+
+-- * Allocation (delivery versus payment)
+
+allocationSettlesOnlyWithAllThreeParties : Script ()
+allocationSettlesOnlyWithAllThreeParties = script do
+  env <- setup
+  venue <- allocateParty "Venue"
+  h <- mint env env.alice 25.0
+  now <- getTime
+  let specification = AllocationV1.AllocationSpecification with
+        settlement = AllocationV1.SettlementInfo with
+          executor = venue
+          settlementRef = AllocationV1.Reference with id = "trade-1"; cid = None
+          requestedAt = addRelTime now (minutes (-1))
+          allocateBefore = addRelTime now (hours 1)
+          settleBefore = addRelTime now (hours 2)
+          meta = emptyMetadata
+        transferLegId = "securities"
+        transferLeg = AllocationV1.TransferLeg with
+          sender = env.alice
+          receiver = env.bob
+          amount = 25.0
+          instrumentId = env.instrument
+          meta = emptyMetadata
+  result <- submit (as env env.alice) do
+    exerciseCmd (toInterfaceContractId @AllocationInstructionV1.AllocationFactory env.rules)
+      AllocationInstructionV1.AllocationFactory_Allocate with
+        expectedAdmin = env.registry
+        allocation = specification
+        requestedAt = addRelTime now (minutes (-1))
+        inputHoldingCids = inputs [h]
+        extraArgs = choiceArgs env.rules (Some env.bobEligible)
+  allocation <- case result.output of
+    AllocationInstructionV1.AllocationInstructionResult_Completed cid -> pure cid
+    _ -> abort "expected a completed allocation"
+  position env env.alice >>= (=== (0.0, 25.0))
+  let execute = exerciseCmd allocation AllocationV1.Allocation_ExecuteTransfer with
+        extraArgs = choiceArgs env.rules (Some env.bobEligible)
+  submitMustFail (actAs venue <> readAs env.registry) do execute
+  submit (actAs [venue, env.alice, env.bob] <> readAs env.registry) do execute
+  position env env.bob >>= (=== (25.0, 0.0))
+  position env env.alice >>= (=== (0.0, 0.0))

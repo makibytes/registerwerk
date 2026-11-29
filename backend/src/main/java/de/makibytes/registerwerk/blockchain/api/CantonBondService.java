@@ -4,40 +4,29 @@ import com.daml.ledger.javaapi.data.Bool;
 import com.daml.ledger.javaapi.data.CreateCommand;
 import com.daml.ledger.javaapi.data.DamlEnum;
 import com.daml.ledger.javaapi.data.DamlList;
-import com.daml.ledger.javaapi.data.DamlRecord;
 import com.daml.ledger.javaapi.data.Date;
+import com.daml.ledger.javaapi.data.DamlRecord;
 import com.daml.ledger.javaapi.data.ExerciseCommand;
 import com.daml.ledger.javaapi.data.Identifier;
 import com.daml.ledger.javaapi.data.Numeric;
 import com.daml.ledger.javaapi.data.Party;
 import com.daml.ledger.javaapi.data.Text;
 import com.daml.ledger.javaapi.data.Value;
-import de.makibytes.registerwerk.deployment.api.AssetBondTerms;
-import de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository;
-import de.makibytes.registerwerk.deployment.api.AssetDeployment;
-import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
-import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
-import de.makibytes.registerwerk.deployment.api.BondStatus;
-import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.blockchain.events.CantonBondCalledEvent;
-import de.makibytes.registerwerk.blockchain.events.CantonBondContractIdRepairedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonBondCreatedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonBondRedeemedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonCouponPaidEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonFloatingRateFixedEvent;
-import de.makibytes.registerwerk.chain.api.Chain;
-import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
-import de.makibytes.registerwerk.chain.api.ChainConfig;
-import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.chain.api.Network;
+import de.makibytes.registerwerk.deployment.api.AssetBondTerms;
+import de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository;
+import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
+import de.makibytes.registerwerk.deployment.api.BondStatus;
+import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
-import de.makibytes.registerwerk.wallet.api.WalletSigner;
-import de.makibytes.registerwerk.wallet.api.WalletStorage.CantonContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -46,63 +35,39 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import de.makibytes.registerwerk.finality.api.ChainSubmissionExecutor;
 
 /**
- * Handles Canton bond instrument lifecycle operations using Registerwerk DAML templates
- * (Registerwerk.Bond.FixedRateBond, FloatingRateBond, ZeroCouponBond).
+ * Registerwerk's Daml bond lifecycle on Canton ({@code daml/daml/Registerwerk/Bond}). Creating a bond also
+ * creates its instrument's registry rules, so bond positions are CIP-0056 holdings that
+ * {@link CantonTokenService} issues, corrects and cancels. The bond contract records terms and lifecycle;
+ * it moves neither cash nor holdings.
  *
- * <p>This class is <b>excluded from the default Maven compiler configuration</b> and only
- * compiled when the {@code canton} profile is active ({@code -Pcanton}).
- * Without that profile, {@link CantonBondDisabledStub} is registered instead.
- *
- * <p>DAML templates are defined in {@code daml/daml/Registerwerk/Bond/}. The encoding below is
- * written by hand: when a template's arguments change, change the encoder with them (the
- * profile tests in {@code CantonProfile*} pin the argument layout).
- *
- * <p>Commands use package-name addressing and encode the nested {@code EwpgBondTerms}, enum,
- * list, and date values exactly as declared by the DAML templates. Keeping this hand-written
- * encoder small is intentional; its output is covered by profile-specific unit tests and can
- * later be replaced mechanically by Daml Java code generation.
+ * <p>The templates are encoded by hand: when their arguments change, change this encoder with them
+ * ({@code CantonBondEncodingTest} pins the layout, {@code CantonSandboxIT} runs it on a participant).
+ * Every non-terminal choice replaces the contract, so the live contract is looked up on the ledger before
+ * each choice.
  */
 @Service
 public class CantonBondService implements CantonBondOperations {
 
     private static final Logger log = LoggerFactory.getLogger(CantonBondService.class);
 
-    /** Ledger API 3.4+ package-name reference (package hashes are no longer accepted). */
-    private static final String BOND_PACKAGE = "#registerwerk-canton";
+    /** Package-name reference (Ledger API 3.4+ accepts no package hashes). */
+    private static final String BOND_PACKAGE = "#" + CantonRegistryModel.PACKAGE_NAME;
 
-    private final BlockchainClientRegistry registry;
-    private final AssetDeploymentRepository assetDeploymentRepository;
+    private final CantonLedgerAccess ledger;
     private final AssetLookupPort assetLookupPort;
     private final AssetBondTermsRepository bondTermsRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final ChainConfigRepository chainConfigRepository;
-    private final WalletSigner walletSigner;
-    private final ChainSubmissionExecutor submissions;
 
-    public CantonBondService(
-            BlockchainClientRegistry registry,
-            AssetDeploymentRepository assetDeploymentRepository,
-            AssetLookupPort assetLookupPort,
-            AssetBondTermsRepository bondTermsRepository,
-            ApplicationEventPublisher eventPublisher,
-            ChainConfigRepository chainConfigRepository,
-            WalletSigner walletSigner,
-            ChainSubmissionExecutor submissions) {
-        this.registry                 = registry;
-        this.assetDeploymentRepository = assetDeploymentRepository;
-        this.assetLookupPort          = assetLookupPort;
-        this.bondTermsRepository      = bondTermsRepository;
-        this.eventPublisher            = eventPublisher;
-        this.chainConfigRepository    = chainConfigRepository;
-        this.walletSigner             = walletSigner;
-        this.submissions              = submissions;
+    CantonBondService(CantonLedgerAccess ledger, AssetLookupPort assetLookupPort,
+                      AssetBondTermsRepository bondTermsRepository, ApplicationEventPublisher eventPublisher) {
+        this.ledger = ledger;
+        this.assetLookupPort = assetLookupPort;
+        this.bondTermsRepository = bondTermsRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     // ── Bond instrument creation ──────────────────────────────────────────────
@@ -111,74 +76,55 @@ public class CantonBondService implements CantonBondOperations {
     public CompletableFuture<TokenDeploymentResult> createFixedBond(
             UUID assetId, Network network, String issuerPartyId, BondCreationTerms terms,
             UUID actorId, String actorRole) {
-        return submitOnNetwork(network, chain -> {
-            log.info("Creating DAML FixedRateBond: assetId={} network={}", assetId, network);
-            AssetBondTerms bt = requireBondTerms(assetId, terms);
-            CantonLedgerClient client = resolveClient(network);
-
-            DamlRecord createArgs = bondRecord(assetId, issuerPartyId, bt,
-                    f("couponRate", new Numeric(bt.getCouponRate() != null ? bt.getCouponRate() : BigDecimal.ZERO)));
-
-            Identifier template = id("FixedRateBond");
-            CantonLedgerClient.CommittedContract committed = client.submitAndWaitForCreatedContract(
-                    issuerPartyId, List.of(new CreateCommand(template, createArgs)), template);
-            String updateId = committed.updateId();
-
-            eventPublisher.publishEvent(new CantonBondCreatedEvent(null, actorId, actorRole, "FIXED",
-                    Map.of("assetId", assetId.toString(), "network", network.name(), "updateId", updateId)));
-            log.info("FixedRateBond created: assetId={} updateId={}", assetId, updateId);
-            return new TokenDeploymentResult(updateId, committed.contractId());
-        });
+        return create("FixedRateBond", "FIXED", assetId, network, issuerPartyId, terms, actorId, actorRole,
+                bt -> new DamlRecord.Field[] {
+                        f("couponRate", new Numeric(bt.getCouponRate() != null ? bt.getCouponRate() : BigDecimal.ZERO))});
     }
 
     @Override
     public CompletableFuture<TokenDeploymentResult> createFloatingBond(
             UUID assetId, Network network, String issuerPartyId, BondCreationTerms terms,
             UUID actorId, String actorRole) {
-        return submitOnNetwork(network, chain -> {
-            log.info("Creating DAML FloatingRateBond: assetId={}", assetId);
-            AssetBondTerms bt = requireBondTerms(assetId, terms);
-            CantonLedgerClient client = resolveClient(network);
-
-            DamlRecord createArgs = bondRecord(assetId, issuerPartyId, bt,
-                    f("referenceRate", new Text(bt.getReferenceRate() != null ? bt.getReferenceRate() : "")),
-                    f("spread",        new Numeric(bt.getSpread() != null ? bt.getSpread() : BigDecimal.ZERO)),
-                    f("latestFixedRate", com.daml.ledger.javaapi.data.DamlOptional.EMPTY));
-
-            Identifier template = id("FloatingRateBond");
-            CantonLedgerClient.CommittedContract committed = client.submitAndWaitForCreatedContract(
-                    issuerPartyId, List.of(new CreateCommand(template, createArgs)), template);
-            String updateId = committed.updateId();
-
-            eventPublisher.publishEvent(new CantonBondCreatedEvent(null, actorId, actorRole, "FLOATING",
-                    Map.of("assetId", assetId.toString(), "updateId", updateId)));
-            return new TokenDeploymentResult(updateId, committed.contractId());
-        });
+        return create("FloatingRateBond", "FLOATING", assetId, network, issuerPartyId, terms, actorId, actorRole,
+                bt -> new DamlRecord.Field[] {
+                        f("referenceRate", new Text(bt.getReferenceRate() != null ? bt.getReferenceRate() : "")),
+                        f("spread", new Numeric(bt.getSpread() != null ? bt.getSpread() : BigDecimal.ZERO)),
+                        f("latestFixedRate", com.daml.ledger.javaapi.data.DamlOptional.EMPTY)});
     }
 
     @Override
     public CompletableFuture<TokenDeploymentResult> createZeroBond(
             UUID assetId, Network network, String issuerPartyId, BondCreationTerms terms,
             UUID actorId, String actorRole) {
-        return submitOnNetwork(network, chain -> {
-            log.info("Creating DAML ZeroCouponBond: assetId={}", assetId);
-            AssetBondTerms bt = requireBondTerms(assetId, terms);
-            CantonLedgerClient client = resolveClient(network);
+        // Falls back to 100% of face value only when issuePrice is unset: a discount-priced zero-coupon
+        // bond must be recorded at its real issue price, which is the investor's whole return.
+        return create("ZeroCouponBond", "ZERO_COUPON", assetId, network, issuerPartyId, terms, actorId, actorRole,
+                bt -> new DamlRecord.Field[] {
+                        f("issuePrice", new Numeric(bt.getIssuePrice() != null ? bt.getIssuePrice() : BigDecimal.ONE))});
+    }
 
-            // Falls back to BigDecimal.ONE (100% of face value) only when issuePrice is unset —
-            // a genuine discount-priced zero-coupon bond, the entire point of the instrument,
-            // must be recorded at its real issue price.
-            DamlRecord createArgs = bondRecord(assetId, issuerPartyId, bt,
-                    f("issuePrice", new Numeric(bt.getIssuePrice() != null ? bt.getIssuePrice() : BigDecimal.ONE)));
-
-            Identifier template = id("ZeroCouponBond");
-            CantonLedgerClient.CommittedContract committed = client.submitAndWaitForCreatedContract(
-                    issuerPartyId, List.of(new CreateCommand(template, createArgs)), template);
-            String updateId = committed.updateId();
-
-            eventPublisher.publishEvent(new CantonBondCreatedEvent(null, actorId, actorRole, "ZERO_COUPON",
-                    Map.of("assetId", assetId.toString(), "updateId", updateId)));
-            return new TokenDeploymentResult(updateId, committed.contractId());
+    private CompletableFuture<TokenDeploymentResult> create(
+            String entity, String kind, UUID assetId, Network network, String issuerPartyId,
+            BondCreationTerms override, UUID actorId, String actorRole,
+            java.util.function.Function<AssetBondTerms, DamlRecord.Field[]> couponFields) {
+        String name = assetLookupPort.findById(assetId)
+                .orElseThrow(() -> new EntityNotFoundException("Asset", assetId)).name();
+        return ledger.onNewInstrument(network, target -> {
+            AssetBondTerms terms = requireBondTerms(assetId, override);
+            CantonInstrument instrument = CantonInstrument.of(target.registryParty(), assetId);
+            CantonTokenService.requireNoRules(target, instrument);
+            // The issuer observes the record; without a party of its own, the registry stands in.
+            String issuer = issuerPartyId == null || issuerPartyId.isBlank()
+                    ? instrument.admin() : issuerPartyId.strip();
+            DamlRecord bond = bondRecord(assetId, instrument.admin(), issuer, terms, couponFields.apply(terms));
+            String updateId = target.client().submit(List.of(instrument.admin()), List.of(
+                    CantonRegistryModel.createRules(instrument, name),
+                    new CreateCommand(id(entity), bond))).getUpdateId();
+            eventPublisher.publishEvent(new CantonBondCreatedEvent(null, actorId, actorRole, kind,
+                    Map.of("assetId", assetId.toString(), "network", network.name(),
+                            "instrument", instrument.address(), "updateId", updateId)));
+            log.info("{} created: assetId={} updateId={}", entity, assetId, updateId);
+            return new TokenDeploymentResult(updateId, instrument.address());
         });
     }
 
@@ -187,20 +133,13 @@ public class CantonBondService implements CantonBondOperations {
     @Override
     public CompletableFuture<String> payCoupon(
             UUID deploymentId, Instant paymentDate, BigDecimal amountPerUnit, UUID actorId) {
-        return submitOnDeployment(deploymentId, dep -> {
-            CantonLedgerClient client = resolveClient(dep.getNetwork());
-            CantonContext ctx = resolveContext(dep);
-            log.info("CantonBond PayCoupon: deploymentId={} paymentDate={}", deploymentId, paymentDate);
-
-            DamlRecord args = rec(
-                    f("paymentDate",   date(paymentDate)),
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = exercise(target, "PayCoupon",
+                    f("paymentDate", date(paymentDate)),
                     f("amountPerUnit", new Numeric(amountPerUnit)),
-                    f("txRef",         new Text(deploymentId + "-coupon-" + paymentDate.getEpochSecond())));
-
-            String updateId = exerciseRecreating(dep, client, ctx, "PayCoupon", args);
-
-            LocalDate pd = LocalDate.ofInstant(paymentDate, ZoneOffset.UTC);
-            eventPublisher.publishEvent(new CantonCouponPaidEvent(deploymentId, actorId, pd, amountPerUnit, updateId));
+                    f("txRef", new Text(deploymentId + "-coupon-" + paymentDate.getEpochSecond())));
+            eventPublisher.publishEvent(new CantonCouponPaidEvent(deploymentId, actorId,
+                    LocalDate.ofInstant(paymentDate, ZoneOffset.UTC), amountPerUnit, updateId));
             return updateId;
         });
     }
@@ -208,16 +147,10 @@ public class CantonBondService implements CantonBondOperations {
     @Override
     public CompletableFuture<String> fixFloatingRate(
             UUID deploymentId, BigDecimal rate, Instant fixingDate, UUID actorId) {
-        return submitOnDeployment(deploymentId, dep -> {
-            CantonLedgerClient client = resolveClient(dep.getNetwork());
-            CantonContext ctx = resolveContext(dep);
-
-            DamlRecord args = rec(
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = exercise(target, "FixRate",
                     f("fixingDate", date(fixingDate)),
-                    f("rate",       new Numeric(rate)));
-
-            String updateId = exerciseRecreating(dep, client, ctx, "FixRate", args);
-
+                    f("rate", new Numeric(rate)));
             eventPublisher.publishEvent(new CantonFloatingRateFixedEvent(deploymentId, actorId, rate, fixingDate));
             return updateId;
         });
@@ -225,17 +158,9 @@ public class CantonBondService implements CantonBondOperations {
 
     @Override
     public CompletableFuture<String> redeem(UUID deploymentId, Instant maturityDate, UUID actorId) {
-        return submitOnDeployment(deploymentId, dep -> {
-            CantonLedgerClient client = resolveClient(dep.getNetwork());
-            CantonContext ctx = resolveContext(dep);
-
-            DamlRecord args = rec(f("redemptionDate", date(maturityDate)));
-            String updateId = exerciseTerminal(dep, client, ctx, "Redeem", args);
-
-            bondTermsRepository.findById(dep.getAssetId()).ifPresent(bt -> {
-                bt.setBondStatus(BondStatus.REDEEMED);
-                bondTermsRepository.save(bt);
-            });
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = exercise(target, "Redeem", f("redemptionDate", date(maturityDate)));
+            markEnded(target, BondStatus.REDEEMED);
             eventPublisher.publishEvent(new CantonBondRedeemedEvent(deploymentId, actorId, maturityDate));
             return updateId;
         });
@@ -244,224 +169,38 @@ public class CantonBondService implements CantonBondOperations {
     @Override
     public CompletableFuture<String> earlyCall(
             UUID deploymentId, Instant callDate, BigDecimal callPrice, UUID actorId) {
-        return submitOnDeployment(deploymentId, dep -> {
-            CantonLedgerClient client = resolveClient(dep.getNetwork());
-            CantonContext ctx = resolveContext(dep);
-
-            DamlRecord args = rec(
-                    f("callDate",  date(callDate)),
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = exercise(target, "EarlyCall",
+                    f("callDate", date(callDate)),
                     f("callPrice", new Numeric(callPrice)));
-
-            String updateId = exerciseTerminal(dep, client, ctx, "EarlyCall", args);
-
-            bondTermsRepository.findById(dep.getAssetId()).ifPresent(bt -> {
-                bt.setBondStatus(BondStatus.CALLED);
-                bondTermsRepository.save(bt);
-            });
+            markEnded(target, BondStatus.CALLED);
             eventPublisher.publishEvent(new CantonBondCalledEvent(deploymentId, actorId, callDate, callPrice));
             return updateId;
         });
     }
 
-    // ── Contract-id tracking ──────────────────────────────────────────────────
-
-    /**
-     * Exercises a consuming choice that archives the bond and recreates it ({@code PayCoupon},
-     * {@code FixRate}; also {@code SuspendInstrument}/{@code ResumeInstrument} once wired) and
-     * re-points the deployment at the successor contract. Every Daml choice is consuming by
-     * default, so without this the stored id went stale after the first coupon and every later
-     * coupon, redemption and call failed with CONTRACT_NOT_FOUND. The templates are deliberately
-     * left unchanged (making the choices nonconsuming would split package ids against live
-     * contracts); the backend follows the id instead.
-     */
-    private String exerciseRecreating(
-            AssetDeployment dep, CantonLedgerClient client, CantonContext ctx, String choice, DamlRecord args) {
-        Identifier template = bondTemplateId(dep);
-        CantonLedgerClient.CommittedContract committed = exerciseWithRepair(dep, client, ctx, template,
-                cid -> client.submitAndWaitForCreatedContract(
-                        ctx.partyId(), List.of(new ExerciseCommand(template, cid, choice, args)), template));
-        // If this save fails after the ledger commit, the next exercise self-heals via the ACS.
-        dep.setContractAddress(committed.contractId());
-        assetDeploymentRepository.save(dep);
-        return committed.updateId();
+    /** Exercises {@code choice} on the asset's live bond contract. */
+    private String exercise(CantonLedgerAccess.Deployed target, String choice, DamlRecord.Field... arguments) {
+        UUID assetId = target.deployment().getAssetId();
+        Identifier template = bondTemplateId(assetId);
+        String contractId = CantonLedgerAccess.exactlyOne(
+                target.client().activeContracts(target.instrument().admin(), template).stream()
+                        .filter(c -> c.arguments().getFieldsMap().get("assetId") instanceof Text text
+                                && assetId.toString().equals(text.getValue()))
+                        .toList(),
+                template.getEntityName() + " contracts of asset " + assetId).contractId();
+        return target.client().submit(List.of(target.instrument().admin()),
+                List.of(new ExerciseCommand(template, contractId, choice, rec(arguments)))).getUpdateId();
     }
 
-    /** Exercises a terminal choice ({@code Redeem}, {@code EarlyCall}) that archives the bond
-     *  without a successor; the stored id is kept and {@link BondStatus} records the end state. */
-    private String exerciseTerminal(
-            AssetDeployment dep, CantonLedgerClient client, CantonContext ctx, String choice, DamlRecord args) {
-        Identifier template = bondTemplateId(dep);
-        return exerciseWithRepair(dep, client, ctx, template, cid -> client.submitAndWait(
-                ctx.partyId(), List.of(new ExerciseCommand(template, cid, choice, args))));
-    }
-
-    /** Runs {@code exercise} on the stored id; on CONTRACT_NOT_FOUND resolves the live id from
-     *  the ACS once, persists it and retries once. Any other failure propagates unchanged. */
-    private <T> T exerciseWithRepair(
-            AssetDeployment dep, CantonLedgerClient client, CantonContext ctx, Identifier template,
-            Function<String, T> exercise) {
-        String stored = dep.getContractAddress();
-        try {
-            return exercise.apply(stored);
-        } catch (RuntimeException e) {
-            if (!isContractNotFound(e)) {
-                throw e;
-            }
-            log.warn("Canton bond contract {} not found for deploymentId={}; resolving the live contract from the ACS",
-                    stored, dep.getId());
-            Optional<String> live = repairContractId(dep, client, ctx.partyId(), template, "CONTRACT_NOT_FOUND");
-            if (live.isEmpty() || live.get().equals(stored)) {
-                throw e;
-            }
-            return exercise.apply(live.get());
-        }
-    }
-
-    /**
-     * Looks up the active contract for the deployment's asset and, if it differs from the stored
-     * id, persists it and records a {@link CantonBondContractIdRepairedEvent}.
-     *
-     * @return the live contract id, or empty when no active contract exists
-     */
-    private Optional<String> repairContractId(
-            AssetDeployment dep, CantonLedgerClient client, String party, Identifier template, String trigger) {
-        Optional<String> live = client.findActiveContract(party, template, dep.getAssetId().toString());
-        live.filter(cid -> !cid.equals(dep.getContractAddress())).ifPresent(cid -> {
-            String previous = dep.getContractAddress();
-            dep.setContractAddress(cid);
-            assetDeploymentRepository.save(dep);
-            eventPublisher.publishEvent(new CantonBondContractIdRepairedEvent(dep.getId(), previous, cid, trigger));
-            log.warn("Repaired Canton bond contract id: deploymentId={} {} -> {} (trigger={})",
-                    dep.getId(), previous, cid, trigger);
+    private void markEnded(CantonLedgerAccess.Deployed target, BondStatus status) {
+        bondTermsRepository.findById(target.deployment().getAssetId()).ifPresent(terms -> {
+            terms.setBondStatus(status);
+            bondTermsRepository.save(terms);
         });
-        return live;
-    }
-
-    private static boolean isContractNotFound(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t.getMessage() != null && t.getMessage().contains("CONTRACT_NOT_FOUND")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * One-time backfill on every boot: re-points each confirmed Canton bond deployment whose
-     * stored id was archived by an earlier consuming choice (deployments that paid a coupon or
-     * fixed a rate before contract-id tracking existed). Runs through the per-chain submission
-     * executor so it cannot race a queued lifecycle exercise. Failures are logged per deployment
-     * and never block startup; the on-demand CONTRACT_NOT_FOUND self-heal remains as backstop.
-     */
-    @EventListener(ApplicationReadyEvent.class)
-    public void reconcileContractIdsOnStartup() {
-        for (Network network : Network.values()) {
-            List<AssetDeployment> deployments;
-            try {
-                deployments = assetDeploymentRepository.findByChainAndNetwork(Chain.CANTON, network);
-            } catch (RuntimeException e) {
-                log.warn("Canton contract-id reconciliation skipped for {}: {}", network, e.getMessage());
-                continue;
-            }
-            deployments.stream()
-                    .filter(dep -> dep.getDeploymentStatus() == AssetDeployment.DeploymentStatus.CONFIRMED)
-                    .filter(dep -> dep.getContractAddress() != null && !dep.getContractAddress().isBlank())
-                    .filter(this::isBondDeployment)
-                    .forEach(dep -> reconcileContractId(dep.getId()));
-        }
-    }
-
-    CompletableFuture<Optional<String>> reconcileContractId(UUID deploymentId) {
-        try {
-            return submitOnDeployment(deploymentId, dep -> {
-                CantonContext ctx = resolveContext(dep);
-                Optional<String> live = repairContractId(
-                        dep, resolveClient(dep.getNetwork()), ctx.partyId(), bondTemplateId(dep), "STARTUP");
-                if (live.isEmpty()) {
-                    log.info("No active Canton bond contract for deploymentId={} (terminal choice exercised or not visible)",
-                            deploymentId);
-                }
-                return live;
-            }).exceptionally(ex -> {
-                log.warn("Canton contract-id reconciliation failed for deploymentId={}: {}",
-                        deploymentId, ex.getMessage());
-                return Optional.empty();
-            });
-        } catch (RuntimeException e) {
-            log.warn("Canton contract-id reconciliation skipped for deploymentId={}: {}", deploymentId, e.getMessage());
-            return CompletableFuture.completedFuture(Optional.empty());
-        }
-    }
-
-    private boolean isBondDeployment(AssetDeployment dep) {
-        return assetLookupPort.findById(dep.getAssetId())
-                .map(asset -> switch (asset.tokenStandard()) {
-                    case DAML_BOND_FIXED, DAML_BOND_FLOATING, DAML_BOND_ZERO -> true;
-                    default -> false;
-                })
-                .orElse(false);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private CantonLedgerClient resolveClient(Network network) {
-        String identifier = "CANTON_" + (network == Network.MAINNET ? "MAINNET" : "DEVNET");
-        return (CantonLedgerClient) registry.getCantonClientByIdentifier(identifier);
-    }
-
-    /** Resolves the acting party for lifecycle-choice exercises — this
-     *  previously called a {@code client.registryPartyId()} method that doesn't exist on {@link
-     *  CantonLedgerClient}/{@code CantonLedgerEndpoint} (a genuine compile break, invisible to
-     *  default CI since this class only compiles under {@code -Pcanton}). Mirrors {@code
-     *  CantonTokenService.resolveContext}'s existing pattern exactly: the party ID + JWT come
-     *  from the chain_config-linked default wallet via {@link WalletSigner}, the same
-     *  default-wallet mechanism every other chain (EVM, Solana) uses. */
-    private CantonContext resolveContext(AssetDeployment dep) {
-        String identifier = "CANTON_" + (dep.getNetwork() == Network.MAINNET ? "MAINNET" : "DEVNET");
-        ChainConfig chainConfig = chainConfigRepository.findByIdentifier(identifier)
-                .orElseThrow(() -> new EntityNotFoundException("ChainConfig", "identifier", identifier));
-        return walletSigner.cantonContextForChain(chainConfig.getId());
-    }
-
-    private AssetDeployment loadDeployment(UUID deploymentId) {
-        return assetDeploymentRepository.findById(deploymentId)
-                .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", deploymentId));
-    }
-
-    private <T> CompletableFuture<T> submitOnNetwork(
-            Network network, Function<ChainConfig, T> submission) {
-        ChainConfig chain = requireChainConfig(network);
-        return CompletableFuture.supplyAsync(() -> submissions.execute(
-                chain.getId(), () -> submission.apply(chain)));
-    }
-
-    private <T> CompletableFuture<T> submitOnDeployment(
-            UUID deploymentId, Function<AssetDeployment, T> submission) {
-        ChainConfig chain = requireDeploymentChain(loadDeployment(deploymentId));
-        // Reload inside the serialized submission: a queued exercise must see the contract id
-        // persisted by the exercise that ran before it, not the one current at enqueue time.
-        return CompletableFuture.supplyAsync(() -> submissions.execute(
-                chain.getId(), () -> submission.apply(loadDeployment(deploymentId))));
-    }
-
-    private ChainConfig requireChainConfig(Network network) {
-        String identifier = "CANTON_" + (network == Network.MAINNET ? "MAINNET" : "DEVNET");
-        return chainConfigRepository.findByIdentifier(identifier)
-                .filter(ChainConfig::isEnabled)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Enabled ChainConfig", "identifier", identifier));
-    }
-
-    private ChainConfig requireDeploymentChain(AssetDeployment deployment) {
-        if (deployment.getChainConfigId() == null) {
-            throw new IllegalStateException(
-                    "Canton deployment is missing chainConfigId: " + deployment.getId());
-        }
-        return chainConfigRepository.findById(deployment.getChainConfigId())
-                .filter(ChainConfig::isEnabled)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Enabled ChainConfig", deployment.getChainConfigId()));
-    }
 
     private AssetBondTerms requireBondTerms(UUID assetId, BondCreationTerms override) {
         if (override != null) {
@@ -495,15 +234,15 @@ public class CantonBondService implements CantonBondOperations {
                         ". Create them via POST /api/v1/assets/{id}/bond-terms before deploying."));
     }
 
-    private Identifier bondTemplateId(AssetDeployment dep) {
-        TokenStandard std = assetLookupPort.findById(dep.getAssetId())
-                .orElseThrow(() -> new EntityNotFoundException("Asset", dep.getAssetId()))
+    private Identifier bondTemplateId(UUID assetId) {
+        TokenStandard std = assetLookupPort.findById(assetId)
+                .orElseThrow(() -> new EntityNotFoundException("Asset", assetId))
                 .tokenStandard();
         String entity = switch (std) {
             case DAML_BOND_FIXED    -> "FixedRateBond";
             case DAML_BOND_FLOATING -> "FloatingRateBond";
             case DAML_BOND_ZERO     -> "ZeroCouponBond";
-            default -> throw new IllegalArgumentException("Not a DAML bond deployment: " + dep.getId());
+            default -> throw new IllegalArgumentException("Not a DAML bond asset: " + assetId);
         };
         return id(entity);
     }
@@ -521,18 +260,18 @@ public class CantonBondService implements CantonBondOperations {
     /** Builds a DamlRecord with the bond common fields plus any additional fields. */
     static DamlRecord bondRecord(
             UUID assetId,
+            String registryParty,
             String issuerPartyId,
             AssetBondTerms terms,
             DamlRecord.Field... extra) {
         List<DamlRecord.Field> fields = new java.util.ArrayList<>(List.of(
                 f("assetId",           new Text(assetId.toString())),
-                f("registryAdmin",     new Party(issuerPartyId)),
+                f("registryAdmin",     new Party(registryParty)),
                 f("issuer",            new Party(issuerPartyId)),
-                f("regulatorObserver", new Party(issuerPartyId)),
+                f("regulatorObserver", new Party(registryParty)),
                 f("terms",             bondTermsRecord(terms))
         ));
         fields.addAll(List.of(extra));
-        fields.add(f("status", new Text("ACTIVE")));
         return new DamlRecord(fields);
     }
 

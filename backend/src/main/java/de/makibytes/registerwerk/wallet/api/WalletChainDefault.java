@@ -41,6 +41,11 @@ public class WalletChainDefault {
     public void setChainConfigId(UUID chainConfigId) { this.chainConfigId = chainConfigId; }
 
     public ChainConfig getChainConfig() { return chainConfig; }
+    /** The chain of a new record; its id is the key, so a saved record can name its chain at once. */
+    public void setChain(ChainConfig chain) {
+        this.chainConfig = chain;
+        this.chainConfigId = chain.getId();
+    }
 
     public OperatorWallet getWallet() { return wallet; }
     public void setWallet(OperatorWallet wallet) { this.wallet = wallet; }
