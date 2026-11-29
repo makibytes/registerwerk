@@ -21,6 +21,7 @@ import { ChainService } from '../../../core/api/chain.service';
     .chain-type { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; text-transform: uppercase; }
     .chain-type.evm { background: rgba(98,126,234,.12); color: #627EEA; }
     .chain-type.solana { background: rgba(153,69,255,.12); color: #9945FF; }
+    .chain-type.starknet { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
     .chain-name { font-size: 13px; font-weight: 500; color: var(--rw-text-primary); flex: 1; }
     .no-chains { font-size: 13px; color: var(--rw-text-muted); padding: 16px 0; text-align: center; }
     .no-chains.error { color: var(--rw-text-danger); }
@@ -46,7 +47,7 @@ import { ChainService } from '../../../core/api/chain.service';
           @for (chain of compatibleChains(); track chain.id) {
             <div class="chain-row">
               <mat-checkbox [(ngModel)]="selection[chain.id]">
-                <span class="chain-type" [class.evm]="chain.chainType === 'EVM'" [class.solana]="chain.chainType === 'SOLANA'">
+                <span class="chain-type" [class.evm]="chain.chainType === 'EVM'" [class.solana]="chain.chainType === 'SOLANA'" [class.starknet]="chain.chainType === 'STARKNET'">
                   {{ chain.chainType }}
                 </span>
                 <span class="chain-name">{{ chain.displayName }}</span>

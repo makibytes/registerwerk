@@ -104,13 +104,13 @@ class RegisterUnitsTest {
     @DisplayName("what new deployments get: integer-only and re-deployed register standards are 0; fixed-decimals or underlying-derived standards are not")
     void deployedDecimalsByStandard() {
         for (TokenStandard whole : List.of(TokenStandard.ERC20, TokenStandard.ERC3643, TokenStandard.ERC721,
-                TokenStandard.ERC1155, TokenStandard.ERC3525, TokenStandard.STARKNET_ERC3525, TokenStandard.SPL,
+                TokenStandard.ERC1155, TokenStandard.ERC3525, TokenStandard.STARKNET_ERC20,
+                TokenStandard.STARKNET_ERC3525, TokenStandard.SPL,
                 TokenStandard.SPL_2022, TokenStandard.SPL_2022_BOND, TokenStandard.DAML_BOND_FIXED,
                 TokenStandard.DAML_BOND_FLOATING, TokenStandard.DAML_BOND_ZERO)) {
             assertThat(RegisterUnits.deployedDecimals(whole)).as(whole.name()).isZero();
         }
-        // Cairo ERC-20 returns a hard-coded 18; Stellar assets are fixed at 7; vault shares follow the underlying.
-        assertThat(RegisterUnits.deployedDecimals(TokenStandard.STARKNET_ERC20)).isEqualTo(18);
+        // Stellar assets are fixed at 7; vault shares follow the underlying.
         assertThat(RegisterUnits.deployedDecimals(TokenStandard.STELLAR_ASSET)).isEqualTo(7);
         assertThat(RegisterUnits.deployedDecimals(TokenStandard.ERC4626)).isNull();
         assertThat(RegisterUnits.deployedDecimals(TokenStandard.ERC7540)).isNull();

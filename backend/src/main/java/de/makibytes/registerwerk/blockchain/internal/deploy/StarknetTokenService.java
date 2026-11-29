@@ -26,7 +26,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader;
 import de.makibytes.registerwerk.finality.api.ChainSubmissionExecutor;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 
 /**
  * Creates and manages Cairo ERC-20 token deployments on Starknet.
@@ -95,35 +97,14 @@ public class StarknetTokenService {
     // ── Starknet protocol constants ──────────────────────────────────────────
 
     /**
-     * Universal Deployer Contract address on Starknet (both Mainnet and Sepolia).
-     * Source: https://docs.starknet.io/tools/udc/
+     * OpenZeppelin's Universal Deployer Contract, at the same address on Mainnet, Sepolia and starknet-devnet.
+     * Source: https://docs.openzeppelin.com/contracts-cairo/4.x/udc
      */
     private static final String UDC_ADDRESS =
-            "0x041a78e741e5af2fec34b695679bc6891742439f7afb8484ecd7766661ad02bf";
+            "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125";
 
-    /**
-     * keccak252 selector for UDC.deployContract — derived via {@link #starknetKeccak(String)}
-     * the same way every other entry-point selector in this file is (see {@link #invokeContract}),
-     * rather than hardcoded, so it can't silently diverge from the actual selector.
-     */
-    private static final BigInteger UDC_DEPLOY_SELECTOR = starknetKeccak("deployContract");
-
-    /**
-     * Class hash of the Registerwerk EwpgERC20 Cairo contract ({@code contracts/cairo/src/erc20.cairo}).
-     * Operators must ensure this class is declared on the target network before the first
-     * deployment.  Override via the {@code registerwerk.chains.starknet.erc20-class-hash} property.
-     */
-    static final String DEFAULT_ERC20_CLASS_HASH =
-            "0x0000000000000000000000000000000000000000000000000000000000000000"; // declare contracts/cairo EwpgERC20, then configure
-
-    /**
-     * Class hash of the Registerwerk EwpgERC3525 Cairo contract ({@code contracts/cairo/src/erc3525/EwpgERC3525.cairo}).
-     * Must be declared ({@code starkli declare}) on the target network before the first ERC-3525
-     * deployment. Override via the {@code registerwerk.chains.starknet.erc3525-class-hash}
-     * property (same override mechanism as {@link #DEFAULT_ERC20_CLASS_HASH}).
-     */
-    static final String DEFAULT_ERC3525_CLASS_HASH =
-            "0x0000000000000000000000000000000000000000000000000000000000000000";
+    /** Selector of {@code UDC.deploy_contract(class_hash, salt, not_from_zero, calldata)}. */
+    private static final BigInteger UDC_DEPLOY_SELECTOR = starknetKeccak("deploy_contract");
 
     /**
      * Starknet transaction type prefix: the ASCII bytes of "invoke" interpreted as a
@@ -145,19 +126,63 @@ public class StarknetTokenService {
         }
     }
 
-    /**
-     * Static worst-case resource bounds (fri = 10⁻¹⁸ STRK). These are caps, not charges —
-     * the sequencer bills actual consumption; a bound only rejects the transaction if
-     * execution would exceed it. Sized for a UDC deploy or admin invoke: no L1 gas
-     * (no L2→L1 messages), up to 1 STRK of L2 computation, 0.001 STRK of L1 data
-     * availability. Same spirit as the fixed {@code max_fee} the v1 client used.
-     */
-    private static final ResourceBound L1_GAS_BOUND =
-            new ResourceBound("L1_GAS", BigInteger.ZERO, new BigInteger("10000000000000"));
-    private static final ResourceBound L2_GAS_BOUND =
-            new ResourceBound("L2_GAS", new BigInteger("50000000"), new BigInteger("20000000000"));
-    private static final ResourceBound L1_DATA_GAS_BOUND =
-            new ResourceBound("L1_DATA", BigInteger.valueOf(10_000), new BigInteger("100000000000"));
+    /** Prefix of a DEPLOY_ACCOUNT transaction hash: the ASCII bytes of "deploy_account". */
+    private static final BigInteger DEPLOY_ACCOUNT_PREFIX =
+            new BigInteger(1, "deploy_account".getBytes(StandardCharsets.US_ASCII));
+
+    /** Version 3 with the query bit: accepted by {@code starknet_estimateFee}, never executable. */
+    static final BigInteger QUERY_VERSION = BigInteger.ONE.shiftLeft(128).add(INVOKE_VERSION);
+
+    /** The three resource bounds of a version 3 transaction. */
+    record FeeBounds(ResourceBound l1Gas, ResourceBound l2Gas, ResourceBound l1DataGas) {
+
+        static final FeeBounds NONE = of(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO,
+                BigInteger.ZERO, BigInteger.ZERO);
+
+        private static FeeBounds of(BigInteger l1, BigInteger l1Price, BigInteger l2, BigInteger l2Price,
+                                    BigInteger data, BigInteger dataPrice) {
+            return new FeeBounds(new ResourceBound("L1_GAS", l1, l1Price),
+                    new ResourceBound("L2_GAS", l2, l2Price), new ResourceBound("L1_DATA", data, dataPrice));
+        }
+
+        /**
+         * Bounds with 50 % headroom on every estimated amount and price. They are caps: the sequencer bills
+         * what is consumed.
+         */
+        static FeeBounds fromEstimate(JsonNode estimate) {
+            return of(headroom(estimate, "l1_gas_consumed"), headroom(estimate, "l1_gas_price"),
+                    headroom(estimate, "l2_gas_consumed"), headroom(estimate, "l2_gas_price"),
+                    headroom(estimate, "l1_data_gas_consumed"), headroom(estimate, "l1_data_gas_price"));
+        }
+
+        private static BigInteger headroom(JsonNode estimate, String field) {
+            JsonNode value = estimate.path(field);
+            if (value.isMissingNode()) {
+                throw new IllegalStateException("starknet_estimateFee returned no " + field);
+            }
+            return parseHexFelt(value.asText()).multiply(BigInteger.valueOf(3)).add(BigInteger.ONE)
+                    .shiftRight(1);
+        }
+
+        /** The most the transaction can cost, in fri. */
+        BigInteger maxFee() {
+            return java.util.stream.Stream.of(l1Gas, l2Gas, l1DataGas)
+                    .map(b -> b.maxAmount().multiply(b.maxPricePerUnit()))
+                    .reduce(BigInteger.ZERO, BigInteger::add);
+        }
+    }
+
+    /** A version 3 transaction whose hash and JSON depend on the version and the fee bounds. */
+    private interface UnsignedTransaction {
+        BigInteger hash(BigInteger version, BigInteger chainId, FeeBounds bounds);
+
+        /** The type-specific JSON members. */
+        void describe(ObjectNode tx);
+
+        String type();
+
+        BigInteger nonce();
+    }
 
     // ── Dependencies ─────────────────────────────────────────────────────────
 
@@ -167,7 +192,8 @@ public class StarknetTokenService {
     private final HttpClient httpClient;
     private final String erc20ClassHash;
     private final String erc3525ClassHash;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final String accountClassHash;
+    private final BigInteger maxFeeFri;
     private final ChainSubmissionExecutor submissions;
 
     public StarknetTokenService(
@@ -175,19 +201,21 @@ public class StarknetTokenService {
             WalletSigner walletSigner,
             ObjectMapper objectMapper,
             @org.springframework.beans.factory.annotation.Value(
-                    "${registerwerk.chains.starknet.erc20-class-hash:" + DEFAULT_ERC20_CLASS_HASH + "}")
-            String erc20ClassHash,
+                    "${registerwerk.chains.starknet.erc20-class-hash:}") String erc20ClassHash,
             @org.springframework.beans.factory.annotation.Value(
-                    "${registerwerk.chains.starknet.erc3525-class-hash:" + DEFAULT_ERC3525_CLASS_HASH + "}")
-            String erc3525ClassHash,
-            org.springframework.context.ApplicationEventPublisher eventPublisher,
+                    "${registerwerk.chains.starknet.erc3525-class-hash:}") String erc3525ClassHash,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${registerwerk.chains.starknet.account-class-hash:}") String accountClassHash,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${registerwerk.chains.starknet.max-fee-fri:50000000000000000000}") BigInteger maxFeeFri,
             ChainSubmissionExecutor submissions) {
+        this.accountClassHash = accountClassHash;
+        this.maxFeeFri = maxFeeFri;
         this.chainConfigRepository = chainConfigRepository;
         this.walletSigner = walletSigner;
         this.objectMapper = objectMapper;
         this.erc20ClassHash = erc20ClassHash;
         this.erc3525ClassHash = erc3525ClassHash;
-        this.eventPublisher = eventPublisher;
         this.submissions = submissions;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
@@ -195,12 +223,12 @@ public class StarknetTokenService {
     }
 
     /** Fails fast with a clear message when the Sierra class was never declared/configured. */
-    private static BigInteger requireClassHash(String hash, String standard, String property) {
-        BigInteger value = parseHexFelt(hash);
+    static BigInteger requireClassHash(String hash, String contract, String property) {
+        BigInteger value = hash == null || hash.isBlank() ? BigInteger.ZERO : parseHexFelt(hash.trim());
         if (value.signum() == 0) {
-            throw new IllegalStateException(
-                    "Starknet " + standard + " class hash is not configured. Compile and declare " +
-                    "contracts/cairo (scarb build + starkli declare), then set " + property + ".");
+            throw new IllegalStateException("The Starknet " + contract + " class hash is not configured. Declare "
+                    + "the class on the target network (docs/blockchains/starknet-stellar.md), then set "
+                    + property + ".");
         }
         return value;
     }
@@ -210,7 +238,7 @@ public class StarknetTokenService {
     /**
      * Deploys a new Cairo ERC-20 contract on the specified Starknet network.
      *
-     * <p>Calls {@code UDC.deployContract(classHash, salt, unique=0, calldata)} where the
+     * <p>Calls {@code UDC.deploy_contract(class_hash, salt, not_from_zero = false, calldata)} where the
      * constructor calldata encodes the asset name, symbol, decimals, initial supply, and
      * the registry operator as the initial recipient.
      *
@@ -225,30 +253,20 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.rawPrivateKeyBytesForChain(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
             String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
 
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
 
-            CompletableFuture<BigInteger> nonceFuture =
-                    CompletableFuture.supplyAsync(() -> fetchNonce(rpcUrl, accountAddress));
-            CompletableFuture<BigInteger> chainIdFuture =
-                    CompletableFuture.supplyAsync(() -> fetchChainId(rpcUrl));
-            BigInteger nonce = nonceFuture.join();
-            BigInteger chainId = chainIdFuture.join();
+            BigInteger nonce = fetchNonce(rpcUrl, accountAddress);
 
-            // Build UDC deployContract calldata
+            // Build the UDC deploy_contract calldata
             BigInteger salt = generateSalt(assetId);
             UdcCallBuild udcCall = buildUdcCalldata(assetId, salt, ownerAddress);
 
-            BigInteger txHash = computeInvokeV3Hash(
-                    senderFelt, udcCall.invokeCalldata(), chainId, nonce,
-                    L1_GAS_BOUND, L2_GAS_BOUND, L1_DATA_GAS_BOUND);
-
-            BigInteger[] sig = starkSign(privKey, txHash);
-
-            String txHashHex = submitInvokeV3(rpcUrl, accountAddress, udcCall.invokeCalldata(), nonce, sig);
+            String txHashHex = submit(rpcUrl, privKey,
+                    invoke(senderFelt, accountAddress, udcCall.invokeCalldata(), nonce));
             String contractAddress = "0x" + udcCall.contractAddress().toString(16);
             log.info("Cairo ERC-20 deployment submitted: assetId={} txHash={} contractAddress={}",
                     assetId, txHashHex, contractAddress);
@@ -263,7 +281,7 @@ public class StarknetTokenService {
      * and declared under a fixed class hash. The class hash must be declared on the target network before
      * this method is called. Configure it via {@code registerwerk.chains.starknet.erc3525-class-hash}.
      *
-     * <p>Like {@link #createCairoErc20}, this uses the UDC {@code deployContract} selector with the
+     * <p>Like {@link #createCairoErc20}, this uses the UDC {@code deploy_contract} entry point with the
      * ERC-3525 class hash. The token is deployed with the registry wallet as the initial owner.
      *
      * @param assetId      Registerwerk asset UUID
@@ -277,28 +295,20 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.rawPrivateKeyBytesForChain(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
             String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
 
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
 
-            CompletableFuture<BigInteger> nonceFuture =
-                    CompletableFuture.supplyAsync(() -> fetchNonce(rpcUrl, accountAddress));
-            CompletableFuture<BigInteger> chainIdFuture =
-                    CompletableFuture.supplyAsync(() -> fetchChainId(rpcUrl));
-            BigInteger nonce = nonceFuture.join();
-            BigInteger chainId = chainIdFuture.join();
+            BigInteger nonce = fetchNonce(rpcUrl, accountAddress);
 
             // ERC-3525 calldata uses the same UDC pattern as ERC-20
             BigInteger salt = generateSalt(assetId);
             UdcCallBuild udcCall = buildErc3525UdcCalldata(assetId, salt, ownerAddress);
 
-            BigInteger txHash = computeInvokeV3Hash(senderFelt, udcCall.invokeCalldata(), chainId, nonce,
-                    L1_GAS_BOUND, L2_GAS_BOUND, L1_DATA_GAS_BOUND);
-            BigInteger[] sig = starkSign(privKey, txHash);
-
-            String txHashHex = submitInvokeV3(rpcUrl, accountAddress, udcCall.invokeCalldata(), nonce, sig);
+            String txHashHex = submit(rpcUrl, privKey,
+                    invoke(senderFelt, accountAddress, udcCall.invokeCalldata(), nonce));
             String contractAddress = "0x" + udcCall.contractAddress().toString(16);
             log.info("Cairo ERC-3525 deployment submitted: assetId={} txHash={} contractAddress={}",
                     assetId, txHashHex, contractAddress);
@@ -306,69 +316,10 @@ public class StarknetTokenService {
         });
     }
 
-    // ── Regulatory admin controls ─────────────────────────────────────────────
-
-    /**
-     * Invokes the {@code blacklist} (freeze) function on the deployed Cairo ERC-20, blocking
-     * the holder from transferring tokens.
-     *
-     * <p>Legal basis: eWpG §17 (AWG sanctions), GwG §40 (AML), MiCAR Art. 36.
-     *
-     * @param contractAddress felt252 address of the deployed ERC-20 contract
-     * @param holderAddress   felt252 address of the account to freeze
-     * @param reason          short-string reason recorded on-chain alongside the freeze
-     * @param network         MAINNET or TESTNET
-     * @param deploymentId    Registerwerk deployment ID, for the audit record
-     * @param actorId         operator who triggered this freeze
-     * @param actorRole       the triggering actor's role, for the audit record
-     * @return future resolving to the transaction hash
-     */
-    public CompletableFuture<String> freezeAccount(
-            String contractAddress, String holderAddress, String reason, Network network,
-            UUID deploymentId, UUID actorId, String actorRole) {
-        log.info("ADMIN freeze Starknet account={} contract={} network={}",
-                holderAddress, contractAddress, network);
-        // Cairo's freeze_address(account, reason) takes two felts; unfreeze_address takes one.
-        return invokeContract(network, contractAddress, "freeze_address",
-                        List.of(parseHexFelt(holderAddress), shortStringToFelt(reason)))
-                .thenApply(txHash -> {
-                    publishAdminAction(deploymentId, "freezeAccount",
-                            Map.of("holderAddress", holderAddress, "reason", reason), actorId, actorRole);
-                    return txHash;
-                });
-    }
-
-    /**
-     * Reverses a previous {@link #freezeAccount} by invoking the {@code remove_from_blacklist}
-     * selector on the Cairo ERC-20 contract.
-     *
-     * @param contractAddress felt252 address of the deployed ERC-20 contract
-     * @param holderAddress   felt252 address of the account to unfreeze
-     * @param network         MAINNET or TESTNET
-     * @param deploymentId    Registerwerk deployment ID, for the audit record
-     * @param actorId         operator who triggered this unfreeze
-     * @param actorRole       the triggering actor's role, for the audit record
-     * @return future resolving to the transaction hash
-     */
-    public CompletableFuture<String> unfreezeAccount(
-            String contractAddress, String holderAddress, Network network,
-            UUID deploymentId, UUID actorId, String actorRole) {
-        log.info("ADMIN unfreeze Starknet account={} contract={} network={}",
-                holderAddress, contractAddress, network);
-        return invokeContract(network, contractAddress, "unfreeze_address", List.of(parseHexFelt(holderAddress)))
-                .thenApply(txHash -> {
-                    publishAdminAction(deploymentId, "unfreezeAccount",
-                            Map.of("holderAddress", holderAddress), actorId, actorRole);
-                    return txHash;
-                });
-    }
-
-    /** Publishes the same {@code TokenAdminActionEvent} every EVM admin service uses, so freeze
-     *  and unfreeze reach the audit trail. */
-    private void publishAdminAction(UUID deploymentId, String methodName, Map<String, Object> params,
-                                     UUID actorId, String actorRole) {
-        eventPublisher.publishEvent(new de.makibytes.registerwerk.blockchain.events.TokenAdminActionEvent(
-                deploymentId, methodName, actorId, actorRole, params));
+    /** Sends one call from the operator account of the network's Starknet chain; used by tooling and tests. */
+    public CompletableFuture<String> invoke(
+            Network network, String contractAddress, String entryPointName, List<BigInteger> args) {
+        return invokeContract(network, contractAddress, entryPointName, args);
     }
 
     // ── Core invoke helper ────────────────────────────────────────────────────
@@ -385,17 +336,12 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.rawPrivateKeyBytesForChain(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
             String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
 
-            CompletableFuture<BigInteger> nonceFuture =
-                    CompletableFuture.supplyAsync(() -> fetchNonce(rpcUrl, accountAddress));
-            CompletableFuture<BigInteger> chainIdFuture =
-                    CompletableFuture.supplyAsync(() -> fetchChainId(rpcUrl));
-            BigInteger nonce = nonceFuture.join();
-            BigInteger chainId = chainIdFuture.join();
+            BigInteger nonce = fetchNonce(rpcUrl, accountAddress);
 
             // SNIP-6 (Cairo 1 account) single-call calldata:
             // [calls_len, to, selector, calldata_len, ...calldata]
@@ -408,12 +354,7 @@ public class StarknetTokenService {
             calldata.add(BigInteger.valueOf(args.size()));
             calldata.addAll(args);
 
-            BigInteger txHash = computeInvokeV3Hash(
-                    senderFelt, calldata, chainId, nonce,
-                    L1_GAS_BOUND, L2_GAS_BOUND, L1_DATA_GAS_BOUND);
-            BigInteger[] sig = starkSign(privKey, txHash);
-
-            return submitInvokeV3(rpcUrl, accountAddress, calldata, nonce, sig);
+            return submit(rpcUrl, privKey, invoke(senderFelt, accountAddress, calldata, nonce));
         });
     }
 
@@ -454,49 +395,272 @@ public class StarknetTokenService {
         }
     }
 
-    private String submitInvokeV3(
-            String rpcUrl, String senderAddress, List<BigInteger> calldata,
-            BigInteger nonce, BigInteger[] signature) {
+    // ── Operator account ──────────────────────────────────────────────────
+
+    /** The default signer account of a Starknet chain and whether it exists on chain. */
+    public record AccountStatus(String address, boolean deployed) {}
+
+    public AccountStatus accountStatus(UUID chainConfigId) {
+        ChainConfig chain = requireStarknetChain(chainConfigId);
+        String address = walletSigner.chainAddressForWallet(chainConfigId);
+        return new AccountStatus(address, isDeployed(chain.getRpcUrl(), address));
+    }
+
+    /**
+     * Deploys the account of the chain's default wallet (DEPLOY_ACCOUNT, version 3). The account pays for its
+     * own deployment, so its precomputed address must hold enough STRK first.
+     *
+     * @return the transaction hash and the account address
+     */
+    public CompletableFuture<StarknetDeployment> deployAccount(UUID chainConfigId) {
+        ChainConfig chain = requireStarknetChain(chainConfigId);
+        BigInteger classHash = requireClassHash(accountClassHash, "operator account",
+                "registerwerk.chains.starknet.account-class-hash");
+        return CompletableFuture.supplyAsync(() -> submissions.execute(chain.getId(), () -> {
+            BigInteger privKey = new BigInteger(1, walletSigner.starknetPrivateKeyForChain(chain.getId()));
+            BigInteger publicKey = publicKey(privKey);
+            String address = walletSigner.chainAddressForWallet(chain.getId());
+            BigInteger addressFelt = accountAddress(publicKey, classHash);
+            if (!addressFelt.equals(parseHexFelt(address))) {
+                throw new IllegalStateException("The wallet address " + address + " is not the address of this "
+                        + "key with the configured account class hash: the wallet was created for another class.");
+            }
+            if (isDeployed(chain.getRpcUrl(), address)) {
+                throw new InvalidStateTransitionException("The Starknet account " + address
+                        + " is already deployed.");
+            }
+            List<BigInteger> constructorCalldata = List.of(publicKey);
+            String txHash = submit(chain.getRpcUrl(), privKey, new UnsignedTransaction() {
+                @Override
+                public BigInteger hash(BigInteger version, BigInteger chainId, FeeBounds bounds) {
+                    return computeDeployAccountV3Hash(version, addressFelt, constructorCalldata, classHash,
+                            publicKey, chainId, BigInteger.ZERO, bounds);
+                }
+
+                @Override
+                public void describe(ObjectNode tx) {
+                    tx.put("class_hash", hex(classHash));
+                    tx.put("contract_address_salt", hex(publicKey));
+                    tx.set("constructor_calldata", feltArray(constructorCalldata));
+                }
+
+                @Override
+                public String type() {
+                    return "DEPLOY_ACCOUNT";
+                }
+
+                @Override
+                public BigInteger nonce() {
+                    return BigInteger.ZERO;
+                }
+            });
+            return new StarknetDeployment(txHash, address);
+        }));
+    }
+
+    static boolean isPrivateKey(BigInteger scalar) {
+        return scalar.signum() > 0 && scalar.compareTo(N) < 0;
+    }
+
+    /** The STRK fee token, at the same address on Mainnet, Sepolia and starknet-devnet. */
+    private static final String STRK_TOKEN_ADDRESS =
+            "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
+
+    /** The STRK balance of {@code address} in fri (10⁻¹⁸ STRK): what pays the account's fees. */
+    public BigInteger strkBalanceFri(String rpcUrl, String address) {
         try {
-            ArrayNode calldataArr = objectMapper.createArrayNode();
-            calldata.forEach(f -> calldataArr.add("0x" + f.toString(16)));
+            ObjectNode call = objectMapper.createObjectNode();
+            call.put("contract_address", STRK_TOKEN_ADDRESS);
+            call.put("entry_point_selector", hex(starknetKeccak("balanceOf")));
+            call.set("calldata", feltArray(List.of(parseHexFelt(address))));
+            JsonNode result = callRpc(rpcUrl, buildRpcRequest("starknet_call",
+                    objectMapper.createArrayNode().add(call).add("pre_confirmed")));
+            return parseHexFelt(result.path(0).asText()).add(parseHexFelt(result.path(1).asText()).shiftLeft(128));
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not read the STRK balance of " + address + ": " + e.getMessage(), e);
+        }
+    }
 
-            ArrayNode sigArr = objectMapper.createArrayNode();
-            sigArr.add("0x" + signature[0].toString(16));
-            sigArr.add("0x" + signature[1].toString(16));
+    static BigInteger publicKey(BigInteger privateKey) {
+        return ecMulBlinded(privateKey, new BigInteger[]{GX, GY})[0];
+    }
 
-            ObjectNode tx = objectMapper.createObjectNode();
-            tx.put("type", "INVOKE");
-            tx.put("version", "0x3");
-            tx.put("sender_address", senderAddress);
-            tx.set("calldata", calldataArr);
-            tx.put("nonce", "0x" + nonce.toString(16));
-            tx.set("signature", sigArr);
-            ObjectNode bounds = objectMapper.createObjectNode();
-            bounds.set("l1_gas", boundNode(L1_GAS_BOUND));
-            bounds.set("l2_gas", boundNode(L2_GAS_BOUND));
-            bounds.set("l1_data_gas", boundNode(L1_DATA_GAS_BOUND));
-            tx.set("resource_bounds", bounds);
-            tx.put("tip", "0x0");
-            tx.set("paymaster_data", objectMapper.createArrayNode());
-            tx.set("account_deployment_data", objectMapper.createArrayNode());
-            tx.put("nonce_data_availability_mode", "L1");
-            tx.put("fee_data_availability_mode", "L1");
+    /** The address of an OpenZeppelin account: salt and constructor argument are the public key. */
+    static BigInteger accountAddress(BigInteger publicKey, BigInteger accountClassHash) {
+        return computeUdcContractAddress(publicKey, accountClassHash, List.of(publicKey));
+    }
 
-            ArrayNode params = objectMapper.createArrayNode().add(tx);
-            ObjectNode req = buildRpcRequest("starknet_addInvokeTransaction", params);
-            JsonNode result = callRpc(rpcUrl, req);
+    private boolean isDeployed(String rpcUrl, String address) {
+        try {
+            callRpc(rpcUrl, buildRpcRequest("starknet_getClassHashAt",
+                    objectMapper.createArrayNode().add("pre_confirmed").add(address)));
+            return true;
+        } catch (StarknetRpcException e) {
+            if (e.code() == StarknetRpcException.CONTRACT_NOT_FOUND) {
+                return false;
+            }
+            throw new IllegalStateException("Could not read the Starknet account " + address + ": "
+                    + e.getMessage(), e);
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not read the Starknet account " + address + ": "
+                    + e.getMessage(), e);
+        }
+    }
 
+    // ── Transaction outcome ───────────────────────────────────────────────
+
+    /**
+     * Final only once accepted on L1. A reverted execution is a failure as soon as the sequencer accepted the
+     * block; an unknown hash is still pending.
+     */
+    StarknetFinalityReader.Result transactionResult(UUID chainConfigId, String transactionHash) {
+        String rpcUrl = requireStarknetChain(chainConfigId).getRpcUrl();
+        try {
+            JsonNode status = callRpc(rpcUrl, buildRpcRequest("starknet_getTransactionStatus",
+                    objectMapper.createArrayNode().add(transactionHash)));
+            String finality = status.path("finality_status").asString("");
+            boolean accepted = "ACCEPTED_ON_L2".equals(finality) || "ACCEPTED_ON_L1".equals(finality);
+            if ("REJECTED".equals(finality)) {
+                return StarknetFinalityReader.Result.failed(null, null,
+                        status.path("failure_reason").asString("rejected by the sequencer"));
+            }
+            if (!accepted) {
+                return StarknetFinalityReader.Result.pending();
+            }
+            boolean reverted = "REVERTED".equals(status.path("execution_status").asString(""));
+            if (!reverted && !"ACCEPTED_ON_L1".equals(finality)) {
+                return StarknetFinalityReader.Result.included();
+            }
+            JsonNode receipt = callRpc(rpcUrl, buildRpcRequest("starknet_getTransactionReceipt",
+                    objectMapper.createArrayNode().add(transactionHash)));
+            Long blockNumber = receipt.has("block_number") ? receipt.path("block_number").asLong() : null;
+            String blockHash = receipt.has("block_hash") ? receipt.path("block_hash").asString() : null;
+            if (reverted) {
+                return StarknetFinalityReader.Result.failed(blockNumber, blockHash,
+                        receipt.path("revert_reason").asString("execution reverted"));
+            }
+            return blockNumber == null || blockHash == null ? StarknetFinalityReader.Result.included()
+                    : StarknetFinalityReader.Result.finalized(blockNumber, blockHash);
+        } catch (StarknetRpcException e) {
+            if (e.code() == StarknetRpcException.TXN_HASH_NOT_FOUND) {
+                return StarknetFinalityReader.Result.pending();
+            }
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to read Starknet transaction " + transactionHash, e);
+        }
+    }
+
+    private ChainConfig requireStarknetChain(UUID chainConfigId) {
+        return chainConfigRepository.findById(chainConfigId)
+                .filter(ChainConfig::isEnabled)
+                .filter(c -> c.getChainType() == ChainConfig.ChainType.STARKNET)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Enabled Starknet chain config not found: " + chainConfigId));
+    }
+
+    // ── Estimate, sign, submit ────────────────────────────────────────────
+
+    private UnsignedTransaction invoke(BigInteger sender, String senderAddress, List<BigInteger> calldata,
+                                       BigInteger nonce) {
+        return new UnsignedTransaction() {
+            @Override
+            public BigInteger hash(BigInteger version, BigInteger chainId, FeeBounds bounds) {
+                return computeInvokeHash(version, sender, calldata, chainId, nonce, bounds);
+            }
+
+            @Override
+            public void describe(ObjectNode tx) {
+                tx.put("sender_address", senderAddress);
+                tx.set("calldata", feltArray(calldata));
+                tx.set("account_deployment_data", objectMapper.createArrayNode());
+            }
+
+            @Override
+            public String type() {
+                return "INVOKE";
+            }
+
+            @Override
+            public BigInteger nonce() {
+                return nonce;
+            }
+        };
+    }
+
+    /**
+     * Estimates the fee with a signed query-version transaction, refuses bounds above
+     * {@code registerwerk.chains.starknet.max-fee-fri}, then signs and sends the transaction.
+     *
+     * @return the transaction hash
+     */
+    private String submit(String rpcUrl, BigInteger privKey, UnsignedTransaction transaction) {
+        BigInteger chainId = fetchChainId(rpcUrl);
+        String type = transaction.type();
+        FeeBounds bounds;
+        try {
+            ObjectNode query = signedJson(transaction, QUERY_VERSION, chainId, FeeBounds.NONE, privKey);
+            ArrayNode params = objectMapper.createArrayNode();
+            params.add(objectMapper.createArrayNode().add(query));
+            params.add(objectMapper.createArrayNode());
+            params.add("pre_confirmed");
+            bounds = FeeBounds.fromEstimate(
+                    callRpc(rpcUrl, buildRpcRequest("starknet_estimateFee", params)).path(0));
+        } catch (Exception e) {
+            throw new IllegalStateException("Starknet fee estimation failed for " + type + ": " + e.getMessage(), e);
+        }
+        if (bounds.maxFee().compareTo(maxFeeFri) > 0) {
+            throw new IllegalStateException("Starknet " + type + " could cost up to " + bounds.maxFee()
+                    + " fri, above the configured ceiling of " + maxFeeFri
+                    + " (registerwerk.chains.starknet.max-fee-fri); nothing was sent.");
+        }
+        try {
+            ObjectNode signed = signedJson(transaction, INVOKE_VERSION, chainId, bounds, privKey);
+            String method = "DEPLOY_ACCOUNT".equals(type)
+                    ? "starknet_addDeployAccountTransaction" : "starknet_addInvokeTransaction";
+            JsonNode result = callRpc(rpcUrl, buildRpcRequest(method, objectMapper.createArrayNode().add(signed)));
             return result.path("transaction_hash").asText();
         } catch (Exception e) {
-            throw new RuntimeException("Failed to submit Starknet invoke transaction: " + e.getMessage(), e);
+            throw new IllegalStateException("Failed to submit the Starknet " + type + " transaction: "
+                    + e.getMessage(), e);
         }
+    }
+
+    private ObjectNode signedJson(UnsignedTransaction transaction, BigInteger version, BigInteger chainId,
+                                  FeeBounds bounds, BigInteger privKey) {
+        BigInteger[] signature = starkSign(privKey, transaction.hash(version, chainId, bounds));
+        ObjectNode tx = objectMapper.createObjectNode();
+        tx.put("type", transaction.type());
+        tx.put("version", hex(version));
+        transaction.describe(tx);
+        tx.put("nonce", hex(transaction.nonce()));
+        tx.set("signature", feltArray(List.of(signature[0], signature[1])));
+        ObjectNode resourceBounds = objectMapper.createObjectNode();
+        resourceBounds.set("l1_gas", boundNode(bounds.l1Gas()));
+        resourceBounds.set("l2_gas", boundNode(bounds.l2Gas()));
+        resourceBounds.set("l1_data_gas", boundNode(bounds.l1DataGas()));
+        tx.set("resource_bounds", resourceBounds);
+        tx.put("tip", "0x0");
+        tx.set("paymaster_data", objectMapper.createArrayNode());
+        tx.put("nonce_data_availability_mode", "L1");
+        tx.put("fee_data_availability_mode", "L1");
+        return tx;
+    }
+
+    private ArrayNode feltArray(List<BigInteger> felts) {
+        ArrayNode array = objectMapper.createArrayNode();
+        felts.forEach(f -> array.add(hex(f)));
+        return array;
+    }
+
+    private static String hex(BigInteger felt) {
+        return "0x" + felt.toString(16);
     }
 
     private ObjectNode boundNode(ResourceBound bound) {
         ObjectNode node = objectMapper.createObjectNode();
-        node.put("max_amount", "0x" + bound.maxAmount().toString(16));
-        node.put("max_price_per_unit", "0x" + bound.maxPricePerUnit().toString(16));
+        node.put("max_amount", hex(bound.maxAmount()));
+        node.put("max_price_per_unit", hex(bound.maxPricePerUnit()));
         return node;
     }
 
@@ -515,7 +679,7 @@ public class StarknetTokenService {
         JsonNode root = objectMapper.readTree(response.body());
         JsonNode error = root.path("error");
         if (!error.isMissingNode()) {
-            throw new RuntimeException("Starknet RPC error: " + error);
+            throw new StarknetRpcException(error.path("code").asInt(), "Starknet RPC error: " + error);
         }
         return root.path("result");
     }
@@ -539,7 +703,6 @@ public class StarknetTokenService {
     private record UdcCallBuild(List<BigInteger> invokeCalldata, BigInteger contractAddress) {}
 
     private UdcCallBuild buildUdcCalldata(UUID assetId, BigInteger salt, String ownerAddress) {
-        // UDC.deployContract(classHash, salt, unique, calldata_len, ...constructorCalldata)
         BigInteger classHash = requireClassHash(erc20ClassHash, "EwpgERC20",
                 "registerwerk.chains.starknet.erc20-class-hash");
         BigInteger ownerFelt = ownerAddress.isBlank() ? BigInteger.ZERO : parseHexFelt(ownerAddress);
@@ -562,7 +725,7 @@ public class StarknetTokenService {
     }
 
     /**
-     * Wraps a UDC {@code deployContract(classHash, salt, unique = false, calldata)} call in
+     * Wraps a UDC {@code deploy_contract(class_hash, salt, not_from_zero = false, calldata)} call in
      * SNIP-6 (Cairo 1 account) {@code __execute__} calldata:
      * {@code [calls_len = 1, to = UDC, selector, calldata_len, ...udcArgs]}.
      */
@@ -574,7 +737,7 @@ public class StarknetTokenService {
         List<BigInteger> udcArgs = new ArrayList<>();
         udcArgs.add(classHash);
         udcArgs.add(salt);
-        udcArgs.add(BigInteger.ZERO);  // unique = false
+        udcArgs.add(BigInteger.ZERO);  // not_from_zero = false: the address does not depend on the deployer
         udcArgs.add(BigInteger.valueOf(constructorCalldata.size()));
         udcArgs.addAll(constructorCalldata);
 
@@ -651,23 +814,51 @@ public class StarknetTokenService {
             BigInteger senderAddress, List<BigInteger> calldata,
             BigInteger chainId, BigInteger nonce,
             ResourceBound l1Gas, ResourceBound l2Gas, ResourceBound l1DataGas) {
+        return computeInvokeHash(INVOKE_VERSION, senderAddress, calldata, chainId, nonce,
+                new FeeBounds(l1Gas, l2Gas, l1DataGas));
+    }
 
+    private static BigInteger feeFieldsHash(FeeBounds bounds) {
         BigInteger tip = BigInteger.ZERO;
-        BigInteger feeFieldsHash = StarkPoseidonHash.hashMany(List.of(
-                tip, l1Gas.toFelt(), l2Gas.toFelt(), l1DataGas.toFelt()));
+        return StarkPoseidonHash.hashMany(List.of(
+                tip, bounds.l1Gas().toFelt(), bounds.l2Gas().toFelt(), bounds.l1DataGas().toFelt()));
+    }
+
+    private static BigInteger computeInvokeHash(
+            BigInteger version, BigInteger senderAddress, List<BigInteger> calldata,
+            BigInteger chainId, BigInteger nonce, FeeBounds bounds) {
+
         BigInteger emptyHash = StarkPoseidonHash.hashMany(List.of()); // paymaster / deployment data
 
         return StarkPoseidonHash.hashMany(List.of(
                 INVOKE_PREFIX,
-                INVOKE_VERSION,
+                version,
                 senderAddress,
-                feeFieldsHash,
+                feeFieldsHash(bounds),
                 emptyHash,          // paymaster_data
                 chainId,
                 nonce,
                 BigInteger.ZERO,    // (nonce_da_mode << 32) | fee_da_mode — both L1 (0)
                 emptyHash,          // account_deployment_data
                 StarkPoseidonHash.hashMany(calldata)));
+    }
+
+    /** DEPLOY_ACCOUNT version 3 hash (SNIP-8), with tip 0, no paymaster and L1 data availability. */
+    static BigInteger computeDeployAccountV3Hash(
+            BigInteger version, BigInteger contractAddress, List<BigInteger> constructorCalldata,
+            BigInteger classHash, BigInteger salt, BigInteger chainId, BigInteger nonce, FeeBounds bounds) {
+        return StarkPoseidonHash.hashMany(List.of(
+                DEPLOY_ACCOUNT_PREFIX,
+                version,
+                contractAddress,
+                feeFieldsHash(bounds),
+                StarkPoseidonHash.hashMany(List.of()), // paymaster_data
+                chainId,
+                nonce,
+                BigInteger.ZERO,    // both data-availability modes L1
+                StarkPoseidonHash.hashMany(constructorCalldata),
+                classHash,
+                salt));
     }
 
     // ── Deterministic contract address ────────────────────────────────────────
@@ -829,7 +1020,7 @@ public class StarknetTokenService {
         return r0;
     }
 
-    private static BigInteger randomBelowN() {
+    static BigInteger randomBelowN() {
         BigInteger value;
         do {
             value = new BigInteger(N.bitLength(), BLINDING_RANDOM);

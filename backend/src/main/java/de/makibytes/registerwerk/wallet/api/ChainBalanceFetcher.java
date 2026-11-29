@@ -6,4 +6,6 @@ import java.math.BigDecimal;
 public interface ChainBalanceFetcher {
     BigDecimal getEvmBalance(String walletAddress, String chainIdentifier) throws Exception;
     BigDecimal getSolanaBalance(String walletAddress, String chainIdentifier) throws Exception;
+    /** The STRK balance, which pays Starknet fees. */
+    BigDecimal getStarknetBalance(String walletAddress, String chainIdentifier) throws Exception;
 }

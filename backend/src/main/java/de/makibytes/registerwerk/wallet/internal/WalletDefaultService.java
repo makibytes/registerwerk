@@ -54,7 +54,7 @@ public class WalletDefaultService {
     /**
      * Sets {@code walletId} as the default signer for {@code chainConfigId}.
      *
-     * <p>Validates that the wallet type matches the chain type (EVM↔EVM, SOLANA↔SOLANA).
+     * <p>Validates that the wallet type signs on the chain's type ({@code WalletType.forChain}).
      */
     public WalletChainDefault setDefault(
             UUID chainConfigId, UUID walletId, UUID actorId, String actorRole, UUID dualControlApproverId) {
@@ -63,8 +63,7 @@ public class WalletDefaultService {
         OperatorWallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new EntityNotFoundException("OperatorWallet", walletId));
 
-        OperatorWallet.WalletType requiredType = chain.getChainType() == ChainConfig.ChainType.EVM
-                ? OperatorWallet.WalletType.EVM : OperatorWallet.WalletType.SOLANA;
+        OperatorWallet.WalletType requiredType = OperatorWallet.WalletType.forChain(chain.getChainType());
         if (wallet.getType() != requiredType) {
             throw new IllegalArgumentException(
                     "Wallet type mismatch: chain requires " + requiredType +
@@ -116,8 +115,7 @@ public class WalletDefaultService {
      * yet. Only reachable through {@link #bootstrapDefaultIfFirstWalletEver}.
      */
     void autoPromoteIfFirstOfType(OperatorWallet wallet) {
-        ChainConfig.ChainType targetType = wallet.getType() == OperatorWallet.WalletType.EVM
-                ? ChainConfig.ChainType.EVM : ChainConfig.ChainType.SOLANA;
+        ChainConfig.ChainType targetType = wallet.getType().primaryChainType();
 
         List<ChainConfig> chains = chainConfigRepository.findByChainTypeAndEnabledTrue(targetType);
         for (ChainConfig chain : chains) {

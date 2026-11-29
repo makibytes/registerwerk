@@ -192,7 +192,7 @@ class AssetDeploymentServiceTest {
     void deploy_recordsDeployedDecimalsOnTheRow() {
         for (Object[] c : new Object[][] {
                 {TokenStandard.ERC20, 0}, {TokenStandard.ERC3525, 0},
-                {TokenStandard.STARKNET_ERC20, 18}, {TokenStandard.ERC4626, null}}) {
+                {TokenStandard.STARKNET_ERC20, 0}, {TokenStandard.ERC4626, null}}) {
             TokenStandard standard = (TokenStandard) c[0];
             Integer expected = (Integer) c[1];
             UUID assetId = UUID.randomUUID();

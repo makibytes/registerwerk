@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatIconModule } from '@angular/material/icon';
+import { OperatorWallet } from '../../../core/models';
 
 @Component({
   selector: 'app-import-raw-dialog',
@@ -40,6 +41,7 @@ import { MatIconModule } from '@angular/material/icon';
         <mat-radio-group [(ngModel)]="type">
           <mat-radio-button value="EVM" style="margin-right: 16px">EVM</mat-radio-button>
           <mat-radio-button value="SOLANA" style="margin-right: 16px">Solana</mat-radio-button>
+          <mat-radio-button value="STARKNET" style="margin-right: 16px">Starknet</mat-radio-button>
           <mat-radio-button value="CANTON">Canton</mat-radio-button>
         </mat-radio-group>
       </div>
@@ -70,7 +72,7 @@ import { MatIconModule } from '@angular/material/icon';
 })
 export class ImportRawDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<ImportRawDialogComponent>);
-  name = ''; type: 'EVM' | 'SOLANA' | 'CANTON' = 'EVM'; privateKey = ''; partyId = '';
+  name = ''; type: OperatorWallet['type'] = 'EVM'; privateKey = ''; partyId = '';
 
   submit() {
     if (!this.name.trim()) return;

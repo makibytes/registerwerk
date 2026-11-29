@@ -50,6 +50,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
     .type-chip.evm { background: rgba(98,126,234,.12); color: #627EEA; }
     .type-chip.solana { background: rgba(153,69,255,.12); color: #9945FF; }
     .type-chip.canton { background: rgba(255,107,53,.12); color: #FF6B35; }
+    .type-chip.starknet { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
     .custody-chip { display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700;background:var(--rw-approved-bg);color:var(--rw-approved-fg); }
 
     .default-chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -121,7 +122,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
             @for (wallet of wallets(); track wallet.id) {
               <tr>
                 <td><a class="wallet-name-link" [routerLink]="['/wallets', wallet.id]">{{ wallet.name }}</a></td>
-                <td><span class="type-chip" [class.evm]="wallet.type === 'EVM'" [class.solana]="wallet.type === 'SOLANA'" [class.canton]="wallet.type === 'CANTON'">{{ wallet.type }}</span></td>
+                <td><span class="type-chip" [class.evm]="wallet.type === 'EVM'" [class.solana]="wallet.type === 'SOLANA'" [class.canton]="wallet.type === 'CANTON'" [class.starknet]="wallet.type === 'STARKNET'">{{ wallet.type }}</span></td>
                 <td><app-address [address]="wallet.address" /></td>
                 <td><span class="custody-chip"><mat-icon style="font-size:14px;width:14px;height:14px">{{ wallet.custodyType === 'PKCS11' ? 'security' : wallet.custodyType === 'KMS' ? 'cloud_lock' : 'encrypted' }}</mat-icon>{{ wallet.custodyType }}</span></td>
                 <td>

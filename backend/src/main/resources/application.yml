@@ -293,6 +293,15 @@ registerwerk:
         rpc-url: ${SOLANA_DEVNET_RPC:https://api.devnet.solana.com}
       # SPL_2022_CONFIDENTIAL refuses to deploy until the auditor's 32-byte ElGamal public key (hex) is set.
       confidential-transfer-auditor-elgamal-pubkey: ${SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY:}
+    starknet:
+      # Sierra class hashes of the classes declared on the target network (docs/blockchains/starknet-stellar.md).
+      # Empty means not declared: deploying that contract, or creating a Starknet wallet, is refused.
+      erc20-class-hash: ${STARKNET_ERC20_CLASS_HASH:}
+      erc3525-class-hash: ${STARKNET_ERC3525_CLASS_HASH:}
+      # OpenZeppelin account class of operator wallets; wallet addresses are derived from it.
+      account-class-hash: ${STARKNET_ACCOUNT_CLASS_HASH:}
+      # Ceiling on the maximum fee of one transaction, in fri (10^-18 STRK). Default 50 STRK.
+      max-fee-fri: ${STARKNET_MAX_FEE_FRI:50000000000000000000}
     canton:
       mainnet:
         ledger-api-url: ${CANTON_MAINNET_LEDGER_URL:}

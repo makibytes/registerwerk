@@ -1,6 +1,8 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
+import de.makibytes.registerwerk.blockchain.internal.deploy.StarknetTokenService;
+import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.wallet.api.ChainBalanceFetcher;
 import org.p2p.solanaj.core.PublicKey;
 import org.p2p.solanaj.rpc.RpcClient;
@@ -17,8 +19,22 @@ class ChainBalanceFetcherImpl implements ChainBalanceFetcher {
     private static final BigDecimal LAMPORTS_PER_SOL = BigDecimal.valueOf(1_000_000_000L);
 
     private final BlockchainClientRegistry clientRegistry;
-    ChainBalanceFetcherImpl(BlockchainClientRegistry clientRegistry) {
+    private final ChainConfigRepository chains;
+    private final StarknetTokenService starknet;
+
+    ChainBalanceFetcherImpl(BlockchainClientRegistry clientRegistry, ChainConfigRepository chains,
+                            StarknetTokenService starknet) {
         this.clientRegistry = clientRegistry;
+        this.chains = chains;
+        this.starknet = starknet;
+    }
+
+    @Override
+    public BigDecimal getStarknetBalance(String address, String chainIdentifier) {
+        String rpcUrl = chains.findByIdentifier(chainIdentifier)
+                .orElseThrow(() -> new IllegalStateException("Unknown chain " + chainIdentifier)).getRpcUrl();
+        return new BigDecimal(starknet.strkBalanceFri(rpcUrl, address))
+                .divide(WEI_PER_ETH, 8, java.math.RoundingMode.HALF_UP);
     }
 
     @Override

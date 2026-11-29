@@ -4,7 +4,7 @@ import { Observable, map } from 'rxjs';
 import { parseJsonPreservingBigNumbers } from '@registerwerk/ui';
 import { environment } from '../../../environments/environment';
 import { DualControlTokens, dualControlHeaders } from './dual-control-headers';
-import { OperatorWallet, WalletBalance, WalletDefault } from '../models';
+import { OperatorWallet, StarknetAccountStatus, WalletBalance, WalletDefault } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class WalletService {
@@ -17,11 +17,11 @@ export class WalletService {
   }
 
   /** Every signer-lifecycle call needs step-up + a second approver (P4C-5). */
-  generate(name: string, type: 'EVM' | 'SOLANA' | 'CANTON', tokens: DualControlTokens): Observable<OperatorWallet> {
+  generate(name: string, type: OperatorWallet['type'], tokens: DualControlTokens): Observable<OperatorWallet> {
     return this.http.post<OperatorWallet>(`${this.base}/generate`, { name, type }, { headers: dualControlHeaders(tokens) });
   }
 
-  importRaw(name: string, type: 'EVM' | 'SOLANA' | 'CANTON', privateKey: string, tokens: DualControlTokens, partyId?: string, jwt?: string): Observable<OperatorWallet> {
+  importRaw(name: string, type: OperatorWallet['type'], privateKey: string, tokens: DualControlTokens, partyId?: string, jwt?: string): Observable<OperatorWallet> {
     const body: Record<string, string> = { name, type, privateKey };
     if (partyId) body['partyId'] = partyId;
     if (jwt) body['jwt'] = jwt;
@@ -75,6 +75,17 @@ export class WalletService {
     // Native balances are NUMERIC(96,18): 16+ significant digits stay exact (strings).
     return this.http.get(`${this.base}/${walletId}/balances`, { responseType: 'text' })
       .pipe(map((text) => parseJsonPreservingBigNumbers(text) as WalletBalance[]));
+  }
+
+  starknetAccount(chainId: string): Observable<StarknetAccountStatus> {
+    return this.http.get<StarknetAccountStatus>(`${environment.apiUrl}/admin/starknet/chains/${chainId}/account`);
+  }
+
+  /** Deploys the chain's signer account; the account pays for it, so fund its address first. */
+  deployStarknetAccount(chainId: string, tokens: DualControlTokens): Observable<{ txId: string }> {
+    return this.http.post<{ txId: string }>(
+      `${environment.apiUrl}/admin/starknet/chains/${chainId}/account/deploy`, null,
+      { headers: dualControlHeaders(tokens) });
   }
 
   listDefaults(): Observable<WalletDefault[]> {

@@ -13,6 +13,7 @@ import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet.WalletType;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
+import de.makibytes.registerwerk.wallet.api.StarknetAccountKeys;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.api.WalletStorage;
 import de.makibytes.registerwerk.wallet.api.WalletManagement;
@@ -50,6 +51,7 @@ public class WalletService implements WalletManagement {
     private final KmsSignerService         kmsSignerService;
     private final ApplicationEventPublisher eventPublisher;
     private final WalletUsagePort          usagePort;
+    private final StarknetAccountKeys      starknetKeys;
 
     public WalletService(
             OperatorWalletRepository walletRepository,
@@ -59,7 +61,9 @@ public class WalletService implements WalletManagement {
             Pkcs11HsmService pkcs11HsmService,
             KmsSignerService kmsSignerService,
             ApplicationEventPublisher eventPublisher,
-            WalletUsagePort usagePort) {
+            WalletUsagePort usagePort,
+            StarknetAccountKeys starknetKeys) {
+        this.starknetKeys       = starknetKeys;
         this.usagePort          = usagePort;
         this.walletRepository   = walletRepository;
         this.walletStorage      = walletStorage;
@@ -84,11 +88,11 @@ public class WalletService implements WalletManagement {
     // ── Generate ──────────────────────────────────────────────────────────────
 
     /**
-     * Generates a fresh secp256k1 or ed25519 keypair, stores it encrypted, and returns
+     * Generates a fresh secp256k1, ed25519 or STARK-curve keypair, stores it encrypted, and returns
      * the new wallet metadata.
      *
      * @param name wallet display name (must be unique)
-     * @param type EVM or SOLANA
+     * @param type EVM, SOLANA or STARKNET
      */
     public OperatorWallet generate(String name, WalletType type, UUID actorId, String actorRole) {
         requireUniqueName(name);
@@ -100,7 +104,12 @@ public class WalletService implements WalletManagement {
             ECKeyPair pair = generateEcKeyPair();
             address = Keys.toChecksumAddress(Keys.getAddress(pair));
             relativePath = walletStorage.storeEvm(id, pair);
+        } else if (type == WalletType.STARKNET) {
+            StarknetAccountKeys.Key key = starknetKeys.generate();
+            address = key.accountAddress();
+            relativePath = walletStorage.storeSolana(id, key.privateKey());
         } else {
+            requireSolana(type);
             Account account = new Account();
             address = account.getPublicKey().toBase58();
             relativePath = walletStorage.storeSolana(id, account.getSecretKey());
@@ -127,7 +136,12 @@ public class WalletService implements WalletManagement {
             ECKeyPair pair = ECKeyPair.create(new java.math.BigInteger(hex, 16));
             address = Keys.toChecksumAddress(Keys.getAddress(pair));
             relativePath = walletStorage.importEvmRaw(id, privateKeyHex);
+        } else if (type == WalletType.STARKNET) {
+            StarknetAccountKeys.Key key = starknetKeys.fromPrivateKey(privateKeyHex);
+            address = key.accountAddress();
+            relativePath = walletStorage.storeSolana(id, key.privateKey());
         } else {
+            requireSolana(type);
             String hex = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
             byte[] keyBytes = java.util.HexFormat.of().parseHex(hex);
             Account account = new Account(keyBytes);
@@ -400,6 +414,12 @@ public class WalletService implements WalletManagement {
         walletRepository.findByName(name).ifPresent(w -> {
             throw new IllegalArgumentException("A wallet named '" + name + "' already exists");
         });
+    }
+
+    private static void requireSolana(WalletType type) {
+        if (type != WalletType.SOLANA) {
+            throw new IllegalArgumentException("Wallets of type " + type + " cannot be created here");
+        }
     }
 
     private OperatorWallet persist(UUID id, String name, WalletType type,

@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-172 annotated routes, 136 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+173 annotated routes, 137 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -72,6 +72,7 @@ Columns:
 |---|---|---|---|---|---|---|
 | `POST /api/v1/admin/chains/{chainConfigId}/outbox/{id}/cancel` | `EVM_OUTBOX_CANCEL` | 10 | yes | yes | REGISTRY_ADMIN | `OutboxAdminController.cancel` |
 | `POST /api/v1/admin/chains/{chainConfigId}/outbox/{id}/reprice` | `EVM_OUTBOX_REPRICE` | 10 | yes | yes | REGISTRY_ADMIN | `OutboxAdminController.reprice` |
+| `POST /api/v1/admin/starknet/chains/{chainConfigId}/account/deploy` | `STARKNET_ACCOUNT_DEPLOY` | 10 | yes | yes | REGISTRY_ADMIN | `StarknetAccountController.deploy` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/burn-holding` | `FORCE_BURN_EWG26` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.burnHolding` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-add-viewer` | `CONFIDENTIAL_VIEWER_GRANT` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.confidentialAddViewer` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-forced-transfer` | `FORCED_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.confidentialForcedTransfer` |

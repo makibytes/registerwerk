@@ -128,7 +128,20 @@ public class WalletSigner {
     // ── Starknet / Stellar (raw-bytes, same AES-GCM envelope as Solana) ──────
 
     /**
-     * Returns the raw 32-byte private key for a Starknet or Stellar wallet.
+     * The STARK-curve private key (32 bytes) of the chain's default wallet, which must be a Starknet wallet:
+     * another key type's bytes must never be used as a Starknet signing key.
+     */
+    public byte[] starknetPrivateKeyForChain(UUID chainConfigId) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+        if (wallet.getType() != OperatorWallet.WalletType.STARKNET) {
+            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+                    + wallet.getType() + " wallet, not a STARKNET wallet. Set a Starknet wallet as the default.");
+        }
+        return rawPrivateKeyBytesForChain(chainConfigId);
+    }
+
+    /**
+     * Returns the raw private key bytes of the chain's default wallet (Starknet and Stellar signing).
      * Decrypted from the AES-256-GCM keystore (same format as Solana wallets).
      *
      * <p>For Starknet this is the STARK curve scalar; for Stellar the Ed25519 seed.

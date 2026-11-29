@@ -5,6 +5,7 @@ import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
+import { OperatorWallet } from '../../../core/models';
 
 @Component({
   selector: 'app-generate-wallet-dialog',
@@ -14,7 +15,7 @@ import { MatRadioModule } from '@angular/material/radio';
     h2 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
     .subtitle { font-size: 13px; color: var(--rw-text-muted); margin: 0 0 20px; }
     mat-form-field { width: 100%; }
-    .type-row { display: flex; gap: 20px; margin-bottom: 16px; align-items: center; }
+    .type-row { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 16px; align-items: center; }
     .type-label { font-size: 13px; color: var(--rw-text-secondary); margin-bottom: 4px; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   `],
@@ -33,9 +34,16 @@ import { MatRadioModule } from '@angular/material/radio';
         <mat-radio-group [(ngModel)]="type">
           <mat-radio-button value="EVM" style="margin-right: 16px">EVM (Ethereum / Polygon / Base)</mat-radio-button>
           <mat-radio-button value="SOLANA" style="margin-right: 16px">Solana</mat-radio-button>
+          <mat-radio-button value="STARKNET" style="margin-right: 16px">Starknet</mat-radio-button>
           <mat-radio-button value="CANTON">Canton (Daml)</mat-radio-button>
         </mat-radio-group>
       </div>
+      @if (type === 'STARKNET') {
+        <p class="subtitle">
+          The address is the account contract's address under the configured account class. After setting the
+          wallet as a Starknet chain's default, send STRK to the address and deploy the account.
+        </p>
+      }
     </mat-dialog-content>
     <mat-dialog-actions style="padding: 0 24px 20px">
       <div class="actions">
@@ -49,7 +57,7 @@ export class GenerateWalletDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<GenerateWalletDialogComponent>);
 
   name = '';
-  type: 'EVM' | 'SOLANA' | 'CANTON' = 'EVM';
+  type: OperatorWallet['type'] = 'EVM';
 
   submit() {
     if (!this.name.trim()) return;

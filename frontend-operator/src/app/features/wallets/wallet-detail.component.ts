@@ -6,16 +6,27 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { StepUpDialogComponent, StepUpDialogResult } from '../../shared/components/step-up/step-up-dialog.component';
+import { TransactionService } from '../../core/api/transaction.service';
 import { WalletService } from '../../core/api/wallet.service';
 import { OperatorWallet, WalletBalance, custodyLabel } from '../../core/models';
 
 import { RwDecimalPipe } from '@registerwerk/ui';
 
+interface StarknetAccountRow {
+  chainId: string;
+  label: string;
+  /** null while the chain is being read. */
+  deployed: boolean | null;
+  error: string | null;
+}
+
 @Component({
   selector: 'app-wallet-detail',
   standalone: true,
   imports: [
-    CommonModule, RouterLink, MatIconModule, MatButtonModule,
+    CommonModule, RouterLink, MatIconModule, MatButtonModule, MatDialogModule,
     MatProgressSpinnerModule, MatTooltipModule, MatSnackBarModule, RwDecimalPipe,
   ],
   styles: [`
@@ -27,6 +38,9 @@ import { RwDecimalPipe } from '@registerwerk/ui';
     .card-header { padding: 16px 20px; border-bottom: 1px solid var(--rw-border); display: flex; align-items: center; gap: 8px; }
     .card-header h2 { font-size: 13px; font-weight: 600; color: var(--rw-text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
     .card-body { padding: 20px; }
+    .account-note { margin: 0; padding: 14px 20px; font-size: 13px; color: var(--rw-text-secondary); }
+    .type-chip.starknet, .chain-badge.starknet { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
+    .meta-item .type-chip { align-self: flex-start; }
 
     .wallet-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .meta-item { display: flex; flex-direction: column; gap: 4px; }
@@ -108,7 +122,7 @@ import { RwDecimalPipe } from '@registerwerk/ui';
             </div>
             <div class="meta-item">
               <span class="meta-label">Type</span>
-              <span class="type-chip" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'">
+              <span class="type-chip" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'">
                 {{ wallet()!.type }}
               </span>
             </div>
@@ -137,6 +151,52 @@ import { RwDecimalPipe } from '@registerwerk/ui';
           </div>
         </div>
       </div>
+
+      <!-- Starknet: a signer account exists on chain only once it has been deployed -->
+      @if (wallet()!.type === 'STARKNET') {
+        <div class="content-card">
+          <div class="card-header">
+            <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--rw-text-muted)">verified_user</mat-icon>
+            <h2>Signer Account</h2>
+          </div>
+          @if (wallet()!.defaultForChains.length === 0) {
+            <p class="account-note">Set this wallet as the default of a Starknet chain to deploy its account.</p>
+          } @else {
+            <p class="account-note">
+              The account pays for its own deployment: send STRK to the address above first. It can send
+              transactions once it is deployed.
+            </p>
+            <table>
+              <thead><tr><th>Chain</th><th>Account</th><th></th></tr></thead>
+              <tbody>
+                @for (account of starknetAccounts(); track account.chainId) {
+                  <tr>
+                    <td>{{ account.label }}</td>
+                    <td>
+                      @if (account.error) {
+                        <span class="balance-error">{{ account.error }}</span>
+                      } @else if (account.deployed === null) {
+                        Checking…
+                      } @else {
+                        {{ account.deployed ? 'Deployed' : 'Not deployed' }}
+                      }
+                    </td>
+                    <td>
+                      @if (account.deployed === false) {
+                        <button type="button" mat-stroked-button (click)="deployAccount(account.chainId, account.label)">
+                          <mat-icon>rocket_launch</mat-icon> Deploy account
+                        </button>
+                      } @else if (account.error) {
+                        <button type="button" mat-stroked-button (click)="loadStarknetAccounts()">Retry</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      }
 
       <!-- Balances card -->
       <div class="content-card">
@@ -175,7 +235,7 @@ import { RwDecimalPipe } from '@registerwerk/ui';
               @for (b of balances(); track b.chainConfigId) {
                 <tr>
                   <td>
-                    <span class="chain-badge" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'">
+                    <span class="chain-badge" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'">
                       {{ b.chainDisplayName }}
                     </span>
                   </td>
@@ -210,7 +270,12 @@ export class WalletDetailComponent implements OnInit {
   private readonly walletService = inject(WalletService);
   private readonly snackBar = inject(MatSnackBar);
 
+  private readonly dialog = inject(MatDialog);
+  private readonly txService = inject(TransactionService);
+
   private walletId = '';
+
+  readonly starknetAccounts = signal<StarknetAccountRow[]>([]);
 
   readonly wallet          = signal<OperatorWallet | null>(null);
   readonly balances        = signal<WalletBalance[]>([]);
@@ -237,6 +302,7 @@ export class WalletDetailComponent implements OnInit {
       next: (wallet) => {
         this.wallet.set(wallet);
         this.loading.set(false);
+        this.loadStarknetAccounts();
       },
       error: () => {
         this.wallet.set(null);
@@ -258,6 +324,8 @@ export class WalletDetailComponent implements OnInit {
       next: (balances) => {
         this.balances.set(balances);
         this.balancesLoading.set(false);
+        // The balances carry the chains' display names.
+        this.starknetAccounts.update(rows => rows.map(r => ({ ...r, label: this.chainLabel(r.chainId) })));
       },
       error: () => {
         this.balances.set([]);
@@ -265,6 +333,52 @@ export class WalletDetailComponent implements OnInit {
         this.balancesError.set(true);
       },
     });
+  }
+
+  loadStarknetAccounts(): void {
+    const wallet = this.wallet();
+    if (wallet?.type !== 'STARKNET') return;
+    this.starknetAccounts.set(wallet.defaultForChains.map(
+      chainId => ({ chainId, label: this.chainLabel(chainId), deployed: null, error: null })));
+    for (const chainId of wallet.defaultForChains) {
+      this.walletService.starknetAccount(chainId).subscribe({
+        next: status => this.patchAccount(chainId, { deployed: status.deployed }),
+        error: e => this.patchAccount(chainId, { error: e.error?.message ?? 'The account could not be read.' }),
+      });
+    }
+  }
+
+  /** Step-up and a second approver: the deployment spends the account's funds. */
+  deployAccount(chainId: string, label: string): void {
+    this.dialog.open(StepUpDialogComponent, {
+      data: {
+        requireDualControl: true,
+        reason: `Deploy the Starknet signer account on ${label}`,
+        action: 'STARKNET_ACCOUNT_DEPLOY',
+        target: `POST /api/v1/admin/starknet/chains/${chainId}/account/deploy`,
+      },
+      width: '500px',
+      disableClose: true,
+    }).afterClosed().subscribe((result: StepUpDialogResult | undefined) => {
+      if (!result?.stepUpToken || !result.dualControlToken) return;
+      const tokens = { stepUpToken: result.stepUpToken, dualControlToken: result.dualControlToken };
+      this.walletService.deployStarknetAccount(chainId, tokens).subscribe({
+        next: ({ txId }) => {
+          this.txService.track(txId, 'Starknet account deployment');
+          this.snackBar.open('Account deployment submitted', 'OK', { duration: 4000 });
+          this.loadStarknetAccounts();
+        },
+        error: e => this.snackBar.open(e.error?.message ?? 'Account deployment failed', 'OK', { duration: 8000 }),
+      });
+    });
+  }
+
+  private patchAccount(chainId: string, patch: Partial<StarknetAccountRow>): void {
+    this.starknetAccounts.update(rows => rows.map(r => r.chainId === chainId ? { ...r, ...patch } : r));
+  }
+
+  private chainLabel(chainId: string): string {
+    return this.balances().find(b => b.chainConfigId === chainId)?.chainDisplayName ?? chainId.slice(0, 8) + '…';
   }
 
   copyAddress(): void {

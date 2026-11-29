@@ -6,5 +6,5 @@ import jakarta.validation.constraints.Pattern;
 
 public record WalletGenerateRequest(
         @NotBlank String name,
-        @NotNull @Pattern(regexp = "EVM|SOLANA") String type
+        @NotNull @Pattern(regexp = "EVM|SOLANA|STARKNET") String type
 ) {}

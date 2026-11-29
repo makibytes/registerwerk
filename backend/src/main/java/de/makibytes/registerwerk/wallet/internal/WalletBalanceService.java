@@ -36,8 +36,7 @@ public class WalletBalanceService implements WalletBalancePort {
     @Override
     public List<WalletBalanceResponse> getBalances(UUID walletId) {
         OperatorWallet wallet = walletService.getById(walletId);
-        ChainConfig.ChainType targetType = wallet.getType() == OperatorWallet.WalletType.EVM
-                ? ChainConfig.ChainType.EVM : ChainConfig.ChainType.SOLANA;
+        ChainConfig.ChainType targetType = wallet.getType().primaryChainType();
 
         List<ChainConfig> chains = chainConfigService.listEnabled().stream()
                 .filter(c -> c.getChainType() == targetType).toList();
@@ -52,9 +51,11 @@ public class WalletBalanceService implements WalletBalancePort {
     private WalletBalanceResponse fetchBalance(OperatorWallet wallet, ChainConfig chain) {
         String symbol = nativeCurrencySymbol(chain);
         try {
-            BigDecimal balance = chain.getChainType() == ChainConfig.ChainType.EVM
-                    ? chainBalanceFetcher.getEvmBalance(wallet.getAddress(), chain.getIdentifier())
-                    : chainBalanceFetcher.getSolanaBalance(wallet.getAddress(), chain.getIdentifier());
+            BigDecimal balance = switch (chain.getChainType()) {
+                case EVM -> chainBalanceFetcher.getEvmBalance(wallet.getAddress(), chain.getIdentifier());
+                case STARKNET -> chainBalanceFetcher.getStarknetBalance(wallet.getAddress(), chain.getIdentifier());
+                default -> chainBalanceFetcher.getSolanaBalance(wallet.getAddress(), chain.getIdentifier());
+            };
             return new WalletBalanceResponse(
                     chain.getId(), chain.getIdentifier(), chain.getDisplayName(), symbol, balance, null);
         } catch (Exception e) {
@@ -67,6 +68,7 @@ public class WalletBalanceService implements WalletBalancePort {
 
     private static String nativeCurrencySymbol(ChainConfig chain) {
         if (chain.getChainType() == ChainConfig.ChainType.SOLANA) return "SOL";
+        if (chain.getChainType() == ChainConfig.ChainType.STARKNET) return "STRK";
         String id = chain.getIdentifier().toUpperCase();
         if (id.contains("POLYGON") || id.contains("MATIC")) return "POL";
         if (id.contains("BNB") || id.contains("BSC")) return "BNB";

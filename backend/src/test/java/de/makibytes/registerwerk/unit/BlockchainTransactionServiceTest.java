@@ -87,6 +87,9 @@ class BlockchainTransactionServiceTest {
     @Mock
     private de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader solanaFinalityReader;
 
+    @Mock
+    private de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader starknetFinalityReader;
+
     private BlockchainTxProperties txProperties;
     private BlockchainTransactionService service;
 
@@ -120,7 +123,8 @@ class BlockchainTransactionServiceTest {
             de.makibytes.registerwerk.blockchain.api.SecondSourceConfirmer confirmer) {
         return new BlockchainTransactionService(repository, clientRegistry, evmContractService,
                 eventPublisher, txProperties, completionWriter, finalityResolver, chainConfigRepository,
-                new OutboxNonceResolver(outboxRepository), confirmer, deploymentRepository, solanaFinalityReader);
+                new OutboxNonceResolver(outboxRepository), confirmer, deploymentRepository, solanaFinalityReader,
+                starknetFinalityReader);
     }
 
     @AfterEach
@@ -984,5 +988,59 @@ class BlockchainTransactionServiceTest {
         service.pollPendingTransactions();
 
         assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.TIMEOUT);
+    }
+
+    private BlockchainTransaction starknetTx(Instant createdAt) {
+        ChainConfig sepolia = chain("STARKNET_SEPOLIA", ChainConfig.ChainType.STARKNET);
+        BlockchainTransaction tx = pendingTx("0x5a", "STARKNET", "TESTNET", createdAt);
+        tx.setChainConfigId(sepolia.getId());
+        stubPending(tx);
+        return tx;
+    }
+
+    private void givenStarknetResult(BlockchainTransaction tx,
+            de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result result) {
+        when(starknetFinalityReader.read(tx.getChainConfigId(), "0x5a")).thenReturn(result);
+    }
+
+    @Test
+    @DisplayName("a Starknet transaction accepted on L1 completes with its block")
+    void poll_starknetFinalized_success() {
+        BlockchainTransaction tx = starknetTx(Instant.now());
+        givenStarknetResult(tx,
+                de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result.finalized(12L, "0xb"));
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.SUCCESS);
+        assertThat(tx.getBlockNumber()).isEqualTo(12L);
+        verify(clientRegistry, never()).getEvmClientByIdentifier(any());
+    }
+
+    @Test
+    @DisplayName("accepted on L2 is not final, and waiting for L1 is not a timeout")
+    void poll_starknetIncluded_neverTimesOut() {
+        BlockchainTransaction tx = starknetTx(Instant.now().minusSeconds(100_000));
+        givenStarknetResult(tx, de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result.included());
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.PENDING);
+    }
+
+    @Test
+    @DisplayName("a reverted Starknet transaction is FAILED; an unknown one times out")
+    void poll_starknetRevertedAndUnknown() {
+        BlockchainTransaction reverted = starknetTx(Instant.now());
+        givenStarknetResult(reverted, de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result
+                .failed(12L, "0xb", "u256_sub Overflow"));
+        service.pollPendingTransactions();
+        assertThat(reverted.getStatus()).isEqualTo(BlockchainTransaction.Status.FAILED);
+        assertThat(reverted.getErrorMessage()).contains("u256_sub Overflow");
+
+        BlockchainTransaction unknown = starknetTx(Instant.now().minusSeconds(1000));
+        givenStarknetResult(unknown, de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result.pending());
+        service.pollPendingTransactions();
+        assertThat(unknown.getStatus()).isEqualTo(BlockchainTransaction.Status.TIMEOUT);
     }
 }

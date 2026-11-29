@@ -859,13 +859,19 @@ export interface WalletBalance {
 export interface OperatorWallet {
   id: string;
   name: string;
-  type: 'EVM' | 'SOLANA' | 'CANTON';
+  type: 'EVM' | 'SOLANA' | 'STARKNET' | 'CANTON';
   address: string;
   custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS';
   keyReference: string | null;
   defaultForChains: string[]; // chain config UUIDs
   createdAt: string;
   updatedAt: string;
+}
+
+/** The signer account of a Starknet chain's default wallet. */
+export interface StarknetAccountStatus {
+  address: string;
+  deployed: boolean;
 }
 
 export interface WalletDefault {

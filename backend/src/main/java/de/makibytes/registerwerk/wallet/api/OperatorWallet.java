@@ -16,7 +16,26 @@ import java.util.UUID;
 @org.hibernate.annotations.SQLRestriction("deleted_at IS NULL")
 public class OperatorWallet {
 
-    public enum WalletType { EVM, SOLANA, STARKNET, STELLAR, CANTON }
+    public enum WalletType {
+        EVM, SOLANA, STARKNET, STELLAR, CANTON;
+
+        /**
+         * The wallet type that signs on a chain of {@code chainType}. Stellar and Canton chains still use the
+         * Ed25519 (Solana) wallet format.
+         */
+        public static WalletType forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType chainType) {
+            return switch (chainType) {
+                case EVM -> EVM;
+                case STARKNET -> STARKNET;
+                case SOLANA, STELLAR, CANTON -> SOLANA;
+            };
+        }
+
+        /** The chain type whose chains a first wallet of this type becomes the default of. */
+        public de.makibytes.registerwerk.chain.api.ChainConfig.ChainType primaryChainType() {
+            return de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.valueOf(name());
+        }
+    }
     public enum CustodyType {
         SOFTWARE, PKCS11, KMS;
 

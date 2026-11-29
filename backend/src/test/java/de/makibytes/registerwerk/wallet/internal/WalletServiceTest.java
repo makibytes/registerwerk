@@ -50,6 +50,7 @@ class WalletServiceTest {
     @Mock private KmsSignerService kmsSignerService;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private de.makibytes.registerwerk.wallet.api.WalletUsagePort usagePort;
+    @Mock private de.makibytes.registerwerk.wallet.api.StarknetAccountKeys starknetKeys;
 
     private WalletService service;
 
@@ -58,7 +59,7 @@ class WalletServiceTest {
     @BeforeEach
     void setUp() {
         service = new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
-                pkcs11HsmService, kmsSignerService, eventPublisher, usagePort);
+                pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys);
         lenient().when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(inv -> {
             OperatorWallet w = inv.getArgument(0);
             if (w.getId() == null) {
@@ -361,7 +362,7 @@ class WalletServiceTest {
         KmsSignerService kms = new KmsSignerService(props, Optional.of(fake),
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         return new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
-                pkcs11HsmService, kms, eventPublisher, usagePort);
+                pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys);
     }
 
     @Test
@@ -419,5 +420,44 @@ class WalletServiceTest {
                 .isInstanceOf(UnsupportedOperationException.class).hasMessageContaining("non-exportable");
         assertThat(service.rotateKek(id, actorId, "REGISTRY_ADMIN")).isFalse();
         verifyNoInteractions(walletStorage);
+    }
+
+    // ── Starknet ──────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("a Starknet wallet stores the STARK scalar and takes its account address, never an Ed25519 key")
+    void generateAndImport_starknet() {
+        byte[] scalar = new byte[32];
+        scalar[31] = 7;
+        var key = new de.makibytes.registerwerk.wallet.api.StarknetAccountKeys.Key(scalar, "0xabc");
+        when(starknetKeys.generate()).thenReturn(key);
+        when(starknetKeys.fromPrivateKey("0x7")).thenReturn(key);
+        when(walletStorage.storeSolana(any(), org.mockito.ArgumentMatchers.eq(scalar))).thenReturn("w.json");
+
+        for (OperatorWallet w : java.util.List.of(
+                service.generate("starknet-1", WalletType.STARKNET, actorId, "REGISTRY_ADMIN"),
+                service.importRaw("starknet-2", WalletType.STARKNET, "0x7", actorId, "REGISTRY_ADMIN"))) {
+            assertThat(w.getType()).isEqualTo(WalletType.STARKNET);
+            assertThat(w.getAddress()).isEqualTo("0xabc");
+        }
+    }
+
+    @Test
+    @DisplayName("wallet types without a key format of their own cannot be created")
+    void generate_refusesTypesWithoutAKeyFormat() {
+        for (WalletType type : java.util.List.of(WalletType.STELLAR, WalletType.CANTON)) {
+            assertThatThrownBy(() -> service.generate("w", type, actorId, "REGISTRY_ADMIN"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("every chain type has a signing wallet type, and Starknet chains take only Starknet wallets")
+    void walletTypeForChain() {
+        for (var chainType : de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.values()) {
+            assertThat(WalletType.forChain(chainType)).isNotNull();
+        }
+        assertThat(WalletType.forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.STARKNET))
+                .isEqualTo(WalletType.STARKNET);
     }
 }
