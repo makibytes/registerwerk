@@ -362,6 +362,9 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
                   />
                 </div>
 
+              } @else if (identityRegistryMissing) {
+                <p>The register records no identity registry for this token's deployment, so the on-chain
+                  registration of your wallet cannot be shown. Ask the issuer.</p>
               } @else if (identitySection.status === 'ready') {
                 <!-- Dead-end replaced with actionable self-service flow -->
                 <div class="identity-not-registered">
@@ -827,6 +830,8 @@ export class InvestmentDetailComponent implements OnInit {
   loading = true;
   deploymentsSection: AsyncSection<AssetDeployment[]> = createAsyncSection<AssetDeployment[]>([]);
   identitySection: AsyncSection<IdentityRegistryEntry | null> = createAsyncSection<IdentityRegistryEntry | null>(null);
+  /** The deployment has no T-REX suite in the register (204). */
+  identityRegistryMissing = false;
   transferHistorySection: AsyncSection<TokenTransferResponse[]> = createAsyncSection<TokenTransferResponse[]>([]);
   corporateActionsSection: AsyncSection<CorporateActionView[]> = createAsyncSection<CorporateActionView[]>([]);
   readonly corporateActionColumns = ['type', 'status', 'paymentDate', 'entitlement', 'progress', 'actions'];
@@ -1115,7 +1120,8 @@ export class InvestmentDetailComponent implements OnInit {
     this.identitySection = beginAsyncSection(this.identitySection);
     this.erc3643Service.getIdentityRegistry(assetId, deploymentId).subscribe({
       next: (entries) => {
-        const match = entries.find(
+        this.identityRegistryMissing = entries === null;
+        const match = entries?.find(
           entry => entry.walletAddress.toLowerCase() === walletAddress.toLowerCase()
         ) ?? null;
         this.identitySection = resolveAsyncSection(this.identitySection, match);

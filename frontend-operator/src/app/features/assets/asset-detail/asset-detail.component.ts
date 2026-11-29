@@ -1627,7 +1627,7 @@ export class AssetDetailComponent implements OnInit {
   loadIdentityRegistry(deploymentId: string): void {
     this.irLoading = true;
     this.erc3643Service.getIdentityRegistry(this.id, deploymentId).subscribe({
-      next: (entries) => { this.identityRegistry = entries; this.irLoading = false; this.cdr.markForCheck(); },
+      next: (entries) => { this.identityRegistry = entries ?? []; this.irLoading = false; this.cdr.markForCheck(); },
       error: () => { this.irLoading = false; this.cdr.markForCheck(); },
     });
   }
@@ -1643,7 +1643,7 @@ export class AssetDetailComponent implements OnInit {
   loadTrustedIssuers(deploymentId: string): void {
     this.issuersLoading = true;
     this.erc3643Service.getTrustedIssuers(this.id, deploymentId).subscribe({
-      next: (issuers) => { this.trustedIssuers = issuers; this.issuersLoading = false; this.cdr.markForCheck(); },
+      next: (issuers) => { this.trustedIssuers = issuers ?? []; this.issuersLoading = false; this.cdr.markForCheck(); },
       error: () => { this.issuersLoading = false; this.cdr.markForCheck(); },
     });
   }
@@ -1651,7 +1651,7 @@ export class AssetDetailComponent implements OnInit {
   loadClaimTopics(deploymentId: string): void {
     this.topicsLoading = true;
     this.erc3643Service.getClaimTopics(this.id, deploymentId).subscribe({
-      next: (topics) => { this.claimTopics = topics; this.topicsLoading = false; this.cdr.markForCheck(); },
+      next: (topics) => { this.claimTopics = topics ?? []; this.topicsLoading = false; this.cdr.markForCheck(); },
       error: () => { this.topicsLoading = false; this.cdr.markForCheck(); },
     });
   }

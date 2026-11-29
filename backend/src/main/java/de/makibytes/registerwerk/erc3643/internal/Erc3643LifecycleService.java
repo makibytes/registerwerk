@@ -1016,12 +1016,23 @@ public class Erc3643LifecycleService {
      */
     @Transactional(readOnly = true)
     public Erc3643Suite getSuiteDetails(UUID assetId, UUID assetDeploymentId) {
+        requireDeploymentOfAsset(assetId, assetDeploymentId);
+        return getSuiteDetails(assetDeploymentId);
+    }
+
+    /** Like {@link #getSuiteDetails(UUID, UUID)}, but empty when the asset's deployment has no suite. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Erc3643Suite> findSuiteDetails(UUID assetId, UUID assetDeploymentId) {
+        requireDeploymentOfAsset(assetId, assetDeploymentId);
+        return suiteRepository.findByAssetDeploymentId(assetDeploymentId);
+    }
+
+    private void requireDeploymentOfAsset(UUID assetId, UUID assetDeploymentId) {
         AssetDeployment deployment = deploymentRepository.findById(assetDeploymentId)
                 .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", assetDeploymentId));
         if (!deployment.getAssetId().equals(assetId)) {
             throw new EntityNotFoundException("AssetDeployment", assetDeploymentId);
         }
-        return getSuiteDetails(assetDeploymentId);
     }
 
     /**

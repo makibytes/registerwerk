@@ -546,7 +546,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
         </mat-card>
 
         <!-- ── T-REX Compliance (ERC-3643 only) ────────────────────────── -->
-        @if (isErc3643 && (complianceStatus || complianceError || identityRegistryState.status === 'error')) {
+        @if (isErc3643 && (complianceStatus || complianceError || trexSuiteMissing || identityRegistryState.status === 'error')) {
           <mat-card class="section-card trex-card">
             <mat-card-header>
               <mat-card-title>
@@ -558,6 +558,10 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
             <mat-card-content>
               @if (complianceError) {
                 <p class="confidential-error" role="alert">{{ complianceError }}</p>
+              }
+              @if (trexSuiteMissing) {
+                <p>No T-REX suite is recorded for this deployment, so its on-chain compliance settings and
+                  identity registry are not shown here.</p>
               }
               @if (complianceStatus) {
               <div class="compliance-grid">
@@ -884,6 +888,10 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
                 <button mat-button type="button" (click)="loadLiveHolders()">Retry</button>
               </p>
             } @else if (asset && asset.status === 'ISSUED' && deployments.length > 0) {
+              @if (liveViewUnavailable) {
+                <p class="live-view-note">There is no live on-chain view for this {{ deployments[0].chain }}
+                  deployment ({{ asset.tokenStandard }}). The holder register above is authoritative.</p>
+              } @else {
               <div class="live-holder-grid">
                 <!-- Left: Distribution -->
                 <div>
@@ -894,6 +902,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
                   <app-holder-table [holders]="liveHolders"></app-holder-table>
                 </div>
               </div>
+              }
 
               <!-- Token Admin Panel for Issuers -->
               @if (isIssuer && deployments.length > 0 && asset) {
@@ -1012,7 +1021,8 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
      .confidential-mint-form mat-form-field { flex: 1; min-width: 220px; }
      .confidential-mint-form app-approval-request-box { flex-basis: 100%; }
      .table-wrap { overflow-x: auto; }
-     .live-holder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+     .live-view-note { margin: 0; font-size: 13px; color: var(--rw-text-secondary); }
+    .live-holder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
      .load-error { text-align: center; padding: 48px 16px; color: var(--rw-text-secondary); }
      @media (max-width: 800px) { .live-holder-grid { grid-template-columns: 1fr; } }
    `]
@@ -1103,6 +1113,10 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
 
   // Live token holders (blockchain state)
   liveHolders: LiveHolder[] = [];
+  /** The backend has no live view for this deployment (204). */
+  liveViewUnavailable = false;
+  /** The deployment has no T-REX suite in the register (204). */
+  trexSuiteMissing = false;
   liveHoldersLoading = false;
   tokenActionInProgress = false;
 
@@ -1243,6 +1257,7 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
     this.erc3643Service.getComplianceStatus(assetId, deploymentId).subscribe({
       next: (compliance) => {
         this.complianceStatus = compliance;
+        this.trexSuiteMissing = compliance === null;
         this.cdr.markForCheck();
       },
       error: () => {
@@ -1252,7 +1267,7 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
     });
     this.erc3643Service.getIdentityRegistry(assetId, deploymentId).subscribe({
       next: (registry) => {
-        this.identityRegistry = registry;
+        this.identityRegistry = registry ?? [];
         this.identityRegistryState = resolveAsyncSection(this.identityRegistryState, null);
         this.cdr.markForCheck();
       },
@@ -1576,7 +1591,8 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
     this.liveHoldersState = beginAsyncSection(this.liveHoldersState);
     this.issuanceService.getLiveHolders(this.asset.id, deployment.id).subscribe({
       next: (holders) => {
-        this.liveHolders = holders;
+        this.liveHolders = holders ?? [];
+        this.liveViewUnavailable = holders === null;
         this.liveHoldersLoading = false;
         this.liveHoldersState = resolveAsyncSection(this.liveHoldersState, null);
         this.cdr.markForCheck();

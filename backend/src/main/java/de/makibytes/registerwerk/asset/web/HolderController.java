@@ -290,8 +290,9 @@ public class HolderController {
     public ResponseEntity<List<LiveHolderResponse>> getLiveHolders(
             @PathVariable UUID assetId,
             @PathVariable UUID depId) {
-        List<LiveHolderResponse> liveHolders = liveHolderService.refreshLiveHolders(depId);
-        return ResponseEntity.ok(liveHolders);
+        // 204: no live view for this deployment (not an EVM chain, or encrypted amounts).
+        return liveHolderService.refreshLiveHolders(depId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     // POST /refresh (manual holder sync) lives in indexer.web.HolderSyncController (T2-18): an

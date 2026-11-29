@@ -100,6 +100,22 @@ class Erc3643LifecycleServiceTest {
     }
 
     @Test
+    @DisplayName("findSuiteDetails is empty for the asset's deployment without a suite, and 404s for another asset's")
+    void findSuiteDetails_emptyOnlyForTheOwnDeployment() {
+        UUID assetId = UUID.randomUUID();
+        UUID deploymentId = UUID.randomUUID();
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setId(deploymentId);
+        deployment.setAssetId(assetId);
+        when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
+        when(suiteRepository.findByAssetDeploymentId(deploymentId)).thenReturn(Optional.empty());
+
+        assertThat(service.findSuiteDetails(assetId, deploymentId)).isEmpty();
+        assertThatThrownBy(() -> service.findSuiteDetails(UUID.randomUUID(), deploymentId))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("addTrustedIssuer throws (not silently no-ops) when the suite's trustedIssuersRegistry address is unset")
     void addTrustedIssuer_throwsOnMissingContractAddress() {
         UUID suiteId = UUID.randomUUID();

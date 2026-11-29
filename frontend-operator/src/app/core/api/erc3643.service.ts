@@ -65,16 +65,17 @@ export class Erc3643Service {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/assets`;
 
+  // The suite reads answer null (204) for a deployment without a T-REX suite.
   private suiteUrl(assetId: string, deploymentId: string): string {
     return `${this.base}/${assetId}/erc3643/${deploymentId}`;
   }
 
-  getSuite(assetId: string, deploymentId: string): Observable<Erc3643Suite> {
-    return this.http.get<Erc3643Suite>(`${this.suiteUrl(assetId, deploymentId)}/suite`);
+  getSuite(assetId: string, deploymentId: string): Observable<Erc3643Suite | null> {
+    return this.http.get<Erc3643Suite | null>(`${this.suiteUrl(assetId, deploymentId)}/suite`);
   }
 
-  getIdentityRegistry(assetId: string, deploymentId: string): Observable<IdentityRegistryEntry[]> {
-    return this.http.get<IdentityRegistryEntry[]>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry`);
+  getIdentityRegistry(assetId: string, deploymentId: string): Observable<IdentityRegistryEntry[] | null> {
+    return this.http.get<IdentityRegistryEntry[] | null>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry`);
   }
 
   registerInvestor(assetId: string, deploymentId: string, body: {
@@ -87,8 +88,8 @@ export class Erc3643Service {
     return this.http.delete<void>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry/${entryId}`);
   }
 
-  getComplianceStatus(assetId: string, deploymentId: string): Observable<ComplianceStatus> {
-    return this.http.get<ComplianceStatus>(`${this.suiteUrl(assetId, deploymentId)}/compliance-status`);
+  getComplianceStatus(assetId: string, deploymentId: string): Observable<ComplianceStatus | null> {
+    return this.http.get<ComplianceStatus | null>(`${this.suiteUrl(assetId, deploymentId)}/compliance-status`);
   }
 
   addTrustedIssuer(assetId: string, deploymentId: string, body: {
@@ -101,16 +102,16 @@ export class Erc3643Service {
     return this.http.delete<void>(`${this.suiteUrl(assetId, deploymentId)}/trusted-issuers/${issuerId}`);
   }
 
-  getTrustedIssuers(assetId: string, deploymentId: string): Observable<TrustedIssuer[]> {
-    return this.http.get<TrustedIssuer[]>(`${this.suiteUrl(assetId, deploymentId)}/trusted-issuers`);
+  getTrustedIssuers(assetId: string, deploymentId: string): Observable<TrustedIssuer[] | null> {
+    return this.http.get<TrustedIssuer[] | null>(`${this.suiteUrl(assetId, deploymentId)}/trusted-issuers`);
   }
 
   addClaimTopic(assetId: string, deploymentId: string, body: { topic: number; label?: string }): Observable<void> {
     return this.http.post<void>(`${this.suiteUrl(assetId, deploymentId)}/claim-topics`, body);
   }
 
-  getClaimTopics(assetId: string, deploymentId: string): Observable<ClaimTopic[]> {
-    return this.http.get<ClaimTopic[]>(`${this.suiteUrl(assetId, deploymentId)}/claim-topics`);
+  getClaimTopics(assetId: string, deploymentId: string): Observable<ClaimTopic[] | null> {
+    return this.http.get<ClaimTopic[] | null>(`${this.suiteUrl(assetId, deploymentId)}/claim-topics`);
   }
 
   freezeAddress(assetId: string, deploymentId: string, address: string): Observable<{ txId: string }> {
