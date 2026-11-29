@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.makibytes.registerwerk.blockchain.web.dto.ConfidentialContextResponse;
-import de.makibytes.registerwerk.blockchain.internal.confidential.DeploymentChainConfig;
+import de.makibytes.registerwerk.blockchain.api.DeploymentChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.confidential;
 
+import de.makibytes.registerwerk.blockchain.api.DeploymentChainConfig;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
 import de.makibytes.registerwerk.blockchain.api.ZamaRelayerClient;
 import de.makibytes.registerwerk.blockchain.events.ConfidentialTransferScreenedEvent;

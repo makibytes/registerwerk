@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.blockchain.internal.confidential;
+package de.makibytes.registerwerk.blockchain.api;
 
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;

@@ -81,6 +81,12 @@ class BlockchainTransactionServiceTest {
     @Mock
     private EvmSignedSubmissionRepository outboxRepository;
 
+    @Mock
+    private de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository deploymentRepository;
+
+    @Mock
+    private de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader solanaFinalityReader;
+
     private BlockchainTxProperties txProperties;
     private BlockchainTransactionService service;
 
@@ -114,7 +120,7 @@ class BlockchainTransactionServiceTest {
             de.makibytes.registerwerk.blockchain.api.SecondSourceConfirmer confirmer) {
         return new BlockchainTransactionService(repository, clientRegistry, evmContractService,
                 eventPublisher, txProperties, completionWriter, finalityResolver, chainConfigRepository,
-                new OutboxNonceResolver(outboxRepository), confirmer);
+                new OutboxNonceResolver(outboxRepository), confirmer, deploymentRepository, solanaFinalityReader);
     }
 
     @AfterEach
@@ -589,6 +595,7 @@ class BlockchainTransactionServiceTest {
         receipt.setBlockNumber("0x64");
         receipt.setBlockHash("0xblock100a");
         receipt.setStatus("0x0");
+        receipt.setGasUsed("0x5208");
         when(web3j.ethGetTransactionReceipt("0xabc").send().getTransactionReceipt())
                 .thenReturn(Optional.of(receipt));
         when(web3j.ethBlockNumber().send().getBlockNumber()).thenReturn(BigInteger.valueOf(200));
@@ -596,6 +603,7 @@ class BlockchainTransactionServiceTest {
         service.pollTimedOutTransactions();
 
         assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.FAILED);
+        verify(repository).save(tx);
     }
 
     @Test
@@ -859,5 +867,122 @@ class BlockchainTransactionServiceTest {
 
         assertThatThrownBy(() -> service.review(id, UUID.randomUUID(), "REGISTRY_ADMIN", "note"))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    // ── Chains whose identifier is not <chain>_<network>, and Solana ──────
+
+    private ChainConfig chain(String identifier, ChainConfig.ChainType type) {
+        ChainConfig config = new ChainConfig();
+        config.setId(UUID.randomUUID());
+        config.setIdentifier(identifier);
+        config.setChainType(type);
+        config.setNetworkType(ChainConfig.NetworkType.TESTNET);
+        config.setEnabled(true);
+        lenient().when(chainConfigRepository.findById(config.getId())).thenReturn(Optional.of(config));
+        return config;
+    }
+
+    private de.makibytes.registerwerk.deployment.api.AssetDeployment deploymentOn(
+            de.makibytes.registerwerk.chain.api.Chain chain, UUID chainConfigId) {
+        var deployment = new de.makibytes.registerwerk.deployment.api.AssetDeployment();
+        deployment.setId(UUID.randomUUID());
+        deployment.setChain(chain);
+        deployment.setNetwork(de.makibytes.registerwerk.chain.api.Network.TESTNET);
+        deployment.setChainConfigId(chainConfigId);
+        when(deploymentRepository.findById(deployment.getId())).thenReturn(Optional.of(deployment));
+        return deployment;
+    }
+
+    private BlockchainTransaction recorded(String hash, de.makibytes.registerwerk.deployment.api.AssetDeployment on) {
+        ArgumentCaptor<BlockchainTransaction> saved = ArgumentCaptor.forClass(BlockchainTransaction.class);
+        when(repository.save(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+        service.record(hash, "mint", on.getId(), UUID.randomUUID(), on.getChain().name(), "TESTNET", "token",
+                Map.of());
+        return saved.getValue();
+    }
+
+    @Test
+    @DisplayName("record takes the chain row from the deployment, whose identifier names the concrete network")
+    void record_usesTheDeploymentsChainConfig() {
+        ChainConfig devnet = chain("SOLANA_DEVNET", ChainConfig.ChainType.SOLANA);
+
+        var tx = recorded("sig", deploymentOn(de.makibytes.registerwerk.chain.api.Chain.SOLANA, devnet.getId()));
+
+        assertThat(tx.getChainConfigId()).isEqualTo(devnet.getId());
+    }
+
+    @Test
+    @DisplayName("record finds the one enabled testnet row when the deployment names none")
+    void record_resolvesTheOnlyEnabledRowOfTheNetwork() {
+        ChainConfig sepolia = chain("ETHEREUM_SEPOLIA", ChainConfig.ChainType.EVM);
+        when(chainConfigRepository.findByIdentifierStartingWith("ETHEREUM_")).thenReturn(List.of(sepolia));
+
+        var tx = recorded("0xh", deploymentOn(de.makibytes.registerwerk.chain.api.Chain.ETHEREUM, null));
+
+        assertThat(tx.getChainConfigId()).isEqualTo(sepolia.getId());
+    }
+
+    @Test
+    @DisplayName("an EVM row is polled on the node pool of its chain row, not of <chain>_<network>")
+    void poll_usesTheChainRowsIdentifier() throws java.io.IOException {
+        ChainConfig sepolia = chain("ETHEREUM_SEPOLIA", ChainConfig.ChainType.EVM);
+        BlockchainTransaction tx = pendingTx("0xs", "ETHEREUM", "TESTNET", Instant.now());
+        tx.setChainConfigId(sepolia.getId());
+        stubPending(tx);
+        when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_SEPOLIA")).thenReturn(web3j);
+        when(web3j.ethGetTransactionReceipt("0xs").send().getTransactionReceipt()).thenReturn(Optional.empty());
+
+        service.pollPendingTransactions();
+
+        verify(clientRegistry).getEvmClientByIdentifier("ETHEREUM_SEPOLIA");
+    }
+
+    private BlockchainTransaction solanaTx(Instant createdAt) {
+        ChainConfig devnet = chain("SOLANA_DEVNET", ChainConfig.ChainType.SOLANA);
+        BlockchainTransaction tx = pendingTx("sig", "SOLANA", "TESTNET", createdAt);
+        tx.setChainConfigId(devnet.getId());
+        stubPending(tx);
+        return tx;
+    }
+
+    @Test
+    @DisplayName("a finalised Solana signature completes with its slot and block hash")
+    void poll_solanaFinalized_success() {
+        BlockchainTransaction tx = solanaTx(Instant.now());
+        when(solanaFinalityReader.read(tx.getChainConfigId(), "sig")).thenReturn(
+                de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader.Result.finalized(77L, "blockhash"));
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.SUCCESS);
+        assertThat(tx.getBlockNumber()).isEqualTo(77L);
+        assertThat(tx.getBlockHash()).isEqualTo("blockhash");
+        verify(chainEffectRecorder).recordFinalized(any());
+        verify(clientRegistry, never()).getEvmClientByIdentifier(any());
+    }
+
+    @Test
+    @DisplayName("a failed Solana transaction is FAILED with the cluster's error")
+    void poll_solanaFailed() {
+        BlockchainTransaction tx = solanaTx(Instant.now());
+        when(solanaFinalityReader.read(tx.getChainConfigId(), "sig")).thenReturn(
+                de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader.Result.failed(78L, "AccountFrozen"));
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.FAILED);
+        assertThat(tx.getErrorMessage()).contains("AccountFrozen");
+    }
+
+    @Test
+    @DisplayName("a Solana signature the cluster does not finalise in time becomes TIMEOUT")
+    void poll_solanaPendingPastTimeout() {
+        BlockchainTransaction tx = solanaTx(Instant.now().minusSeconds(1000));
+        when(solanaFinalityReader.read(tx.getChainConfigId(), "sig")).thenReturn(
+                de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader.Result.pending());
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.TIMEOUT);
     }
 }

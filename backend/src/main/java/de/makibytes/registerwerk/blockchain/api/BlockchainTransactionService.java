@@ -1,10 +1,12 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.blockchain.events.BlockchainTxReviewedEvent;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransaction;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransactionCompletionWriter;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransactionRepository;
 import de.makibytes.registerwerk.blockchain.internal.tx.OutboxNonceResolver;
+import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
@@ -57,6 +59,8 @@ public class BlockchainTransactionService {
     private final OutboxNonceResolver nonceResolver;
     private final SecondSourceConfirmer secondSource;
     private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
+    private final AssetDeploymentRepository deploymentRepository;
+    private final SolanaFinalityReader solanaFinalityReader;
     private final java.util.concurrent.atomic.AtomicInteger pendingPage = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger lateMinedPage = new java.util.concurrent.atomic.AtomicInteger();
 
@@ -70,10 +74,12 @@ public class BlockchainTransactionService {
             EvmFinalityResolver finalityResolver,
             ChainConfigRepository chainConfigRepository,
             OutboxNonceResolver nonceResolver,
-            SecondSourceConfirmer secondSource) {
+            SecondSourceConfirmer secondSource,
+            AssetDeploymentRepository deploymentRepository,
+            SolanaFinalityReader solanaFinalityReader) {
         this(repository, clientRegistry, evmContractService, eventPublisher, txProperties, completionWriter,
-                finalityResolver, chainConfigRepository, nonceResolver, secondSource,
-                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+                finalityResolver, chainConfigRepository, nonceResolver, secondSource, deploymentRepository,
+                solanaFinalityReader, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -88,7 +94,11 @@ public class BlockchainTransactionService {
             ChainConfigRepository chainConfigRepository,
             OutboxNonceResolver nonceResolver,
             SecondSourceConfirmer secondSource,
+            AssetDeploymentRepository deploymentRepository,
+            SolanaFinalityReader solanaFinalityReader,
             io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+        this.deploymentRepository = deploymentRepository;
+        this.solanaFinalityReader = solanaFinalityReader;
         this.meterRegistry = meterRegistry;
         this.repository = repository;
         this.clientRegistry = clientRegistry;
@@ -140,13 +150,25 @@ public class BlockchainTransactionService {
         }
         String actorName = resolveActorName();
         String actorRole = resolveActorRole();
-        UUID chainConfigId = null;
-        if (chain != null && network != null) {
-            chainConfigId = chainConfigRepository.findByIdentifier(chain + "_" + network)
-                    .map(de.makibytes.registerwerk.chain.api.ChainConfig::getId).orElse(null);
-        }
-        return createPending(txHash, methodName, deploymentId, assetId, chainConfigId,
+        return createPending(txHash, methodName, deploymentId, assetId, chainConfigIdOf(deploymentId, chain, network),
                 chain, network, contractAddress, params, actorName, actorRole);
+    }
+
+    /**
+     * The chain row a submission belongs to: the deployment's, since identifiers name the concrete network
+     * (ETHEREUM_SEPOLIA, SOLANA_DEVNET), otherwise the row literally named {@code <chain>_<network>}.
+     */
+    private UUID chainConfigIdOf(UUID deploymentId, String chain, String network) {
+        Optional<ChainConfig> ofDeployment = deploymentId == null ? Optional.empty()
+                : deploymentRepository.findById(deploymentId)
+                        .flatMap(deployment -> DeploymentChainConfig.resolve(chainConfigRepository, deployment));
+        if (ofDeployment.isPresent()) {
+            return ofDeployment.get().getId();
+        }
+        if (chain == null || network == null) {
+            return null;
+        }
+        return chainConfigRepository.findByIdentifier(chain + "_" + network).map(ChainConfig::getId).orElse(null);
     }
 
     /**
@@ -379,6 +401,13 @@ public class BlockchainTransactionService {
                 return;
             }
 
+            ChainConfig chainConfig = tx.getChainConfigId() == null ? null
+                    : chainConfigRepository.findById(tx.getChainConfigId()).orElse(null);
+            if (chainConfig != null && chainConfig.getChainType() == ChainConfig.ChainType.SOLANA) {
+                pollSolana(tx, timedOutRow);
+                return;
+            }
+
             // getEvmClient(ChainDescriptor) is the legacy static-client tier —
             // it bypasses BlockchainClientRegistry's node pool entirely, so this poller
             // never benefited from multi-node failover/health-aware selection and would
@@ -386,7 +415,8 @@ public class BlockchainTransactionService {
             // property entry). getEvmClientByIdentifier picks the best currently-healthy
             // rpc_node every tick (RpcNodeHealthService refreshes health ~every 30s), so a
             // node that starts failing is avoided on the very next poll instead of never.
-            String identifier = tx.getChain() + "_" + tx.getNetwork();
+            String identifier = chainConfig != null ? chainConfig.getIdentifier()
+                    : tx.getChain() + "_" + tx.getNetwork();
             Web3j web3j = clientRegistry.getEvmClientByIdentifier(identifier);
             Optional<TransactionReceipt> receipt =
                     web3j.ethGetTransactionReceipt(tx.getTxHash()).send().getTransactionReceipt();
@@ -476,6 +506,19 @@ public class BlockchainTransactionService {
             completionWriter.complete(tx, r, minedHash);
         } catch (Exception e) {
             log.warn("Error polling tx={}: {}", tx.getTxHash(), e.getMessage());
+        }
+    }
+
+    /** Solana has no receipt: the signature's finalized status is the outcome. */
+    private void pollSolana(BlockchainTransaction tx, boolean timedOutRow) {
+        SolanaFinalityReader.Result result = solanaFinalityReader.read(tx.getChainConfigId(), tx.getTxHash());
+        switch (result.state()) {
+            case FINALIZED -> completionWriter.completeFinalized(tx, result.slot(), result.blockHash(), null);
+            case FAILED -> completionWriter.completeFinalized(tx, result.slot(), result.blockHash(),
+                    "Transaction failed on-chain: " + result.failure());
+            case PENDING -> {
+                if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
+            }
         }
     }
 
