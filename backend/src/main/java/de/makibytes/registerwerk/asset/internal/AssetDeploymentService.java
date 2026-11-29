@@ -63,7 +63,6 @@ import java.util.concurrent.CompletableFuture;
 public class AssetDeploymentService {
 
     private static final Logger log = LoggerFactory.getLogger(AssetDeploymentService.class);
-    private static final EnumSet<Chain> TRACKING_ONLY_CHAINS = EnumSet.noneOf(Chain.class);
     /**
      * The chains Zama has deployed its fhEVM host contracts to ({@code ZamaConfig}: Ethereum and Polygon, with
      * their testnets). Registerwerk's confidential contracts are built on Zama's FHE library and run nowhere
@@ -229,10 +228,6 @@ public class AssetDeploymentService {
     }
 
     private void validateDeploymentSupport(Chain chain, TokenStandard standard) {
-        if (TRACKING_ONLY_CHAINS.contains(chain)) {
-            throw new UnsupportedOperationException(
-                    chain + " is registered for tracking but issuance is not yet implemented");
-        }
         if (isConfidentialStandard(standard) && !FHEVM_CHAINS.contains(chain)) {
             throw new UnsupportedOperationException(
                     "Confidential token deployment is not supported on " + chain

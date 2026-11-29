@@ -21,7 +21,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatInputModule } from '@angular/material/input';
 import { MatChipsModule } from '@angular/material/chips';
 import { InvestmentService } from '../../../core/api/investment.service';
-import { InvestmentRecord, TokenStandard } from '../../../core/models';
+import { InvestmentRecord, TokenStandard, TOKEN_STANDARDS } from '../../../core/models';
 import { StatusBadgeComponent, DonutChartComponent, DonutSlice, BarChartComponent, BarItem, fetchAllPages } from '@registerwerk/ui';
 
 
@@ -400,10 +400,7 @@ export class InvestmentListComponent implements OnInit {
     'walletAddress', 'whitelisted', 'assetStatus', 'externalId', 'actions',
   ];
 
-  readonly standardOptions: TokenStandard[] = [
-    'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL',
-    'SPL_2022', 'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN',
-  ];
+  readonly standardOptions: readonly TokenStandard[] = TOKEN_STANDARDS;
 
   private readonly standardColors = TOKEN_STANDARD_COLORS;
 

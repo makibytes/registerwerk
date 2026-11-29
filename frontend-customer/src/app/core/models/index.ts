@@ -215,18 +215,14 @@ export interface DocumentStatus {
 
 export type OnchainLevel = 'NONE' | 'SIMPLE' | 'CONTROL';
 
-export type TokenStandard =
-  | 'ERC20'
-  | 'ERC721'
-  | 'ERC1155'
-  | 'ERC3643'
-  | 'CONF_ERC20'
-  | 'CONF_ERC3643'
-  | 'SPL'
-  | 'SPL_2022'
-  | 'STARKNET_ERC20'
-  | 'SOROBAN_RWA'
-  | 'CANTON_TOKEN';
+/** Every token standard of the backend's TokenStandard enum, in its order. */
+export const TOKEN_STANDARDS = [
+  'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL', 'SPL_2022',
+  'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN', 'ERC3525', 'ERC4626', 'ERC7540', 'STARKNET_ERC3525',
+  'DAML_BOND_FIXED', 'DAML_BOND_FLOATING', 'DAML_BOND_ZERO', 'SPL_2022_BOND', 'SPL_2022_CONFIDENTIAL',
+] as const;
+
+export type TokenStandard = (typeof TOKEN_STANDARDS)[number];
 
 export type Chain =
   | 'ETHEREUM'

@@ -12,7 +12,7 @@ public enum TokenStandard {
     SPL_2022,          // Solana Token-2022 / Token Extensions (no extensions configured)
     STARKNET_ERC20,    // Cairo ERC-20 on Starknet (deployed via UDC, STARK ECDSA signed)
     SOROBAN_RWA,     // Soroban RWA token on Stellar (contracts/soroban, Stellar RPC)
-    CANTON_TOKEN,      // Reserved for a registry-specific CIP-0056 adapter; not deployable today
+    CANTON_TOKEN,      // CIP-0056 token of Registerwerk's Daml registry (daml/)
 
     // ── Securities-grade additions ────────────────────────────────────────
     // EVM (Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism)
@@ -23,12 +23,12 @@ public enum TokenStandard {
     // Starknet
     STARKNET_ERC3525,  // Cairo semi-fungible token (Carbonable-derived), slot+value on Starknet
 
-    // Canton — Registerwerk's audited DAML bond lifecycle templates
+    // Canton — Registerwerk's Daml bond lifecycle templates; positions are CIP-0056 holdings
     DAML_BOND_FIXED,
     DAML_BOND_FLOATING,
     DAML_BOND_ZERO,
 
     // Solana — Token-2022 extension presets
-    SPL_2022_BOND,         // Token-2022 + Interest-Bearing + Permanent Delegate + Transfer Hook
-    SPL_2022_CONFIDENTIAL  // Token-2022 + Confidential Transfers + Permanent Delegate + Transfer Hook
+    SPL_2022_BOND,         // Token-2022 + interest-bearing, frozen by default, pausable, permanent delegate
+    SPL_2022_CONFIDENTIAL  // Token-2022 + confidential transfers, frozen by default, pausable, permanent delegate
 }

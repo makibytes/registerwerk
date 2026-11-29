@@ -21,7 +21,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { IssuanceService } from '../../../core/api/issuance.service';
-import { Asset, AssetStatus, TokenStandard } from '../../../core/models';
+import { Asset, AssetStatus, TokenStandard, TOKEN_STANDARDS } from '../../../core/models';
 import { StatusBadgeComponent, ChainNamePipe, DonutChartComponent, DonutSlice, BarChartComponent, BarItem } from '@registerwerk/ui';
 
 
@@ -391,10 +391,7 @@ export class IssuanceListComponent implements OnInit {
     { value: 'REDEEMED',         label: 'Redeemed' },
   ];
 
-  readonly standardOptions: TokenStandard[] = [
-    'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL',
-    'SPL_2022', 'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN',
-  ];
+  readonly standardOptions: readonly TokenStandard[] = TOKEN_STANDARDS;
 
   private readonly standardColors = TOKEN_STANDARD_COLORS;
 

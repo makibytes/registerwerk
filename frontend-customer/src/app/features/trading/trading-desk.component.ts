@@ -22,24 +22,7 @@ import { EndpointService } from '../../core/api/endpoint.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { TradingService } from '../../core/api/trading.service';
 import { downloadBlob } from '@registerwerk/ui';
-import {
-  CatalogPaymentRail,
-  CompanyTraderSettings,
-  CompanyTraderWalletDefault,
-  Endpoint,
-  PaymentOption,
-  SellableHolding,
-  TradeConfig,
-  TradeExecution,
-  TradeListing,
-  TradeNote,
-  TradingAssetType,
-  TradingOffer,
-  TradingOrderType,
-  TradingVenue,
-  WalletPreferenceMode,
-  TokenStandard,
-} from '../../core/models';
+import { CatalogPaymentRail, CompanyTraderSettings, CompanyTraderWalletDefault, Endpoint, PaymentOption, SellableHolding, TradeConfig, TradeExecution, TradeListing, TradeNote, TradingAssetType, TradingOffer, TradingOrderType, TradingVenue, WalletPreferenceMode, TokenStandard, TOKEN_STANDARDS } from '../../core/models';
 
 interface SellForm {
   holderId: string;
@@ -1026,10 +1009,7 @@ export class TradingDeskComponent implements OnInit {
     { value: 'CUSTOM_ADDRESS', label: 'Bound wallet (address book)' },
   ];
 
-  readonly tokenStandardOptions: TokenStandard[] = [
-    'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL',
-    'SPL_2022', 'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN',
-  ];
+  readonly tokenStandardOptions: readonly TokenStandard[] = TOKEN_STANDARDS;
 
   ngOnInit(): void {
     this.reload();

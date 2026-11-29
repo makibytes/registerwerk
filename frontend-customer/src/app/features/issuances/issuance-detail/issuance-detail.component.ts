@@ -1153,9 +1153,16 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
         return 'Confidential token admin actions are intentionally hidden here until encrypted-input operations are exposed in the customer portal.';
       case 'SPL':
       case 'SPL_2022':
+      case 'SPL_2022_BOND':
+      case 'SPL_2022_CONFIDENTIAL':
         return 'Solana issuer admin actions are not yet exposed in this panel. Deployment and holder views remain available.';
-      default:
+      case 'ERC20':
+      case 'ERC721':
+      case 'ERC1155':
+      case undefined:
         return null;
+      default:
+        return 'This panel offers no issuer admin actions for this token standard.';
     }
   }
 
