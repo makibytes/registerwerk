@@ -716,13 +716,16 @@ public class StarknetTokenService {
     }
 
     public static BigInteger[] starkSignWithK(BigInteger privKey, BigInteger msgHash, BigInteger k) {
-        BigInteger[] kG = ecMul(k, new BigInteger[]{GX, GY});
+        BigInteger[] kG = ecMulBlinded(k, new BigInteger[]{GX, GY});
         BigInteger r = kG[0].mod(N);
         if (r.equals(BigInteger.ZERO)) {
             throw new IllegalStateException("STARK ECDSA: r == 0; choose a different k");
         }
-        BigInteger kInv = k.modInverse(N);
-        BigInteger s = kInv.multiply(msgHash.add(r.multiply(privKey))).mod(N);
+        // s = k^-1 (h + r·x), computed as (b·k)^-1 (b·h + b·r·x) for a random b, so that neither the
+        // inversion nor the multiplication by the private key runs on the secret values themselves.
+        BigInteger b = randomBelowN();
+        BigInteger s = b.multiply(k).mod(N).modInverse(N)
+                .multiply(b.multiply(msgHash).add(b.multiply(r).mod(N).multiply(privKey))).mod(N);
         if (s.equals(BigInteger.ZERO)) {
             throw new IllegalStateException("STARK ECDSA: s == 0; choose a different k");
         }
@@ -796,6 +799,42 @@ public class StarknetTokenService {
             scalar = scalar.shiftRight(1);
         }
         return result;
+    }
+
+    /** Extra bits of the scalar blinding factor. */
+    private static final int BLINDING_BITS = 64;
+    private static final java.security.SecureRandom BLINDING_RANDOM = new java.security.SecureRandom();
+
+    /**
+     * {@code scalar·point} for a <em>secret</em> scalar in [1, N). The scalar is replaced by
+     * {@code scalar + m·N} (random {@code m}, top bit set, so the same point and always the same bit length)
+     * and processed with a Montgomery ladder, which does one addition and one doubling per bit whatever the
+     * bit is. {@link BigInteger} arithmetic is still not constant-time; blinding is what keeps its timing from
+     * following the secret.
+     */
+    static BigInteger[] ecMulBlinded(BigInteger scalar, BigInteger[] point) {
+        BigInteger m = new BigInteger(BLINDING_BITS - 1, BLINDING_RANDOM).setBit(BLINDING_BITS - 1);
+        BigInteger blinded = scalar.add(m.multiply(N));
+        BigInteger[] r0 = point;
+        BigInteger[] r1 = ecDouble(point);
+        for (int bit = blinded.bitLength() - 2; bit >= 0; bit--) {
+            if (blinded.testBit(bit)) {
+                r0 = ecAdd(r0, r1);
+                r1 = ecDouble(r1);
+            } else {
+                r1 = ecAdd(r0, r1);
+                r0 = ecDouble(r0);
+            }
+        }
+        return r0;
+    }
+
+    private static BigInteger randomBelowN() {
+        BigInteger value;
+        do {
+            value = new BigInteger(N.bitLength(), BLINDING_RANDOM);
+        } while (value.signum() == 0 || value.compareTo(N) >= 0);
+        return value;
     }
 
     // ── starknet_keccak ───────────────────────────────────────────────────────
