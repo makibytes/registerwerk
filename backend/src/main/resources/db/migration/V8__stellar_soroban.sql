@@ -1,6 +1,7 @@
 -- Stellar moves from classic assets over Horizon to the Soroban RWA token over Stellar RPC.
 
 -- Wallets: Stellar gets its own wallet type (Ed25519 seed, G-address).
+-- migration-safety: ack (re-created directly below with STELLAR added; no row is touched)
 ALTER TABLE operator_wallet DROP CONSTRAINT chk_wallet_type;
 ALTER TABLE operator_wallet ADD CONSTRAINT chk_wallet_type CHECK (type IN ('EVM','SOLANA','STARKNET','STELLAR'));
 
