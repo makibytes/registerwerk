@@ -54,7 +54,7 @@ is intentional (see "Why two paths?" below), not a stopgap.
 
 ### Why two paths to the backend?
 
-The **operator frontend** bypasses Kong entirely — it uses the built-in HS256 JWT login
+The **operator frontend** bypasses Kong entirely — it uses the built-in HS512 JWT login
 (`POST /api/v1/public/auth/login`) and stays functional even if Kong is down. The **customer
 frontend**'s API calls go through Kong, which applies rate limiting, response caching, and
 security headers in front of the backend (JWT validation itself always happens in the Spring
@@ -219,7 +219,7 @@ registerwerk/
 │       ├── confidential/     ConfidentialERC20, ConfidentialERC3643 (Zama fhEVM)
 │       ├── ecosystem/        OrgRegistry, PermissionRegistry, DappRegistry, PermissionOracle
 │       └── factory/          AssetTokenFactory (CREATE2)
-├── zama-relayer/             Node/TS sidecar wrapping @zama-fhe/relayer-sdk (opt-in, no Java SDK exists)
+├── zama-relayer/             Node/TS sidecar wrapping @zama-fhe/sdk (opt-in, no Java SDK exists)
 ├── gateway/                  Kong declarative config + plugins
 ├── frontend-operator/        Angular 22 — registry operator UI
 └── frontend-customer/        Angular 22 — issuer / investor UI
@@ -338,7 +338,7 @@ The `AssetTokenFactory` uses `CREATE2` with a deterministic salt so contract add
   security headers; it does not itself validate the JWT (Kong's `openid-connect` plugin is
   Enterprise-only — see `gateway/plugins/oidc-entra.yml` for the config to merge in if you're
   running Kong Enterprise/Konnect instead of OSS).
-- Dev/demo mode (`ENTRA_ENABLED=false`): backend mints HS256 JWTs via `POST /api/v1/public/auth/login`.
+- Dev/demo mode (`ENTRA_ENABLED=false`): backend mints HS512 JWTs via `POST /api/v1/public/auth/login`.
 - Onboarding tokens are stored as SHA-256 hashes; the cleartext is sent once via email
 - KYC documents ≤ 5 MB are stored as PostgreSQL `BYTEA` (in a separate `kyc_document_content` table); larger files are stored in S3
 - In production the registry signing keys belong in a PKCS#11 HSM or a cloud-KMS signer (`REGISTERWERK_WALLET_SIGNER=kms`, GCP Cloud KMS); production mode refuses a software-only setup.

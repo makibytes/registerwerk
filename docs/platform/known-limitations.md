@@ -17,9 +17,12 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Area | Limitation |
 |---|---|
 | Stellar | The backend deploys the Soroban RWA token and indexes its events, but has no operation that allowlists holders, mints, freezes or corrects. Not run against the public testnet or mainnet; no public mainnet RPC is configured. Events older than the node's retention window cannot be indexed ([Starknet and Stellar](../blockchains/starknet-stellar.md)) |
+| Starknet | The backend deploys the Cairo tokens and indexes their events, but has no operation that whitelists holders, mints or corrects ([Starknet and Stellar](../blockchains/starknet-stellar.md)) |
+| Canton | Holders' own transfers go through the CIP-0056 factories with their own wallets; Registerwerk has neither a portal flow for them nor the off-ledger registry API (choice context, disclosed contracts) that wallets on other participants need, and no operation that revokes a holder's eligibility ([Canton](../blockchains/canton.md)) |
+| Solana confidential tokens | `SPL_2022_CONFIDENTIAL` deploys, but the register issues no units on it: the registry cannot move or cancel a confidential balance |
 | Solana | Token-account indexing is not implemented. The indexer lists signatures by mint address, so plain SPL transfers are not seen; Solana deployments are reported as partially observed and the holder sync stays blocked ([Solana indexer](../operator/indexers/solana.md)) |
-| Freezes on other chains | The on-chain freeze for a Sperrvermerk reaches EVM tokens (including ERC-3525, vault shares and confidential ERC-3643). Starknet, Solana and Stellar freezes are reported as **unsupported** and need a manual operator action; there is no automation, because those calls are not sent through the durable outbox |
-| Burns on redemption | Burns for ERC-3643, Solana, Starknet and Stellar assets remain manual; the redemption then reports the incomplete burn as a follow-up |
+| Freezes on other chains | The on-chain freeze for a Sperrvermerk reaches EVM tokens (including ERC-3525, vault shares and confidential ERC-3643). Starknet, Solana, Stellar and Canton freezes are reported as **unsupported** and need a manual operator action; there is no automation, because those calls are not sent through the durable outbox |
+| Burns on redemption | Burns for ERC-3643, Solana, Starknet, Stellar and Canton assets remain manual; the redemption then reports the incomplete burn as a follow-up |
 | Register units on some tokens | Vault shares and confidential tokens are refused by the register-unit guard instead of being deployable with 0 decimals. Existing deployments keep their recorded decimals and are refused until the asset is redeployed |
 | Travel Rule peers | Peer authentication is a per-peer HMAC credential. mTLS between Travel Rule peers is not implemented (the TRP adapter has its own mTLS material for the protocol endpoint) |
 | Data-subject requests | The export covers legal-entity master data. Aggregation for **natural persons** (beneficial owners, signatories, users) is not built; an erasure ends as `COMPLETED_PARTIAL` |
@@ -43,6 +46,9 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Item | State |
 |---|---|
 | Cloud-KMS signer | Tested against a mocked KMS client only; never run against a real Cloud KMS project ([setup and verification steps](../operator/security/kms-signer.md)) |
+| Cloud audit signing and Azure KEK | The AWS and GCP hybrid signing providers and the Azure Managed HSM key wrap are tested against mocked clients only |
+| Public networks | No chain integration has been run against a public testnet or mainnet in this repository; Starknet, Stellar and Canton run against local networks in containers, the Solana test validator only in CI |
+| Post-quantum TLS | Kong 3.9 cannot negotiate ML-KEM, and the backend's outbound Java connections do not offer it yet ([Post-quantum cryptography](post-quantum.md)) |
 | WAL archiving | The local file archive was drilled (point-in-time recovery with a recorded resilience test). S3 mode, CloudNativePG and managed-PITR paths are documented but not exercised. The restore time was measured on a near-empty database, so **no RTO is promised**; the metric names for CloudNativePG should be checked against the version you run |
 | Chain behaviour | Freeze, unfreeze, compliance-module replacement and multi-node second-source confirmation were tested with mocked ports, not on a real multi-node chain |
 | Reinstatement tests | The reinstatement tests (customer state machine and migration) were written together with the code, so there is no red run against the unchanged code; a re-injection check is still owed |
