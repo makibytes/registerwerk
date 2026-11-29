@@ -1,0 +1,25 @@
+name: Set up stellar-cli
+description: >-
+  Installs the pinned Stellar CLI, checked against its SHA-256. soroban-sdk requires `stellar contract build`.
+  Linux x86_64 runners only.
+
+# The version and digest stay literal here and in backend/src/test/resources/stellar-quickstart/Dockerfile. To
+# bump: gh api repos/stellar/stellar-cli/releases/tags/<tag> --jq '.assets[] | .name + " " + .digest'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        STELLAR_CLI_VERSION: 30.0.1
+        STELLAR_CLI_SHA256: 48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/stellar-cli"
+        mkdir -p "$dir"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$dir/cli.tar.gz" \
+          "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+        echo "${STELLAR_CLI_SHA256}  $dir/cli.tar.gz" | sha256sum --check --strict
+        tar -xzf "$dir/cli.tar.gz" -C "$dir"
+        "$dir/stellar" --version
+        echo "$dir" >> "$GITHUB_PATH"

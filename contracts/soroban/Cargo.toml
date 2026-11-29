@@ -1,0 +1,29 @@
+# Registerwerk's Soroban (Stellar) contracts: an RWA token on OpenZeppelin Stellar Contracts, with a
+# registry-managed allowlist as its identity verifier and a compliance contract for optional modules.
+# All versions are exact; Cargo.lock pins their hashes. OpenZeppelin 0.8.0 builds on soroban-sdk 28; a newer
+# soroban-sdk waits for an OpenZeppelin release that supports it.
+[workspace]
+resolver = "2"
+members = ["token", "identity-allowlist", "compliance"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "=28.0.0"
+stellar-access = "=0.8.0"
+stellar-contract-utils = "=0.8.0"
+stellar-macros = "=0.8.0"
+stellar-tokens = "=0.8.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true

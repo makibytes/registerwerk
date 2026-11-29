@@ -1,0 +1,54 @@
+name: Soroban Contracts CI
+
+on:
+  push:
+    branches: [main, feat/**, fix/**, develop, review/**]
+    paths: [contracts/soroban/**, .github/workflows/soroban.yml, .github/actions/setup-stellar-cli/**]
+  pull_request:
+    branches: [main, develop]
+    paths: [contracts/soroban/**, .github/workflows/soroban.yml, .github/actions/setup-stellar-cli/**]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soroban-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Format, lint, test and WASM build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/soroban
+    steps:
+      - uses: actions/checkout@v7
+
+      # rustup installs the toolchain and WASM target that rust-toolchain.toml pins.
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: ./.github/actions/setup-stellar-cli
+
+      - name: Format and lint
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build the contracts
+        run: stellar contract build
+
+      # A size budget of 64 KiB per contract: the network caps code size, and larger code costs more to upload.
+      - name: Check contract sizes
+        run: |
+          for contract in registerwerk_rwa_token registerwerk_identity_allowlist registerwerk_compliance; do
+            size=$(stat -c %s "target/wasm32v1-none/release/${contract}.wasm")
+            echo "${contract}: ${size} bytes"
+            [ "$size" -le 65536 ] || { echo "::error::${contract}.wasm exceeds 65536 bytes"; exit 1; }
+          done
