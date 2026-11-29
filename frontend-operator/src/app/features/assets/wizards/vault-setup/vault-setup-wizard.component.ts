@@ -111,6 +111,14 @@ import { TokenStandard } from '../../../../core/models';
                 </mat-select>
               </mat-form-field>
 
+              <mat-form-field appearance="outline">
+                <mat-label>Network</mat-label>
+                <mat-select formControlName="network">
+                  <mat-option value="TESTNET">Testnet</mat-option>
+                  <mat-option value="MAINNET">Mainnet</mat-option>
+                </mat-select>
+              </mat-form-field>
+
               @if (vaultType === 'ERC7540') {
                 <mat-form-field appearance="outline" class="field-full">
                   <mat-label>Minimum settlement delay (seconds, e.g. 86400 = 1 day)</mat-label>
@@ -135,6 +143,7 @@ import { TokenStandard } from '../../../../core/models';
               <div class="rv-row"><span>Standard</span><span class="mono">{{ vaultType }}</span></div>
               <div class="rv-row"><span>Name</span><span>{{ form.get('vaultName')?.value }}</span></div>
               <div class="rv-row"><span>Chain</span><span class="mono">{{ form.get('chain')?.value }}</span></div>
+              <div class="rv-row"><span>Network</span><span class="mono">{{ form.get('network')?.value }}</span></div>
               @if (vaultType === 'ERC7540') {
                 <div class="rv-row">
                   <span>Settlement delay</span>
@@ -361,6 +370,7 @@ export class VaultSetupWizardComponent {
     underlyingAssetId: ['', Validators.required],
     depositCap: [0],
     chain: ['ETHEREUM', Validators.required],
+    network: ['TESTNET', Validators.required],
     minSettlementDelay: [86400],
   });
 
@@ -371,7 +381,7 @@ export class VaultSetupWizardComponent {
 
     this.assetService.deployAsset(assetId, {
       chain: this.form.value.chain,
-      network: 'MAINNET',
+      network: this.form.value.network,
       tokenStandard: this.vaultType!,
     }).subscribe({
       next: () => {

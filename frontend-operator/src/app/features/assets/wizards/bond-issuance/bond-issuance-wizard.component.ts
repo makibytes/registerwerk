@@ -20,6 +20,16 @@ import {
   TokenStandard
 } from '../../../../core/models';
 
+/** The chain each bond standard deploys to; the backend refuses any other combination. */
+export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
+  ERC3525: 'ETHEREUM',
+  DAML_BOND_FIXED: 'CANTON',
+  DAML_BOND_FLOATING: 'CANTON',
+  DAML_BOND_ZERO: 'CANTON',
+  SPL_2022_BOND: 'SOLANA',
+  STARKNET_ERC3525: 'STARKNET',
+};
+
 @Component({
   selector: 'app-bond-issuance-wizard',
   standalone: true,
@@ -306,6 +316,10 @@ import {
               <div class="review-row">
                 <span class="review-label">Schedule</span>
                 <span class="review-value mono">{{ termsForm.get('businessDayConvention')?.value }} · {{ termsForm.get('holidayCalendar')?.value }} · record −{{ termsForm.get('recordDateOffsetBd')?.value }} BD</span>
+              </div>
+              <div class="review-row">
+                <span class="review-label">Deploys to</span>
+                <span class="review-value mono">{{ targetChain }} · TESTNET</span>
               </div>
             </div>
 
@@ -644,10 +658,7 @@ export class BondIssuanceWizardComponent {
   step = 0;
   deploying = false;
 
-  readonly bondStandards: TokenStandard[] = [
-    'ERC3525', 'DAML_BOND_FIXED', 'DAML_BOND_FLOATING', 'DAML_BOND_ZERO',
-    'SPL_2022_BOND', 'STARKNET_ERC3525',
-  ];
+  readonly bondStandards = Object.keys(BOND_STANDARD_CHAINS) as TokenStandard[];
 
   readonly currencies = ['EUR', 'USD', 'GBP', 'CHF'];
 
@@ -702,6 +713,10 @@ export class BondIssuanceWizardComponent {
     return map[std] ?? '';
   }
 
+  get targetChain(): string {
+    return (this.selectedStandard && BOND_STANDARD_CHAINS[this.selectedStandard]) || '';
+  }
+
   addCallEntry(): void {
     this.callSchedule.push({ callDate: '', callPrice: 100 });
   }
@@ -741,7 +756,7 @@ export class BondIssuanceWizardComponent {
     this.bondService.saveBondTerms(assetId, termsPayload, stepUpToken).subscribe({
       next: () => {
         this.assetService.deployAsset(assetId, {
-          chain: 'ETHEREUM', network: 'TESTNET', tokenStandard: this.selectedStandard!,
+          chain: this.targetChain, network: 'TESTNET', tokenStandard: this.selectedStandard!,
         }).subscribe({
           next: () => {
             this.snackBar.open('Bond deployment initiated', 'Dismiss', { duration: 4000 });
