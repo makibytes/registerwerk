@@ -1,6 +1,5 @@
 package de.makibytes.registerwerk.wallet.api;
 
-import de.makibytes.registerwerk.wallet.internal.WalletProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,9 +18,9 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for the DEK-wrap/unwrap envelope logic in {@link WalletStorage} — previously
@@ -42,10 +41,9 @@ class WalletStorageTest {
 
     @BeforeEach
     void setUp() {
-        WalletProperties props = new WalletProperties();
         kekProvider = new StubKekProvider();
         blobStore = new StubKeystoreBlobStore();
-        storage = new WalletStorage(props, kekProvider, blobStore);
+        storage = new WalletStorage(kekProvider, blobStore);
     }
 
     // ── EVM round-trip ────────────────────────────────────────────────────────
@@ -60,7 +58,19 @@ class WalletStorageTest {
         Credentials loaded = storage.loadEvm(relativePath);
 
         assertThat(loaded.getEcKeyPair().getPrivateKey()).isEqualTo(pair.getPrivateKey());
-        assertThat(blobStore.exists(id + ".dek.bin")).isTrue();
+        String json = new String(blobStore.read(relativePath), StandardCharsets.UTF_8);
+        assertThat(json).contains("\"version\":\"2\"", "\"type\":\"evm\"", "wrappedDek")
+                .doesNotContain(pair.getPrivateKey().toString(16));
+    }
+
+    @Test
+    @DisplayName("a key of one kind is never loaded as the other")
+    void kindsDoNotMix() throws Exception {
+        String evm = storage.storeEvm(UUID.randomUUID(), Keys.createEcKeyPair());
+        String raw = storage.storeRawKey(UUID.randomUUID(), new byte[32]);
+
+        assertThatThrownBy(() -> storage.loadRawKey(evm)).hasMessageContaining("holds a evm key");
+        assertThatThrownBy(() -> storage.loadEvm(raw)).hasMessageContaining("holds a raw key");
     }
 
     @Test
@@ -119,19 +129,17 @@ class WalletStorageTest {
         assertThat(raw).isEqualTo("0x" + pair.getPrivateKey().toString(16));
     }
 
-    // ── Solana / Canton (shared version-2 envelope) round-trip ────────────────
+    // ── Raw keys (Solana, Starknet, Stellar) ─────────────────────────────────
 
     @Test
-    @DisplayName("storeSolana/loadSolana round-trips the same 64-byte secret key")
-    void solanaRoundTrip() throws Exception {
+    @DisplayName("storeRawKey/loadRawKey round-trips the same 64-byte secret key")
+    void rawKeyRoundTrip() throws Exception {
         byte[] secretKey = new byte[64];
         new SecureRandom().nextBytes(secretKey);
-        UUID id = UUID.randomUUID();
 
-        String relativePath = storage.storeSolana(id, secretKey);
-        byte[] loaded = storage.loadSolana(relativePath);
+        String relativePath = storage.storeRawKey(UUID.randomUUID(), secretKey);
 
-        assertThat(loaded).isEqualTo(secretKey);
+        assertThat(storage.loadRawKey(relativePath)).isEqualTo(secretKey);
     }
 
     // ── Delete ────────────────────────────────────────────────────────────────
@@ -152,70 +160,40 @@ class WalletStorageTest {
     // ── KEK rotation  ─────────────────────────────────────
 
     @Test
-    @DisplayName("rewrapDek(EVM) re-wraps the sidecar DEK; the wallet still decrypts identically afterward")
-    void rewrapDek_evm_rotatesSidecarAndPreservesDecryptability() throws Exception {
+    @DisplayName("rewrapDek replaces the wrapped data key; both kinds of key still decrypt afterwards")
+    void rewrapDek_rotatesAndPreservesDecryptability() throws Exception {
         ECKeyPair pair = Keys.createEcKeyPair();
-        UUID id = UUID.randomUUID();
-        String relativePath = storage.storeEvm(id, pair);
-        byte[] wrappedBefore = blobStore.read(id + ".dek.bin");
-
-        boolean rotated = storage.rewrapDek(relativePath, true);
-
-        assertThat(rotated).isTrue();
-        byte[] wrappedAfter = blobStore.read(id + ".dek.bin");
-        assertThat(wrappedAfter).isNotEqualTo(wrappedBefore);
-        assertThat(storage.loadEvm(relativePath).getEcKeyPair().getPrivateKey()).isEqualTo(pair.getPrivateKey());
-    }
-
-    @Test
-    @DisplayName("rewrapDek(EVM) is a no-op for a legacy keystore with no .dek.bin sidecar")
-    void rewrapDek_evm_legacyKeystoreSkipped() throws Exception {
-        ECKeyPair pair = Keys.createEcKeyPair();
-        UUID id = UUID.randomUUID();
-        String relativePath = storage.storeEvm(id, pair);
-        blobStore.delete(id + ".dek.bin"); // simulate a pre-envelope-encryption keystore
-
-        boolean rotated = storage.rewrapDek(relativePath, true);
-
-        assertThat(rotated).isFalse();
-    }
-
-    @Test
-    @DisplayName("rewrapDek(Solana) re-wraps the envelope's wrappedDek field; the wallet still decrypts identically afterward")
-    void rewrapDek_solana_rotatesEnvelopeAndPreservesDecryptability() throws Exception {
+        String evm = storage.storeEvm(UUID.randomUUID(), pair);
         byte[] secretKey = new byte[64];
         new SecureRandom().nextBytes(secretKey);
-        UUID id = UUID.randomUUID();
-        String relativePath = storage.storeSolana(id, secretKey);
-        byte[] envelopeBefore = blobStore.read(relativePath);
+        String raw = storage.storeRawKey(UUID.randomUUID(), secretKey);
+        byte[] evmBefore = storage.wrappedDekOf(evm);
+        byte[] rawBefore = storage.wrappedDekOf(raw);
 
-        boolean rotated = storage.rewrapDek(relativePath, false);
+        storage.rewrapDek(evm);
+        storage.rewrapDek(raw);
 
-        assertThat(rotated).isTrue();
-        byte[] envelopeAfter = blobStore.read(relativePath);
-        assertThat(envelopeAfter).isNotEqualTo(envelopeBefore);
-        assertThat(storage.loadSolana(relativePath)).isEqualTo(secretKey);
+        assertThat(storage.wrappedDekOf(evm)).isNotEqualTo(evmBefore);
+        assertThat(storage.wrappedDekOf(raw)).isNotEqualTo(rawBefore);
+        assertThat(storage.loadEvm(evm).getEcKeyPair().getPrivateKey()).isEqualTo(pair.getPrivateKey());
+        assertThat(storage.loadRawKey(raw)).isEqualTo(secretKey);
     }
 
     @Test
-    @DisplayName("rewrapDek(non-EVM) is a no-op for a legacy version-1 envelope")
-    void rewrapDek_solana_legacyEnvelopeSkipped() throws Exception {
-        UUID id = UUID.randomUUID();
-        Map<String, String> legacyEnvelope = Map.of(
-                "version", "1",
-                "type", "solana",
-                "salt", HexFormat.of().formatHex(new byte[16]),
-                "iv", HexFormat.of().formatHex(new byte[12]),
-                "ciphertext", HexFormat.of().formatHex(new byte[16]));
-        String relativePath = id + ".json";
-        String json = "{" + legacyEnvelope.entrySet().stream()
-                .map(e -> "\"" + e.getKey() + "\":\"" + e.getValue() + "\"")
-                .collect(Collectors.joining(",")) + "}";
-        blobStore.write(relativePath, json.getBytes(StandardCharsets.UTF_8));
+    @DisplayName("keystores of earlier formats are refused: Web3 v3, PBKDF2 (version 1) and untyped envelopes")
+    void earlierFormatsAreRefused() throws Exception {
+        ECKeyPair pair = Keys.createEcKeyPair();
+        String web3 = org.web3j.protocol.ObjectMapperFactory.getObjectMapper()
+                .writeValueAsString(org.web3j.crypto.Wallet.createLight("pw", pair));
+        for (String legacy : new String[]{web3,
+                "{\"version\":\"1\",\"type\":\"solana\",\"salt\":\"00\",\"iv\":\"00\",\"ciphertext\":\"00\"}",
+                "{\"version\":\"2\",\"type\":\"solana\",\"wrappedDek\":\"00\",\"iv\":\"00\",\"ciphertext\":\"00\"}"}) {
+            String path = UUID.randomUUID() + ".json";
+            blobStore.write(path, legacy.getBytes(StandardCharsets.UTF_8));
 
-        boolean rotated = storage.rewrapDek(relativePath, false);
-
-        assertThat(rotated).isFalse();
+            assertThatThrownBy(() -> storage.wrappedDekOf(path))
+                    .isInstanceOf(WalletStorage.LegacyKeystoreException.class);
+        }
     }
 
     /** Matches the real {@link de.makibytes.registerwerk.wallet.api.KekProvider} contract: a

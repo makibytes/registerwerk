@@ -80,7 +80,8 @@ class MustChangePasswordTest {
 
         assertThat(result.passwordChangeRequired()).isTrue();
         Jwt jwt = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(props.getDevSecret().getBytes(StandardCharsets.UTF_8),
-                "HmacSHA256")).build().decode(result.token());
+                "HmacSHA512")).macAlgorithm(org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS512).build()
+                .decode(result.token());
         assertThat(jwt.getClaimAsString("use")).isEqualTo(JwtMintingService.USE_PASSWORD_CHANGE);
         assertThat(jwt.getClaimAsStringList("roles")).isEmpty();
         assertThat(jwt.getExpiresAt()).isBefore(Instant.now().plusSeconds(JwtMintingService.PASSWORD_CHANGE_TTL_SECONDS + 5));
@@ -103,7 +104,7 @@ class MustChangePasswordTest {
 
     private Jwt token(String use) {
         Instant now = Instant.now();
-        Jwt.Builder b = Jwt.withTokenValue("t").header("alg", "HS256").subject(userId.toString())
+        Jwt.Builder b = Jwt.withTokenValue("t").header("alg", "HS512").subject(userId.toString())
                 .issuer(JwtMintingService.LOCAL_ISSUER).issuedAt(now).expiresAt(now.plusSeconds(600)).claim("jti", "j1");
         if (use != null) b.claim("use", use);
         return b.build();

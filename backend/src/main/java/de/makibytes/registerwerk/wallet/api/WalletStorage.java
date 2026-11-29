@@ -1,6 +1,5 @@
 package de.makibytes.registerwerk.wallet.api;
 
-import de.makibytes.registerwerk.wallet.internal.WalletProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -10,12 +9,10 @@ import org.web3j.crypto.ECKeyPair;
 import org.web3j.crypto.Wallet;
 import org.web3j.crypto.WalletFile;
 import org.web3j.protocol.ObjectMapperFactory;
+import org.web3j.utils.Numeric;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -25,24 +22,14 @@ import java.util.UUID;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Low-level encrypted keystore I/O for operator wallets. Where the resulting bytes physically
- * live (local filesystem vs Postgres) is delegated to {@link KeystoreBlobStore}; everything in
- * this class only ever handles already-encrypted content.
+ * Encrypted keystore I/O for operator wallets. Where the bytes live (filesystem or Postgres) is the
+ * {@link KeystoreBlobStore}'s business; this class only ever handles encrypted content.
  *
- * <h3>EVM wallets</h3>
- * Stored as Web3 Secret Storage v3 keystore JSON. A random per-wallet DEK is
- * generated and used as the keystore password. The DEK is wrapped via {@link KekProvider}
- * and stored as a {@code .dek.bin} sidecar blob alongside the keystore JSON. Legacy
- * keystores (no sidecar) fall back to the master key as password.
- *
- * <h3>Solana wallets</h3>
- * Stored as a JSON envelope. Version 2 envelopes use a random per-wallet DEK wrapped
- * via {@link KekProvider} for AES-256-GCM encryption. Version 1 (legacy) uses
- * PBKDF2-HMAC-SHA256 from the master key for backward compatibility.
- *
- * <h3>Export (user-facing)</h3>
- * EVM: re-encrypt with the user-chosen password and full scrypt before returning JSON.
- * Solana: not currently exported as a standard keystore; raw bytes returned only.
+ * <p>Every key is stored in one envelope: AES-256-GCM under a random per-wallet data key, which is wrapped by
+ * the {@link KekProvider} (envelope version 2, {@code type} {@code evm} for secp256k1 keys and {@code raw}
+ * for the other chains' keys). Web3 Secret Storage v3 is only a user-facing import and export format, with
+ * the user's own password. Keystores of earlier formats are refused at start-up
+ * ({@code WalletKeystoreFormatCheck}).
  */
 @Component
 public class WalletStorage {
@@ -51,86 +38,48 @@ public class WalletStorage {
 
     private static final int  GCM_IV_LENGTH   = 12;  // bytes
     private static final int  GCM_TAG_LENGTH  = 128; // bits
-    private static final int  PBKDF2_ITER     = 600_000; // OWASP 2023 baseline for PBKDF2-HMAC-SHA256
-    private static final int  AES_KEY_BITS    = 256;
     private static final int  DEK_BYTES       = 32;  // 256-bit DEK
+    private static final String ENVELOPE_VERSION = "2";
+    private static final String TYPE_EVM = "evm";
+    private static final String TYPE_RAW = "raw";
 
     private static final SecureRandom RNG = new SecureRandom();
     private static final ObjectMapper MAPPER = ObjectMapperFactory.getObjectMapper();
 
-    private final WalletProperties props;
     private final KekProvider kekProvider;
     private final KeystoreBlobStore blobStore;
 
-    public WalletStorage(WalletProperties props, KekProvider kekProvider, KeystoreBlobStore blobStore) {
-        this.props = props;
+    public WalletStorage(KekProvider kekProvider, KeystoreBlobStore blobStore) {
         this.kekProvider = kekProvider;
         this.blobStore = blobStore;
         log.info("WalletStorage initialized with KekProvider={}, KeystoreBlobStore={}", kekProvider.name(), blobStore.name());
     }
 
-    // ── EVM (Web3 Secret Storage v3) ──────────────────────────────────────────
+    // ── EVM (secp256k1) ───────────────────────────────────────────────────────
 
-    /**
-     * Stores an EVM keypair on disk. A random per-wallet DEK is generated, used as the
-     * scrypt password, and stored wrapped by {@link KekProvider} in a {@code .dek.bin} sidecar.
-     *
-     * @return path of the written keystore file (relative to storage root)
-     */
+    /** Stores an EVM key pair; returns the keystore's relative path. */
     public String storeEvm(UUID walletId, ECKeyPair ecKeyPair) {
+        byte[] privateKey = Numeric.toBytesPadded(ecKeyPair.getPrivateKey(), 32);
         try {
-            byte[] dek = randomBytes(DEK_BYTES);
-            byte[] wrappedDek = kekProvider.wrap(dek);
-            String dekPassword = HexFormat.of().formatHex(dek);
-
-            WalletFile wf = Wallet.createStandard(dekPassword, ecKeyPair); // full scrypt N=2^18
-            String json = MAPPER.writeValueAsString(wf);
-            String keystorePath = walletId + ".json";
-            blobStore.write(keystorePath, json.getBytes(StandardCharsets.UTF_8));
-            blobStore.write(walletId + ".dek.bin", wrappedDek);
-            log.debug("Stored EVM keystore with wrapped DEK: {}", keystorePath);
-            return keystorePath;
-        } catch (Exception e) {
-            throw new WalletStorageException("Failed to store EVM keystore for wallet " + walletId, e);
+            return store(walletId, TYPE_EVM, privateKey);
+        } finally {
+            java.util.Arrays.fill(privateKey, (byte) 0);
         }
     }
 
-    /**
-     * Loads and decrypts an EVM keystore. Uses the wrapped DEK sidecar when present;
-     * falls back to the master key for keystores created before envelope encryption.
-     */
     public Credentials loadEvm(String relativePath) {
+        byte[] privateKey = load(relativePath, TYPE_EVM);
         try {
-            String json = new String(blobStore.read(relativePath), StandardCharsets.UTF_8);
-            WalletFile wf = MAPPER.readValue(json, WalletFile.class);
-
-            String dekPath = relativePath.replace(".json", ".dek.bin");
-            String password;
-            if (blobStore.exists(dekPath)) {
-                byte[] wrappedDek = blobStore.read(dekPath);
-                byte[] dek = kekProvider.unwrap(wrappedDek);
-                password = HexFormat.of().formatHex(dek);
-            } else {
-                password = props.getMasterKey(); // legacy keystores
-            }
-
-            ECKeyPair pair = Wallet.decrypt(password, wf);
-            return Credentials.create(pair);
-        } catch (CipherException e) {
-            throw new WalletStorageException("Failed to decrypt EVM keystore at " + relativePath +
-                    ": wrong key or corrupted file", e);
-        } catch (Exception e) {
-            throw new WalletStorageException("Failed to load EVM keystore at " + relativePath, e);
+            return Credentials.create(ECKeyPair.create(new java.math.BigInteger(1, privateKey)));
+        } finally {
+            java.util.Arrays.fill(privateKey, (byte) 0);
         }
     }
 
     /**
-     * Imports an EVM keystore supplied by the operator (potentially with their own password)
-     * and re-encrypts it under the master KEK for at-rest storage.
+     * Imports an EVM keystore supplied by the operator (Web3 v3, with their password) into the at-rest
+     * envelope.
      *
-     * @param walletId     ID to assign to the new wallet file
-     * @param keystoreJson raw keystore JSON from the operator
-     * @param userPassword the operator's password for the supplied keystore
      * @return relative path of the stored file
      */
     public String importEvmKeystore(UUID walletId, String keystoreJson, String userPassword) {
@@ -148,9 +97,8 @@ public class WalletStorage {
     }
 
     /**
-     * Imports a raw EVM private key (hex string) and stores it encrypted under the master KEK.
+     * Imports a raw EVM private key (hex string).
      *
-     * @param walletId     ID to assign
      * @param privateKeyHex 64-hex-char private key (with or without 0x prefix)
      * @return relative path of the stored file
      */
@@ -161,8 +109,8 @@ public class WalletStorage {
     }
 
     /**
-     * Exports an EVM wallet as a Web3 Secret Storage v3 keystore encrypted with the
-     * operator-chosen {@code exportPassword}. Uses full scrypt for stronger protection.
+     * Exports an EVM wallet as a Web3 Secret Storage v3 keystore (full scrypt) encrypted with the
+     * operator-chosen {@code exportPassword}.
      *
      * @return keystore JSON string suitable for file download
      */
@@ -171,6 +119,8 @@ public class WalletStorage {
             Credentials credentials = loadEvm(relativePath);
             WalletFile exported = Wallet.createStandard(exportPassword, credentials.getEcKeyPair());
             return MAPPER.writeValueAsString(exported);
+        } catch (WalletStorageException e) {
+            throw e;
         } catch (Exception e) {
             throw new WalletStorageException("Failed to export EVM keystore from " + relativePath, e);
         }
@@ -185,63 +135,99 @@ public class WalletStorage {
         return "0x" + credentials.getEcKeyPair().getPrivateKey().toString(16);
     }
 
-    // ── Solana (AES-256-GCM envelope) ────────────────────────────────────────
+    // ── Other chains (raw key bytes) ─────────────────────────────────────────
 
-    /**
-     * Stores a Solana keypair (64-byte ed25519 secret key) encrypted with AES-256-GCM.
-     * Uses a random per-wallet DEK wrapped by {@link KekProvider} (version 2 envelope).
-     *
-     * @return relative path of the stored file
-     */
-    public String storeSolana(UUID walletId, byte[] secretKeyBytes) {
+    /** Stores another chain's secret key (Solana 64 bytes, Starknet scalar, Stellar seed). */
+    public String storeRawKey(UUID walletId, byte[] secretKey) {
+        return store(walletId, TYPE_RAW, secretKey);
+    }
+
+    public byte[] loadRawKey(String relativePath) {
+        return load(relativePath, TYPE_RAW);
+    }
+
+    // ── The envelope ─────────────────────────────────────────────────────────
+
+    private String store(UUID walletId, String type, byte[] secret) {
+        byte[] dek = randomBytes(DEK_BYTES);
         try {
-            byte[] dek  = randomBytes(DEK_BYTES);
             byte[] wrappedDek = kekProvider.wrap(dek);
-            byte[] iv   = randomBytes(GCM_IV_LENGTH);
-            SecretKey aesKey = new SecretKeySpec(dek, "AES");
-
+            byte[] iv = randomBytes(GCM_IV_LENGTH);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, aesKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            byte[] ciphertext = cipher.doFinal(secretKeyBytes);
-
-            HexFormat hex = HexFormat.of();
-            Map<String, String> envelope = Map.of(
-                    "version",    "2",
-                    "type",       "solana",
-                    "wrappedDek", hex.formatHex(wrappedDek),
-                    "iv",         hex.formatHex(iv),
-                    "ciphertext", hex.formatHex(ciphertext)
-            );
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(dek, "AES"), new GCMParameterSpec(GCM_TAG_LENGTH, iv));
+            byte[] ciphertext = cipher.doFinal(secret);
 
             String path = walletId + ".json";
-            blobStore.write(path, MAPPER.writeValueAsString(envelope).getBytes(StandardCharsets.UTF_8));
-            log.debug("Stored Solana keystore: {}", path);
+            write(path, new Envelope(ENVELOPE_VERSION, type, wrappedDek, iv, ciphertext));
+            log.debug("Stored {} keystore: {}", type, path);
             return path;
+        } catch (WalletStorageException e) {
+            throw e;
         } catch (Exception e) {
-            throw new WalletStorageException("Failed to store Solana keystore for wallet " + walletId, e);
+            throw new WalletStorageException("Failed to store keystore for wallet " + walletId, e);
+        } finally {
+            java.util.Arrays.fill(dek, (byte) 0);
         }
     }
 
-    /**
-     * Decrypts and returns the raw Solana secret key bytes (64 bytes).
-     * Version 2 envelopes use KekProvider; version 1 falls back to PBKDF2 from master key.
-     */
-    public byte[] loadSolana(String relativePath) {
+    private byte[] load(String relativePath, String type) {
+        Envelope envelope = read(relativePath);
+        if (!type.equals(envelope.type())) {
+            throw new WalletStorageException("Keystore " + relativePath + " holds a " + envelope.type()
+                    + " key, not an " + type + " key", null);
+        }
+        byte[] dek = null;
         try {
-            @SuppressWarnings("unchecked")
-            Map<String, String> envelope = MAPPER.readValue(
-                    new String(blobStore.read(relativePath), StandardCharsets.UTF_8), Map.class);
-
-            HexFormat hex = HexFormat.of();
-            byte[] iv         = hex.parseHex(envelope.get("iv"));
-            byte[] ciphertext = hex.parseHex(envelope.get("ciphertext"));
-
-            SecretKey aesKey = resolveAesKey(envelope, hex);
+            dek = kekProvider.unwrap(envelope.wrappedDek());
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, aesKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            return cipher.doFinal(ciphertext);
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(dek, "AES"),
+                    new GCMParameterSpec(GCM_TAG_LENGTH, envelope.iv()));
+            return cipher.doFinal(envelope.ciphertext());
         } catch (Exception e) {
-            throw new WalletStorageException("Failed to load Solana keystore at " + relativePath, e);
+            throw new WalletStorageException("Failed to load keystore at " + relativePath, e);
+        } finally {
+            if (dek != null) {
+                java.util.Arrays.fill(dek, (byte) 0);
+            }
+        }
+    }
+
+    private record Envelope(String version, String type, byte[] wrappedDek, byte[] iv, byte[] ciphertext) {}
+
+    private Envelope read(String relativePath) {
+        try {
+            Map<?, ?> json = MAPPER.readValue(
+                    new String(blobStore.read(relativePath), StandardCharsets.UTF_8), Map.class);
+            if (!ENVELOPE_VERSION.equals(json.get("version"))
+                    || !(TYPE_EVM.equals(json.get("type")) || TYPE_RAW.equals(json.get("type")))) {
+                throw new LegacyKeystoreException(relativePath);
+            }
+            HexFormat hex = HexFormat.of();
+            return new Envelope(ENVELOPE_VERSION, (String) json.get("type"),
+                    hex.parseHex((String) json.get("wrappedDek")), hex.parseHex((String) json.get("iv")),
+                    hex.parseHex((String) json.get("ciphertext")));
+        } catch (WalletStorageException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new WalletStorageException("Failed to read keystore at " + relativePath, e);
+        }
+    }
+
+    private void write(String path, Envelope envelope) throws Exception {
+        HexFormat hex = HexFormat.of();
+        Map<String, String> json = Map.of(
+                "version", envelope.version(),
+                "type", envelope.type(),
+                "wrappedDek", hex.formatHex(envelope.wrappedDek()),
+                "iv", hex.formatHex(envelope.iv()),
+                "ciphertext", hex.formatHex(envelope.ciphertext()));
+        blobStore.write(path, MAPPER.writeValueAsString(json).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A keystore written in a format earlier versions used (Web3 v3, PBKDF2 or an untyped envelope). */
+    public static class LegacyKeystoreException extends WalletStorageException {
+        LegacyKeystoreException(String path) {
+            super("Keystore " + path + " has a format this version no longer reads", null);
         }
     }
 
@@ -258,91 +244,26 @@ public class WalletStorage {
     // ── KEK rotation ──────────────────────────────────────────────────────────
 
     /**
-     * Re-wraps a wallet's DEK under whatever KEK version {@link KekProvider} currently
-     * resolves to (deliberate rotation, e.g. after a suspected KEK compromise — not KMS's
-     * own transparent key-version rotation, which needs no action here since the ciphertext
-     * self-describes its key version). No-op for legacy (version-1 / no-sidecar) wallets:
-     * they predate envelope encryption and have no wrapped DEK to rotate.
-     *
-     * @return true if a DEK was re-wrapped, false if this wallet has no rotatable DEK
+     * Re-wraps a wallet's data key under the KEK version the {@link KekProvider} currently resolves to
+     * (deliberate rotation, e.g. after a suspected KEK compromise — not a KMS's transparent key-version
+     * rotation, whose ciphertext describes its own version).
      */
-    public boolean rewrapDek(String relativePath, boolean isEvm) {
+    public void rewrapDek(String relativePath) {
+        Envelope envelope = read(relativePath);
         try {
-            if (isEvm) {
-                String dekPath = relativePath.replace(".json", ".dek.bin");
-                if (!blobStore.exists(dekPath)) {
-                    return false; // legacy keystore, no sidecar to rotate
-                }
-                byte[] rewrapped = kekProvider.rewrap(blobStore.read(dekPath));
-                blobStore.write(dekPath, rewrapped);
-                return true;
-            }
-
-            @SuppressWarnings("unchecked")
-            Map<String, String> envelope = MAPPER.readValue(
-                    new String(blobStore.read(relativePath), StandardCharsets.UTF_8), Map.class);
-            if (!"2".equals(envelope.get("version"))) {
-                return false; // legacy PBKDF2 envelope, no wrapped DEK to rotate
-            }
-            HexFormat hex = HexFormat.of();
-            byte[] rewrapped = kekProvider.rewrap(hex.parseHex(envelope.get("wrappedDek")));
-            Map<String, String> updated = Map.of(
-                    "version", envelope.get("version"),
-                    "type", envelope.get("type"),
-                    "wrappedDek", hex.formatHex(rewrapped),
-                    "iv", envelope.get("iv"),
-                    "ciphertext", envelope.get("ciphertext"));
-            blobStore.write(relativePath, MAPPER.writeValueAsString(updated).getBytes(StandardCharsets.UTF_8));
-            return true;
+            write(relativePath, new Envelope(envelope.version(), envelope.type(),
+                    kekProvider.rewrap(envelope.wrappedDek()), envelope.iv(), envelope.ciphertext()));
         } catch (Exception e) {
             throw new WalletStorageException("Failed to rotate KEK for keystore at " + relativePath, e);
         }
     }
 
-    /**
-     * The wrapped (still KEK-encrypted) data key of a keystore, for version attribution only; empty for legacy
-     * keystores that predate envelope encryption. Never returns plaintext key material.
-     */
-    public java.util.Optional<byte[]> wrappedDekOf(String relativePath, boolean isEvm) {
-        try {
-            if (isEvm) {
-                String dekPath = relativePath.replace(".json", ".dek.bin");
-                return blobStore.exists(dekPath) ? java.util.Optional.of(blobStore.read(dekPath)) : java.util.Optional.empty();
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, String> envelope = MAPPER.readValue(
-                    new String(blobStore.read(relativePath), StandardCharsets.UTF_8), Map.class);
-            return "2".equals(envelope.get("version"))
-                    ? java.util.Optional.of(HexFormat.of().parseHex(envelope.get("wrappedDek")))
-                    : java.util.Optional.empty();
-        } catch (Exception e) {
-            throw new WalletStorageException("Failed to read wrapped DEK of keystore at " + relativePath, e);
-        }
+    /** The wrapped (still encrypted) data key, for key-version attribution. Never plaintext key material. */
+    public byte[] wrappedDekOf(String relativePath) {
+        return read(relativePath).wrappedDek();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /**
-     * Resolves an AES key from the envelope map. Version 2 unwraps via KekProvider;
-     * version 1 derives via PBKDF2 from the master key (backward compatibility).
-     */
-    private SecretKey resolveAesKey(Map<String, String> envelope, HexFormat hex) throws Exception {
-        if ("2".equals(envelope.get("version"))) {
-            byte[] wrappedDek = hex.parseHex(envelope.get("wrappedDek"));
-            byte[] dek = kekProvider.unwrap(wrappedDek);
-            return new SecretKeySpec(dek, "AES");
-        }
-        byte[] salt = hex.parseHex(envelope.get("salt"));
-        return deriveAesKey(props.getMasterKey(), salt);
-    }
-
-    private static SecretKey deriveAesKey(String password, byte[] salt) throws Exception {
-        SecretKeyFactory skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITER, AES_KEY_BITS);
-        byte[] derived = skf.generateSecret(spec).getEncoded();
-        spec.clearPassword();
-        return new SecretKeySpec(derived, "AES");
-    }
 
     private static byte[] randomBytes(int length) {
         byte[] b = new byte[length];

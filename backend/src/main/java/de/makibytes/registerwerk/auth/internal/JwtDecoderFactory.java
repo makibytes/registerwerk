@@ -34,18 +34,18 @@ final class JwtDecoderFactory {
     private JwtDecoderFactory() {}
 
     /**
-     * HS256 decoder for tokens this application minted itself.
+     * HS512 decoder for tokens this application minted itself.
      *
-     * <p>Pinned to {@link JwtMintingService#LOCAL_ISSUER}. Without that pin, <em>any</em> HS256
+     * <p>Pinned to {@link JwtMintingService#LOCAL_ISSUER}. Without that pin, <em>any</em> HS512
      * token signed with {@code JWT_DEV_SECRET} would be accepted — including one an attacker
      * crafted after obtaining the secret from a lower environment, and including tokens minted
      * for a different purpose entirely. The issuer check costs nothing and turns the secret from
      * a universal forgery key into one scoped to this issuer.
      */
-    static NimbusJwtDecoder localHs256(String devSecret, String audience) {
-        SecretKey key = new SecretKeySpec(devSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    static NimbusJwtDecoder local(String devSecret, String audience) {
+        SecretKey key = new SecretKeySpec(devSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA512");
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
-                .macAlgorithm(MacAlgorithm.HS256)
+                .macAlgorithm(MacAlgorithm.HS512)
                 .build();
         decoder.setJwtValidator(withAudience(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(),

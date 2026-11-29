@@ -65,7 +65,7 @@ class UserLifecycleIT {
 
     private static final String ADMIN_EMAIL = "k2-admin@test.local";
     private static final String PASSWORD = "Sup3rSecret!";
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {

@@ -42,7 +42,7 @@ class ProductionReadinessCheckTest {
         users = mock(AppUserRepository.class);
         encoder = mock(PasswordEncoder.class);
         props = new RegisterwerkAuthProperties();
-        props.setDevSecret("0123456789-0123456789-0123456789-xyz");
+        props.setDevSecret("0123456789-".repeat(6)); // 66 bytes
         props.getDefaultAdmin().setEmail("root@example.org");
         props.getDefaultAdmin().setPassword("a-real-password-9");
         env = new MockEnvironment()
@@ -139,10 +139,9 @@ class ProductionReadinessCheckTest {
     }
 
     @Test
-    @DisplayName("production + 31-byte JWT dev secret is refused (HS256 mode)")
+    @DisplayName("production + 63-byte JWT dev secret is refused (HS512 needs 64)")
     void shortJwtSecret() {
-        props.setDevSecret("0123456789-0123456789-012345");
-        props.setDevSecret("x".repeat(31));
+        props.setDevSecret("x".repeat(63));
         assertThatThrownBy(() -> check().check()).hasMessageContaining("JWT_DEV_SECRET");
     }
 

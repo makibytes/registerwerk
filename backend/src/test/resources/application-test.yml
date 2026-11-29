@@ -38,7 +38,7 @@ registerwerk:
       # loopback is immediate and is recorded as the expected ERROR screening result.
       base-url: http://127.0.0.1:1
   auth:
-    dev-secret: "registerwerk-test-jwt-secret-not-for-production!!"
+    dev-secret: "registerwerk-test-jwt-secret-not-for-production-hs512-64-bytes!!"
     # Many ITs mint tokens for synthetic subs without an app_user row; the session guard's
     # unknown-user rejection is exercised explicitly by SessionGuardIT.
     reject-unknown-users: false

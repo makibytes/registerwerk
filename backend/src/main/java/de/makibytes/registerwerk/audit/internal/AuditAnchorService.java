@@ -37,16 +37,15 @@ class AuditAnchorService {
         this.sink = sink;
     }
 
-    /** What is signed for an anchor: SHA-256(sequenceNo as 8 bytes || entryHash). */
+    /**
+     * What is signed for an anchor: H(sequenceNo as 8 bytes || entryHash), with the hash function of the
+     * anchored row (SHA-384 for a 48-byte entry hash, SHA-256 for older rows).
+     */
     static byte[] anchorDigest(long sequenceNo, byte[] entryHash) {
-        try {
-            MessageDigest d = MessageDigest.getInstance("SHA-256");
-            d.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
-            d.update(entryHash);
-            return d.digest();
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        MessageDigest d = AuditChainVerificationService.digest(entryHash.length == 48 ? "SHA-384" : "SHA-256");
+        d.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
+        d.update(entryHash);
+        return d.digest();
     }
 
     @SchedulerLock(name = "auditAnchorDaily", lockAtMostFor = "PT10M")

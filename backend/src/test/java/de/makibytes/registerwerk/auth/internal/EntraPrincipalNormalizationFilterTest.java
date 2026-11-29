@@ -146,7 +146,7 @@ class EntraPrincipalNormalizationFilterTest {
     @DisplayName("leaves a locally minted token completely untouched")
     void localToken_isNotRewritten() throws Exception {
         Jwt local = Jwt.withTokenValue("t")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .claim("iss", JwtMintingService.LOCAL_ISSUER)
                 .claim("sub", appUserId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))

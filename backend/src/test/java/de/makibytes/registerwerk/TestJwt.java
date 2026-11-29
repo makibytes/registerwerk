@@ -10,7 +10,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.UUID;
 
-/** Mints HS256 tokens accepted by the local (dev-secret) decoder in integration tests. */
+/** Mints HS512 tokens accepted by the local (dev-secret) decoder in integration tests. */
 public final class TestJwt {
 
     private TestJwt() {}
@@ -24,7 +24,7 @@ public final class TestJwt {
         try {
             long iat = Instant.now().getEpochSecond();
             String rolesJson = String.join(",", Arrays.stream(roles).map(r -> "\"" + r + "\"").toList());
-            String header = b64("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+            String header = b64("{\"alg\":\"HS512\",\"typ\":\"JWT\"}");
             String payload = b64("{"
                     + "\"iss\":\"" + JwtMintingService.LOCAL_ISSUER + "\","
                     + "\"sub\":\"" + sub + "\","
@@ -35,8 +35,8 @@ public final class TestJwt {
                     + "\"iat\":" + iat + ","
                     + "\"exp\":" + (iat + 3600)
                     + "}");
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
             String signingInput = header + "." + payload;
             return signingInput + "." + Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
@@ -73,7 +73,7 @@ public final class TestJwt {
                     q < 0 ? pathAndQuery : pathAndQuery.substring(0, q), q < 0 ? "" : pathAndQuery.substring(q + 1),
                     canonicalBody);
             String rolesJson = String.join(",", Arrays.stream(roles).map(r -> "\"" + r + "\"").toList());
-            String header = b64("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+            String header = b64("{\"alg\":\"HS512\",\"typ\":\"JWT\"}");
             String payload = b64("{"
                     + "\"iss\":\"" + JwtMintingService.LOCAL_ISSUER + "\","
                     + "\"sub\":\"" + approver + "\","
@@ -87,8 +87,8 @@ public final class TestJwt {
                     + "\"iat\":" + iat + ","
                     + "\"exp\":" + (iat + 300)
                     + "}");
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
             String signingInput = header + "." + payload;
             return signingInput + "." + Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));

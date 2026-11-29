@@ -174,7 +174,7 @@ type ReportMode = 'all' | 'kyc-overrides';
           Export (CSV)
         </button>
         <button type="button" mat-stroked-button (click)="exportEventsSigned()"
-                matTooltip="CSV with per-row hash-chain columns, Ed25519-signed for independent verification">
+                matTooltip="CSV with per-row hash-chain columns, signed with Ed25519 and ML-DSA-65 for independent verification">
           <mat-icon>verified</mat-icon>
           Signed export
         </button>
@@ -543,8 +543,8 @@ export class AuditLogComponent implements OnInit {
   }
 
   /** Same filters as {@link exportEvents}, but the CSV carries each row's hash-chain position
-   *  and signature, and the whole export is itself Ed25519-signed (headers) so an auditor can
-   *  verify the exact file they received against `/audit/signing-key`. */
+   *  and signature, and the file is signed (hybrid, in its trailer) so an auditor can verify the
+   *  exact file they received against `/audit/signing-key` (scripts/verify-audit-export.mjs). */
   exportEventsSigned(): void {
     this.auditService.exportEventsSigned({
       eventType: this.filterEventType || undefined,
@@ -559,12 +559,14 @@ export class AuditLogComponent implements OnInit {
         this.download(blob, `audit-export-signed-${new Date().toISOString().slice(0, 10)}.csv`);
 
         const signed = response.headers.get('X-Export-Signed') === 'true';
+        const truncated = response.headers.get('X-Export-Truncated') === 'true'
+          ? ' Only the first 10,000 matching events: narrow the filters.' : '';
         this.snackBar.open(
-          signed
-            ? `Signed with ${response.headers.get('X-Audit-Signing-Key-Name')} — digest ${response.headers.get('X-Export-Digest-Sha256')?.slice(0, 16)}…`
-            : 'No signing key configured in this environment — export is unsigned.',
+          (signed
+            ? `Signed with ${response.headers.get('X-Audit-Signing-Key-Name')} — SHA-384 ${response.headers.get('X-Export-Digest-SHA-384')?.slice(0, 16)}…`
+            : 'No signing key configured in this environment — export is unsigned.') + truncated,
           'Close',
-          { duration: 8000 },
+          { duration: truncated ? 15000 : 8000 },
         );
       },
       error: () => this.snackBar.open('Failed to export signed audit events.', 'Close', { duration: 4000 }),

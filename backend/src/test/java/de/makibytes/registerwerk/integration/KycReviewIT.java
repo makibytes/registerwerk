@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("T8-03 KYC queue and scoped review for the compliance officer")
 class KycReviewIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final UUID ACTOR = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Container

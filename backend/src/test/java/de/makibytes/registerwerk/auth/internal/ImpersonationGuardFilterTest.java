@@ -37,7 +37,7 @@ class ImpersonationGuardFilterTest {
             throws Exception {
         when(state.impersonation(sid)).thenReturn(Optional.of(
                 new ImpersonationState(UUID.randomUUID(), UUID.randomUUID(), mode, true, false)));
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject(UUID.randomUUID().toString())
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS512").subject(UUID.randomUUID().toString())
                 .claim("imp", true).claim("jti", sid.toString()).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         MockHttpServletRequest req = new MockHttpServletRequest(method, path);

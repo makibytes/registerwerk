@@ -57,7 +57,7 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_WALLET_STORAGE_BACKEND` | `FILESYSTEM` | `FILESYSTEM` or `POSTGRES` keystore storage | `POSTGRES` with more than one replica |
 | `REGISTERWERK_WALLET_DIR` | `/data/wallets` | Keystore directory (`FILESYSTEM` only) | Persistent volume |
 | `REGISTERWERK_WALLET_RETENTION_DAYS` | `90` | Soft-deleted wallets keep their encrypted key material this long before it is destroyed | Review |
-| `REGISTERWERK_WALLET_KMS_KEY_ID` | blank | The KEK key (not the signer) when `REGISTERWERK_WALLET_KEK_PROVIDER` is `GCP_KMS`, `AWS_KMS` or `AZURE_KEY_VAULT` | Required with a KEK provider |
+| `REGISTERWERK_WALLET_KMS_KEY_ID` | blank | The KEK key (not the signer) when `REGISTERWERK_WALLET_KEK_PROVIDER` is `GCP_KMS`, `AWS_KMS` or `AZURE_KEY_VAULT` | For Azure, an AES-256 oct-HSM key in Key Vault Managed HSM. Required with a KEK provider |
 | `KEK_REWRAP_ENABLED` | `true` | Nightly re-wrap of every envelope-encrypted secret (wallet keys, TOTP, webhook, Travel Rule) onto the active KEK version after a rotation; see [KEK rotation](../security/kek-rotation.md) | Leave on; `false` means re-wrapping by hand via `POST /api/v1/admin/kek/rewrap` |
 | `KEK_REWRAP_CRON` | `0 30 3 * * *` | Schedule of that job (Spring cron, one node via ShedLock) | |
 | `KEK_REWRAP_BATCH_SIZE` | `100` | Rows read per page; each row is its own transaction | |
@@ -134,10 +134,10 @@ After a Foundry deployment, each contract address is configured per chain throug
 
 | Variable | Default | Purpose | Production |
 |---|---|---|---|
-| `REGISTERWERK_AUDIT_LEGACY_LISTENER` | `true` | Drains event publications created before the capture listener existed; switch off once `event_publication` has no incomplete audit rows | Review |
-| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing key provider for the audit chain: blank (no signature), `ENV_VAR` (development and test only) or `GCP_KMS`. AWS KMS and Azure Key Vault are not offered because neither supports Ed25519 signing keys | Refused when blank; `GCP_KMS` for real signing (see [release gates](../security/production-mode.md)) |
-| `REGISTERWERK_AUDIT_SIGNING_SEED` | blank | Ed25519 seed for the `ENV_VAR` provider | Development only |
-| `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION` | blank | Ed25519 key version for the `GCP_KMS` provider | Required with `GCP_KMS` |
+| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing provider of the audit chain, hybrid Ed25519 + ML-DSA-65: blank (no signature), `ENV_VAR` (development and test only), `AWS_KMS` or `GCP_KMS` (Azure Key Vault offers neither algorithm) | Refused when blank; use `AWS_KMS` or `GCP_KMS` (see [release gates](../security/production-mode.md)) |
+| `REGISTERWERK_AUDIT_SIGNING_SEED` | blank | Seed of both keys of the `ENV_VAR` provider | Development only |
+| `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION`, `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION` | blank | The `EC_SIGN_ED25519` and `PQ_SIGN_ML_DSA_65` key versions of `GCP_KMS` | Required with `GCP_KMS` |
+| `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID`, `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID` | blank | The `ECC_NIST_EDWARDS25519` and `ML_DSA_65` keys of `AWS_KMS` | Required with `AWS_KMS` |
 | `REGISTERWERK_AUDIT_ANCHOR_SINK` | `none` | `s3` publishes the daily anchor to an Object Lock bucket | Recommended `s3` |
 | `REGISTERWERK_AUDIT_ANCHOR_S3_BUCKET`, `_PREFIX`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY`, `_SECRET_KEY`, `_PATH_STYLE` | blank, `audit-anchors/`, blank, `eu-central-1`, blank, blank, `false` | The bucket (created with Object Lock) and its credentials; blank keys use the default AWS credential chain (IRSA, workload identity); an endpoint selects an S3-compatible store, path-style addressing for MinIO | Bucket required with `s3` |
 | `REGISTERWERK_AUDIT_ANCHOR_S3_RETENTION_MODE`, `_RETENTION_DAYS`, `_CREATE_BUCKET` | `COMPLIANCE`, `3650`, `false` | Object Lock mode and retention of each anchor object; `_CREATE_BUCKET` is a local-demo convenience; provision production buckets out of band | Keep `COMPLIANCE`; leave `_CREATE_BUCKET` `false` |

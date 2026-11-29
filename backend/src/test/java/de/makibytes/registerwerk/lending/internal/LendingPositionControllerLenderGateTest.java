@@ -27,7 +27,7 @@ class LendingPositionControllerLenderGateTest {
     private final UUID entityId = UUID.randomUUID();
 
     private JwtAuthenticationToken auth() {
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject(UUID.randomUUID().toString())
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS512").subject(UUID.randomUUID().toString())
                 .claim("entity_id", entityId.toString()).issuedAt(Instant.now()).build();
         return new JwtAuthenticationToken(jwt);
     }

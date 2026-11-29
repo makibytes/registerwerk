@@ -7,7 +7,7 @@ description: When and how to re-wrap wallet, TOTP, webhook and Travel Rule secre
 
 Software wallets keep their private key encrypted under a per-wallet **data key** (DEK). The DEK is stored wrapped by the platform **key-encryption key** (KEK) held by the configured provider (`REGISTERWERK_WALLET_KEK_PROVIDER`: `AWS_KMS`, `AZURE_KEY_VAULT` or `GCP_KMS`; `ENV_VAR` is development only and is refused in production mode). Four more kinds of secret are wrapped by the same KEK: operator **TOTP secrets**, **webhook signing secrets** (current and previous), **Travel Rule peer keys**, and the **secure links** (invite and password-reset) that sit in an undelivered event publication. *Rotating the KEK* re-wraps every DEK under the KEK version that is currently active. It changes **no key material**: the wallet keys, TOTP and webhook secrets, their addresses and the contract roles granted to them stay as they are; only the wrapped data key is replaced, and no secret is decrypted or returned by the re-wrap.
 
-Wallets whose key is in a PKCS#11 HSM or in a cloud-KMS signer have no software key and are skipped, and so are legacy keystores that predate envelope encryption (no wrapped DEK).
+Wallets whose keys the application does not hold (PKCS#11 HSM, cloud-KMS signer, Canton participant) are skipped. Every software keystore has the same envelope (AES-256-GCM, version 2); keystores of earlier formats are refused at start-up.
 
 ## When to run it
 
@@ -63,14 +63,14 @@ The endpoints re-wrap **under the key the backend is configured with**. How that
 |---|---|---|
 | `GCP_KMS` (`registerwerk.wallet.kms.key-id` is the key, without a version) | Decrypt, then encrypt under the key's primary version | Make a new version primary and re-wrap; disable the old version only after the retire call succeeded |
 | `AWS_KMS` | `ReEncrypt` to the configured key id | Enable automatic key rotation in KMS, or re-encrypt to another key by changing `key-id` only if the old key can still decrypt the existing DEKs during the run. Test first |
-| `AZURE_KEY_VAULT` (`key-id` includes a key version) | Unwrap and wrap with the same configured key version | The endpoint cannot move DEKs to a different key version: the configured version is the only one used to unwrap. Rotate the Azure key version through a planned migration, not through these endpoints |
+| `AZURE_KEY_VAULT` (a Managed HSM AES-256 key; `key-id` includes its version) | Unwrap and wrap with the same configured key version (`A256KW`) | The endpoint cannot move DEKs to a different key version: the configured version is the only one used to unwrap. Rotate the Azure key version through a planned migration, not through these endpoints |
 
 ## Runbook: whole fleet
 
 1. **Announce and freeze.** Pick a quiet window. There is no downtime, but a failed run should not coincide with a deployment or a register handover.
 2. **Back up.** Take a backup of the wallet storage (`FILESYSTEM` directory or the Postgres keystore store; see [Backups](../maintenance/backups.md)). Keep it: if the rotation goes wrong the old wrapped DEKs are in it.
 3. **Prepare the provider.** Create or activate the new KEK version in the provider. Keep the **old version enabled** until step 7.
-4. **Run it.** `POST /api/v1/admin/wallets/rotate-kek-all` with step-up and the second approver. Compare `rotatedCount` with the number of software wallets you expect; the rest are HSM, KMS or legacy wallets. (`POST /api/v1/admin/kek/rewrap` below does the same for wallets and everything else at once.)
+4. **Run it.** `POST /api/v1/admin/wallets/rotate-kek-all` with step-up and the second approver. Compare `rotatedCount` with the number of software wallets you expect; the rest are HSM, KMS or Canton participant wallets. (`POST /api/v1/admin/kek/rewrap` below does the same for wallets and everything else at once.)
 5. **Handle a failed run.** A wallet that cannot be re-wrapped aborts the call with an error naming the keystore; the wallets before it were already re-wrapped. Fix the cause (provider permissions, unreachable KMS) and call again, which re-wraps all of them again.
 6. **Verify.** Sign something with a software wallet on a testnet (or run any registry action that signs); watch the audit log for one `WalletKekRotatedEvent` per re-wrapped wallet.
 7. **Re-wrap the other secrets.** Wait for the nightly job or call `POST /api/v1/admin/kek/rewrap`; check that `failed` is 0 and that `GET /api/v1/admin/kek/status` shows every count on the active version (only an undelivered secure link may remain for a short while).

@@ -12,13 +12,13 @@ import org.springframework.security.oauth2.jwt.JwtException;
 
 /**
  * Routes a bearer token to the decoder that can actually verify it, based on the JWS
- * {@code alg} header: {@code HS256} means Registerwerk minted it locally, anything else means
+ * {@code alg} header: {@code HS512} means Registerwerk minted it locally, anything else means
  * it came from the OIDC issuer and must be checked against the JWKS.
  *
  * <p><strong>Why this exists.</strong> Both portals hit the same URLs
  * ({@code /api/v1/wallets}, {@code /api/v1/holder-blocks}, …), so path-scoped
  * {@code SecurityFilterChain}s cannot separate them. With only one decoder bean, turning on
- * Entra sign-in made the operator portal — which keeps built-in HS256 login and local TOTP
+ * Entra sign-in made the operator portal — which keeps built-in HS512 login and local TOTP
  * step-up — completely unusable, and made every self-minted step-up token unverifiable.
  *
  * <p><strong>Why routing on {@code alg} is safe.</strong> The header is unauthenticated input,
@@ -33,13 +33,13 @@ class DelegatingJwtDecoder implements JwtDecoder {
 
     private static final Logger log = LoggerFactory.getLogger(DelegatingJwtDecoder.class);
 
-    private static final String HS256 = "HS256";
+    private static final String HS512 = "HS512";
 
     private final JwtDecoder localDecoder;
     private final JwtDecoder issuerDecoder;
 
     /**
-     * @param localDecoder  HS256 decoder for locally minted session, impersonation and
+     * @param localDecoder  HS512 decoder for locally minted session, impersonation and
      *                      step-up tokens; never null
      * @param issuerDecoder JWKS decoder for the configured OIDC issuer, or null when no
      *                      issuer is configured (local-only deployment)
@@ -60,7 +60,7 @@ class DelegatingJwtDecoder implements JwtDecoder {
             return localDecoder.decode(token);
         }
 
-        if (HS256.equals(algorithm)) {
+        if (HS512.equals(algorithm)) {
             return localDecoder.decode(token);
         }
         if (issuerDecoder == null) {

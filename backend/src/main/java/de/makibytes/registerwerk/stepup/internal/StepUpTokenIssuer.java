@@ -371,7 +371,7 @@ public class StepUpTokenIssuer {
         try {
             secret = secrets.decrypt(userId, user.getTotpSecret());
         } catch (IllegalStateException e) {
-            // A secret that is not envelope ciphertext: never use it as-is (H14). TotpSecretMigration moves
+            // A secret that is not envelope ciphertext: never use it as-is (H14). TotpSecretFormatCheck refuses
             // plaintext rows at startup; a row that is still plaintext needs an operator reset.
             log.error("TOTP secret of user {} cannot be read (not envelope-encrypted or undecryptable)", userId);
             throw new AccessDeniedException(

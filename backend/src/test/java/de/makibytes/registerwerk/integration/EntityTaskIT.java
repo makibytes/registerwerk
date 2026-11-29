@@ -41,7 +41,7 @@ class EntityTaskIT {
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
         r.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "");
-        r.add("registerwerk.auth.dev-secret", () -> "integration-test-jwt-secret-32-bytes!!");
+        r.add("registerwerk.auth.dev-secret", () -> "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!");
     }
 
     @Autowired EntityTaskPort port;

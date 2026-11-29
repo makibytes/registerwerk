@@ -71,7 +71,7 @@ class StepUpTokenIssuerEnrollmentTest {
     @BeforeEach
     void setUp() {
         RegisterwerkAuthProperties props = new RegisterwerkAuthProperties();
-        props.setDevSecret("test-secret-at-least-32-bytes-long!!");
+        props.setDevSecret("test-secret-".repeat(6)); // 72 bytes
         issuer = new StepUpTokenIssuer(userRepository, new JwtMintingService(props), new TotpSecretStore(XOR_KEK),
                 state, passwordEncoder, new DualControlProperties(), events, false, txManager);
         lenient().when(userRepository.save(any(AppUser.class))).thenAnswer(inv -> inv.getArgument(0));

@@ -53,7 +53,7 @@ class AuditEventCaptureTest {
     @Test
     @DisplayName("an impersonated action is stamped REGISTRY_ADMIN_IMPERSONATING with _imp in the hashed payload")
     void impersonationStamp() {
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("admin-1")
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS512").subject("admin-1")
                 .claim("imp", true).claim("imp_session", "sess-1").claim("imp_mode", "READ_ONLY")
                 .claim("entity_id", "ent-9").build();
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(jwt, null));

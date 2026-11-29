@@ -55,7 +55,7 @@ in `monitoring/grafana/dashboards/registerwerk-overview.json`.
 | Metric | Description | Alert threshold |
 |--------|-------------|----------------|
 | `registerwerk_audit_chain_valid` | 1 if the last hash-chain verification passed, 0 if broken | 0 = CRITICAL (`AuditChainBroken`) |
-| `registerwerk_audit_signing_key_age_seconds` | Seconds since the active audit-chain Ed25519 signing key was created/rotated | > 90 days = WARN (`AuditSigningKeyAgeWarning`) |
+| `registerwerk_audit_signing_key_age_seconds` | Seconds since the older of the active audit signing keys (Ed25519, ML-DSA-65) was created/rotated | > 90 days = WARN (`AuditSigningKeyAgeWarning`) |
 
 ### Indexer health (`indexer` module)
 

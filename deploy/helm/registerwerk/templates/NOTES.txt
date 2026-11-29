@@ -11,7 +11,7 @@ failing the install itself.
    create the Secret yourself:
 
      kubectl create secret generic registerwerk-secrets -n {{ .Release.Namespace }} \
-       --from-literal=JWT_DEV_SECRET=... \
+       --from-literal=JWT_DEV_SECRET="$(openssl rand -base64 64 | tr -d '\n')" \
        --from-literal=REGISTERWERK_WALLET_MASTER_KEY=... \
        --from-literal=S3_ACCESS_KEY=... \
        --from-literal=S3_SECRET_KEY=... \

@@ -137,7 +137,12 @@ public class AuditEvent {
     public byte[] getEntrySig() { return entrySig; }
     public void setEntrySig(byte[] entrySig) { this.entrySig = entrySig; }
 
-    /** Builds the row for a captured record (event time + context fixed at publish), canonical v2. */
+    /** From this canonical version on, rows are chained with SHA-384 and signed with hybrid signatures. */
+    static final short HYBRID_CANON_VERSION = 3;
+    /** The version new rows are written with. */
+    static final short CURRENT_CANON_VERSION = HYBRID_CANON_VERSION;
+
+    /** Builds the row for a captured record (event time + context fixed at publish). */
     static AuditEvent fromRecord(AuditRecord r) {
         AuditEvent ae = new AuditEvent();
         ae.setEventType(r.eventType());
@@ -149,7 +154,7 @@ public class AuditEvent {
         ae.setOccurredAt(r.occurredAt());
         ae.setReversesEventId(r.reversesEventId());
         ae.setCorrelationId(r.correlationId());
-        ae.setCanonVersion((short) 2);
+        ae.setCanonVersion(CURRENT_CANON_VERSION);
         ae.setRecordedAt(Instant.now());
         return ae;
     }

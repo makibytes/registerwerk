@@ -64,7 +64,7 @@ graph TB
 
 Both frontends are always opened **directly** by the browser at their own port — Kong never fronts either app's UI, only the customer app's backend API traffic, and only because the customer frontend's own nginx forwards `/api/` to Kong rather than to the backend.
 
-The **operator frontend** connects its API calls directly (nginx proxy → `backend:8080`). It uses a built-in HS256 JWT login (`POST /api/v1/public/auth/login`) and never passes through Kong. This keeps the operator portal functional even when Kong is down.
+The **operator frontend** connects its API calls directly (nginx proxy → `backend:8080`). It uses a built-in HS512 JWT login (`POST /api/v1/public/auth/login`) and never passes through Kong. This keeps the operator portal functional even when Kong is down.
 
 The **customer frontend**'s API calls go through Kong, which adds rate limiting, response caching, and security headers in front of the backend. JWT validation itself always happens in the Spring backend (`SecurityConfig` reads the `roles` claim straight off the token, and `SecurityUtils.extractEntityId` the entity claim) — Kong's OSS build here does not validate JWTs or inject entity headers. An `openid-connect` plugin exists as an optional, Enterprise/Konnect-only add-on (`gateway/plugins/oidc-entra.yml`) for deployments that want JWT termination at the gateway too.
 
@@ -104,7 +104,7 @@ The backend is organised into 34 modules, each representing a single domain resp
 | Module | Responsibility |
 |---|---|
 | `shared` | Cross-cutting exceptions and utilities |
-| `auth` | JWT minting, HS256 dev login, onboarding tokens, OIDC |
+| `auth` | JWT minting, HS512 local login, onboarding tokens, OIDC |
 | `audit` | Tamper-evident append-only audit log |
 | `notification` | Email delivery (event-driven) |
 | `customer` | Legal entities, KYB, company users |

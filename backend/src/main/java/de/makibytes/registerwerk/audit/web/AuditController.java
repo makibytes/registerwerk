@@ -29,6 +29,7 @@ import de.makibytes.registerwerk.audit.AuditApi;
 import de.makibytes.registerwerk.audit.api.AuditEventView;
 import de.makibytes.registerwerk.audit.api.ChainVerificationView;
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
+import de.makibytes.registerwerk.audit.internal.HybridSignature;
 import de.makibytes.registerwerk.shared.CsvWriter;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.api.PageResponse;
@@ -43,6 +44,8 @@ public class AuditController {
      *  partitioned, potentially very large table, and this is meant for a bounded date range or
      *  case, not an unbounded dump. */
     private static final int MAX_EXPORT_ROWS = 50_000;
+    /** Signed rows carry a ~3.4 kB hybrid signature each; larger extracts continue via {@code afterSeq}. */
+    private static final int MAX_SIGNED_EXPORT_ROWS = 10_000;
 
     private final AuditApi auditApi;
     private final tools.jackson.databind.ObjectMapper objectMapper;
@@ -120,7 +123,7 @@ public class AuditController {
         Long last = events.isEmpty() ? null : events.get(events.size() - 1).sequenceNo();
         var tip = auditApi.chainTip();
         StringBuilder sb = new StringBuilder();
-        sb.append("# exportFormat=registerwerk-audit-export/2\r\n");
+        sb.append("# exportFormat=registerwerk-audit-export/3\r\n");
         sb.append("# firstSeq=").append(first == null ? "" : first).append("\r\n");
         sb.append("# lastSeq=").append(last == null ? "" : last).append("\r\n");
         sb.append("# rowCount=").append(events.size()).append("\r\n");
@@ -146,17 +149,22 @@ public class AuditController {
     }
 
     /**
-     * Signed evidence export — same bounded date-range/case extract as {@link #exportEvents},
-     * plus each row's hash-chain position ({@code sequenceNo}, {@code entryHash}) and Ed25519
-     * signature ({@code entrySig}), and a signature over the exported bytes themselves
-     * ({@code X-Export-Signature-Ed25519}, hex, computed over the SHA-256 digest in
-     * {@code X-Export-Digest-Sha256}). The per-row signatures already let an auditor verify each
-     * entry was genuinely produced by this deployment's signing key; the export-level signature
-     * additionally proves the specific file they received matches exactly what was exported,
-     * without having to trust the transport/storage in between. Verify against
-     * {@link #signingKey()}. Falls back to an unsigned export (with {@code X-Export-Signed:
-     * false}) when no {@link SigningKeyProvider} is configured — the extract and its per-row
-     * hashes are still useful without a signing key, just not independently verifiable.
+     * Signed evidence export: the same bounded extract as {@link #exportEvents} plus each row's hash-chain
+     * position ({@code sequenceNo}, {@code entryHash}) and signature ({@code entrySig}). The file is signed
+     * as a whole, so a recipient can prove it is exactly what was exported without trusting the transport
+     * or storage in between. The signature is hybrid (Ed25519 and ML-DSA-65, both must verify) over the
+     * SHA-384 digest of everything before the trailer:
+     *
+     * <pre>
+     * # digest-sha384=&lt;hex&gt;
+     * # signature-ed25519=&lt;base64&gt;
+     * # signature-ml-dsa-65=&lt;base64&gt;
+     * </pre>
+     *
+     * The ML-DSA-65 signature (3309 bytes) is too large for a response header, so it lives only in the
+     * trailer; the digest and the Ed25519 signature are repeated in headers. Verify with
+     * {@code scripts/verify-audit-export.mjs} against {@link #signingKey()}. Without a signing provider the
+     * export is unsigned ({@code X-Export-Signed: false}, no trailer).
      */
     @GetMapping(value = "/events/export/signed", produces = "text/csv")
     public ResponseEntity<String> exportEventsSigned(
@@ -167,44 +175,56 @@ public class AuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) Long afterSeq,
-            @RequestParam(defaultValue = "" + MAX_EXPORT_ROWS) @Min(1) @Max(MAX_EXPORT_ROWS) int limit) {
+            @RequestParam(defaultValue = "" + MAX_SIGNED_EXPORT_ROWS)
+                    @Min(1) @Max(MAX_SIGNED_EXPORT_ROWS) int limit) {
         List<AuditEventView> fetched = auditApi.findForExport(
                 subjectType, subjectId, eventType, actorId, from, to, afterSeq, PageRequest.of(0, limit + 1));
         boolean truncated = fetched.size() > limit;
         List<AuditEventView> events = truncated ? fetched.subList(0, limit) : fetched;
         String csv = exportHeader(events, truncated) + toSignedCsv(events);
-        byte[] digest = sha256(csv.getBytes(StandardCharsets.UTF_8));
+        byte[] digest = sha384(csv.getBytes(StandardCharsets.UTF_8));
         String digestHex = HexFormat.of().formatHex(digest);
 
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename=\"audit-export-signed.csv\"")
-                .header("X-Export-Digest-Sha256", digestHex);
+                .header("X-Export-Truncated", Boolean.toString(truncated))
+                .header("X-Export-Digest-SHA-384", digestHex);
 
         return signingKeyProvider
-                .map(provider -> response
-                        .header("X-Export-Signed", "true")
-                        .header("X-Export-Signature-Ed25519", HexFormat.of().formatHex(provider.sign(digest)))
-                        .header("X-Audit-Signing-Key-Name", provider.name())
-                        .body(csv))
+                .map(provider -> {
+                    HybridSignature.Parts signature = HybridSignature.parse(provider.sign(digest))
+                            .orElseThrow(() -> new IllegalStateException(provider.name() + " returned no hybrid signature"));
+                    Base64.Encoder base64 = Base64.getEncoder();
+                    String trailer = "# digest-sha384=" + digestHex + "\r\n"
+                            + "# signature-ed25519=" + base64.encodeToString(signature.ed25519()) + "\r\n"
+                            + "# signature-ml-dsa-65=" + base64.encodeToString(signature.mlDsa65()) + "\r\n";
+                    return response
+                            .header("X-Export-Signed", "true")
+                            .header("X-Export-Signature-Ed25519", HexFormat.of().formatHex(signature.ed25519()))
+                            .header("X-Audit-Signing-Key-Name", provider.name())
+                            .body(csv + trailer);
+                })
                 .orElseGet(() -> response
                         .header("X-Export-Signed", "false")
                         .body(csv));
     }
 
     /**
-     * The Ed25519 public key an auditor needs to verify {@code /events/export/signed} and
-     * individual rows' {@code entrySig}. Absent (200 with {@code configured: false}) rather than
-     * 404 when no {@link SigningKeyProvider} is active, so a caller can distinguish "not
-     * configured in this environment" from "wrong URL".
+     * The public keys an auditor needs to verify {@code /events/export/signed} and rows' {@code entrySig}
+     * (X.509 SubjectPublicKeyInfo, base64). {@code configured: false} (200) rather than 404 when no signing
+     * provider is active, so "not configured here" differs from a wrong URL.
      */
     @GetMapping("/signing-key")
     public ResponseEntity<SigningKeyResponse> signingKey() {
+        Base64.Encoder base64 = Base64.getEncoder();
         return ResponseEntity.ok(signingKeyProvider
-                .map(p -> new SigningKeyResponse(true, p.name(), Base64.getEncoder().encodeToString(p.publicKey()), p.createdAt()))
-                .orElseGet(() -> new SigningKeyResponse(false, null, null, null)));
+                .map(p -> new SigningKeyResponse(true, p.name(), base64.encodeToString(p.publicKeys().ed25519()),
+                        base64.encodeToString(p.publicKeys().mlDsa65()), p.createdAt()))
+                .orElseGet(() -> new SigningKeyResponse(false, null, null, null, null)));
     }
 
-    public record SigningKeyResponse(boolean configured, String name, String publicKeyBase64, Instant createdAt) {}
+    public record SigningKeyResponse(boolean configured, String name, String ed25519PublicKeyBase64,
+                                     String mlDsa65PublicKeyBase64, Instant createdAt) {}
 
     private String toSignedCsv(List<AuditEventView> events) {
         List<String> header = List.of(
@@ -222,11 +242,11 @@ public class AuditController {
         return CsvWriter.write(header, rows);
     }
 
-    private static byte[] sha256(byte[] data) {
+    private static byte[] sha384(byte[] data) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest(data);
+            return MessageDigest.getInstance("SHA-384").digest(data);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
+            throw new IllegalStateException("SHA-384 not available", e);
         }
     }
 

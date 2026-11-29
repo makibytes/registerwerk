@@ -30,14 +30,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The delegating decoder is what lets a single deployment run Entra sign-in for customers while
- * operators keep built-in HS256 login and local TOTP step-up. These tests pin the properties
+ * operators keep built-in HS512 login and local TOTP step-up. These tests pin the properties
  * that make that safe rather than merely convenient — above all that the two branches cannot
  * accept each other's tokens.
  */
-@DisplayName("DelegatingJwtDecoder / local HS256 decoder")
+@DisplayName("DelegatingJwtDecoder / local HS512 decoder")
 class DelegatingJwtDecoderTest {
 
-    private static final String DEV_SECRET = "unit-test-jwt-secret-not-for-production-use!!";
+    private static final String DEV_SECRET = "unit-test-jwt-secret-not-for-production-use-hs512-64-bytes-long!!";
 
     private final UUID userId = UUID.randomUUID();
     private JwtMintingService minting;
@@ -50,7 +50,7 @@ class DelegatingJwtDecoderTest {
         props.setTokenTtlSeconds(3600L);
         props.setAudience("");
         minting = new JwtMintingService(props);
-        localDecoder = JwtDecoderFactory.localHs256(DEV_SECRET, "");
+        localDecoder = JwtDecoderFactory.local(DEV_SECRET, "");
     }
 
     @Test
@@ -63,7 +63,7 @@ class DelegatingJwtDecoderTest {
     }
 
     @Test
-    @DisplayName("an HS256 token signed with the dev secret but a foreign issuer is rejected")
+    @DisplayName("an HS512 token signed with the dev secret but a foreign issuer is rejected")
     void foreignIssuer_rejected() {
         // The scenario the issuer pin exists for: someone obtains JWT_DEV_SECRET from a lower
         // environment and signs their own token. Without the pin the signature alone sufficed.
@@ -83,7 +83,7 @@ class DelegatingJwtDecoderTest {
     @Test
     @DisplayName("local decoder rejects tokens without configured audience")
     void localToken_missingAudience_rejectedWhenAudienceConfigured() {
-        JwtDecoder audiencePinned = JwtDecoderFactory.localHs256(DEV_SECRET, "registerwerk-api");
+        JwtDecoder audiencePinned = JwtDecoderFactory.local(DEV_SECRET, "registerwerk-api");
         String tokenWithoutAud = sign(JwtMintingService.LOCAL_ISSUER, Instant.now(), 3600, null);
 
         assertThatThrownBy(() -> audiencePinned.decode(tokenWithoutAud)).isInstanceOf(JwtException.class);
@@ -92,14 +92,14 @@ class DelegatingJwtDecoderTest {
     @Test
     @DisplayName("local decoder rejects tokens with wrong audience")
     void localToken_wrongAudience_rejectedWhenAudienceConfigured() {
-        JwtDecoder audiencePinned = JwtDecoderFactory.localHs256(DEV_SECRET, "registerwerk-api");
+        JwtDecoder audiencePinned = JwtDecoderFactory.local(DEV_SECRET, "registerwerk-api");
         String tokenWrongAud = sign(JwtMintingService.LOCAL_ISSUER, Instant.now(), 3600, "other-api");
 
         assertThatThrownBy(() -> audiencePinned.decode(tokenWrongAud)).isInstanceOf(JwtException.class);
     }
 
     @Test
-    @DisplayName("HS256 goes to the local decoder, anything else to the issuer decoder")
+    @DisplayName("HS512 goes to the local decoder, anything else to the issuer decoder")
     void routesOnAlgorithm() {
         JwtDecoder issuerDecoder = token -> Jwt.withTokenValue(token)
                 .header("alg", "RS256")
@@ -114,7 +114,7 @@ class DelegatingJwtDecoderTest {
     }
 
     @Test
-    @DisplayName("a non-HS256 token is refused outright when no OIDC issuer is configured")
+    @DisplayName("a non-HS512 token is refused outright when no OIDC issuer is configured")
     void noIssuerConfigured_rejectsRs256() {
         DelegatingJwtDecoder delegating = new DelegatingJwtDecoder(localDecoder, null);
 
@@ -167,7 +167,7 @@ class DelegatingJwtDecoderTest {
             claims.claim("aud", List.of(audience));
         }
         return encoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(MacAlgorithm.HS256).build(),
+                JwsHeader.with(MacAlgorithm.HS512).build(),
                 claims.build())).getTokenValue();
     }
 

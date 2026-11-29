@@ -28,8 +28,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Verifies the SHA-256 hash chain of the audit_event table (see AuditEventRecorder,
- * which appends to it). Exposes a /actuator/health contributor so broken chains surface
+ * Verifies the hash chain of the audit_event table (see AuditEventRecorder, which appends to it): SHA-384
+ * with hybrid signatures from {@link AuditEvent#HYBRID_CANON_VERSION}, SHA-256 and Ed25519 before it. Exposes a /actuator/health contributor so broken chains surface
  * as DOWN. Recomputes every row's entry_hash from its stored content using the same
  * {@link AuditCanonicalJson} the write path uses, so both a broken prev_hash pointer
  * (row reordering/deletion — though the WORM trigger already blocks that at the SQL
@@ -41,6 +41,7 @@ public class AuditChainVerificationService implements HealthIndicator {
 
     private static final Logger log = LoggerFactory.getLogger(AuditChainVerificationService.class);
     private static final int BATCH_SIZE = 2000;
+    private static final int SHA_384_LENGTH = 48;
 
     record VerificationResult(boolean valid, long rowsChecked, Long firstBrokenSeq, Instant checkedAt, String reason) {
         VerificationResult(boolean valid, long rowsChecked, Long firstBrokenSeq, Instant checkedAt) {
@@ -283,6 +284,8 @@ public class AuditChainVerificationService implements HealthIndicator {
         byte[] expectedPrev;
         boolean sawAny;
         boolean afterLegacyGap;
+        /** A SHA-384, hybrid-signed row was seen: no older row version may follow it. */
+        boolean hybridEra;
         byte[] lastHash;
         Long lastSeq;
         long count;
@@ -295,6 +298,7 @@ public class AuditChainVerificationService implements HealthIndicator {
         Scan scan = new Scan();
         Long signingFrom = jdbc.queryForObject("SELECT signing_from_seq FROM audit_chain_meta WHERE id = TRUE", Long.class);
         byte[] archivedAnchor = archivedAnchorHash();
+        scan.hybridEra = archivedAnchor != null && archivedAnchor.length == SHA_384_LENGTH;
         Break broken = null;
 
         for (int page = 0; broken == null; page++) {
@@ -370,7 +374,7 @@ public class AuditChainVerificationService implements HealthIndicator {
             return new Break(seq, what + " hash differs from the row at sequence_no " + seq + " (history rewritten)");
         }
         if (sig != null && signingKeyProvider.isPresent()
-                && !signingKeyProvider.get().verify(AuditAnchorService.anchorDigest(seq, hash), sig)) {
+                && !verifySignature(hash.length == SHA_384_LENGTH, AuditAnchorService.anchorDigest(seq, hash), sig)) {
             return new Break(seq, what + " signature invalid at sequence_no " + seq);
         }
         return null;
@@ -407,9 +411,16 @@ public class AuditChainVerificationService implements HealthIndicator {
             }
             scan.sawAny = true;
 
+            boolean hybrid = e.getCanonVersion() >= AuditEvent.HYBRID_CANON_VERSION;
+            if (!hybrid && scan.hybridEra) {
+                return new Break(seq, "canon_version " + e.getCanonVersion() + " row after version "
+                        + AuditEvent.HYBRID_CANON_VERSION + " rows (downgraded or inserted history)");
+            }
+            scan.hybridEra |= hybrid;
+
             byte[] recomputed;
             try {
-                recomputed = sha256(prevHash, canonicalJson.canonicalize(e), seq);
+                recomputed = chainHash(e.getCanonVersion(), prevHash, canonicalJson.canonicalize(e), seq);
             } catch (IllegalArgumentException ex) {
                 return new Break(seq, ex.getMessage());
             }
@@ -428,7 +439,7 @@ public class AuditChainVerificationService implements HealthIndicator {
                     if (mustBeSigned) {
                         return new Break(seq, "signed rows exist but no signing key provider is configured");
                     }
-                } else if (!signingKeyProvider.get().verify(entryHash, e.getEntrySig())) {
+                } else if (!verifySignature(hybrid, entryHash, e.getEntrySig())) {
                     return new Break(seq, "entry_sig verification failed (tampered or wrong signing key)");
                 }
             }
@@ -440,15 +451,26 @@ public class AuditChainVerificationService implements HealthIndicator {
         return null;
     }
 
-    static byte[] sha256(byte[] prevHash, String canonicalPayload, long sequenceNo) {
+    /** A hybrid signature where the data was written as such; an Ed25519 one for older rows. */
+    private boolean verifySignature(boolean hybrid, byte[] data, byte[] signature) {
+        SigningKeyProvider provider = signingKeyProvider.orElseThrow();
+        return hybrid ? provider.verify(data, signature) : provider.verifyEd25519(data, signature);
+    }
+
+    /** {@code H(prevHash || canonical payload || sequence number)}: SHA-384 from the hybrid version on. */
+    static byte[] chainHash(int canonVersion, byte[] prevHash, String canonicalPayload, long sequenceNo) {
+        MessageDigest digest = digest(canonVersion >= AuditEvent.HYBRID_CANON_VERSION ? "SHA-384" : "SHA-256");
+        if (prevHash != null) digest.update(prevHash);
+        digest.update(canonicalPayload.getBytes(StandardCharsets.UTF_8));
+        digest.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
+        return digest.digest();
+    }
+
+    static MessageDigest digest(String algorithm) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            if (prevHash != null) digest.update(prevHash);
-            digest.update(canonicalPayload.getBytes(StandardCharsets.UTF_8));
-            digest.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
-            return digest.digest();
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
+            return MessageDigest.getInstance(algorithm);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(algorithm + " unavailable", e);
         }
     }
 }

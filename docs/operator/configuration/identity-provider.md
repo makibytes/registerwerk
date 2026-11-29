@@ -8,7 +8,7 @@ title: Identity Provider
 
 When `ENTRA_ENABLED=false` (the default), the operator frontend shows a username/password form
 instead of the "Login with Microsoft" button. The backend exposes `POST /api/v1/public/auth/login`
-and issues a short-lived HS256 JWT signed with `JWT_DEV_SECRET`.
+and issues a short-lived HS512 JWT signed with `JWT_DEV_SECRET` (at least 64 bytes).
 
 Configure via environment variables:
 
@@ -16,7 +16,7 @@ Configure via environment variables:
 ENTRA_ENABLED=false
 DEFAULT_ADMIN_EMAIL=admin@local
 DEFAULT_ADMIN_PASSWORD=changeme-please
-JWT_DEV_SECRET=change-me-for-staging
+JWT_DEV_SECRET=<openssl rand -base64 64 | tr -d '\n'>
 ```
 
 On startup the backend creates the administrator from the configured email and a BCrypt hash of the password **only when no
@@ -26,7 +26,7 @@ not reset the password, re-enable a disabled account or re-add the role. The see
 when the seeded account still has the flag, or still accepts `DEFAULT_ADMIN_PASSWORD`, 24 hours after it was created.
 
 !!! warning "Not for production"
-    The HS256 dev secret and the built-in admin are intended for local development and demo
+    The HS512 dev secret and the built-in admin are intended for local development and demo
     environments only. For production, configure a real identity provider below and set
     `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. The `/api/v1/public/auth/login`
     endpoint returns 404 when `ENTRA_ENABLED=true`.

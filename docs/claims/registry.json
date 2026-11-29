@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
   "schemaVersion": 1,
-  "registryRevision": 15,
+  "registryRevision": 16,
   "generatedAt": "2026-10-08",
   "historyPath": "docs/claims/registry.history.json",
   "suppressionsPath": "docs/claims/suppressions.json",
@@ -42,7 +42,7 @@
       "statement": "The regulatory-reporting module produces only opt-in, non-production DRAFT_UNVALIDATED prototype documents; a successful SFTP write is transport evidence, not authority filing or acceptance.",
       "path": "docs/claims/README.md",
       "textSha256": "0587035f080dfa5b3d79c3f57ebecac43cda757ae567ccc9ebf5c7d2913c0190",
-      "recordSha256": "e966db4defc4006533ba410d6fb68fea45cc4792397ce4881fc00ed4426e7f7e",
+      "recordSha256": "87a9c33a4d12c56fa61b02aee0289ae07bff28ac8c15c4f29c4554a18e46bd43",
       "category": "OPERATIONS",
       "status": "SELF_ASSESSED_UNREVIEWED",
       "scope": "Repository defaults, readiness guard, draft payload marker, and transport-state model.",
@@ -54,7 +54,7 @@
         {
           "type": "REPOSITORY",
           "reference": "backend/src/main/resources/application.yml",
-          "sha256": "163c84c9a2cd4df61ad2552bf5ec5ae917d629f0149461df8c67d4271c7fcf34"
+          "sha256": "af6ed37721196ce769372fcafca8d1b37272e38d91a24f6ea94a0bb39e907da9"
         },
         {
           "type": "TEST",

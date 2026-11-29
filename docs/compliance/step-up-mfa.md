@@ -137,7 +137,7 @@ screening decisions can themselves be a `REGISTRY_ADMIN` or `COMPLIANCE_OFFICER`
 `COMPLIANCE_OFFICER` pair is possible for those actions; no one can approve their own request.
 
 **4-eyes is identical in both tracks**: a dual-control token is always minted locally after TOTP
-verification and always validated against the local HS256 decoder, so it does not depend on how
+verification and always validated against the local HS512 decoder, so it does not depend on how
 the primary factor was proved.
 
 ```mermaid

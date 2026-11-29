@@ -25,13 +25,13 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Phase 6 / K4: v1 rows still verify next to v2 rows; tamper, truncation and anchor detection. */
+/** Phase 6 / K4: older rows verify before v3 rows; downgrade, tamper, truncation and anchor detection. */
 @ApplicationModuleTest
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DisplayName("Audit integrity (canon v2, tail/head truncation, anchors, dead letter)")
+@DisplayName("Audit integrity (canon v1-v3, downgrade, tail/head truncation, anchors, dead letter)")
 class AuditIntegrityIT {
 
     @Container
@@ -66,31 +66,66 @@ class AuditIntegrityIT {
         }
     }
 
-    @Test @Order(1)
-    @DisplayName("legacy v1 rows verify together with new v2 rows; new rows are v2 with event time and recorded_at")
-    void v1AndV2Coexist(Scenario scenario) {
-        // Append a v1 row exactly as the pre-K4 writer did, onto the current tip.
+    /** Appends a row of an older canonical version exactly as its writer did, onto the current tip. */
+    private void appendLegacy(String eventType, int version) {
         byte[] prev = jdbc.queryForObject("SELECT entry_hash FROM audit_chain_tip", byte[].class);
         long seq = jdbc.queryForObject("SELECT nextval('audit_event_seq')", Long.class);
-        UUID subj = UUID.randomUUID();
-        String json = canonical.canonicalize("LEGACY_V1", "TEST", subj, Map.of("a", "b"));
-        byte[] hash = AuditChainVerificationService.sha256(prev, json, seq);
+        AuditEvent row = new AuditEvent();
+        row.setEventType(eventType);
+        row.setSubjectType("TEST");
+        row.setSubjectId(UUID.randomUUID());
+        row.setPayload(Map.of("a", "b"));
+        row.setOccurredAt(java.time.Instant.parse("2026-01-02T03:04:05.123456Z"));
+        row.setCanonVersion((short) version);
+        row.setSequenceNo(seq);
+        byte[] hash = AuditChainVerificationService.chainHash(version, prev, canonical.canonicalize(row), seq);
+        assertThat(hash).hasSize(32);
         jdbc.update("""
-                INSERT INTO audit_event (event_type, subject_type, subject_id, payload, sequence_no, prev_hash, entry_hash)
-                VALUES ('LEGACY_V1','TEST',?, '{"a":"b"}'::jsonb, ?, ?, ?)
-                """, subj, seq, prev, hash);
+                INSERT INTO audit_event (event_type, subject_type, subject_id, payload, occurred_at, sequence_no,
+                                         prev_hash, entry_hash, canon_version)
+                VALUES (?, 'TEST', ?, '{"a":"b"}'::jsonb, ?, ?, ?, ?, ?)
+                """, eventType, row.getSubjectId(), java.sql.Timestamp.from(row.getOccurredAt()), seq, prev, hash,
+                version);
         jdbc.update("UPDATE audit_chain_tip SET entry_hash = ?, sequence_no = ?, updated_at = now()", hash, seq);
+    }
+
+    @Test @Order(1)
+    @DisplayName("v1 and v2 rows (SHA-256) verify before new v3 rows (SHA-384); v3 rows carry event time and recorded_at")
+    void legacyRowsVerifyBeforeHybridRows(Scenario scenario) {
+        // A database as an upgrade finds it: only rows written by earlier versions.
+        noTrigger(() -> jdbc.update("DELETE FROM audit_event"));
+        jdbc.update("UPDATE audit_chain_tip SET entry_hash = NULL, sequence_no = NULL, updated_at = now()");
+        appendLegacy("LEGACY_V1", 1);
+        appendLegacy("LEGACY_V2", 2);
 
         UUID subject = UUID.randomUUID();
         publishAndWait(scenario, subject);
 
-        assertThat(jdbc.queryForObject("SELECT canon_version FROM audit_event WHERE event_type='LEGACY_V1'", Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT canon_version FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT canon_version FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT octet_length(entry_hash) FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(48);
         assertThat(jdbc.queryForObject("SELECT recorded_at >= occurred_at FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Boolean.class, subject)).isTrue();
-        assertThat(verifier.verifyNow().valid()).isTrue();
+        var result = verifier.verifyNow();
+        assertThat(result.valid()).as(result.reason()).isTrue();
     }
 
     @Test @Order(2)
+    @DisplayName("an older-version row after a v3 row is a downgrade, even with a consistent SHA-256 chain")
+    void downgradeIsDetected(Scenario scenario) {
+        publishAndWait(scenario, UUID.randomUUID());
+        byte[] tip = jdbc.queryForObject("SELECT entry_hash FROM audit_chain_tip", byte[].class);
+        Long tipSeq = jdbc.queryForObject("SELECT sequence_no FROM audit_chain_tip", Long.class);
+        appendLegacy("FORGED_AS_OLD", 2);
+
+        var broken = verifier.verifyNow();
+
+        assertThat(broken.valid()).isFalse();
+        assertThat(broken.reason()).contains("downgraded");
+        noTrigger(() -> jdbc.update("DELETE FROM audit_event WHERE event_type = 'FORGED_AS_OLD'"));
+        jdbc.update("UPDATE audit_chain_tip SET entry_hash = ?, sequence_no = ?, updated_at = now()", tip, tipSeq);
+        assertThat(verifier.verifyNow().valid()).isTrue();
+    }
+
+    @Test @Order(3)
     @DisplayName("tampering actor_id of a v2 row is detected (today's v1 hash did not cover it)")
     void tamperedActorDetected(Scenario scenario) {
         UUID subject = UUID.randomUUID();
@@ -106,7 +141,7 @@ class AuditIntegrityIT {
         assertThat(verifier.verifyNow().valid()).isTrue();
     }
 
-    @Test @Order(3)
+    @Test @Order(4)
     @DisplayName("deleting the newest rows and resetting the tip is caught by the signed daily anchor")
     void tailTruncationDetected(Scenario scenario) {
         publishAndWait(scenario, UUID.randomUUID());
@@ -129,7 +164,7 @@ class AuditIntegrityIT {
         assertThat(verifier.verifyNow().valid()).isTrue();
     }
 
-    @Test @Order(4)
+    @Test @Order(5)
     @DisplayName("removing the first row (head truncation) is detected")
     void headTruncationDetected() {
         long first = jdbc.queryForObject("SELECT min(sequence_no) FROM audit_event", Long.class);
@@ -142,18 +177,18 @@ class AuditIntegrityIT {
         assertThat(verifier.verifyNow().valid()).isTrue();
     }
 
-    @Test @Order(5)
+    @Test @Order(6)
     @DisplayName("an unknown canon_version fails verification")
     void unknownVersionFails(Scenario scenario) {
         UUID subject = UUID.randomUUID();
         publishAndWait(scenario, subject);
         noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 9 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
         assertThat(verifier.verifyNow().valid()).isFalse();
-        noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 2 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
+        noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 3 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
         assertThat(verifier.verifyNow().valid()).isTrue();
     }
 
-    @Test @Order(6)
+    @Test @Order(7)
     @DisplayName("TRUNCATE of audit_event is refused and the signing watermark is write-once")
     void truncateAndWatermarkGuards() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.execute("TRUNCATE audit_event"))
@@ -164,7 +199,7 @@ class AuditIntegrityIT {
                 .hasMessageContaining("write-once");
     }
 
-    @Test @Order(7)
+    @Test @Order(8)
     @DisplayName("a publication that exhausted its attempts is dead-lettered, not retried forever")
     void poisonDeadLettered() {
         UUID id = UUID.randomUUID();
@@ -178,7 +213,7 @@ class AuditIntegrityIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM event_publication WHERE id = ?", Integer.class, id)).isZero();
     }
 
-    @Test @Order(8)
+    @Test @Order(9)
     @DisplayName("export API exposes tip and v2 fields")
     void chainTipAndView(Scenario scenario) {
         publishAndWait(scenario, UUID.randomUUID());

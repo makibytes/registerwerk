@@ -494,7 +494,7 @@ services:
       REGISTERWERK_AUTH_TRUSTED_PROXIES: ${REGISTERWERK_AUTH_TRUSTED_PROXIES:-172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+|127\.\d+\.\d+\.\d+|0:0:0:0:0:0:0:1|::1}
       DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-}
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
-      JWT_DEV_SECRET: ${JWT_DEV_SECRET:-registerwerk-dev-jwt-secret-change-in-production!!}
+      JWT_DEV_SECRET: ${JWT_DEV_SECRET:-registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!}
       # Microsoft Entra ID. All blank by default, which is what keeps this a local/demo stack:
       # ENTRA_ENABLED=false means built-in login, and ENTRA_SUPPORT_ENABLED=false means nothing
       # here ever reaches out to Microsoft Graph. See docs/platform/entra-setup.md.
@@ -541,6 +541,13 @@ services:
       CANTON_MAINNET_SYNCHRONIZER: ${CANTON_MAINNET_SYNCHRONIZER:-}
       CANTON_MAINNET_TOKEN: ${CANTON_MAINNET_TOKEN:-}
       CANTON_USER_ID: ${CANTON_USER_ID:-registerwerk}
+      # Audit signing (blank = unsigned chain). ENV_VAR is for development; see docs/platform/audit-log.md.
+      REGISTERWERK_AUDIT_SIGNING_PROVIDER: ${REGISTERWERK_AUDIT_SIGNING_PROVIDER:-}
+      REGISTERWERK_AUDIT_SIGNING_SEED: ${REGISTERWERK_AUDIT_SIGNING_SEED:-}
+      REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION: ${REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION:-}
+      REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION: ${REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION:-}
+      REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID:-}
+      REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID:-}
       ARBITRUM_MAINNET_RPC: ${ARBITRUM_MAINNET_RPC:-https://arbitrum.publicnode.com}
       ARBITRUM_SEPOLIA_RPC: ${ARBITRUM_SEPOLIA_RPC:-https://sepolia-rollup.arbitrum.io/rpc}
       AVALANCHE_MAINNET_RPC: ${AVALANCHE_MAINNET_RPC:-https://api.avax.network/ext/bc/C/rpc}

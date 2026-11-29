@@ -23,7 +23,7 @@ Set `REGISTERWERK_PRODUCTION_MODE=true` (environment variable, `-Dregisterwerk.p
 
 | Gate | Refused when (production mode) | Controlled by |
 |---|---|---|
-| JWT secret | `JWT_ISSUER_URI` blank and `JWT_DEV_SECRET` is the built-in default; secret shorter than 32 bytes | `JWT_ISSUER_URI`, `JWT_DEV_SECRET` |
+| JWT secret | `JWT_ISSUER_URI` blank and `JWT_DEV_SECRET` is the built-in default; secret shorter than 64 bytes (HS512; refused in every mode) | `JWT_ISSUER_URI`, `JWT_DEV_SECRET` |
 | Entra | `ENTRA_ENABLED=true` without `JWT_ISSUER_URI`, `JWT_AUDIENCE`, `ENTRA_TENANT_ID` or `ENTRA_STEPUP_AUTH_CONTEXT_ID`; `ENTRA_SUPPORT_ENABLED=true` without client id and secret | `ENTRA_*`, `JWT_AUDIENCE` |
 | Wallet keys | `REGISTERWERK_WALLET_MASTER_KEY` unset; KEK provider unset or `ENV_VAR` (must be `AWS_KMS`, `AZURE_KEY_VAULT` or `GCP_KMS`) | `REGISTERWERK_WALLET_MASTER_KEY`, `REGISTERWERK_WALLET_KEK_PROVIDER` |
 | Signing custody | Neither a PKCS#11 HSM (`REGISTERWERK_HSM_ENABLED=true`) nor a cloud-KMS signer (`REGISTERWERK_WALLET_SIGNER=kms`); the SoftHSM profile without `registerwerk.wallet.hsm.allow-software-token=true`; the published demo HSM PIN | `REGISTERWERK_HSM_*`, `REGISTERWERK_WALLET_SIGNER` |
@@ -34,7 +34,7 @@ Set `REGISTERWERK_PRODUCTION_MODE=true` (environment variable, `-Dregisterwerk.p
 | Demo data | `SEED_DEMO_DATA=true`; demo seeder beans registered; `registerwerk.trading.demo-instant-settlement=true` | `SEED_DEMO_DATA`, `registerwerk.trading.demo-instant-settlement` |
 | Database logins | Blank or default passwords (`changeme`, `registerwerk`, `registerwerk_app`) for `DB_PASSWORD` or `SPRING_FLYWAY_PASSWORD`; `DB_APP_USER` equal to `SPRING_FLYWAY_USER` | `DB_*`, `DB_APP_*`, `SPRING_FLYWAY_*` |
 | Published defaults | `ZAMA_RELAYER_API_KEY` or `CHAINCACHE_JWT_SECRET` still at the published default; CORS origins that are all localhost | `ZAMA_RELAYER_API_KEY`, `CHAINCACHE_JWT_SECRET`, `REGISTERWERK_CORS_ALLOWED_ORIGINS` |
-| Audit log | No signing key provider; the runtime login owns `audit_event`, or a non-owner runtime login still holds `UPDATE`/`DELETE`/`TRUNCATE` on the audit tables or `CREATE` on the schema | `REGISTERWERK_AUDIT_SIGNING_PROVIDER` (`ENV_VAR` for dev/test only, `GCP_KMS` for real signing), `REGISTERWERK_AUDIT_ALLOW_OWNER_RUNTIME_ROLE` (acknowledges the owner case only) |
+| Audit log | No signing key provider; the runtime login owns `audit_event`, or a non-owner runtime login still holds `UPDATE`/`DELETE`/`TRUNCATE` on the audit tables or `CREATE` on the schema | `REGISTERWERK_AUDIT_SIGNING_PROVIDER` (`ENV_VAR` for dev/test only, `AWS_KMS` or `GCP_KMS` for real signing), `REGISTERWERK_AUDIT_ALLOW_OWNER_RUNTIME_ROLE` (acknowledges the owner case only) |
 | Trading | `demo-instant-settlement=true`; a non-`DEMO_ONLY` venue classification without a legal-opinion reference | `REGISTERWERK_TRADING_VENUE_CLASSIFICATION`, `REGISTERWERK_TRADING_LEGAL_OPINION_REF` |
 | Travel Rule | Own VASP identity unset; insecure TRP endpoints; the legacy shared key; Notabene without key and DID; TRP without endpoint and mTLS material; protocol not `TRP` or `NOTABENE` | `REGISTERWERK_TRAVEL_RULE_*` |
 | Regulatory reporting | The draft MiFIR/DAC8 prototype is enabled | `REGISTERWERK_REPORTING_PROTOTYPE_ENABLED` |

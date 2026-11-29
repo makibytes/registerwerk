@@ -39,7 +39,7 @@ description: Draft Data Protection Impact Assessment for the LU_CSSF jurisdictio
 | Breach of RBE (Register des Bénéficiaires Effectifs) data | Low | High | LOW | Restricted COMPLIANCE_OFFICER role; 4-eyes |
 | Data transfer outside EEA | Low | Medium | LOW | AWS eu-central-1; SCCs |
 | Sanctions list miss | Low | High | LOW | OpenSanctions daily refresh; 4-eyes acceptance |
-| Registry tampering | Very Low | Critical | LOW | SHA-256 hash chain; WORM trigger; daily anchor |
+| Registry tampering | Very Low | Critical | LOW | SHA-384 hash chain with hybrid signatures; WORM trigger; daily signed anchor |
 | Subject access request delays (30-day SLA) | Low | Low | LOW | Implemented DSAR endpoints |
 
 **Overall risk:** MEDIUM — mitigated by technical and organizational measures.

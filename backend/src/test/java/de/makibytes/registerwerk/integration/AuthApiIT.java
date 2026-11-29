@@ -58,7 +58,7 @@ class AuthApiIT {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        // Use HS256 dev decoder (not a real OIDC issuer)
+        // Use HS512 dev decoder (not a real OIDC issuer)
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "");
         registry.add("registerwerk.auth.entra-enabled", () -> "false");
         registry.add("registerwerk.auth.default-admin.email", () -> ADMIN_EMAIL);

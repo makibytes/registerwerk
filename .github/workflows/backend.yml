@@ -78,7 +78,7 @@ jobs:
           DB_URL: jdbc:postgresql://localhost:5432/registerwerk_test
           DB_USER: registerwerk
           DB_PASSWORD: testpassword
-          JWT_DEV_SECRET: ci-test-jwt-secret-not-for-production-use-at-all
+          JWT_DEV_SECRET: ci-test-jwt-secret-not-for-production-use-at-all-hs512-64-bytes!
           REGISTERWERK_WALLET_MASTER_KEY: ci-wallet-master-key-32-chars-min
           # StarknetDevnetIT builds contracts/cairo in a throwaway image and runs it on starknet-devnet;
           # StellarQuickstartIT does the same for contracts/soroban on a local Stellar network, and

@@ -52,7 +52,7 @@ class StepUpTokenValidatorTest {
 
     private Jwt approverJwt(String scope) {
         var builder = Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .claim("acr", "stepup")
@@ -113,7 +113,7 @@ class StepUpTokenValidatorTest {
 
     private Jwt approverJwtBoundTo(UUID initiator) {
         return Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .claim("acr", "stepup")
@@ -151,7 +151,7 @@ class StepUpTokenValidatorTest {
     @DisplayName("accepts a currently-enabled COMPLIANCE_OFFICER approver — segregation of duties, not just dual REGISTRY_ADMIN")
     void accepts_complianceOfficerApprover() {
         Jwt complianceJwt = Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("COMPLIANCE_OFFICER"))
                 .claim("acr", "stepup")
@@ -233,7 +233,7 @@ class StepUpTokenValidatorTest {
 
     private Jwt boundJwt(String targetDigest, String jti, boolean marked) {
         var builder = Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .claim("acr", "stepup")
@@ -300,7 +300,7 @@ class StepUpTokenValidatorTest {
     @DisplayName("the acceptance window is the dual-control window (default 300 s), not the 10-minute step-up age")
     void rejects_tokenOlderThanWindow() {
         Jwt old = Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .claim("acr", "stepup")
@@ -323,7 +323,7 @@ class StepUpTokenValidatorTest {
 
     private Jwt markedJwt(String targetDigest, String jti, String use, List<String> audience) {
         var builder = Jwt.withTokenValue("raw-token")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .subject(approverId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .claim("acr", "stepup")

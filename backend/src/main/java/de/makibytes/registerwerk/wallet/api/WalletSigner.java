@@ -104,7 +104,7 @@ public class WalletSigner {
         return solanaCache.computeIfAbsent(walletId, id -> {
             OperatorWallet wallet = loadWallet(id);
             log.debug("Loading Solana account for wallet '{}' ({})", wallet.getName(), id);
-            byte[] secretKey = walletStorage.loadSolana(wallet.getKeystorePath());
+            byte[] secretKey = walletStorage.loadRawKey(wallet.getKeystorePath());
             return new Account(secretKey);
         });
     }
@@ -147,7 +147,7 @@ public class WalletSigner {
         return rawBytesCache.computeIfAbsent(walletId, id -> {
             OperatorWallet wallet = loadWallet(id);
             log.debug("Loading raw private key for wallet '{}' ({})", wallet.getName(), id);
-            return walletStorage.loadSolana(wallet.getKeystorePath());
+            return walletStorage.loadRawKey(wallet.getKeystorePath());
         });
     }
 

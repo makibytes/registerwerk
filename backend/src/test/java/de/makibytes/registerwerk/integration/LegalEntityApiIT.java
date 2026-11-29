@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("LegalEntity API integration tests")
 class LegalEntityApiIT {
 
-    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);
@@ -108,11 +108,11 @@ class LegalEntityApiIT {
 
     private String signedJwt() {
         try {
-            String header = base64Url("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+            String header = base64Url("{\"alg\":\"HS512\",\"typ\":\"JWT\"}");
             long iat = Instant.now().getEpochSecond();
             long exp = iat + 3600;
             String payload = base64Url("{"
-                // The HS256 decoder is pinned to this issuer, so knowing the signing secret is
+                // The HS512 decoder is pinned to this issuer, so knowing the signing secret is
                 // not on its own enough to mint an accepted token.
                 + "\"iss\":\"" + JwtMintingService.LOCAL_ISSUER + "\","
                 + "\"sub\":\"00000000-0000-0000-0000-000000000001\","
@@ -121,8 +121,8 @@ class LegalEntityApiIT {
                 + "\"exp\":" + exp
                 + "}");
             String signingInput = header + "." + payload;
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(TEST_JWT_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(TEST_JWT_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
             String signature = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
             return signingInput + "." + signature;

@@ -118,17 +118,17 @@ public class WalletService implements WalletManagement {
         } else if (type == WalletType.STARKNET) {
             StarknetAccountKeys.Key key = starknetKeys.generate();
             address = key.accountAddress();
-            relativePath = walletStorage.storeSolana(id, key.privateKey());
+            relativePath = walletStorage.storeRawKey(id, key.privateKey());
         } else if (type == WalletType.STELLAR) {
             byte[] seed = new byte[32];
             new java.security.SecureRandom().nextBytes(seed);
             address = KeyPair.fromSecretSeed(seed).getAccountId();
-            relativePath = walletStorage.storeSolana(id, seed);
+            relativePath = walletStorage.storeRawKey(id, seed);
         } else {
             requireSolana(type);
             Account account = new Account();
             address = account.getPublicKey().toBase58();
-            relativePath = walletStorage.storeSolana(id, account.getSecretKey());
+            relativePath = walletStorage.storeRawKey(id, account.getSecretKey());
         }
 
         OperatorWallet wallet = persist(id, name, type, address, relativePath);
@@ -155,18 +155,18 @@ public class WalletService implements WalletManagement {
         } else if (type == WalletType.STARKNET) {
             StarknetAccountKeys.Key key = starknetKeys.fromPrivateKey(privateKeyHex);
             address = key.accountAddress();
-            relativePath = walletStorage.storeSolana(id, key.privateKey());
+            relativePath = walletStorage.storeRawKey(id, key.privateKey());
         } else if (type == WalletType.STELLAR) {
             byte[] seed = stellarSeed(privateKeyHex);
             address = KeyPair.fromSecretSeed(seed).getAccountId();
-            relativePath = walletStorage.storeSolana(id, seed);
+            relativePath = walletStorage.storeRawKey(id, seed);
         } else {
             requireSolana(type);
             String hex = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
             byte[] keyBytes = java.util.HexFormat.of().parseHex(hex);
             Account account = new Account(keyBytes);
             address = account.getPublicKey().toBase58();
-            relativePath = walletStorage.storeSolana(id, keyBytes);
+            relativePath = walletStorage.storeRawKey(id, keyBytes);
         }
 
         OperatorWallet wallet = persist(id, name, type, address, relativePath);
@@ -344,7 +344,7 @@ public class WalletService implements WalletManagement {
         }
         String raw = wallet.getType() == WalletType.EVM
                 ? walletStorage.exportEvmRaw(wallet.getKeystorePath())
-                : java.util.HexFormat.of().formatHex(walletStorage.loadSolana(wallet.getKeystorePath()));
+                : java.util.HexFormat.of().formatHex(walletStorage.loadRawKey(wallet.getKeystorePath()));
 
         eventPublisher.publishEvent(new WalletExportedRawEvent(walletId, actorId, actorRole));
         log.warn("RAW private key exported for wallet '{}' ({})", wallet.getName(), walletId);
@@ -450,25 +450,24 @@ public class WalletService implements WalletManagement {
      * provider currently resolves to. Intended for deliberate rotation (e.g. after a suspected
      * KEK compromise), not routine key-version bumps a KMS already handles transparently.
      *
-     * @return true if a DEK was re-wrapped, false for a legacy wallet with no wrapped DEK
+     * @return true if a DEK was re-wrapped, false for a wallet whose keys the application does not hold
      */
     public boolean rotateKek(UUID walletId, UUID actorId, String actorRole) {
         OperatorWallet wallet = getById(walletId);
         if (wallet.getCustodyType().isOpaque()) {
             return false;
         }
-        boolean rotated = walletStorage.rewrapDek(wallet.getKeystorePath(), wallet.getType() == WalletType.EVM);
-        eventPublisher.publishEvent(new WalletKekRotatedEvent(walletId, actorId, actorRole, rotated));
-        log.info("KEK rotation for wallet '{}' ({}): {}", wallet.getName(), walletId,
-                rotated ? "rewrapped" : "skipped (legacy keystore, no wrapped DEK)");
-        return rotated;
+        walletStorage.rewrapDek(wallet.getKeystorePath());
+        eventPublisher.publishEvent(new WalletKekRotatedEvent(walletId, actorId, actorRole, true));
+        log.info("KEK rotation for wallet '{}' ({}): rewrapped", wallet.getName(), walletId);
+        return true;
     }
 
     /**
      * Rotates every wallet's DEK in one pass — the bulk counterpart to {@link #rotateKek},
      * for an operator responding to a suspected KEK compromise across the whole fleet.
      *
-     * @return the IDs of wallets that were actually rewrapped (excludes legacy wallets skipped)
+     * @return the IDs of wallets that were rewrapped (excludes HSM, KMS and participant custody)
      */
     public List<UUID> rotateAllKeks(UUID actorId, String actorRole) {
         List<UUID> rotatedIds = new java.util.ArrayList<>();

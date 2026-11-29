@@ -25,13 +25,13 @@ All configuration is done via environment variables. Copy `.env.example` to `.en
 | `ENTRA_ENABLED` | `false` | `false` → username/password form in operator FE; `true` → Microsoft button |
 | `DEFAULT_ADMIN_EMAIL` | — | Email of the seeded admin user (built-in mode only) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Plaintext password hashed with BCrypt when the admin is created; used only if no `REGISTRY_ADMIN` exists, never re-applied to an existing account |
-| `JWT_DEV_SECRET` | built-in | HS256 signing key used in dev/demo mode; leave unset for local, override in staging |
+| `JWT_DEV_SECRET` | built-in | HS512 signing key of Registerwerk's own tokens, at least 64 bytes; leave unset for local, override anywhere else |
 
 ### OAuth2 / OIDC (production)
 
 | Variable | Description |
 |---|---|
-| `JWT_ISSUER_URI` | OIDC issuer URL — leave blank for HS256 dev mode; set for production (e.g. `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | OIDC issuer URL — leave blank for local (HS512) login only; set for production (e.g. `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | Client id of the API app registration; used with the secret for app-only Microsoft Graph access (two-factor status, support console). Not used by Kong, which does no OIDC |
 | `ENTRA_CLIENT_SECRET` | Client secret of the API app registration (app-only Graph credential; required when `ENTRA_SUPPORT_ENABLED=true`) |
 

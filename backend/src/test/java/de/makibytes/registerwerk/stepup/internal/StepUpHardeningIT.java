@@ -40,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Phase 6 / K3 against a real PostgreSQL: dual-control approvals bound to action + target and single
@@ -54,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Step-up and login hardening (Phase 6 K3)")
 class StepUpHardeningIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final String PASSWORD = "Sup3rSecret!pw";
 
     @Container
@@ -80,7 +81,7 @@ class StepUpHardeningIT {
     @Autowired PlatformTransactionManager txManager;
     @Autowired LoginAttemptLimiter limiter;
     @Autowired TotpSecretStore secretStore;
-    @Autowired TotpSecretMigration migration;
+    @Autowired TotpSecretFormatCheck formatCheck;
     @Autowired StepUpTokenIssuer issuer;
     @LocalServerPort int port;
 
@@ -320,21 +321,21 @@ class StepUpHardeningIT {
     }
 
     @Test
-    @DisplayName("6-09: legacy plaintext secrets are encrypted by the startup migration and keep verifying")
-    void plaintextSecretsAreMigrated() {
+    @DisplayName("a plaintext secret is refused at start-up and never accepted for step-up")
+    void plaintextSecretsAreRefused() {
         AppUser user = newUser("legacy", true);
         String legacy = StepUpTokenIssuer.generateBase32Secret();
         jdbc.update("UPDATE app_user SET totp_secret = ?, totp_enabled = true WHERE id = ?", legacy, user.getId());
 
-        assertThat(migration.migrate()).isGreaterThanOrEqualTo(1);
-
-        String stored = jdbc.queryForObject("SELECT totp_secret FROM app_user WHERE id = ?", String.class, user.getId());
-        assertThat(stored).startsWith("enc:v1:").doesNotContain(legacy);
+        assertThatThrownBy(formatCheck::check).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("plaintext");
         String session = TestJwt.mint(SECRET, user.getId(), false, null, null, "REGISTRY_ADMIN");
         String code = StepUpTokenIssuer.generateTotp(legacy, Instant.now().getEpochSecond() / 30);
         assertThat(rest.postForEntity(url("/api/v1/auth/step-up"),
-                new HttpEntity<>(new StepUpRequest(code, "TOTP", null), bearer(session)), StepUpResponse.class)
-                .getStatusCode()).isEqualTo(HttpStatus.OK);
+                new HttpEntity<>(new StepUpRequest(code, "TOTP", null), bearer(session)), String.class)
+                .getStatusCode()).isNotEqualTo(HttpStatus.OK);
+        jdbc.update("UPDATE app_user SET totp_secret = NULL, totp_enabled = false WHERE id = ?", user.getId());
+        formatCheck.check();
     }
 
     // ── 6-10 login throttling ────────────────────────────────────────────────

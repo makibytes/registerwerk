@@ -11,7 +11,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("Audit canonical JSON v1/v2 (6-11)")
+@DisplayName("Audit canonical JSON v1-v3 (6-11)")
 class AuditCanonicalJsonTest {
 
     private final AuditCanonicalJson json = new AuditCanonicalJson(new ObjectMapper());
@@ -57,6 +57,14 @@ class AuditCanonicalJsonTest {
     @Test
     @DisplayName("an unknown canon_version is an error, not a fallback")
     void unknownVersionRejected() {
-        assertThatThrownBy(() -> json.canonicalize(event(3))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> json.canonicalize(event(4))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("v3 is the v2 envelope with its own version number, so a row cannot be re-labelled")
+    void v3NamesItsVersion() {
+        assertThat(json.canonicalize(event(3))).isEqualTo(json.canonicalize(event(2))
+                .replace("\"canonVersion\":2", "\"canonVersion\":3"));
+        assertThat(json.canonicalize(event(3))).contains("\"canonVersion\":3");
     }
 }

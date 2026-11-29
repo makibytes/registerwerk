@@ -34,7 +34,7 @@ description: Draft Data Protection Impact Assessment for the DE_EWPG jurisdictio
 | Risk | Likelihood | Severity | Residual Risk | Control |
 |---|---|---|---|---|
 | Unauthorized disclosure of KYC PII | Medium | High | LOW | Role-based access; AES-256 at rest; TLS 1.3; audit log |
-| Audit log tampering | Low | Critical | LOW | SHA-256 hash chain + WORM trigger + daily public anchor |
+| Audit log tampering | Low | Critical | LOW | SHA-384 hash chain with hybrid signatures + WORM trigger + daily signed anchor |
 | Wallet key compromise | Low | Critical | LOW | KMS envelope encryption; no exportRaw endpoint; access logged |
 | Sanctions screening miss | Low | High | LOW | Daily re-screen; dual-list (OpenSanctions + Refinitiv); 4-eyes acceptance |
 | Data breach (hacker) | Low | High | MEDIUM | Network isolation; WAF (Kong bot-detection + ip-restriction); pen test annually |

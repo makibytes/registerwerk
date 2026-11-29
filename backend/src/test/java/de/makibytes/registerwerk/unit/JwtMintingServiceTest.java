@@ -25,7 +25,7 @@ class JwtMintingServiceTest {
 
     private JwtMintingService mintingService;
     private NimbusJwtDecoder verifier;
-    private static final String DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production!!";
+    private static final String DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
 
     @BeforeEach
     void setUp() {
@@ -34,8 +34,8 @@ class JwtMintingServiceTest {
         props.setTokenTtlSeconds(28800L);
         mintingService = new JwtMintingService(props);
 
-        SecretKey key = new SecretKeySpec(DEV_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        verifier = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+        SecretKey key = new SecretKeySpec(DEV_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA512");
+        verifier = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS512).build();
     }
 
     @Test
@@ -63,5 +63,18 @@ class JwtMintingServiceTest {
         user.setRole(AppUserRole.REGISTRY_ADMIN);
         user.setEnabled(true);
         return user;
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a secret shorter than the HS512 output is refused with how to make one")
+    void shortSecretIsRefused() {
+        de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties props =
+                new de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties();
+        props.setDevSecret("x".repeat(63));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new de.makibytes.registerwerk.auth.api.JwtMintingService(props))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("at least 64 bytes").hasMessageContaining("openssl rand");
     }
 }

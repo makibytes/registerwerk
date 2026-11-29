@@ -98,6 +98,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
     private final ThirdPartyProviderRepository thirdPartyProviders;
     private final ResilienceTestRepository resilienceTests;
     private final PasswordEncoder encoder;
+    private final de.makibytes.registerwerk.stepup.api.TotpSecrets totpSecrets;
     private final KycDocumentRepository kycDocuments;
     private final KycDocumentContentRepository kycDocumentContents;
     private final KycJurisdictionApprovalRepository kycJurisdictionApprovals;
@@ -145,6 +146,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
             ThirdPartyProviderRepository thirdPartyProviders,
             ResilienceTestRepository resilienceTests,
             PasswordEncoder encoder,
+            de.makibytes.registerwerk.stepup.api.TotpSecrets totpSecrets,
             KycDocumentRepository kycDocuments,
             KycDocumentContentRepository kycDocumentContents,
             KycJurisdictionApprovalRepository kycJurisdictionApprovals,
@@ -171,6 +173,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         this.thirdPartyProviders = thirdPartyProviders;
         this.resilienceTests = resilienceTests;
         this.encoder = encoder;
+        this.totpSecrets = totpSecrets;
         this.kycDocuments = kycDocuments;
         this.kycDocumentContents = kycDocumentContents;
         this.kycJurisdictionApprovals = kycJurisdictionApprovals;
@@ -1340,10 +1343,13 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
             u.setRole(role);
             u.setAuthProvider(UserAuthProvider.LOCAL);
             u.setEnabled(true);
-            u.setTotpSecret(DEMO_TOTP_SECRET);
             u.setTotpEnabled(true);
             u.setTotpEnrolledAt(Instant.now());
-            return users.save(u);
+            AppUser saved = users.save(u);
+            // Stored as enrolment stores it: encrypted, bound to the new row's id.
+            saved.setTotpSecret(totpSecrets.encrypt(saved.getId(), DEMO_TOTP_SECRET));
+            saved.setTotpSecretKid(totpSecrets.kid());
+            return users.save(saved);
         });
     }
 

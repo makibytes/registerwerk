@@ -200,6 +200,7 @@ plugins:
             Security & authentication: Sicherheit und Authentifizierung
             Microsoft Entra ID setup: Microsoft Entra ID einrichten
             Audit log: Prüfprotokoll
+            Post-quantum cryptography: Post-Quanten-Kryptografie
             REST API overview: REST-API-Überblick
             Webhooks: Webhooks
             Register units: Register-Einheiten
@@ -338,6 +339,7 @@ plugins:
             Security & authentication: Sécurité et authentification
             Microsoft Entra ID setup: Configuration Microsoft Entra ID
             Audit log: Piste d'audit
+            Post-quantum cryptography: Cryptographie post-quantique
             REST API overview: Aperçu de l'API REST
             Webhooks: Webhooks
             Register units: Unités du registre
@@ -476,6 +478,7 @@ plugins:
             Security & authentication: Sicurezza e autenticazione
             Microsoft Entra ID setup: Configurazione Microsoft Entra ID
             Audit log: Registro di controllo
+            Post-quantum cryptography: Crittografia post-quantistica
             REST API overview: Panoramica dell'API REST
             Webhooks: Webhooks
             Register units: Unità del registro
@@ -614,6 +617,7 @@ plugins:
             Security & authentication: Seguridad y autenticación
             Microsoft Entra ID setup: Configuración de Microsoft Entra ID
             Audit log: Registro de auditoría
+            Post-quantum cryptography: Criptografía poscuántica
             REST API overview: Visión general de la API REST
             Webhooks: Webhooks
             Register units: Unidades del registro
@@ -861,6 +865,7 @@ nav:
       - Security & authentication: platform/security.md
       - Microsoft Entra ID setup: platform/entra-setup.md
       - Audit log: platform/audit-log.md
+      - Post-quantum cryptography: platform/post-quantum.md
       - REST API overview: platform/api.md
       - API route index (generated): platform/api-routes.md
       - Webhooks: platform/webhooks.md

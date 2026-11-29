@@ -18,9 +18,8 @@ import java.util.Optional;
  * domain events) and {@link AuditFailureRecorder} (rejected/blocked action attempts) —
  * so all rows participate in one continuous chain regardless of which path wrote them.
  *
- * <p>{@code entry_sig} (Ed25519 signature over entry_hash) is populated only when a
- * {@link SigningKeyProvider} bean is present (opt-in — see that interface's javadoc for why
- * this isn't unconditionally forced on the way {@code wallet.internal.EnvVarKekProvider} is).
+ * <p>{@code entry_sig} (the hybrid Ed25519 + ML-DSA-65 signature of entry_hash) is populated only when a
+ * {@link SigningKeyProvider} bean is present (opt-in; production mode requires one).
  */
 @Component
 class AuditChainAppender {
@@ -47,7 +46,7 @@ class AuditChainAppender {
         Long seq = jdbc.queryForObject("SELECT nextval('audit_event_seq')", Long.class);
         ae.setSequenceNo(seq);
         String canonical = canonicalJson.canonicalize(ae);
-        byte[] entryHash = AuditChainVerificationService.sha256(prevHash, canonical, seq);
+        byte[] entryHash = AuditChainVerificationService.chainHash(ae.getCanonVersion(), prevHash, canonical, seq);
 
         ae.setSequenceNo(seq);
         ae.setPrevHash(prevHash);

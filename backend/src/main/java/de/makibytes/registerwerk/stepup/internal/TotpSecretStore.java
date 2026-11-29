@@ -10,7 +10,7 @@ import java.util.UUID;
  * webhook secrets. The user id is the AAD, so a ciphertext cannot be copied to another user's row.
  */
 @Component
-class TotpSecretStore {
+class TotpSecretStore implements de.makibytes.registerwerk.stepup.api.TotpSecrets {
 
     private final EnvelopeCipher cipher;
     private final EnvelopeCipher.KeyWrapper kek;
@@ -21,13 +21,14 @@ class TotpSecretStore {
         this.cipher = new EnvelopeCipher(kek);
     }
 
-    String encrypt(UUID userId, String base32Secret) {
+    @Override
+    public String encrypt(UUID userId, String base32Secret) {
         return cipher.encrypt(base32Secret, aad(userId));
     }
 
     /**
-     * Decrypts. A value without the {@code enc:} prefix is refused (H14): plaintext secrets are moved to
-     * ciphertext only by {@link TotpSecretMigration} at startup, never accepted on the verification path.
+     * Decrypts. A value without the {@code enc:} prefix is refused (H14): plaintext is never accepted, and
+     * {@link TotpSecretFormatCheck} refuses to start while any is stored.
      */
     String decrypt(UUID userId, String stored) {
         try {
@@ -41,7 +42,8 @@ class TotpSecretStore {
         return EnvelopeCipher.isEncrypted(stored);
     }
 
-    String kid() {
+    @Override
+    public String kid() {
         return kek.name();
     }
 

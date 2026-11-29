@@ -19,7 +19,7 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
 
     private boolean entraEnabled = false;
     @NotBlank(message = "registerwerk.auth.dev-secret must not be blank")
-    private String devSecret = "registerwerk-dev-jwt-secret-change-in-production!!";
+    private String devSecret = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
     @Positive(message = "registerwerk.auth.token-ttl-seconds must be greater than zero")
     private long tokenTtlSeconds = 28800L;
     /**

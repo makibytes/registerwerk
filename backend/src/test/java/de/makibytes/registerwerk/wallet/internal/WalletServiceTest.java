@@ -262,15 +262,15 @@ class WalletServiceTest {
     // ── KEK rotation  ─────────────────────────────────────
 
     @Test
-    @DisplayName("rotateKek(EVM) delegates to WalletStorage and publishes rotated=true")
-    void rotateKek_evm_rotated() {
+    @DisplayName("rotateKek re-wraps the wallet's data key and publishes rotated=true")
+    void rotateKek_rotated() {
         UUID id = UUID.randomUUID();
         when(walletRepository.findById(id)).thenReturn(Optional.of(wallet(id, WalletType.EVM, id + ".json")));
-        when(walletStorage.rewrapDek(id + ".json", true)).thenReturn(true);
 
         boolean rotated = service.rotateKek(id, actorId, "REGISTRY_ADMIN");
 
         assertThat(rotated).isTrue();
+        verify(walletStorage).rewrapDek(id + ".json");
         ArgumentCaptor<WalletKekRotatedEvent> captor = ArgumentCaptor.forClass(WalletKekRotatedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().actorId()).isEqualTo(actorId);
@@ -278,37 +278,20 @@ class WalletServiceTest {
     }
 
     @Test
-    @DisplayName("rotateKek reports rotated=false for a legacy wallet with no wrapped DEK")
-    void rotateKek_legacyWallet_reportsNotRotated() {
-        UUID id = UUID.randomUUID();
-        when(walletRepository.findById(id)).thenReturn(Optional.of(wallet(id, WalletType.SOLANA, id + ".json")));
-        when(walletStorage.rewrapDek(id + ".json", false)).thenReturn(false);
+    @DisplayName("rotateAllKeks skips wallets whose keys the application does not hold")
+    void rotateAllKeks_skipsOpaqueCustody() {
+        UUID softwareId = UUID.randomUUID();
+        UUID partyId = UUID.randomUUID();
+        OperatorWallet software = wallet(softwareId, WalletType.SOLANA, softwareId + ".json");
+        software.setCustodyType(OperatorWallet.CustodyType.SOFTWARE);
+        OperatorWallet party = wallet(partyId, WalletType.CANTON, null);
+        party.setCustodyType(OperatorWallet.CustodyType.PARTICIPANT);
+        when(walletRepository.findAll()).thenReturn(List.of(software, party));
+        when(walletRepository.findById(softwareId)).thenReturn(Optional.of(software));
+        when(walletRepository.findById(partyId)).thenReturn(Optional.of(party));
 
-        boolean rotated = service.rotateKek(id, actorId, "REGISTRY_ADMIN");
-
-        assertThat(rotated).isFalse();
-        ArgumentCaptor<WalletKekRotatedEvent> captor = ArgumentCaptor.forClass(WalletKekRotatedEvent.class);
-        verify(eventPublisher).publishEvent(captor.capture());
-        assertThat(captor.getValue().rotated()).isFalse();
-    }
-
-    @Test
-    @DisplayName("rotateAllKeks rotates every wallet and returns only the ones actually rewrapped")
-    void rotateAllKeks_returnsOnlyActuallyRotatedIds() {
-        UUID rotatedId = UUID.randomUUID();
-        UUID legacyId = UUID.randomUUID();
-        OperatorWallet rotatedWallet = wallet(rotatedId, WalletType.EVM, rotatedId + ".json");
-        OperatorWallet legacyWallet = wallet(legacyId, WalletType.SOLANA, legacyId + ".json");
-        when(walletRepository.findAll()).thenReturn(List.of(rotatedWallet, legacyWallet));
-        when(walletRepository.findById(rotatedId)).thenReturn(Optional.of(rotatedWallet));
-        when(walletRepository.findById(legacyId)).thenReturn(Optional.of(legacyWallet));
-        when(walletStorage.rewrapDek(rotatedId + ".json", true)).thenReturn(true);
-        when(walletStorage.rewrapDek(legacyId + ".json", false)).thenReturn(false);
-
-        List<UUID> rotated = service.rotateAllKeks(actorId, "REGISTRY_ADMIN");
-
-        assertThat(rotated).containsExactly(rotatedId);
-        verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(any(WalletKekRotatedEvent.class));
+        assertThat(service.rotateAllKeks(actorId, "REGISTRY_ADMIN")).containsExactly(softwareId);
+        verify(walletStorage).rewrapDek(softwareId + ".json");
     }
 
     private OperatorWallet tomb() {
@@ -494,7 +477,7 @@ class WalletServiceTest {
         var key = new de.makibytes.registerwerk.wallet.api.StarknetAccountKeys.Key(scalar, "0xabc");
         when(starknetKeys.generate()).thenReturn(key);
         when(starknetKeys.fromPrivateKey("0x7")).thenReturn(key);
-        when(walletStorage.storeSolana(any(), org.mockito.ArgumentMatchers.eq(scalar))).thenReturn("w.json");
+        when(walletStorage.storeRawKey(any(), org.mockito.ArgumentMatchers.eq(scalar))).thenReturn("w.json");
 
         for (OperatorWallet w : java.util.List.of(
                 service.generate("starknet-1", WalletType.STARKNET, actorId, "REGISTRY_ADMIN"),
@@ -517,7 +500,7 @@ class WalletServiceTest {
         var pair = org.stellar.sdk.KeyPair.random();
         byte[] seed = org.stellar.sdk.StrKey.decodeEd25519SecretSeed(pair.getSecretSeed());
         org.mockito.ArgumentCaptor<byte[]> stored = org.mockito.ArgumentCaptor.forClass(byte[].class);
-        when(walletStorage.storeSolana(any(), stored.capture())).thenReturn("w.json");
+        when(walletStorage.storeRawKey(any(), stored.capture())).thenReturn("w.json");
 
         OperatorWallet fromSecret = service.importRaw("s1", WalletType.STELLAR, new String(pair.getSecretSeed()),
                 actorId, "REGISTRY_ADMIN");

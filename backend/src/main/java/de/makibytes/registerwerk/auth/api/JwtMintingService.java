@@ -23,7 +23,7 @@ public class JwtMintingService {
 
     /**
      * The {@code iss} stamped on every locally minted token (session, impersonation, step-up).
-     * The HS256 decoder pins to it, so possession of {@code JWT_DEV_SECRET} alone is not enough
+     * The HS512 decoder pins to it, so possession of {@code JWT_DEV_SECRET} alone is not enough
      * to forge a token this API will accept — it must also claim to come from here. Changing
      * this value invalidates every token currently in circulation.
      */
@@ -78,15 +78,23 @@ public class JwtMintingService {
     private final long tokenTtlSeconds;
     private final String audience;
 
+    /** HMAC-SHA-512 needs a key at least as long as its output (RFC 7518 §3.2). */
+    public static final int MIN_SECRET_BYTES = 64;
+
     public JwtMintingService(RegisterwerkAuthProperties props) {
         byte[] keyBytes = props.getDevSecret().getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("JWT_DEV_SECRET must be at least " + MIN_SECRET_BYTES
+                    + " bytes (it is " + keyBytes.length + "): it is the HS512 key of every token Registerwerk "
+                    + "issues. Generate one with `openssl rand -base64 64 | tr -d '\\n'`.");
+        }
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(keyBytes));
         this.tokenTtlSeconds = props.getTokenTtlSeconds();
         this.audience = props.getAudience();
     }
 
     /**
-     * The single place a registerwerk-issued HS256 token is assembled: stamps {@code iss}/{@code
+     * The single place a registerwerk-issued HS512 token is assembled: stamps {@code iss}/{@code
      * aud}/{@code iat}/{@code exp} so the issuer pin ({@link #LOCAL_ISSUER}) and the audience pin
      * ({@code JWT_AUDIENCE}, consulted by both {@code JwtDecoderFactory} branches) can never drift
      * apart between token kinds — session, impersonation and step-up all mint through this.
@@ -94,7 +102,7 @@ public class JwtMintingService {
      */
     public String mintLocal(String subject, long ttlSeconds, Map<String, Object> claims) {
         Instant now = Instant.now();
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS512).build();
         JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
             .issuer(LOCAL_ISSUER)
             .subject(subject)

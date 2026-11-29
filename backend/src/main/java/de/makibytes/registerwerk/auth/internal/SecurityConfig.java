@@ -39,10 +39,10 @@ public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
-    private static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production!!";
+    private static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
 
     /**
-     * The HS256 decoder for tokens Registerwerk minted itself — session, impersonation and
+     * The HS512 decoder for tokens Registerwerk minted itself — session, impersonation and
      * step-up tokens.
      *
      * <p>Exposed as a distinct, named bean so that {@code StepUpTokenValidator} and
@@ -52,8 +52,8 @@ public class SecurityConfig {
      * decoder outright whenever an OIDC issuer was configured, which made every 4-eyes endpoint
      * unreachable in Entra mode.
      */
-    @Bean("localHs256JwtDecoder")
-    public JwtDecoder localHs256JwtDecoder(RegisterwerkAuthProperties props, Environment env) {
+    @Bean("localJwtDecoder")
+    public JwtDecoder localJwtDecoder(RegisterwerkAuthProperties props, Environment env) {
         String devSecret = props.getDevSecret();
         boolean isDevProfile = List.of(env.getActiveProfiles()).contains("dev")
                 || List.of(env.getActiveProfiles()).contains("test");
@@ -63,12 +63,12 @@ public class SecurityConfig {
                 "before running in any non-dev environment — it signs operator session tokens and " +
                 "step-up tokens even when Entra sign-in is enabled.");
         }
-        return JwtDecoderFactory.localHs256(devSecret, props.getAudience());
+        return JwtDecoderFactory.local(devSecret, props.getAudience());
     }
 
     /**
      * The decoder the resource server uses. Routes on the JWS {@code alg} header so a
-     * deployment can run Entra sign-in for customers while operators keep built-in HS256
+     * deployment can run Entra sign-in for customers while operators keep built-in HS512
      * login and local TOTP step-up — both portals share URLs, so path-scoped filter chains
      * cannot make that distinction.
      *
@@ -79,14 +79,14 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(
             @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
-            @Qualifier("localHs256JwtDecoder") JwtDecoder localDecoder,
+            @Qualifier("localJwtDecoder") JwtDecoder localDecoder,
             RegisterwerkAuthProperties props) {
         if (issuerUri != null && !issuerUri.isBlank()) {
-            log.info("Configuring JWT decoder: OIDC issuer {} for RS*/ES* tokens, HS256 for locally minted tokens",
+            log.info("Configuring JWT decoder: OIDC issuer {} for RS*/ES* tokens, HS512 for locally minted tokens",
                     issuerUri);
             return new DelegatingJwtDecoder(localDecoder, JwtDecoderFactory.issuerBacked(issuerUri, props));
         }
-        log.warn("JWT_ISSUER_URI not set — HS256 mode only. Ensure JWT_DEV_SECRET is a strong random value.");
+        log.warn("JWT_ISSUER_URI not set — HS512 mode only. Ensure JWT_DEV_SECRET is a strong random value.");
         return new DelegatingJwtDecoder(localDecoder, null);
     }
 
@@ -96,7 +96,7 @@ public class SecurityConfig {
             HttpSecurity http,
             PrincipalResolver principalResolver,
             SessionCookieService sessionCookieService,
-            // Named explicitly: two JwtDecoder beans exist (this one and localHs256JwtDecoder),
+            // Named explicitly: two JwtDecoder beans exist (this one and localJwtDecoder),
             // so resolving the resource server's decoder by type alone is ambiguous.
             @Qualifier("jwtDecoder") JwtDecoder jwtDecoder,
             SessionStateService sessionState,

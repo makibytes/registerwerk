@@ -67,7 +67,7 @@ class StepUpEnforcementAspect {
         enforcer.enforce(jwt, stepUp.reason(), stepUp.maxAgeMinutes());
 
         // 4-eyes: second approver. Identical in both modes — a dual-control token is always
-        // minted locally by StepUpTokenIssuer and verified against the local HS256 decoder, so
+        // minted locally by StepUpTokenIssuer and verified against the local HS512 decoder, so
         // it does not depend on how the primary factor was proved. The approval is bound to this
         // exact request and consumed here (K3, 6-08).
         if (stepUp.requireSecondApprover()) {

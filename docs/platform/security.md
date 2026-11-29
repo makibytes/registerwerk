@@ -5,7 +5,7 @@ description: JWT authentication, OIDC integration, role enforcement, and product
 
 # Security & Authentication
 
-Registerwerk runs a dual authentication model: a built-in HS256 JWT login for the operator frontend, and Microsoft Entra ID (or any OIDC provider) for the customer frontend in production.
+Registerwerk runs a dual authentication model: a built-in HS512 JWT login for the operator frontend, and Microsoft Entra ID (or any OIDC provider) for the customer frontend in production.
 
 **The backend is the sole JWT validator, in both modes.** Kong adds rate limiting, response caching and security headers in front of the customer API path; it does not validate tokens and does not inject identity headers. Nothing in the backend trusts a header for identity.
 
@@ -17,7 +17,7 @@ The `ENTRA_ENABLED` environment variable (and the more fundamental `JWT_ISSUER_U
 
 | `ENTRA_ENABLED` | `JWT_ISSUER_URI` | Auth mode |
 |---|---|---|
-| `false` | (blank) | Built-in HS256 — username/password login for both portals |
+| `false` | (blank) | Built-in HS512 — username/password login for both portals |
 | `true` | Set to OIDC issuer | Entra sign-in for customers; operators keep built-in login |
 
 The two flags are related but distinct: `ENTRA_ENABLED` decides how users **sign in**, `JWT_ISSUER_URI` decides how their tokens are **validated**. The backend is a pure **resource server** — it never issues OIDC tokens itself.
@@ -26,14 +26,14 @@ The two flags are related but distinct: `ENTRA_ENABLED` decides how users **sign
 
 Both portals hit the same URLs (`/api/v1/wallets`, `/api/v1/holder-blocks`, …), so path-scoped filter chains cannot separate them. `DelegatingJwtDecoder` instead routes on the JWS `alg` header:
 
-- **HS256** → the local decoder, for session, impersonation and step-up tokens Registerwerk minted itself.
+- **HS512** → the local decoder, for session, impersonation and step-up tokens Registerwerk minted itself.
 - **anything else** → the JWKS decoder for the configured OIDC issuer.
 
 Routing on an unauthenticated header is safe because it only selects a decoder; each branch then performs full signature and claim validation. The risk that matters is cross-acceptance, so both branches are pinned:
 
 | Branch | Pinned by |
 |---|---|
-| Local HS256 | `iss` must equal `registerwerk-local`, so knowing `JWT_DEV_SECRET` is not on its own enough to forge an accepted token |
+| Local HS512 | `iss` must equal `registerwerk-local`, so knowing `JWT_DEV_SECRET` is not on its own enough to forge an accepted token |
 | OIDC | issuer, expiry, **and `aud`** must match `JWT_AUDIENCE` — without it, a token Entra issued for any other app in the same tenant would be accepted here |
 
 This is what lets one deployment run Entra sign-in for customers while operators keep built-in login and local TOTP step-up.
@@ -44,7 +44,7 @@ An Entra token's `sub` and `oid` are Entra's identifiers; the corresponding `app
 
 ---
 
-## Operator frontend — direct HS256 login
+## Operator frontend — direct HS512 login
 
 ```mermaid
 sequenceDiagram
@@ -55,7 +55,7 @@ sequenceDiagram
     OperatorFE->>Nginx: POST /api/v1/public/auth/login { email, password }
     Nginx->>Backend: (direct proxy)
     Backend->>Backend: Verify bcrypt(password) against app_user
-    Backend->>Backend: Mint HS256 JWT (HMAC-SHA256 with JWT_DEV_SECRET)
+    Backend->>Backend: Mint HS512 JWT (HMAC-SHA512 with JWT_DEV_SECRET)
     Backend-->>OperatorFE: { accessToken, expiresIn }
     OperatorFE->>Nginx: GET /api/v1/... Authorization: Bearer <jwt>
     Nginx->>Backend: (direct proxy)
@@ -167,7 +167,7 @@ not *which tenant's data* they may touch. Two patterns enforce the second half:
 
 ## Session guard, revocation and operator impersonation { #session-guard }
 
-A valid signature is not enough for a request to be accepted. Every authenticated request (built-in HS256 and Entra/OIDC alike) is re-checked against the account:
+A valid signature is not enough for a request to be accepted. Every authenticated request (built-in HS512 and Entra/OIDC alike) is re-checked against the account:
 
 - the account must exist and be **enabled**, and its entity must not be CLOSED or DISSOLVED;
 - locally issued tokens must not predate `app_user.tokens_valid_after`, which is advanced whenever an account is disabled or re-enabled, or its roles, entity or password change, and by explicit revocation;
@@ -207,26 +207,8 @@ The source address is `request.getRemoteAddr()`. Behind a proxy, Tomcat replaces
 
 ## Production fail-fast guard
 
-!!! danger "Default JWT secret in production"
-    If the application starts with `JWT_ISSUER_URI` blank AND `JWT_DEV_SECRET` equals the default value shipped in the repository (`registerwerk-dev-jwt-secret-change-in-production!!`) AND the active Spring profile is `prod`, the application **throws `IllegalStateException` on startup** and refuses to start.
-
-This guard is implemented in `SecurityConfig.@PostConstruct`:
-
-```java
-@PostConstruct
-void validateProductionConfig() {
-    boolean isDevProfile = Arrays.asList(environment.getActiveProfiles()).contains("dev")
-                        || Arrays.asList(environment.getActiveProfiles()).contains("test");
-    if (!StringUtils.hasText(jwtIssuerUri)
-            && DEFAULT_DEV_SECRET.equals(devSecret)
-            && !isDevProfile) {
-        throw new IllegalStateException(
-            "SECURITY: JWT_ISSUER_URI is not set and JWT_DEV_SECRET is the default. " +
-            "This configuration must not be used in production. " +
-            "Either set JWT_ISSUER_URI (OIDC mode) or set a unique JWT_DEV_SECRET.");
-    }
-}
-```
+!!! danger "The JWT secret"
+    `JWT_DEV_SECRET` is the HS512 key of every token Registerwerk issues. It must be at least **64 bytes** in every mode, or the backend does not start (`openssl rand -base64 64 | tr -d '\n'`). With `JWT_ISSUER_URI` blank, the published default value is refused outside development and in [production mode](../operator/security/production-mode.md).
 
 ---
 

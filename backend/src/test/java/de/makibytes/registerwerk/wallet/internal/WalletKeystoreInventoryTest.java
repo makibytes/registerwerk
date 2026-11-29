@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -41,7 +40,7 @@ class WalletKeystoreInventoryTest {
     }
 
     @Test
-    @DisplayName("counts wrapped DEKs per version, skips legacy keystores, re-wraps stale ones and counts failures")
+    @DisplayName("counts wrapped DEKs per version, re-wraps stale ones and counts failures")
     void countsAndRewraps() {
         EnvVarKekProvider v1 = provider("v1", K1, Map.of());
         EnvVarKekProvider v2 = provider("v2", K2, Map.of("v1", K1));
@@ -49,19 +48,18 @@ class WalletKeystoreInventoryTest {
         byte[] onV2 = v2.wrap(new byte[32]);
         OperatorWalletRepository repo = mock(OperatorWalletRepository.class);
         when(repo.findAll()).thenReturn(List.of(wallet("a", "a.json"), wallet("b", "b.json"),
-                wallet("c", "c.json"), wallet("legacy", "legacy.json")));
+                wallet("c", "c.json")));
         WalletStorage storage = mock(WalletStorage.class);
-        when(storage.wrappedDekOf("a.json", true)).thenReturn(Optional.of(onV1));
-        when(storage.wrappedDekOf("b.json", true)).thenReturn(Optional.of(onV2));
-        when(storage.wrappedDekOf("c.json", true)).thenReturn(Optional.of(onV1));
-        when(storage.wrappedDekOf("legacy.json", true)).thenReturn(Optional.empty());
-        when(storage.rewrapDek("a.json", true)).thenReturn(true);
-        when(storage.rewrapDek("c.json", true)).thenThrow(new WalletStorage.WalletStorageException("boom"));
+        when(storage.wrappedDekOf("a.json")).thenReturn(onV1);
+        when(storage.wrappedDekOf("b.json")).thenReturn(onV2);
+        when(storage.wrappedDekOf("c.json")).thenReturn(onV1);
+        org.mockito.Mockito.doThrow(new WalletStorage.WalletStorageException("boom")).when(storage).rewrapDek("c.json");
         WalletKeystoreInventory inv = new WalletKeystoreInventory(repo, storage, v2);
 
         assertThat(inv.type()).isEqualTo("WALLET_KEY");
         assertThat(inv.countByKekVersion()).isEqualTo(Map.of("v1", 2L, "v2", 1L));
         assertThat(inv.rewrapStale(100)).isEqualTo(new RewrapOutcome(1, 1));
-        verify(storage, never()).rewrapDek("b.json", true);
+        verify(storage).rewrapDek("a.json");
+        verify(storage, never()).rewrapDek("b.json");
     }
 }

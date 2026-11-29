@@ -119,7 +119,7 @@ There is one switch with wide consequences: `ENTRA_ENABLED`.
 
 === "`false` — local mode"
 
-    Everyone uses built-in username/password login. The backend mints its own HS256 tokens. No two-factor at sign-in.
+    Everyone uses built-in username/password login. The backend mints its own HS512 tokens. No two-factor at sign-in.
 
     This is the default, and what `docker compose up` gives you. Impersonation works.
 
@@ -131,9 +131,9 @@ There is one switch with wide consequences: `ENTRA_ENABLED`.
 
 ??? note "For the specialist: how both token types coexist"
 
-    Both portals hit the same URLs, so path-scoped filter chains cannot separate them. The decoder routes on the JWS `alg` header instead: `HS256` goes to the local decoder, anything else to the JWKS decoder.
+    Both portals hit the same URLs, so path-scoped filter chains cannot separate them. The decoder routes on the JWS `alg` header instead: `HS512` goes to the local decoder, anything else to the JWKS decoder.
 
-    Both branches are issuer-pinned. Local tokens carry `iss: registerwerk-local` and are rejected without it — otherwise any HS256 token signed with the dev secret would validate anywhere. The Entra branch is additionally **audience-pinned**, which is not optional: Entra signs every token for a tenant with the same keys, so without an audience check a token issued to *any other application in your tenant* would be accepted here as a Registerwerk session.
+    Both branches are issuer-pinned. Local tokens carry `iss: registerwerk-local` and are rejected without it — otherwise any HS512 token signed with the dev secret would validate anywhere. The Entra branch is additionally **audience-pinned**, which is not optional: Entra signs every token for a tenant with the same keys, so without an audience check a token issued to *any other application in your tenant* would be accepted here as a Registerwerk session.
 
     In Entra mode a normalisation filter rewrites the token's `sub` to the local `app_user.id`, so the roughly one hundred places that read a user id stay correct. Without it, `app_user.id` and `sub` are unrelated values and every audit `actorId` is wrong.
 
