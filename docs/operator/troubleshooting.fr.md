@@ -255,9 +255,15 @@ curl -X POST http://localhost:48000/api/v1/onboarding/tokens \
 
 Les anciens jetons sont invalidés automatiquement (index unique partiel `WHERE used_at IS NULL`).
 
-## Le transfert de jeton confidentiel échoue sur Fhenix
+## Le transfert d'un jeton confidentiel échoue ou ne déplace rien { #confidential-token-transfer-fails-or-moves-nothing }
 
-1. Assurez-vous que le client utilise `fhevmjs` pour chiffrer le montant
-2. Vérifiez que l'ONCHAINID de l'investisseur a une attestation KYC valide
-3. Vérifiez que l'adresse de l'investisseur est en liste blanche dans l'IdentityRegistry du jeton
-4. Le testnet Fhenix peut avoir des comptes limités par le faucet — vérifiez le solde de gas
+1. Un transfert supérieur au solde non gelé **réussit et déplace zéro** (ERC-7984). Comparez le handle de
+   montant de `ConfidentialTransfer` ou les soldes déchiffrés, et non le statut de la transaction.
+2. `CONF_ERC3643` : le destinataire (et l'expéditeur d'un transfert ordinaire) doit être vérifié dans
+   l'Identity Registry du jeton, aucune des deux adresses ne doit être bloquée, le jeton ne doit pas être
+   en pause et chaque module hook installé doit accepter le transfert.
+3. Chiffrez avec le portail ou `@zama-fhe/sdk` pour l'adresse **qui soumet** la transaction et pour ce
+   jeton : une preuve d'entrée est liée aux deux.
+4. Si le chiffrement dans le navigateur échoue avec une erreur réseau, c'est généralement que la
+   Content-Security-Policy ne mentionne plus l'hôte que le relayer de Zama indique pour ses clés (voir
+   [EVM confidentielle](../blockchains/confidential-evm.md#browser-content-security-policy)).

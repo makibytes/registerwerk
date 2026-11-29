@@ -73,7 +73,7 @@ description: Bozza di registro delle attività di trattamento ai sensi dell'Art.
 | **Base giuridica** | Obbligo legale (Art. 6(1)(c)) — eWpG §15, eWpRV §6, DORA Art. 9 |
 | **Categorie di dati** | ID attore, ruolo attore, tipo evento, ID/tipo soggetto, payload (può includere nomi di entità) |
 | **Conservazione** | 10 anni (eWpG §15(3)); solo in aggiunta (append-only), non può essere eliminato |
-| **Misure di sicurezza** | Catena hash SHA-256; trigger WORM sul DB; ancoraggio quotidiano alla blockchain pubblica; ruolo DB con restrizioni |
+| **Misure di sicurezza** | Catena hash SHA-384 con firme ibride Ed25519 + ML-DSA-65; trigger WORM sul DB; ancoraggio quotidiano firmato (facoltativamente in S3 Object Lock); ruolo DB con restrizioni |
 
 ## 6. Gestione degli utenti dell'operatore { #6-operator-user-management }
 

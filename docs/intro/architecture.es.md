@@ -29,7 +29,7 @@ graph TB
     end
 
     subgraph Confidential
-        ZR["zama-relayer sidecar<br/>@zama-fhe/relayer-sdk<br/>:43005 (opt-in profile)"]
+        ZR["zama-relayer sidecar<br/>@zama-fhe/sdk<br/>:43005 (opt-in profile)"]
     end
 
     subgraph Data
@@ -64,7 +64,7 @@ graph TB
 
 Ambos front ends los abre siempre el navegador **directamente** en su propio puerto — Kong no se antepone a la interfaz de ninguna de las dos aplicaciones, solo al tráfico de API del backend de la aplicación cliente, y únicamente porque el nginx del front end del cliente reenvía `/api/` a Kong en lugar de al backend.
 
-El **front end del operador** conecta sus llamadas a la API de forma directa (proxy de nginx → `backend:8080`). Usa un acceso JWT HS256 integrado (`POST /api/v1/public/auth/login`) y nunca pasa por Kong. Así el portal del operador sigue siendo utilizable aunque Kong esté caído.
+El **front end del operador** conecta sus llamadas a la API de forma directa (proxy de nginx → `backend:8080`). Usa un acceso JWT HS512 integrado (`POST /api/v1/public/auth/login`) y nunca pasa por Kong. Así el portal del operador sigue siendo utilizable aunque Kong esté caído.
 
 Las llamadas a la API del **front end del cliente** pasan por Kong, que antepone al backend limitación de tasa, caché de respuestas y cabeceras de seguridad. La validación del JWT ocurre siempre en el backend de Spring (`SecurityConfig` lee la atestación `roles` directamente del token, y `SecurityUtils.extractEntityId` la atestación de entidad) — la compilación OSS de Kong aquí empleada no valida JWT ni inyecta cabeceras de entidad. Existe un complemento `openid-connect` como añadido opcional, disponible solo para Enterprise/Konnect (`gateway/plugins/oidc-entra.yml`), para instalaciones que además quieran terminar el JWT en la pasarela.
 
@@ -104,7 +104,7 @@ El backend se organiza en 34 módulos, cada uno con una única responsabilidad d
 | Módulo | Responsabilidad |
 |---|---|
 | `shared` | Excepciones y utilidades transversales |
-| `auth` | Emisión de JWT, acceso HS256 de desarrollo, tokens de alta, OIDC |
+| `auth` | Emisión de JWT, acceso local HS512, tokens de alta, OIDC |
 | `audit` | Pista de auditoría a prueba de manipulación, solo de anexado |
 | `notification` | Envío de correo (dirigido por eventos) |
 | `customer` | Entidades jurídicas, KYB, usuarios de empresa |

@@ -44,7 +44,7 @@ in `monitoring/grafana/dashboards/registerwerk-overview.json`.
 | Metrik | Beschreibung | Alarmschwelle |
 |--------|-------------|----------------|
 | `registerwerk_audit_chain_valid` | 1, wenn die letzte Hash-Chain-Verifizierung erfolgreich war, 0 bei Bruch | 0 = CRITICAL (`AuditChainBroken`) |
-| `registerwerk_audit_signing_key_age_seconds` | Sekunden seit Erstellung/Rotation des aktiven Ed25519-Signaturschlüssels der Audit-Chain | > 90 Tage = WARN (`AuditSigningKeyAgeWarning`) |
+| `registerwerk_audit_signing_key_age_seconds` | Sekunden seit Erstellung/Rotation des älteren der aktiven Audit-Signaturschlüssel (Ed25519, ML-DSA-65) | > 90 Tage = WARN (`AuditSigningKeyAgeWarning`) |
 
 ### Indexer-Zustand (Modul `indexer`)
 

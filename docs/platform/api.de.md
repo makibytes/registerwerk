@@ -35,7 +35,7 @@ dem Backend nicht mit, wer der Aufrufer ist – sein `openid-connect`-Plugin ist
 und in diesem OSS-Setup nicht aktiv. Kong *entfernt* zusätzlich vom Client mitgesendete
 Identitäts-Header, sodass davor nichts eingeschmuggelt werden kann.
 
-Operator-Token werden von `POST /api/v1/public/auth/login` ausgestellt (HS256,
+Operator-Token werden von `POST /api/v1/public/auth/login` ausgestellt (HS512,
 `iss: registerwerk-local`). Kunden-Token werden vom OIDC-Provider ausgestellt, wenn
 `ENTRA_ENABLED=true`, andernfalls vom selben lokalen Endpunkt. Ein delegierender Decoder leitet
 anhand des JWS-`alg`-Headers weiter; beide Zweige sind auf den Issuer gepinnt, der OIDC-Zweig

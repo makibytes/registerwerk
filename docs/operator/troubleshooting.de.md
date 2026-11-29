@@ -255,9 +255,16 @@ curl -X POST http://localhost:48000/api/v1/onboarding/tokens \
 
 Alte Token werden automatisch invalidiert (partieller Unique-Index `WHERE used_at IS NULL`).
 
-## Übertragung vertraulicher Token schlägt auf Fhenix fehl
+## Übertragung vertraulicher Token schlägt fehl oder bewegt nichts { #confidential-token-transfer-fails-or-moves-nothing }
 
-1. Sicherstellen, dass der Client `fhevmjs` zur Verschlüsselung des Betrags verwendet
-2. Sicherstellen, dass das ONCHAINID des Anlegers über einen gültigen KYC-Claim verfügt
-3. Prüfen, ob die Anlegeradresse im IdentityRegistry des Tokens auf der Whitelist steht
-4. Das Fhenix-Testnetz kann Faucet-limitierte Konten haben — Gas-Guthaben prüfen
+1. Eine Übertragung, die den nicht eingefrorenen Saldo übersteigt, **ist erfolgreich und bewegt null**
+   (ERC-7984). Vergleichen Sie das Betrags-Handle von `ConfidentialTransfer` oder die entschlüsselten
+   Salden, nicht den Transaktionsstatus.
+2. `CONF_ERC3643`: Der Empfänger (und bei einer gewöhnlichen Übertragung auch der Absender) muss in der
+   Identity Registry des Tokens verifiziert sein, keine der Adressen darf gesperrt sein, der Token darf
+   nicht pausiert sein, und jedes installierte Hook-Modul muss die Übertragung annehmen.
+3. Verschlüsseln Sie mit dem Portal oder `@zama-fhe/sdk` für die **einreichende** Adresse und diesen
+   Token: Ein Input-Proof ist an beide gebunden.
+4. Scheitert die Verschlüsselung im Browser mit einem Netzwerkfehler, führt die
+   Content-Security-Policy meist den Host nicht mehr auf, den Zamas Relayer für seine Schlüssel nennt
+   (siehe [Vertrauliches EVM](../blockchains/confidential-evm.md#browser-content-security-policy)).

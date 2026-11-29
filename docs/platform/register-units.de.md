@@ -20,7 +20,6 @@ nicht in ganzen Einheiten zählt.
 | Standard | Dezimalstellen einer neuen Bereitstellung |
 |---|---|
 | ERC-20 (`EwpgERC20`), ERC-3643 (T-REX), ERC-721, ERC-1155, ERC-3525 (EVM und Starknet), SPL / Token-2022, Daml-Anleihen | **0** |
-| Starknet-ERC-20 (Cairo, fest 18), Stellar-Assets (fest 7) | wie vom Vertrag vorgegeben - von den folgenden Abläufen **verweigert** |
 | ERC-4626 / ERC-7540 Vault-Anteile (folgen dem Basiswert), vertrauliche Token, Canton-Token | nicht in der Hand der Registerführung - als *unbekannt* erfasst und **verweigert** |
 
 Die Dezimalstellen werden an der Bereitstellung gespeichert (`asset_deployment.token_decimals`). Bereitstellungen

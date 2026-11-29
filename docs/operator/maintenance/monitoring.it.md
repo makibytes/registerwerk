@@ -45,7 +45,7 @@ in `monitoring/grafana/dashboards/registerwerk-overview.json`.
 | Metrica | Descrizione | Soglia di avviso |
 |--------|-------------|----------------|
 | `registerwerk_audit_chain_valid` | 1 se l'ultima verifica della catena hash è stata superata, 0 se interrotta | 0 = CRITICAL (`AuditChainBroken`) |
-| `registerwerk_audit_signing_key_age_seconds` | Secondi trascorsi dalla creazione/rotazione della chiave di firma Ed25519 della catena di controllo attiva | > 90 giorni = WARN (`AuditSigningKeyAgeWarning`) |
+| `registerwerk_audit_signing_key_age_seconds` | Secondi trascorsi dalla creazione/rotazione della meno recente tra le chiavi di firma di audit attive (Ed25519, ML-DSA-65) | > 90 giorni = WARN (`AuditSigningKeyAgeWarning`) |
 
 ### Stato dell'indicizzatore (modulo `indexer`) { #indexer-health-indexer-module }
 

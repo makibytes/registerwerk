@@ -29,7 +29,7 @@ graph TB
     end
 
     subgraph Confidential
-        ZR["zama-relayer sidecar<br/>@zama-fhe/relayer-sdk<br/>:43005 (opt-in profile)"]
+        ZR["zama-relayer sidecar<br/>@zama-fhe/sdk<br/>:43005 (opt-in profile)"]
     end
 
     subgraph Data
@@ -64,7 +64,7 @@ graph TB
 
 Beide Frontends werden vom Browser stets **unmittelbar** an ihrem eigenen Port geöffnet — Kong steht vor keiner der beiden Oberflächen, sondern nur vor dem Backend-API-Verkehr der Kundenanwendung, und auch das nur, weil das nginx des Kunden-Frontends `/api/` an Kong statt an das Backend weiterleitet.
 
-Das **Betreiber-Frontend** verbindet seine API-Aufrufe unmittelbar (nginx-Proxy → `backend:8080`). Es nutzt eine eingebaute HS256-JWT-Anmeldung (`POST /api/v1/public/auth/login`) und läuft nie über Kong. So bleibt das Betreiberportal auch bei einem Kong-Ausfall funktionsfähig.
+Das **Betreiber-Frontend** verbindet seine API-Aufrufe unmittelbar (nginx-Proxy → `backend:8080`). Es nutzt eine eingebaute HS512-JWT-Anmeldung (`POST /api/v1/public/auth/login`) und läuft nie über Kong. So bleibt das Betreiberportal auch bei einem Kong-Ausfall funktionsfähig.
 
 Die API-Aufrufe des **Kunden-Frontends** laufen über Kong, das dem Backend Ratenbegrenzung, Antwort-Zwischenspeicherung und Sicherheits-Header vorschaltet. Die JWT-Prüfung selbst geschieht stets im Spring-Backend (`SecurityConfig` liest den Claim `roles` direkt vom Token, `SecurityUtils.extractEntityId` den Entity-Claim) — der hier eingesetzte OSS-Build von Kong prüft keine JWTs und fügt keine Entity-Header ein. Ein `openid-connect`-Plugin existiert als optionale, nur für Enterprise/Konnect verfügbare Ergänzung (`gateway/plugins/oidc-entra.yml`) für Installationen, die die JWT-Terminierung zusätzlich am Gateway wünschen.
 
@@ -104,7 +104,7 @@ Das Backend ist in 34 Module gegliedert, deren jedes eine einzelne fachliche Ver
 | Modul | Verantwortung |
 |---|---|
 | `shared` | Querschnittsausnahmen und Hilfsmittel |
-| `auth` | JWT-Ausstellung, HS256-Entwicklungsanmeldung, Onboarding-Token, OIDC |
+| `auth` | JWT-Ausstellung, lokale HS512-Anmeldung, Onboarding-Token, OIDC |
 | `audit` | Manipulationssicher nachweisbares, nur anfügendes Audit-Log |
 | `notification` | E-Mail-Versand (ereignisgesteuert) |
 | `customer` | Rechtsträger, KYB, Unternehmensnutzer |

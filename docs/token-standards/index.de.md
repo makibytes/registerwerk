@@ -30,9 +30,9 @@ Registerwerk enthält Implementierungen, Integrationen oder Platzhalter für Tok
 | [SPL_2022_CONFIDENTIAL](spl-2022.md) | Solana | Vertraulich | Vertraulicher Solana-Token | — | Integration vorhanden; Reife ungeprüft |
 | [STARKNET_ERC20](../blockchains/starknet-stellar.md) | StarkNet | Fungibel | Cairo-Entsprechung zu ERC-20 | — | ⚠️ Platzhalter |
 | [STARKNET_ERC3525](../blockchains/starknet-stellar.md) | StarkNet | Semi-fungibel | Cairo-Entsprechung zu ERC-3525 | — | ⚠️ Platzhalter |
-| [STELLAR_ASSET](../blockchains/starknet-stellar.md) | Stellar | Asset | Stellar-nativ ausgegebener Vermögenswert | — | ⚠️ Platzhalter |
-| [CONF_ERC20](confidential.md) | Fhenix / Inco | Vertraulich fungibel | Eigenkapital mit Privatsphäre | — | Implementierung vorhanden; Reife ungeprüft |
-| [CONF_ERC3643](confidential.md) | Fhenix / Inco | Vertraulich reguliert | Reguliertes Wertpapier mit Privatsphäre | — | Implementierung vorhanden; Reife ungeprüft |
+| [SOROBAN_RWA](../blockchains/starknet-stellar.md) | Stellar | Security-Token | OpenZeppelin Stellar RWA-Token (Soroban) | — | ⚠️ Nur in einem lokalen Netz getestet |
+| [CONF_ERC20](confidential.md) | Ethereum / Polygon | Vertraulich fungibel | Eigenkapital mit Privatsphäre | — | Implementierung vorhanden; Reife ungeprüft |
+| [CONF_ERC3643](confidential.md) | Ethereum / Polygon | Vertraulich reguliert | Reguliertes Wertpapier mit Privatsphäre | — | Implementierung vorhanden; Reife ungeprüft |
 
 ---
 

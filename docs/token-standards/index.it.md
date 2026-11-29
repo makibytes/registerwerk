@@ -30,9 +30,9 @@ Registerwerk contiene implementazioni, integrazioni o segnaposto per standard di
 | [SPL_2022_CONFIDENTIAL](spl-2022.md) | Solana | Confidenziale | Token Solana confidenziale | — | Integrazione presente; maturità non verificata |
 | [STARKNET_ERC20](../blockchains/starknet-stellar.md) | StarkNet | Fungibile | Equivalente Cairo di ERC-20 | — | ⚠️ Segnaposto |
 | [STARKNET_ERC3525](../blockchains/starknet-stellar.md) | StarkNet | Semi-fungibile | Equivalente Cairo di ERC-3525 | — | ⚠️ Segnaposto |
-| [STELLAR_ASSET](../blockchains/starknet-stellar.md) | Stellar | Attività | Attività emessa nativamente su Stellar | — | ⚠️ Segnaposto |
-| [CONF_ERC20](confidential.md) | Fhenix / Inco | Fungibile confidenziale | Capitale con tutela della riservatezza | — | Implementazione presente; maturità non verificata |
-| [CONF_ERC3643](confidential.md) | Fhenix / Inco | Regolamentato confidenziale | Strumento regolamentato con tutela della riservatezza | — | Implementazione presente; maturità non verificata |
+| [SOROBAN_RWA](../blockchains/starknet-stellar.md) | Stellar | Token finanziario | Token RWA Stellar di OpenZeppelin (Soroban) | — | ⚠️ Testato solo su una rete locale |
+| [CONF_ERC20](confidential.md) | Ethereum / Polygon | Fungibile confidenziale | Capitale con tutela della riservatezza | — | Implementazione presente; maturità non verificata |
+| [CONF_ERC3643](confidential.md) | Ethereum / Polygon | Regolamentato confidenziale | Strumento regolamentato con tutela della riservatezza | — | Implementazione presente; maturità non verificata |
 
 ---
 

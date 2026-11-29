@@ -55,12 +55,11 @@ CONFIDENTIAL_FACTORY_ADDRESS_SEPOLIA=0x...
 CONFIDENTIAL_FACTORY_START_BLOCK_SEPOLIA=150
 ```
 
-BondDesk-, Stablecoin-AMM- und RepoVault-Bereitstellungen lassen sich über die Factory nicht zuverlässig auffinden. Listen Sie
+BondDesk- und RepoVault-Bereitstellungen lassen sich über die Factory nicht zuverlässig auffinden. Listen Sie
 jede Instanz explizit als `address@deploymentBlock` auf, durch Kommas getrennt:
 
 ```dotenv
 BOND_DESK_INSTANCES_SEPOLIA=0xDesk1@123,0xDesk2@456
-STABLECOIN_AMM_INSTANCES_SEPOLIA=0xAmm1@123,0xAmm2@456
 REPO_VAULT_INSTANCES_SEPOLIA=0xVault1@123,0xVault2@456
 ```
 

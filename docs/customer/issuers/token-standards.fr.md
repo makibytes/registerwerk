@@ -89,10 +89,11 @@ L'ERC-3643 confidentiel étend la norme T-REX au chiffrement totalement homomorp
 - Adapté aux cas institutionnels où la taille des positions doit rester confidentielle
 
 **Inconvénients**
-- Disponible uniquement sur les réseaux Fhenix et Inco
+- Disponible uniquement sur Ethereum et Polygon avec le fhEVM de Zama ; dans le portail, actuellement sur leurs testnets
 - Coût en gas supérieur du fait du calcul FHE
-- Prise en charge par les portefeuilles et l'outillage plus limitée que pour l'ERC-3643 standard
-- Les investisseurs ont besoin d'un outillage de portefeuille compatible FHE pour interagir
+- Prise en charge limitée par les portefeuilles et les explorateurs : les soldes ne sont lisibles que par une
+  demande de déchiffrement
+- Un transfert que le solde ne couvre pas ne déplace rien au lieu d'échouer
 
 **Convient le mieux à** : les titres institutionnels pour lesquels la confidentialité des positions est une exigence réglementaire ou commerciale.
 

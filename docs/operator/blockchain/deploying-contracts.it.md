@@ -24,7 +24,7 @@ AssetTokenFactory (CREATE2 factory)
         ├── ClaimTopicsRegistry
         └── TrustedIssuersRegistry
 
-ConfidentialERC3643 — Encrypted balances on Fhenix / Inco
+EwpgConfidentialFactory — ConfidentialERC20 / ConfidentialERC3643 (ERC-7984) on Ethereum / Polygon
 ```
 
 ## Costruisci { #build }
@@ -108,8 +108,6 @@ forge script script/UpgradeCompliance.s.sol \
     `OPERATOR_ROLE` su `OrgRegistry`, `PermissionRegistry`, `EcosystemTrustedIssuersRegistry`,
     `PermissionOracle` e `DappRegistry`, oltre alla proprietà `Ownable` di ogni token generato da
     `AssetTokenFactory` — in modo permanente, **senza alcun passaggio di trasferimento**.
-    `UpgradeCompliance.s.sol` di `EwpgBondDesk` è l'unica eccezione: una variabile d'ambiente facoltativa
-    `NEW_REGISTRY_WALLET` che sposta la proprietà di un `WhitelistRegistry` appena distribuito, e nient'altro.
     Andare su mainnet con una chiave grezza che non migra mai significa che un solo portatile compromesso
     può congelare, trasferire coattivamente o riassegnare i permessi dell'intero registro.
 

@@ -160,48 +160,27 @@ Verwahrung/Kontrolle, Verwertung, Orakel, Insolvenz und Smart-Contract-Freigabe 
 - **Die Verzinsung ist auslastungsbasiert** (im Aave-Stil `liquidityIndex`/`borrowIndex`,
   WAD-skaliert), sodass beide Seiten unabhängig von der Teilnehmerzahl in O(1) abrechnen und
   Einleger eine transparente, markträumende Rendite statt eines Festzinssatzes sehen.
-- Wie bei `CompliantSecondaryMarket` bündelt auch die eigene Adresse der Fazilität die
+- Die eigene Adresse der Fazilität bündelt die
   Sicherheiten vieler Kreditnehmer hinter einer Adresse; daher benötigt jeder als Sicherheit
   hinterlegte `EwpgERC3643`-Vermögenswert dasselbe
   `EwpgComplianceModule.setNomineePool(token, address(facility), true)`-Flag, bevor Verpfändungen
   über die individuelle Obergrenze des ersten Anlegers hinaus erfolgreich sein können.
 
-### Handelsmechanismus, aufgeteilt nach Paartyp { #trading-mechanism-split-by-pair-type }
+### Handelsmechanismus { #trading-mechanism }
 
-- **Wertpapier-Token-Seite: RFQ/bilateraler Abgleich über `DvpSettlement`**
-  (`contracts/src/examples/CompliantSecondaryMarket.sol`). Keine gemeinsame Bonding Curve – Kurse
-  werden off-chain abgeglichen (oder über eine einfache On-Chain-Kursstellungsfunktion) und in
-  einer einzigen erfolgreichen Transaktion über die vorhandenen Grundfunktionen
-  `lockAsset`/`lockPayment`/`settle` abgewickelt. Das Exact-Leg-Verhalten setzt Token ohne
-  Transfergebühren/Rebases voraus; Finalität und die Eintragung ins gesetzliche Register sind
-  gesondert zu betrachten. Das vermeidet Impermanent Loss und Orakel-Manipulationsrisiken bei
-  einer potenziell illiquiden, NAV-bepreisten Anleihe – aus demselben Grund verwenden real
-  regulierte Handelsplätze (SDX, MTFs im EU-DLT-Pilotregime) Orderbuch-/RFQ-Preisbildung statt
-  Konstantprodukt-Kurven für Wertpapiere. Seine Rolle versteht man inzwischen besser als
-  Preisfindung, die `EwpgRepoFacility.updatePrice` speist (der zuletzt ausgeführte Fill liefert
-  eine legitime Bewertungsmarke für die Sicherheit) statt als primärer Liquiditätsplatz – genau
-  wie der Sekundärhandel mit Anleihen in TradFi überwiegend der Preisfindung dient, während Repo
-  die eigentliche Liquiditätsarbeit übernimmt. Mehrere konkurrierende Nominee-Betreiber können
-  jeweils ihre eigene Instanz bereitstellen und auf demselben Token gekennzeichnet werden – es
-  handelt sich also um Dealer-to-Client-Wettbewerb zwischen Market Makern, nicht um einen
-  einzelnen Monopolschalter.
-  Handels-IDs werden aus dem Schalter und seiner `clientRef` abgeleitet, und der Anleger wickelt mit
-  `settle(tradeId, expectedTermsHash)` über die vereinbarten Konditionen ab. Ein besetzter oder
-  veränderter Handel kann seine Mittel daher nicht bewegen. Abgelaufene, nicht abgewickelte
-  Hinterlegungen kehren über `reclaimExpired` in den Pool zurück.
-- **Nur-Stablecoin-Seite: ein einfaches Konstantprodukt-AMM**
-  (`contracts/src/examples/StablecoinAmm.sol`). Reserviert für Paare, bei denen keine der beiden
-  Seiten ein Wertpapier ist (z. B. AUEUR/USDC, beide über den Zahlungswege-Katalog
-  `PaymentRailType.STABLECOIN` des Moduls `payment` deklariert) – der einzige Fall, in dem ein
-  vertrautes, DeFi-natives AMM tatsächlich die risikoärmere Wahl ist, da es überhaupt keine
-  Bedenken hinsichtlich der Preisintegrität von Wertpapieren gibt.
+Wertpapier-Token werden bilateral über `DvpSettlement` gehandelt: Die Kurse werden off-chain
+vereinbart, und jeder Handel wird in einer Transaktion über `lockAsset`/`lockPayment`/`settle`
+abgewickelt. Das vermeidet Impermanent Loss und Orakel-Manipulationsrisiken einer
+Konstantprodukt-Kurve bei einem NAV-bepreisten, potenziell illiquiden Wertpapier (regulierte
+Handelsplätze wie SDX oder MTFs im EU-DLT-Pilotregime nutzen aus demselben Grund Orderbuch-/RFQ-
+Preisbildung). Das Exact-Leg-Verhalten setzt Token ohne Transfergebühren oder Rebases voraus;
+Finalität und die Eintragung ins gesetzliche Register sind gesondert zu betrachten. Ein ausgeführter
+Fill ist eine legitime Bewertungsmarke für die Sicherheit in `EwpgRepoFacility.updatePrice`.
 
 Alle drei Referenz-dApps erben `RegisterwerkGated` auf dieselbe Weise wie `BoardroomGovernance`/
 `EwpgBondDesk`. `EwpgRepoFacility` liefert zusätzlich ein vollständiges Manifest, ein README und
 Demo-Seeding wie die anderen beiden Flaggschiff-Beispiele – siehe
 [dapp-development.md § Referenz-Beispiel-dApps](./dapp-development.md#reference-example-dapps).
-`CompliantSecondaryMarket` und `StablecoinAmm` bleiben nur als getesteter Solidity-Code vorhanden
-(kein Manifest, nicht als Marktplatz-Listing gesät).
 
 ## `EwpgRepoMarket` / `EwpgRepoVault` — die Evolution zum isolierten Markt { #ewpgrepomarket-ewpgrepovault-the-isolated-market-evolution }
 

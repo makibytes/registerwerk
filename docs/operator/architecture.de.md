@@ -119,7 +119,7 @@ Es gibt einen Schalter mit weitreichenden Folgen: `ENTRA_ENABLED`.
 
 === "`false` — lokaler Modus"
 
-    Alle nutzen die integrierte Benutzername/Passwort-Anmeldung. Das Backend stellt eigene HS256-Token aus. Kein Zwei-Faktor bei der Anmeldung.
+    Alle nutzen die integrierte Benutzername/Passwort-Anmeldung. Das Backend stellt eigene HS512-Token aus. Kein Zwei-Faktor bei der Anmeldung.
 
     Das ist die Standardeinstellung und das, was `docker compose up` liefert. Identitätsübernahme (Impersonation) funktioniert.
 
@@ -131,9 +131,9 @@ Es gibt einen Schalter mit weitreichenden Folgen: `ENTRA_ENABLED`.
 
 ??? note "Für den Spezialisten: wie beide Token-Typen koexistieren"
 
-    Beide Portale erreichen dieselben URLs, sodass pfadbezogene Filterketten sie nicht trennen können. Der Decoder routet stattdessen anhand des JWS-`alg`-Headers: `HS256` geht an den lokalen Decoder, alles andere an den JWKS-Decoder.
+    Beide Portale erreichen dieselben URLs, sodass pfadbezogene Filterketten sie nicht trennen können. Der Decoder routet stattdessen anhand des JWS-`alg`-Headers: `HS512` geht an den lokalen Decoder, alles andere an den JWKS-Decoder.
 
-    Beide Zweige sind Issuer-gepinnt. Lokale Token tragen `iss: registerwerk-local` und werden ohne dieses Feld abgelehnt — sonst würde jeder mit dem Dev-Secret signierte HS256-Token überall gültig sein. Der Entra-Zweig ist zusätzlich **Audience-gepinnt**, was nicht optional ist: Entra signiert jeden Token eines Mandanten mit denselben Schlüsseln, sodass ohne Audience-Prüfung ein Token, der für *jede andere Anwendung in Ihrem Mandanten* ausgestellt wurde, hier als Registerwerk-Sitzung akzeptiert würde.
+    Beide Zweige sind Issuer-gepinnt. Lokale Token tragen `iss: registerwerk-local` und werden ohne dieses Feld abgelehnt — sonst würde jeder mit dem Dev-Secret signierte HS512-Token überall gültig sein. Der Entra-Zweig ist zusätzlich **Audience-gepinnt**, was nicht optional ist: Entra signiert jeden Token eines Mandanten mit denselben Schlüsseln, sodass ohne Audience-Prüfung ein Token, der für *jede andere Anwendung in Ihrem Mandanten* ausgestellt wurde, hier als Registerwerk-Sitzung akzeptiert würde.
 
     Im Entra-Modus schreibt ein Normalisierungsfilter das `sub`-Feld des Tokens auf die lokale `app_user.id` um, sodass die rund hundert Stellen, die eine Benutzer-ID lesen, korrekt bleiben. Ohne ihn sind `app_user.id` und `sub` unabhängige Werte, und jede `actorId` im Audit-Log ist falsch.
 

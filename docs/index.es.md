@@ -128,7 +128,7 @@ Lo más importante de este esquema: **el backend lo decide todo.** La pasarela d
 |---|---|
 | **Jurisdicciones modeladas** | Alemania (eWpG), Luxemburgo (CSSF), Francia (AMF), Liechtenstein (TVTG) |
 | **Estándares de token** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, bonos DAML, además de las variantes confidenciales |
-| **Cadenas** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — mainnet y testnet |
+| **Cadenas** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — mainnet y testnet |
 | **Marcos regulatorios tocados** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · RGPD |
 
 ---

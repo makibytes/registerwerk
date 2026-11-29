@@ -89,10 +89,10 @@ L'ERC-3643 confidenziale estende lo standard T-REX con la crittografia completam
 - Adatto a casi d'uso istituzionali in cui l'ampiezza delle posizioni deve restare riservata
 
 **Contro**
-- Disponibile solo sulle reti Fhenix e Inco
+- Disponibile solo su Ethereum e Polygon con il fhEVM di Zama; nel portale, attualmente sulle loro testnet
 - Costo di gas più alto per il calcolo FHE
-- Supporto di wallet e strumenti più limitato rispetto all'ERC-3643 standard
-- Gli investitori hanno bisogno di strumenti wallet compatibili con FHE per interagire
+- Supporto limitato di wallet ed explorer: i saldi sono leggibili solo tramite una richiesta di decifratura
+- Un trasferimento non coperto dal saldo non sposta nulla invece di fallire
 
 **Ideale per**: strumenti istituzionali in cui la riservatezza delle posizioni è un requisito regolamentare o commerciale.
 

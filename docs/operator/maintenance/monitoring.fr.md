@@ -42,7 +42,7 @@ Ce sont les métriques Micrometer réelles enregistrées dans le backend (chacun
 | Métrique | Descriptif | Seuil d'alerte |
 |--------|-------------|----------------|
 | `registerwerk_audit_chain_valid` | 1 si la dernière vérification de la chaîne de hachage a réussi, 0 si elle est cassée | 0 = CRITICAL (`AuditChainBroken`) |
-| `registerwerk_audit_signing_key_age_seconds` | Secondes depuis la création/la rotation de la clé de signature Ed25519 de la chaîne d'audit active | > 90 jours = WARN (`AuditSigningKeyAgeWarning`) |
+| `registerwerk_audit_signing_key_age_seconds` | Secondes depuis la création/la rotation de la plus ancienne des clés de signature d'audit actives (Ed25519, ML-DSA-65) | > 90 jours = WARN (`AuditSigningKeyAgeWarning`) |
 
 ### Santé de l'indexeur (module `indexer`)
 

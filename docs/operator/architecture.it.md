@@ -119,7 +119,7 @@ Esiste un interruttore con ampie conseguenze: `ENTRA_ENABLED`.
 
 === "`false` — modalità locale"
 
-    Tutti utilizzano il login integrato con nome utente/password. Il backend conia i propri token HS256. Nessuna autenticazione a due fattori all'accesso.
+    Tutti utilizzano il login integrato con nome utente/password. Il backend conia i propri token HS512. Nessuna autenticazione a due fattori all'accesso.
 
     È l'impostazione predefinita, quella che ottieni con `docker compose up`. La modalità supporto (impersonation) funziona.
 
@@ -131,9 +131,9 @@ Esiste un interruttore con ampie conseguenze: `ENTRA_ENABLED`.
 
 ??? note "Per lo specialista: come coesistono entrambi i tipi di token"
 
-    Entrambi i portali chiamano gli stessi URL, quindi le catene di filtri con ambito sul percorso non possono separarli. Il decodificatore si instrada invece in base all'intestazione JWS `alg`: `HS256` va al decodificatore locale, qualsiasi altro valore al decodificatore JWKS.
+    Entrambi i portali chiamano gli stessi URL, quindi le catene di filtri con ambito sul percorso non possono separarli. Il decodificatore si instrada invece in base all'intestazione JWS `alg`: `HS512` va al decodificatore locale, qualsiasi altro valore al decodificatore JWKS.
 
-    Entrambi i rami sono ancorati all'emittente (issuer-pinned). I token locali portano `iss: registerwerk-local` e vengono rifiutati senza di esso — altrimenti qualsiasi token HS256 firmato con il segreto di sviluppo verrebbe convalidato ovunque. Il ramo Entra è inoltre **ancorato all'audience**, il che non è facoltativo: Entra firma ogni token per un tenant con le stesse chiavi, quindi senza un controllo dell'audience un token rilasciato a *qualsiasi altra applicazione del tuo tenant* verrebbe accettato qui come sessione Registerwerk.
+    Entrambi i rami sono ancorati all'emittente (issuer-pinned). I token locali portano `iss: registerwerk-local` e vengono rifiutati senza di esso — altrimenti qualsiasi token HS512 firmato con il segreto di sviluppo verrebbe convalidato ovunque. Il ramo Entra è inoltre **ancorato all'audience**, il che non è facoltativo: Entra firma ogni token per un tenant con le stesse chiavi, quindi senza un controllo dell'audience un token rilasciato a *qualsiasi altra applicazione del tuo tenant* verrebbe accettato qui come sessione Registerwerk.
 
     In modalità Entra un filtro di normalizzazione riscrive lo `sub` del token nell'`app_user.id` locale, così i circa cento punti che leggono un id utente restano corretti. Senza di esso, `app_user.id` e `sub` sono valori scorrelati e ogni `actorId` della pista di controllo risulta sbagliato.
 

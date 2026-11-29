@@ -35,7 +35,7 @@ description: Bozza di Valutazione d'impatto sulla protezione dei dati per la giu
 | Rischio | Probabilità | Gravità | Rischio residuo | Controllo |
 |---|---|---|---|---|
 | Divulgazione non autorizzata di KYC PII | Medio | Alto | LOW | Accesso basato sui ruoli; AES-256 a riposo; TLS 1.3; registro di controllo |
-| Manomissione del registro di controllo | Basso | Critico | LOW | Catena di hash SHA-256 + trigger WORM + ancoraggio pubblico giornaliero |
+| Manomissione del registro di controllo | Basso | Critico | LOW | Catena di hash SHA-384 con firme ibride + trigger WORM + ancoraggio giornaliero firmato |
 | Compromesso chiave portafoglio | Basso | Critico | LOW | Crittografia della busta KMS; nessun endpoint exportRaw; accesso registrato |
 | Screening delle sanzioni mancato | Basso | Alto | LOW | Ri-screening quotidiano; doppia lista (OpenSanctions + Refinitiv); Accettazione a 4 occhi |
 | Violazione dei dati (hacker) | Basso | Alto | MEDIUM | Isolamento della rete; WAF (rilevamento bot Kong + limitazione IP); test di penetrazione annuale |

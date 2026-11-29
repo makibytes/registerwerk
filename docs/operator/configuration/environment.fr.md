@@ -25,13 +25,13 @@ Toute la configuration se fait via des variables d'environnement. Copiez `.env.e
 | `ENTRA_ENABLED` | `false` | `false` → formulaire nom d'utilisateur/mot de passe dans le frontend opérateur ; `true` → bouton Microsoft |
 | `DEFAULT_ADMIN_EMAIL` | — | E-mail de l'utilisateur administrateur prédéfini (mode intégré uniquement) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Mot de passe en texte brut haché avec BCrypt à la création de l'administrateur ; utilisé uniquement si aucun `REGISTRY_ADMIN` n'existe, jamais réappliqué à un compte existant |
-| `JWT_DEV_SECRET` | intégré | Clé de signature HS256 utilisée en mode développement/démo ; laisser non défini pour le local, remplacer dans l'environnement de staging |
+| `JWT_DEV_SECRET` | intégré | Clé de signature HS512 des jetons propres à Registerwerk, d'au moins 64 octets ; ne pas la définir en local, la remplacer partout ailleurs |
 
 ### OAuth2 / OIDC (production)
 
 | Variables | Description |
 |---|---|
-| `JWT_ISSUER_URI` | URL de l'émetteur OIDC — laisser vide pour le mode développement HS256 ; définir pour la production (par exemple `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | URL de l'émetteur OIDC — laisser vide pour n'utiliser que la connexion locale (HS512) ; définir pour la production (par exemple `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | ID client de l'enregistrement d'application de l'API ; utilisé avec le secret pour l'accès Microsoft Graph en mode application seule (statut à deux facteurs, console de support). Non utilisé par Kong, qui ne fait pas d'OIDC |
 | `ENTRA_CLIENT_SECRET` | Secret client de l'enregistrement d'application de l'API (identifiant Graph en mode application seule ; obligatoire si `ENTRA_SUPPORT_ENABLED=true`) |
 

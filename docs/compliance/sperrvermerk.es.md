@@ -122,7 +122,7 @@ El bloqueo de la capa de registro (base de datos) es la fuente de verdad de los 
 | ERC-20 confidencial | No | el contrato no tiene función de congelación |
 | Solana (SPL, Token-2022 y los preajustes de extensiones) | No | `FreezeAccount` actúa por cuenta de token y es una acción manual del operador |
 | Starknet (ERC-20, ERC-3525) | No | los contratos Cairo tienen `freeze_address`, pero es solo una llamada manual del operador: los invokes de Starknet no pasan por el outbox duradero y sus recibos no se siguen, por lo que no podría confirmarse ningún resultado |
-| Stellar | No | una congelación es un cambio de autorización de la trustline, una acción manual del operador |
+| Stellar | No | el token Soroban puede congelar una dirección, pero ninguna operación del backend lo invoca: una acción manual del operador |
 | Canton / Daml | No | no hay congelación a nivel de titular que el registro pueda gobernar |
 
 Cada congelación pasa por el outbox duradero de transacciones (firmada en la transacción de base de datos, difundida tras el commit) y su resultado se lee del estado de la transacción. `holder_block_freeze` guarda una fila por bloqueo, despliegue y wallet:

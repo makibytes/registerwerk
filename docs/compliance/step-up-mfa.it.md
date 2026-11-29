@@ -123,7 +123,7 @@ vede un token Entra privo di esso.
 Il secondo approvatore deve essere un altro utente attualmente abilitato come `REGISTRY_ADMIN` **oppure** `COMPLIANCE_OFFICER` (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES`; i ruoli dell'approvatore vengono riletti dal database). Non esiste un ruolo `SECOND_APPROVER` separato. Chi avvia le decisioni KYC e di screening può essere a sua volta `REGISTRY_ADMIN` o `COMPLIANCE_OFFICER`, quindi per queste azioni è possibile una coppia di `COMPLIANCE_OFFICER`; nessuno può approvare la propria richiesta.
 
 **4-eyes è identico in entrambe le tracce**: un token a doppio controllo viene sempre coniato localmente dopo la verifica TOTP
-e sempre convalidato rispetto al decoder HS256 locale, quindi non dipende da come
+e sempre convalidato rispetto al decoder HS512 locale, quindi non dipende da come
 è stato dimostrato il fattore principale.
 
 ```mermaid

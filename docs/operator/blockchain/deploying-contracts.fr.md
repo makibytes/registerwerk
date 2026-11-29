@@ -24,7 +24,7 @@ AssetTokenFactory (CREATE2 factory)
         ├── ClaimTopicsRegistry
         └── TrustedIssuersRegistry
 
-ConfidentialERC3643 — Encrypted balances on Fhenix / Inco
+EwpgConfidentialFactory — ConfidentialERC20 / ConfidentialERC3643 (ERC-7984) on Ethereum / Polygon
 ```
 
 ## Construire
@@ -108,12 +108,9 @@ forge script script/UpgradeCompliance.s.sol \
     `REGISTRY_WALLET_PRIVATE_KEY` et accorde à cette même adresse `DEFAULT_ADMIN_ROLE` +
     `OPERATOR_ROLE` sur `OrgRegistry`, `PermissionRegistry`, `EcosystemTrustedIssuersRegistry`,
     `PermissionOracle` et `DappRegistry`, ainsi que la propriété `Ownable` de chaque jeton créé par
-    `AssetTokenFactory` — de façon permanente, **sans étape de transfert**. `UpgradeCompliance.s.sol`
-    d'`EwpgBondDesk` est la seule exception : une variable d'environnement facultative
-    `NEW_REGISTRY_WALLET` qui déplace la propriété d'un `WhitelistRegistry` fraîchement déployé, et rien
-    d'autre. Passer en production sur le réseau principal avec une clé brute qui ne migre jamais signifie
-    qu'un seul ordinateur portable compromis peut geler, transférer de force ou réattribuer les
-    permissions de tout le registre.
+    `AssetTokenFactory` — de façon permanente, **sans étape de transfert**. Passer en production sur le
+    réseau principal avec une clé brute qui ne migre jamais signifie qu'un seul ordinateur portable
+    compromis peut geler, transférer de force ou réattribuer les permissions de tout le registre.
 
 Ceci est un manuel d'exploitation, pas une modification de contrat — le modèle `AccessControl`/`Ownable` déjà présent dans les contrats est exactement ce dont un multisig a besoin ; rien ici n'exige de changement Solidity ni de nouveau déploiement.
 

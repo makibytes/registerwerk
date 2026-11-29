@@ -11,7 +11,7 @@ y un objetivo de implementación compatible con fuentes de contrato explícitas.
 
 | Tipo | Ejemplos |
 |---|---|
-| `EVM` | Ethereum, Polygon, Base, Arbitrum, Fhenix, Inco, cualquier compatible con EVM |
+| `EVM` | Ethereum, Polygon, Base, Arbitrum, cualquier cadena compatible con EVM que [admita Amsterdam](../../platform/glamsterdam.md) |
 | `SOLANA` | Solana Mainnet, Devnet |
 
 ## Agregar una cadena EVM (tutorial completo) { #adding-an-evm-chain-full-walkthrough }

@@ -20,7 +20,6 @@ intere.
 | Standard | Decimali di una nuova distribuzione |
 |---|---|
 | ERC-20 (`EwpgERC20`), ERC-3643 (T-REX), ERC-721, ERC-1155, ERC-3525 (EVM e Starknet), SPL / Token-2022, obbligazioni Daml | **0** |
-| ERC-20 Starknet (Cairo, fisso a 18), asset Stellar (fisso a 7) | come definito dal contratto - **rifiutati** dalle operazioni seguenti |
 | Quote di vault ERC-4626 / ERC-7540 (seguono il sottostante), token confidenziali, token Canton | fuori dal controllo del registro - registrati come *sconosciuti*, **rifiutati** |
 
 I decimali sono registrati sulla distribuzione (`asset_deployment.token_decimals`). Le distribuzioni precedenti a

@@ -75,7 +75,7 @@ description: Projet de registre des activités de traitement au titre de l'art. 
 | **Base juridique** | Obligation légale (art. 6(1)(c)) — eWpG §15, eWpRV §6, DORA art. 9 |
 | **Catégories de données** | ID de l'acteur, rôle de l'acteur, type d'événement, ID/type du sujet, contenu (peut inclure des noms d'entités) |
 | **Conservation** | 10 ans (eWpG §15(3)) ; ajout uniquement, ne peut pas être supprimé |
-| **Mesures de sécurité** | Chaîne de hachage SHA-256 ; déclencheur de base de données WORM ; ancrage quotidien sur une blockchain publique ; rôle de base de données restreint |
+| **Mesures de sécurité** | Chaîne de hachage SHA-384 avec signatures hybrides Ed25519 + ML-DSA-65 ; déclencheur de base de données WORM ; ancrage quotidien signé (en option dans S3 Object Lock) ; rôle de base de données restreint |
 
 ## 6. Gestion des utilisateurs opérateur
 

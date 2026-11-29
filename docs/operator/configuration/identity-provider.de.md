@@ -8,7 +8,7 @@ title: Identitätsanbieter
 
 Bei `ENTRA_ENABLED=false` (Standardeinstellung) zeigt das Operator-Frontend ein Benutzername/Passwort-Formular
 anstelle der Schaltfläche „Mit Microsoft anmelden“ an. Das Backend stellt `POST /api/v1/public/auth/login`
-bereit und gibt ein kurzlebiges, mit `JWT_DEV_SECRET` signiertes HS256-JWT aus.
+bereit und gibt ein kurzlebiges, mit `JWT_DEV_SECRET` signiertes HS512-JWT aus (mindestens 64 Bytes).
 
 Konfigurieren Sie über Umgebungsvariablen:
 
@@ -16,7 +16,7 @@ Konfigurieren Sie über Umgebungsvariablen:
 ENTRA_ENABLED=false
 DEFAULT_ADMIN_EMAIL=admin@local
 DEFAULT_ADMIN_PASSWORD=changeme-please
-JWT_DEV_SECRET=change-me-for-staging
+JWT_DEV_SECRET=<openssl rand -base64 64 | tr -d '\n'>
 ```
 
 Beim Start legt das Backend den Administrator aus der konfigurierten E-Mail-Adresse und einem BCrypt-Hash des Passworts an,
@@ -27,7 +27,7 @@ ausgelöstes Zurücksetzen des Passworts ein eigenes Passwort. Ein Produktivstar
 seiner Anlage noch das Kennzeichen trägt oder `DEFAULT_ADMIN_PASSWORD` noch akzeptiert.
 
 !!! warning "Nicht für die Produktion"
-    Das HS256-Entwicklungsgeheimnis und der integrierte Administrator sind nur für lokale Entwicklungs- und Demo-
+    Das HS512-Entwicklungsgeheimnis und der integrierte Administrator sind nur für lokale Entwicklungs- und Demo-
     Umgebungen gedacht. Konfigurieren Sie für die Produktion unten einen echten Identitätsanbieter und setzen Sie
     `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Der Endpunkt `/api/v1/public/auth/login`
     liefert 404, wenn `ENTRA_ENABLED=true` gesetzt ist.

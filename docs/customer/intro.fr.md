@@ -69,7 +69,7 @@ Le registre prend en charge plusieurs blockchains, choisies pour chaque émissio
 | Famille | |
 |---|---|
 | **EVM** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism |
-| **EVM confidentiel** | Fhenix, Inco — montants chiffrés on-chain |
+| **EVM confidentiel** | Ethereum et Polygon avec le fhEVM de Zama — montants chiffrés on-chain |
 | **Solana** | SPL et SPL-2022 |
 | **Canton** | Un registre privé où les contreparties ne voient que leurs propres transactions |
 | **Autres** | StarkNet, Stellar |

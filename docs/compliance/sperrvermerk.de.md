@@ -123,7 +123,7 @@ Der Block der Registerebene (Datenbank) ist die maßgebliche Quelle für Registe
 | Vertrauliches ERC-20 | Nein | der Vertrag hat keine Freeze-Funktion |
 | Solana (SPL, Token-2022 und die Erweiterungs-Presets) | Nein | `FreezeAccount` wirkt je Token-Konto und ist eine manuelle Betreiberaktion |
 | Starknet (ERC-20, ERC-3525) | Nein | die Cairo-Verträge haben `freeze_address`, das aber nur ein manueller Betreiberaufruf ist: Starknet-Invokes laufen nicht über den dauerhaften Outbox und ihre Receipts werden nicht verfolgt, ein Ergebnis ließe sich also nicht bestätigen |
-| Stellar | Nein | ein Freeze ist eine Änderung der Trustline-Autorisierung, eine manuelle Betreiberaktion |
+| Stellar | Nein | der Soroban-Token kann eine Adresse einfrieren, aber keine Backend-Operation ruft das auf: eine manuelle Betreiberaktion |
 | Canton / Daml | Nein | kein Freeze auf Halterebene, den das Register steuern kann |
 
 Jeder Freeze läuft über den dauerhaften Transaktions-Outbox (in der Datenbanktransaktion signiert, nach dem Commit gesendet), und sein Ergebnis wird aus dem Transaktionsstatus gelesen. `holder_block_freeze` führt eine Zeile je Block, Deployment und Wallet:

@@ -30,7 +30,7 @@ Authorization: Bearer <jwt>
 
 **El backend valida cada token por sí mismo, en cada solicitud.** Kong no valida los JWT y no le dice al backend quién es la persona que llama; su complemento `openid-connect` es una función empresarial y no está activo en esta configuración OSS. Kong además *quita* los encabezados de identidad proporcionados por el cliente, por lo que no se puede pasar nada de contrabando antes del backend.
 
-Los tokens de operador son emitidos por `POST /api/v1/public/auth/login` (HS256, `iss: registerwerk-local`). Los tokens de cliente los emite el proveedor OIDC cuando es `ENTRA_ENABLED=true` y, en caso contrario, el mismo punto final local. Un decodificador delegado enruta el encabezado JWS `alg`; ambas ramas están fijadas por el emisor y la rama OIDC está fijada por la audiencia. Consulte [Seguridad y autenticación](security.md).
+Los tokens de operador son emitidos por `POST /api/v1/public/auth/login` (HS512, `iss: registerwerk-local`). Los tokens de cliente los emite el proveedor OIDC cuando es `ENTRA_ENABLED=true` y, en caso contrario, el mismo punto final local. Un decodificador delegado enruta el encabezado JWS `alg`; ambas ramas están fijadas por el emisor y la rama OIDC está fijada por la audiencia. Consulte [Seguridad y autenticación](security.md).
 
 ---
 

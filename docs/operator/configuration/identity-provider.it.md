@@ -8,7 +8,7 @@ title: Fornitore di identità
 
 Quando `ENTRA_ENABLED=false` (impostazione predefinita), il frontend dell'operatore mostra un modulo nome utente/password
 invece del pulsante "Accedi con Microsoft". Il backend espone `POST /api/v1/public/auth/login`
-ed emette un HS256 JWT di breve durata firmato con `JWT_DEV_SECRET`.
+ed emette un JWT HS512 di breve durata firmato con `JWT_DEV_SECRET` (almeno 64 byte).
 
 Configura tramite variabili di ambiente:
 
@@ -16,7 +16,7 @@ Configura tramite variabili di ambiente:
 ENTRA_ENABLED=false
 DEFAULT_ADMIN_EMAIL=admin@local
 DEFAULT_ADMIN_PASSWORD=changeme-please
-JWT_DEV_SECRET=change-me-for-staging
+JWT_DEV_SECRET=<openssl rand -base64 64 | tr -d '\n'>
 ```
 
 All'avvio il backend crea l'amministratore a partire dall'email configurata e da un hash BCrypt della password,
@@ -27,7 +27,7 @@ Un avvio in produzione fallisce se, 24 ore dopo la creazione, l'account porta an
 `DEFAULT_ADMIN_PASSWORD`.
 
 !!! warning "Non per la produzione"
-    Il segreto di sviluppo HS256 e l'amministratore integrato sono destinati esclusivamente allo sviluppo locale e agli ambienti demo. Per la produzione, configura un provider di identità reale di seguito e imposta
+    Il segreto di sviluppo HS512 e l'amministratore integrato sono destinati esclusivamente allo sviluppo locale e agli ambienti demo. Per la produzione, configura un provider di identità reale di seguito e imposta
     `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. L'endpoint `/api/v1/public/auth/login`
     restituisce 404 quando `ENTRA_ENABLED=true`.
 

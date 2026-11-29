@@ -51,7 +51,7 @@ Une fois un jeton déployé, le contrat peut continuer d'exister indépendamment
 
 ### Ai-je besoin d'un portefeuille particulier pour détenir des jetons de titres ?
 
-Pour les jetons ERC-20, n'importe quel portefeuille EVM standard (MetaMask, Ledger, etc.) convient. Pour les jetons ERC-3643, tout portefeuille EVM prenant en charge ERC-20 convient également — la logique de conformité est dans le contrat, pas dans le portefeuille. Pour les jetons ERC-3643 confidentiels, il vous faut un portefeuille compatible FHE sur le réseau Fhenix ou Inco.
+Pour les jetons ERC-20, n'importe quel portefeuille EVM standard (MetaMask, Ledger, etc.) convient. Pour les jetons ERC-3643, tout portefeuille EVM prenant en charge ERC-20 convient également — la logique de conformité est dans le contrat, pas dans le portefeuille. Les jetons confidentiels fonctionnent eux aussi avec un portefeuille EVM standard : le portail chiffre et déchiffre dans le navigateur, et votre portefeuille signe les transactions et l'autorisation de déchiffrement (actuellement sur les testnets Sepolia et Polygon Amoy).
 
 ### Pourquoi ne puis-je pas recevoir de jetons à mon adresse de portefeuille ?
 

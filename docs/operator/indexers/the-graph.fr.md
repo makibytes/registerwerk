@@ -50,11 +50,10 @@ CONFIDENTIAL_FACTORY_ADDRESS_SEPOLIA=0x...
 CONFIDENTIAL_FACTORY_START_BLOCK_SEPOLIA=150
 ```
 
-Les déploiements BondDesk, Stablecoin AMM et RepoVault ne sont pas détectables de manière fiable via une factory. Listez chaque instance explicitement sous la forme `address@deploymentBlock`, séparée par des virgules :
+Les déploiements BondDesk et RepoVault ne sont pas détectables de manière fiable via une factory. Listez chaque instance explicitement sous la forme `address@deploymentBlock`, séparée par des virgules :
 
 ```dotenv
 BOND_DESK_INSTANCES_SEPOLIA=0xDesk1@123,0xDesk2@456
-STABLECOIN_AMM_INSTANCES_SEPOLIA=0xAmm1@123,0xAmm2@456
 REPO_VAULT_INSTANCES_SEPOLIA=0xVault1@123,0xVault2@456
 ```
 

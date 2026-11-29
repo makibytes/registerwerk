@@ -5,7 +5,7 @@ description: Authentification JWT, intégration OIDC, application des rôles et 
 
 # Sécurité et authentification { #security-authentication }
 
-Registerwerk exécute un modèle d'authentification double : une connexion HS256 JWT intégrée pour l'interface de l'opérateur, et Microsoft Entra ID (ou tout autre fournisseur OIDC) pour l'interface client en production.
+Registerwerk exécute un modèle d'authentification double : une connexion HS512 JWT intégrée pour l'interface de l'opérateur, et Microsoft Entra ID (ou tout autre fournisseur OIDC) pour l'interface client en production.
 
 **Le backend est le seul validateur de JWT, dans les deux modes.** Kong ajoute une limitation de débit, une mise en cache des réponses et des en-têtes de sécurité devant le chemin API du client ; il ne valide pas les jetons et n'injecte pas d'en-têtes d'identité. Rien dans le backend ne fait confiance à un en-tête pour l'identité.
 
@@ -17,7 +17,7 @@ La variable d'environnement `ENTRA_ENABLED` (et la plus fondamentale `JWT_ISSUER
 
 | `ENTRA_ENABLED` | `JWT_ISSUER_URI` | Mode d'authentification |
 |---|---|---|
-| `false` | (vide) | HS256 intégré — connexion par nom d'utilisateur/mot de passe pour les deux portails |
+| `false` | (vide) | HS512 intégré — connexion par nom d'utilisateur/mot de passe pour les deux portails |
 | `true` | Réglé sur l'émetteur OIDC | Connexion Entra pour les clients ; les opérateurs conservent la connexion intégrée |
 
 Les deux réglages sont liés mais distincts : `ENTRA_ENABLED` détermine comment les utilisateurs **se connectent**, `JWT_ISSUER_URI` détermine comment leurs jetons sont **validés**. Le backend est un pur **serveur de ressources** — il n'émet jamais lui-même de jetons OIDC.
@@ -26,14 +26,14 @@ Les deux réglages sont liés mais distincts : `ENTRA_ENABLED` détermine commen
 
 Les deux portails appellent les mêmes URL (`/api/v1/wallets`, `/api/v1/holder-blocks`, …), si bien que des chaînes de filtres définies par chemin ne peuvent pas les distinguer. `DelegatingJwtDecoder` s'appuie à la place sur l'en-tête JWS `alg` :
 
-- **HS256** → le décodeur local, pour les jetons de session, d'impersonation et de step-up que Registerwerk a lui-même émis.
+- **HS512** → le décodeur local, pour les jetons de session, d'impersonation et de step-up que Registerwerk a lui-même émis.
 - **tout le reste** → le décodeur JWKS pour l'émetteur OIDC configuré.
 
 Router sur un en-tête non authentifié est sûr, car cela ne fait que sélectionner un décodeur ; chaque branche effectue ensuite une validation complète de la signature et des revendications. Le risque qui compte est l'acceptation croisée, c'est pourquoi les deux branches sont épinglées :
 
 | Branche | Épinglée par |
 |---|---|
-| HS256 local | `iss` doit être égal à `registerwerk-local`, donc connaître `JWT_DEV_SECRET` ne suffit pas à lui seul pour forger un jeton accepté |
+| HS512 local | `iss` doit être égal à `registerwerk-local`, donc connaître `JWT_DEV_SECRET` ne suffit pas à lui seul pour forger un jeton accepté |
 | OIDC | l'émetteur, l'expiration **et `aud`** doivent correspondre à `JWT_AUDIENCE` — sans cela, un jeton émis par Entra pour n'importe quelle autre application du même locataire serait accepté ici |
 
 C'est ce qui permet à un même déploiement de faire tourner la connexion Entra pour les clients tout en laissant les opérateurs conserver la connexion intégrée et le step-up TOTP local.
@@ -44,7 +44,7 @@ Les `sub` et `oid` d'un jeton Entra sont des identifiants propres à Entra ; la 
 
 ---
 
-## Frontend opérateur — connexion HS256 directe { #operator-frontend-direct-hs256-login }
+## Frontend opérateur — connexion HS512 directe { #operator-frontend-direct-hs512-login }
 
 ```mermaid
 sequenceDiagram
@@ -55,7 +55,7 @@ sequenceDiagram
     OperatorFE->>Nginx: POST /api/v1/public/auth/login { email, password }
     Nginx->>Backend: (direct proxy)
     Backend->>Backend: Verify bcrypt(password) against app_user
-    Backend->>Backend: Mint HS256 JWT (HMAC-SHA256 with JWT_DEV_SECRET)
+    Backend->>Backend: Mint HS512 JWT (HMAC-SHA512 with JWT_DEV_SECRET)
     Backend-->>OperatorFE: { accessToken, expiresIn }
     OperatorFE->>Nginx: GET /api/v1/... Authorization: Bearer <jwt>
     Nginx->>Backend: (direct proxy)
@@ -152,7 +152,7 @@ Un contrôle `@PreAuthorize("hasRole(...)")` seul ne suffit pas sur un point de 
 
 ## Garde de session, révocation et usurpation d'identité par l'opérateur { #session-guard }
 
-Une signature valide ne suffit pas. Chaque requête authentifiée (HS256 intégré comme Entra/OIDC) est revérifiée par rapport au compte :
+Une signature valide ne suffit pas. Chaque requête authentifiée (HS512 intégré comme Entra/OIDC) est revérifiée par rapport au compte :
 
 - le compte doit exister et être **activé**, et son entité ne doit pas être CLOSED ou DISSOLVED ;
 - les jetons émis localement ne doivent pas être antérieurs à `app_user.tokens_valid_after`, avancé lors d'une désactivation/réactivation, d'un changement de rôles, d'entité ou de mot de passe, et lors d'une révocation explicite ;
@@ -192,26 +192,8 @@ L'adresse source est `request.getRemoteAddr()`. Derrière un proxy, Tomcat la re
 
 ## Garde-fou fail-fast en production { #production-fail-fast-guard }
 
-!!! danger "Secret JWT par défaut en production"
-    Si l'application démarre avec `JWT_ISSUER_URI` vide ET que `JWT_DEV_SECRET` est égal à la valeur par défaut fournie dans le dépôt (`registerwerk-dev-jwt-secret-change-in-production!!`) ET que le profil Spring actif est `prod`, l'application **lève une `IllegalStateException` au démarrage** et refuse de démarrer.
-
-Ce garde-fou est implémenté dans `SecurityConfig.@PostConstruct` :
-
-```java
-@PostConstruct
-void validateProductionConfig() {
-    boolean isDevProfile = Arrays.asList(environment.getActiveProfiles()).contains("dev")
-                        || Arrays.asList(environment.getActiveProfiles()).contains("test");
-    if (!StringUtils.hasText(jwtIssuerUri)
-            && DEFAULT_DEV_SECRET.equals(devSecret)
-            && !isDevProfile) {
-        throw new IllegalStateException(
-            "SECURITY: JWT_ISSUER_URI is not set and JWT_DEV_SECRET is the default. " +
-            "This configuration must not be used in production. " +
-            "Either set JWT_ISSUER_URI (OIDC mode) or set a unique JWT_DEV_SECRET.");
-    }
-}
-```
+!!! danger "Le secret JWT"
+    `JWT_DEV_SECRET` est la clé HS512 de tous les jetons émis par Registerwerk. Il doit compter au moins **64 octets** dans tous les modes, faute de quoi le backend ne démarre pas (`openssl rand -base64 64 | tr -d '\n'`). Lorsque `JWT_ISSUER_URI` est vide, la valeur par défaut publiée est refusée hors développement et en [mode production](../operator/security/production-mode.md).
 
 ---
 

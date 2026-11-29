@@ -129,7 +129,7 @@ token de Entra que carece de él.
 El segundo aprobador debe ser otro usuario que tenga actualmente habilitado `REGISTRY_ADMIN` **o** `COMPLIANCE_OFFICER` (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES`; los roles del aprobador se releen de la base de datos). No existe una función `SECOND_APPROVER` aparte. Quienes inician decisiones de KYC y de filtrado pueden ser ellos mismos `REGISTRY_ADMIN` o `COMPLIANCE_OFFICER`, por lo que para esas acciones es posible una pareja de `COMPLIANCE_OFFICER`; nadie puede aprobar su propia solicitud.
 
 **El doble control es idéntico en ambas vías**: un token de control dual siempre se acuña localmente tras la
-verificación TOTP y siempre se valida con el decodificador HS256 local, por lo que no depende de cómo se
+verificación TOTP y siempre se valida con el decodificador HS512 local, por lo que no depende de cómo se
 demostró el factor principal.
 
 ```mermaid

@@ -14,11 +14,11 @@ Registerwerk supporta otto tipi di blockchain, su reti principali e di prova. La
 | Tipo di chain | Standard di token | Libreria client | Reti | Stato |
 |---|---|---|---|---|
 | [Ethereum ed EVM](evm.md) | ERC-20/721/1155/3525/3643/4626/7540 | Web3j | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism | Implementazione presente; maturità per la produzione non verificata |
-| [EVM confidenziale](confidential-evm.md) | CONF_ERC20, CONF_ERC3643 | Web3j + SDK Zama | Fhenix, Inco | Implementazione presente; maturità per la produzione non verificata |
+| [EVM confidenziale](confidential-evm.md) | CONF_ERC20, CONF_ERC3643 (ERC-7984) | Web3j + SDK Zama | Ethereum, Polygon | Implementazione presente; maturità per la produzione non verificata |
 | [Solana](solana.md) | SPL, SPL_2022, SPL_2022_BOND, SPL_2022_CONFIDENTIAL | Solanaj | mainnet-beta, devnet | Integrazione presente; maturità per la produzione non verificata |
 | [Canton / Daml](canton.md) | DAML_BOND_*; CANTON_TOKEN riservato | Client Java Ledger API v2 | Canton Network, devnet | Ciclo obbligazionario verificato dal profilo; conformità live e dei pagamenti necessaria |
 | [StarkNet](starknet-stellar.md) | STARKNET_ERC20, STARKNET_ERC3525 | Starknet4j proprietario | mainnet, sepolia | ⚠️ Segnaposto |
-| [Stellar](starknet-stellar.md) | STELLAR_ASSET | SDK Java Horizon | mainnet, testnet | ⚠️ Segnaposto |
+| [Stellar](starknet-stellar.md) | SOROBAN_RWA | Stellar Java SDK 6, Stellar RPC | testnet (la mainnet richiede un provider RPC) | ⚠️ Testato solo su una rete locale |
 
 ---
 

@@ -58,4 +58,4 @@ Registerwerk déploie un contrat `EwpgERC20` personnalisé qui prolonge la norme
 
 ## Variante confidentielle { #confidential-variant }
 
-`CONF_ERC20` déploie une variante confidentielle [Zama fhEVM](confidential.md) sur les réseaux Fhenix ou Inco, où les soldes et les montants des transferts sont chiffrés à l'aide du chiffrement entièrement homomorphe (FHE). Utilisez cette variante lorsque l'émetteur exige la confidentialité des positions des investisseurs.
+`CONF_ERC20` déploie un [jeton confidentiel ERC-7984](confidential.md) sur Ethereum ou Polygon avec le fhEVM de Zama, où les soldes et les montants des transferts sont chiffrés à l'aide du chiffrement entièrement homomorphe (FHE). Utilisez cette variante lorsque l'émetteur exige la confidentialité des positions des investisseurs.

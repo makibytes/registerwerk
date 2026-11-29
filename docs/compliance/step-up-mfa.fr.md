@@ -130,7 +130,7 @@ avertissement la première fois qu'il rencontre un jeton Entra qui en est dépou
 Le deuxième approbateur doit être un autre utilisateur actuellement actif avec le rôle `REGISTRY_ADMIN` **ou** `COMPLIANCE_OFFICER` (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES` ; les rôles de l'approbateur sont relus dans la base de données). Il n'existe pas de rôle `SECOND_APPROVER` distinct. Les initiateurs des décisions KYC et de filtrage peuvent eux-mêmes être `REGISTRY_ADMIN` ou `COMPLIANCE_OFFICER`, de sorte qu'une paire de `COMPLIANCE_OFFICER` est possible pour ces actions ; nul ne peut approuver sa propre demande.
 
 **Le principe des 4 yeux est identique dans les deux filières** : un jeton de double contrôle est toujours émis
-localement après vérification TOTP, et toujours validé par rapport au décodeur HS256 local — il ne dépend donc
+localement après vérification TOTP, et toujours validé par rapport au décodeur HS512 local — il ne dépend donc
 pas de la manière dont le facteur principal a été prouvé.
 
 ```mermaid

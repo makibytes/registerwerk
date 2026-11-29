@@ -51,12 +51,11 @@ DVP_SETTLEMENT_START_BLOCK_SEPOLIA=140
 CONFIDENTIAL_FACTORY_ADDRESS_SEPOLIA=0x...
 CONFIDENTIAL_FACTORY_START_BLOCK_SEPOLIA=150
 ```
-Las implementaciones de BondDesk, Stablecoin AMM y RepoVault no pueden descubrirse de forma fiable a través de la fábrica. Enumere
+Las implementaciones de BondDesk y RepoVault no pueden descubrirse de forma fiable a través de la fábrica. Enumere
 cada instancia explícitamente como `address@deploymentBlock`, separadas por comas:
 
 ```dotenv
 BOND_DESK_INSTANCES_SEPOLIA=0xDesk1@123,0xDesk2@456
-STABLECOIN_AMM_INSTANCES_SEPOLIA=0xAmm1@123,0xAmm2@456
 REPO_VAULT_INSTANCES_SEPOLIA=0xVault1@123,0xVault2@456
 ```
 

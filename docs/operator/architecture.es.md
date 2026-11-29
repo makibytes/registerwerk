@@ -119,7 +119,7 @@ Hay un cambio con amplias consecuencias: `ENTRA_ENABLED`.
 
 === "`false` — modo local"
 
-    Todo el mundo utiliza el inicio de sesión integrado con nombre de usuario y contraseña. El backend acuña sus propios tokens HS256. No hay segundo factor al iniciar sesión.
+    Todo el mundo utiliza el inicio de sesión integrado con nombre de usuario y contraseña. El backend acuña sus propios tokens HS512. No hay segundo factor al iniciar sesión.
 
     Este es el valor predeterminado y lo que le ofrece `docker compose up`. La suplantación funciona.
 
@@ -131,9 +131,9 @@ Hay un cambio con amplias consecuencias: `ENTRA_ENABLED`.
 
 ??? note "Para el especialista: cómo coexisten ambos tipos de tokens"
 
-    Ambos portales acceden a las mismas URL, por lo que las cadenas de filtros con alcance de ruta no pueden separarlos. En su lugar, el decodificador se enruta según el encabezado JWS `alg`: `HS256` va al decodificador local, cualquier otra cosa al decodificador JWKS.
+    Ambos portales acceden a las mismas URL, por lo que las cadenas de filtros con alcance de ruta no pueden separarlos. En su lugar, el decodificador se enruta según el encabezado JWS `alg`: `HS512` va al decodificador local, cualquier otra cosa al decodificador JWKS.
 
-    Ambas ramas están fijadas por el emisor. Los tokens locales llevan `iss: registerwerk-local` y se rechazan sin él; de lo contrario, cualquier token HS256 firmado con el secreto de desarrollo se validaría en cualquier lugar. La rama de Entra además está **fijada por audiencia**, lo cual no es opcional: Entra firma cada token de un inquilino con las mismas claves, por lo que sin una verificación de audiencia, un token emitido para *cualquier otra aplicación de su inquilino* sería aceptado aquí como una sesión de Registerwerk.
+    Ambas ramas están fijadas por el emisor. Los tokens locales llevan `iss: registerwerk-local` y se rechazan sin él; de lo contrario, cualquier token HS512 firmado con el secreto de desarrollo se validaría en cualquier lugar. La rama de Entra además está **fijada por audiencia**, lo cual no es opcional: Entra firma cada token de un inquilino con las mismas claves, por lo que sin una verificación de audiencia, un token emitido para *cualquier otra aplicación de su inquilino* sería aceptado aquí como una sesión de Registerwerk.
 
     En modo Entra, un filtro de normalización reescribe el `sub` del token con el `app_user.id` local, de modo que el centenar largo de lugares que leen un id de usuario siguen siendo correctos. Sin él, `app_user.id` y `sub` son valores no relacionados y cada `actorId` de auditoría es incorrecto.
 

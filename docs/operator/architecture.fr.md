@@ -119,7 +119,7 @@ Il existe un commutateur aux conséquences considérables : `ENTRA_ENABLED`.
 
 === "`false` — mode local"
 
-    Tout le monde utilise l'identifiant/mot de passe intégré. Le backend crée ses propres jetons HS256. Pas d'authentification à deux facteurs (2FA) à la connexion.
+    Tout le monde utilise l'identifiant/mot de passe intégré. Le backend crée ses propres jetons HS512. Pas d'authentification à deux facteurs (2FA) à la connexion.
 
     Il s'agit de la valeur par défaut, celle que vous obtenez avec `docker compose up`. Le mode support (impersonation) fonctionne.
 
@@ -131,9 +131,9 @@ Il existe un commutateur aux conséquences considérables : `ENTRA_ENABLED`.
 
 ??? note "Pour le spécialiste : comment les deux types de jetons coexistent"
 
-    Les deux portails accèdent aux mêmes URL, de sorte que les chaînes de filtres à portée de chemin ne peuvent pas les séparer. Le décodeur s'appuie plutôt sur l'en-tête JWS `alg` : `HS256` va au décodeur local, tout le reste au décodeur JWKS.
+    Les deux portails accèdent aux mêmes URL, de sorte que les chaînes de filtres à portée de chemin ne peuvent pas les séparer. Le décodeur s'appuie plutôt sur l'en-tête JWS `alg` : `HS512` va au décodeur local, tout le reste au décodeur JWKS.
 
-    Les deux branches sont épinglées par l'émetteur (issuer-pinned). Les jetons locaux portent `iss: registerwerk-local` et sont rejetés sans cela — sinon tout jeton HS256 signé avec le secret de développement serait validé n'importe où. La branche Entra est en outre **épinglée par l'audience**, ce qui n'est pas facultatif : Entra signe chaque jeton d'un tenant avec les mêmes clés, donc sans contrôle d'audience, un jeton émis à *toute autre application de votre tenant* serait accepté ici comme une session Registerwerk.
+    Les deux branches sont épinglées par l'émetteur (issuer-pinned). Les jetons locaux portent `iss: registerwerk-local` et sont rejetés sans cela — sinon tout jeton HS512 signé avec le secret de développement serait validé n'importe où. La branche Entra est en outre **épinglée par l'audience**, ce qui n'est pas facultatif : Entra signe chaque jeton d'un tenant avec les mêmes clés, donc sans contrôle d'audience, un jeton émis à *toute autre application de votre tenant* serait accepté ici comme une session Registerwerk.
 
     En mode Entra, un filtre de normalisation réécrit le `sub` du jeton vers l'`app_user.id` local, de sorte que la centaine d'endroits qui lisent un identifiant utilisateur restent corrects. Sans cela, `app_user.id` et `sub` sont des valeurs sans rapport et chaque `actorId` d'audit est erroné.
 

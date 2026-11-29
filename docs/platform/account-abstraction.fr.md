@@ -42,7 +42,7 @@ n'exploite d'instances `EwpgPasskeyAccount`.
 ## `EwpgPaymaster` — transactions sponsorisées { #ewpgpaymaster-sponsored-transactions }
 
 `contracts/src/ecosystem/EwpgPaymaster.sol` est un **paymaster vérificateur** ERC-4337 (contre
-EntryPoint v0.8, pour la prise en charge native d'EIP-7702) qui sponsorise le gas pour les clients
+EntryPoint v0.9, avec prise en charge native d'EIP-7702) qui sponsorise le gas pour les clients
 Registerwerk vérifiés.
 
 **Bons.** Une UserOperation n'est sponsorisée que si elle porte un bon signé par le signataire de
@@ -112,7 +112,7 @@ paymaster se configurent par chaîne sous `registerwerk.paymaster.addresses`
   vérifie aussi le plafond de l'org du sender par rapport à dépensé + réservé + `maxCost`. Le
   plafond est lié à `orgOf(sender)`, donc de nouveaux wallets de la même org ne le multiplient pas.
 - `postOp` n'échoue jamais. Il comptabilise `min(maxCost, actualGasCost + (postOpGasLimit +
-  10 000) × feePerGas)` et restitue le reste de la réservation. EntryPoint v0.7/v0.8 transmettent à
+  10 000) × feePerGas)` et restitue le reste de la réservation. L'EntryPoint transmet à
   `postOp` le coût *avant* l'ajout du gas propre au postOp et de la pénalité pour gas inutilisé ;
   ne comptabiliser que `actualGasCost` ferait dériver les livres au-dessus du dépôt réel. Le montant
   comptabilisé est une borne supérieure ; la petite différence reste dans le dépôt comme excédent.
@@ -154,15 +154,15 @@ lorsqu'une politique est désactivée en base mais encore active on-chain.
 signataire.
 
 - Script de déploiement : `contracts/script/DeployLiquidityDapps.s.sol` déploie `EwpgPaymaster`
-  (EntryPoint par défaut `ERC4337Utils.ENTRYPOINT_V08`) aux côtés de `EwpgRepoFacility`.
+  (EntryPoint par défaut `ERC4337Utils.ENTRYPOINT_V09`) aux côtés de `EwpgRepoFacility`.
 - Données de démo : `EcosystemDemoDataSeeder` initialise trois lignes `GasSponsorshipPolicy` — la
   valeur par défaut propre à Meridian Capital (sponsor `ISSUER`), la valeur par défaut d'Aurora
   Finance financée par l'opérateur à la place (sponsor `OPERATOR`, illustrant l'autre type de
   sponsor), et une dérogation au niveau déploiement sur le Green Bond phare de Meridian
   (`OPERATOR`, illustrant la priorité d'une dérogation sur une valeur par défaut).
 - Tests : `contracts/test/ecosystem/EwpgPaymaster.t.sol` fait passer chaque chemin sponsorisé par
-  `handleOps` du **véritable EntryPoint v0.8.0** (pour les tests uniquement, sous-module git épinglé
-  `contracts/lib/account-abstraction` au tag v0.8.0 ; GPL-3.0, jamais importé par `src/` ni `script/`), avec des tests de régression pour les scénarios de siphonnage cités
+  `handleOps` du **véritable EntryPoint v0.9.0** (pour les tests uniquement, sous-module git épinglé
+  `contracts/lib/account-abstraction` au tag v0.9.0 ; GPL-3.0, jamais importé par `src/` ni `script/`), avec des tests de régression pour les scénarios de siphonnage cités
   dans le déploiement ci-dessous. `backend/.../asset/internal/GasSponsorshipVoucherServiceTest.java`
   et `unit/GasSponsorshipVoucherDigestTest.java` lient le condensé Java à celui de Solidity par un
   vecteur de test partagé.

@@ -20,7 +20,6 @@ qui ne compte pas en unités entières.
 | Standard | Décimales d'un nouveau déploiement |
 |---|---|
 | ERC-20 (`EwpgERC20`), ERC-3643 (T-REX), ERC-721, ERC-1155, ERC-3525 (EVM et Starknet), SPL / Token-2022, obligations Daml | **0** |
-| ERC-20 Starknet (Cairo, fixé à 18), actifs Stellar (fixé à 7) | selon le contrat - **refusés** par les traitements ci-dessous |
 | Parts de coffres ERC-4626 / ERC-7540 (suivent le sous-jacent), jetons confidentiels, jetons Canton | hors du contrôle du registre - enregistrés comme *inconnus*, **refusés** |
 
 Les décimales sont enregistrées sur le déploiement (`asset_deployment.token_decimals`). Les déploiements antérieurs

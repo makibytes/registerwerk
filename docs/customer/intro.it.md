@@ -69,7 +69,7 @@ Il registro supporta diverse blockchain, scelte per ciascuna emissione. Ognuna h
 | Famiglia | |
 |---|---|
 | **EVM** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism |
-| **EVM confidenziale** | Fhenix, Inco — importi cifrati on-chain |
+| **EVM confidenziale** | Ethereum e Polygon con il fhEVM di Zama — importi cifrati on-chain |
 | **Solana** | SPL e SPL-2022 |
 | **Canton** | Un ledger privato in cui le controparti vedono solo le proprie transazioni |
 | **Altre** | StarkNet, Stellar |

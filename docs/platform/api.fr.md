@@ -30,7 +30,7 @@ Authorization: Bearer <jwt>
 
 **Le backend valide lui-même chaque jeton, à chaque requête.** Kong ne valide pas les JWT et n'indique pas au backend qui est l'appelant — son plugin `openid-connect` est une fonctionnalité Enterprise et n'est pas actif dans cette configuration OSS. Kong *supprime* en outre les en-têtes d'identité fournis par le client, de sorte que rien ne peut être introduit en contrebande avant d'atteindre le backend.
 
-Les jetons d'opérateur sont émis par `POST /api/v1/public/auth/login` (HS256, `iss: registerwerk-local`). Les jetons client sont émis par le fournisseur OIDC lorsque `ENTRA_ENABLED=true`, et par ce même point de terminaison local dans le cas contraire. Un décodeur délégant achemine la requête selon l'en-tête JWS `alg` ; les deux branches sont épinglées sur l'émetteur (`issuer`) et la branche OIDC est en plus épinglée sur l'audience. Voir [Sécurité et authentification](security.md).
+Les jetons d'opérateur sont émis par `POST /api/v1/public/auth/login` (HS512, `iss: registerwerk-local`). Les jetons client sont émis par le fournisseur OIDC lorsque `ENTRA_ENABLED=true`, et par ce même point de terminaison local dans le cas contraire. Un décodeur délégant achemine la requête selon l'en-tête JWS `alg` ; les deux branches sont épinglées sur l'émetteur (`issuer`) et la branche OIDC est en plus épinglée sur l'audience. Voir [Sécurité et authentification](security.md).
 
 ---
 

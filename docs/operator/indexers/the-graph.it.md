@@ -56,12 +56,11 @@ CONFIDENTIAL_FACTORY_ADDRESS_SEPOLIA=0x...
 CONFIDENTIAL_FACTORY_START_BLOCK_SEPOLIA=150
 ```
 
-I deployment di BondDesk, Stablecoin AMM e RepoVault non sono rilevabili in modo affidabile tramite factory. Elenca
+I deployment di BondDesk e RepoVault non sono rilevabili in modo affidabile tramite factory. Elenca
 ogni istanza esplicitamente come `address@deploymentBlock`, separata da virgole:
 
 ```dotenv
 BOND_DESK_INSTANCES_SEPOLIA=0xDesk1@123,0xDesk2@456
-STABLECOIN_AMM_INSTANCES_SEPOLIA=0xAmm1@123,0xAmm2@456
 REPO_VAULT_INSTANCES_SEPOLIA=0xVault1@123,0xVault2@456
 ```
 

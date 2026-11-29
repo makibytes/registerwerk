@@ -25,13 +25,13 @@ Alle Konfiguration erfolgt über Umgebungsvariablen. Kopieren Sie `.env.example`
 | `ENTRA_ENABLED` | `false` | `false` → Benutzername/Passwort-Formular im Operator-Frontend; `true` → Microsoft-Schaltfläche |
 | `DEFAULT_ADMIN_EMAIL` | — | E-Mail des vorbelegten Admin-Benutzers (nur integrierter Modus) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Klartext-Passwort, beim Anlegen des Administrators mit BCrypt gehasht; nur verwendet, wenn kein `REGISTRY_ADMIN` existiert, wird auf ein vorhandenes Konto nie erneut angewendet |
-| `JWT_DEV_SECRET` | integriert | HS256-Signaturschlüssel, der im Entwicklungs-/Demomodus verwendet wird; für lokal nicht festgelegt lassen, im Staging überschreiben |
+| `JWT_DEV_SECRET` | integriert | HS512-Signaturschlüssel für Registerwerks eigene Token, mindestens 64 Bytes; lokal nicht setzen, überall sonst überschreiben |
 
 ### OAuth2 / OIDC (Produktion)
 
 | Variable | Beschreibung |
 |---|---|
-| `JWT_ISSUER_URI` | OIDC-Aussteller-URL – leer lassen für HS256-Entwicklungsmodus; für die Produktion setzen (z. B. `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | OIDC-Aussteller-URL – leer lassen, um nur die lokale Anmeldung (HS512) zu nutzen; für die Produktion setzen (z. B. `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | Client-ID der API-App-Registrierung; zusammen mit dem Secret für app-only-Zugriff auf Microsoft Graph (Zwei-Faktor-Status, Support-Konsole). Wird nicht von Kong genutzt, das kein OIDC macht |
 | `ENTRA_CLIENT_SECRET` | Client-Secret der API-App-Registrierung (app-only-Graph-Zugangsdaten; erforderlich bei `ENTRA_SUPPORT_ENABLED=true`) |
 

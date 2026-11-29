@@ -36,7 +36,7 @@ description: Analyse d'impact relative à la protection des données (DPIA) en p
 | Risque | Probabilité | Gravité | Risque résiduel | Contrôle |
 |---|---|---|---|---|
 | Divulgation non autorisée de données KYC à caractère personnel | Moyenne | Élevée | LOW | Accès basé sur les rôles ; AES-256 au repos ; TLS 1.3 ; journal d'audit |
-| Falsification du journal d'audit | Faible | Critique | LOW | Chaîne de hachage SHA-256 + déclencheur WORM + ancrage public quotidien |
+| Falsification du journal d'audit | Faible | Critique | LOW | Chaîne de hachage SHA-384 à signatures hybrides + déclencheur WORM + ancrage quotidien signé |
 | Compromission de la clé de portefeuille | Faible | Critique | LOW | Chiffrement d'enveloppe KMS ; pas de point de terminaison exportRaw ; accès journalisé |
 | Sanction non détectée lors du contrôle | Faible | Élevée | LOW | Réexamen quotidien ; double liste (OpenSanctions + Refinitiv) ; acceptation à quatre yeux |
 | Violation de données (piratage) | Faible | Élevée | MEDIUM | Isolation réseau ; WAF (détection de bots Kong + restriction IP) ; test d'intrusion annuel |

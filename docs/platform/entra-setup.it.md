@@ -163,7 +163,7 @@ ENTRA_STEPUP_AUTH_CONTEXT_ID=c1
 senza una verifica dell'audience un token rilasciato a *qualsiasi altra applicazione nel tuo tenant* viene
 accettato qui come sessione Registerwerk. `ProductionReadinessCheck` si rifiuta di avviarsi senza di essa.
 
-Il portale dell'operatore non è influenzato da tutto ciò: mantiene il login HS256 integrato e lo step-up TOTP
+Il portale dell'operatore non è influenzato da tutto ciò: mantiene il login HS512 integrato e lo step-up TOTP
 locale, motivo per cui `JWT_DEV_SECRET` è ancora importante anche in una distribuzione completamente abilitata per
 Entra.
 

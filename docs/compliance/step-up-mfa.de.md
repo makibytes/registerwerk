@@ -106,7 +106,7 @@ Ein Entra-Zugriffstoken lebt 60–90 Minuten, und `acrs` bleibt für seine gesam
 
 Der zweite Genehmiger muss ein anderer Nutzer sein, der aktuell als `REGISTRY_ADMIN` **oder** `COMPLIANCE_OFFICER` aktiviert ist (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES`; die Rollen des Genehmigers werden aus der Datenbank neu gelesen). Eine eigene Rolle `SECOND_APPROVER` gibt es nicht. Auslösende von KYC- und Prüftreffer-Entscheidungen können selbst `REGISTRY_ADMIN` oder `COMPLIANCE_OFFICER` sein, sodass für diese Vorgänge ein `COMPLIANCE_OFFICER`-Paar möglich ist; niemand kann den eigenen Antrag genehmigen.
 
-**Das Vier-Augen-Prinzip ist in beiden Wegen identisch**: Ein Doppelkontroll-Token wird immer lokal nach TOTP-Verifizierung geprägt und immer gegen den lokalen HS256-Decoder validiert; es hängt also nicht davon ab, wie der primäre Faktor nachgewiesen wurde.
+**Das Vier-Augen-Prinzip ist in beiden Wegen identisch**: Ein Doppelkontroll-Token wird immer lokal nach TOTP-Verifizierung geprägt und immer gegen den lokalen HS512-Decoder validiert; es hängt also nicht davon ab, wie der primäre Faktor nachgewiesen wurde.
 
 ```mermaid
 sequenceDiagram

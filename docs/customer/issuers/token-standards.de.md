@@ -89,10 +89,11 @@ Vertrauliches ERC-3643 erweitert den T-REX-Standard um vollhomomorphe Verschlüs
 - Geeignet für institutionelle Anwendungsfälle, in denen Positionsgrößen vertraulich bleiben müssen
 
 **Nachteile**
-- Nur in den Netzen Fhenix und Inco verfügbar
+- Nur auf Ethereum und Polygon mit Zamas fhEVM verfügbar; im Portal derzeit in deren Testnetzen
 - Höhere Gas-Kosten durch die FHE-Berechnung
-- Weniger Unterstützung durch Wallets und Werkzeuge als beim gewöhnlichen ERC-3643
-- Anleger benötigen FHE-fähige Wallet-Werkzeuge zur Interaktion
+- Weniger Unterstützung durch Wallets und Explorer: Salden sind nur über eine Entschlüsselungsanfrage
+  lesbar
+- Eine durch den Saldo nicht gedeckte Übertragung bewegt nichts, statt fehlzuschlagen
 
 **Am besten für**: Institutionelle Wertpapiere, bei denen die Vertraulichkeit der Bestände eine aufsichtsrechtliche oder geschäftliche Anforderung ist.
 

@@ -51,7 +51,7 @@ Ist ein Token einmal ausgebracht, kann der Contract unabhängig von dieser Anwen
 
 ### Brauche ich eine besondere Wallet, um Security-Token zu halten?
 
-Für ERC-20-Token funktioniert jede gängige EVM-Wallet (MetaMask, Ledger usw.). Für ERC-3643-Token funktioniert ebenfalls jede EVM-Wallet, die ERC-20 unterstützt — die Compliance-Logik steckt im Contract, nicht in der Wallet. Für vertrauliche ERC-3643-Token brauchen Sie eine FHE-fähige Wallet im Fhenix- oder Inco-Netz.
+Für ERC-20-Token funktioniert jede gängige EVM-Wallet (MetaMask, Ledger usw.). Für ERC-3643-Token funktioniert ebenfalls jede EVM-Wallet, die ERC-20 unterstützt — die Compliance-Logik steckt im Contract, nicht in der Wallet. Auch für vertrauliche Token funktioniert eine gewöhnliche EVM-Wallet: Das Portal ver- und entschlüsselt im Browser, und Ihre Wallet signiert die Transaktionen und die Entschlüsselungsberechtigung (derzeit in den Testnetzen Sepolia und Polygon Amoy).
 
 ### Warum kann ich an meiner Wallet-Adresse keine Token empfangen?
 

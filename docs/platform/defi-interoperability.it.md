@@ -137,44 +137,27 @@ precedenza impegnata non dovrebbe mai essere bloccato da una modifica amministra
 - **Gli interessi sono basati sull'utilizzo** (`liquidityIndex`/`borrowIndex` in stile Aave, WAD-scalato), così
 che entrambe le parti si regolino in O(1) indipendentemente dal numero dei partecipanti, e i depositanti vedano
 un rendimento trasparente e di mercato piuttosto che un tasso fisso.
-- Come `CompliantSecondaryMarket`, l'indirizzo stesso della struttura raggruppa le garanzie di molti mutuatari
+- L'indirizzo stesso della struttura raggruppa le garanzie di molti mutuatari
 dietro un unico indirizzo, quindi qualsiasi asset collaterale `EwpgERC3643` necessita dello stesso flag
 `EwpgComplianceModule.setNomineePool(token, address(facility), true)` prima che gli impegni oltre il limite
 individuale del primo investitore possano avere successo.
 
-### Meccanismo di trading, diviso per tipo di coppia { #trading-mechanism-split-by-pair-type }
+### Meccanismo di negoziazione { #trading-mechanism }
 
-- **Gambe di security token: RFQ/abbinamento bilaterale su `DvpSettlement`**
-(`contracts/src/examples/CompliantSecondaryMarket.sol`). Nessuna bonding curve condivisa — le quotazioni vengono
-abbinate fuori catena (o tramite una semplice funzione di pubblicazione delle quote on-chain) e regolate in
-un'unica transazione riuscita tramite le primitive `lockAsset`/`lockPayment`/`settle` esistenti. Il comportamento
-esatto di ciascuna gamba presuppone token senza commissioni di trasferimento/rebase; finalità e iscrizione nel
-registro legale restano questioni separate. Questo evita l'esposizione a perdite impermanenti e manipolazione
-dell'oracolo su un'obbligazione potenzialmente illiquida e con prezzo NAV — lo stesso motivo per cui le sedi
-regolamentate reali (SDX, EU DLT Pilot Regime MTF) usano un pricing a order-book/RFQ piuttosto che curve a
-prodotto costante per i titoli. **Il suo ruolo va oggi inteso meglio come scoperta del prezzo che alimenta
-`EwpgRepoFacility.updatePrice`** (l'ultima esecuzione eseguita è una valutazione legittima della garanzia)
-piuttosto che come sede primaria di liquidità — esattamente come il trading obbligazionario secondario serve
-soprattutto alla scoperta del prezzo in TradFi, mentre è il repo a fare il lavoro pesante sul fronte della
-liquidità. Più operatori intestatari concorrenti possono ciascuno distribuire la propria istanza ed essere
-contrassegnati sullo stesso token, quindi questa è una concorrenza in stile dealer-to-client tra market maker,
-non un unico sportello monopolistico.
-  Gli identificativi degli scambi sono derivati dal desk e dalla sua `clientRef`, e l'investitore
-  regola con `settle(tradeId, expectedTermsHash)` sulle condizioni concordate, quindi uno scambio
-  occupato o alterato non può spostare i suoi fondi. I depositi scaduti e non regolati tornano al
-  pool tramite `reclaimExpired`.
-- **Gambe solo stablecoin: un semplice AMM a prodotto costante**
-(`contracts/src/examples/StablecoinAmm.sol`). Riservato alle coppie in cui nessuna delle due gambe è un titolo
-(ad esempio AUEUR/USDC, entrambi dichiarati tramite il catalogo dei canali `PaymentRailType.STABLECOIN` del
-modulo `payment`) — l'unico caso in cui un familiare AMM nativo della DeFi è davvero la scelta a rischio più
-basso, poiché qui non esiste alcuna preoccupazione di integrità del prezzo dei titoli.
+I token di strumenti finanziari si scambiano bilateralmente tramite `DvpSettlement`: le quotazioni sono
+concordate off-chain e ogni operazione si regola in un'unica transazione mediante
+`lockAsset`/`lockPayment`/`settle`, evitando l'esposizione alla perdita impermanente e alla
+manipolazione dell'oracolo di una curva a prodotto costante su uno strumento prezzato al NAV e
+potenzialmente illiquido (per lo stesso motivo sedi regolamentate come SDX o gli MTF del regime pilota
+DLT dell'UE usano un order book/RFQ). Il comportamento a gamba esatta presuppone token senza commissioni
+di trasferimento né rebase; la finalità e l'iscrizione nel registro legale sono questioni distinte.
+Un'esecuzione è un riferimento legittimo per la valorizzazione della garanzia in
+`EwpgRepoFacility.updatePrice`.
 
 Tutte e tre le dApp di riferimento ereditano `RegisterwerkGated` allo stesso modo di `BoardroomGovernance`/
 `EwpgBondDesk`. `EwpgRepoFacility` fornisce inoltre un manifest completo, un README e un seeding demo, come gli
 altri due esempi di punta — vedere
 [dapp-development.md § Esempio di riferimento dApps](./dapp-development.md#reference-example-dapps).
-`CompliantSecondaryMarket` e `StablecoinAmm` rimangono testati solo in Solidity (nessun manifest, non inseriti
-come elenchi di mercato).
 
 ## `EwpgRepoMarket` / `EwpgRepoVault` — l'evoluzione del mercato isolato { #ewpgrepomarket-ewpgrepovault-the-isolated-market-evolution }
 
