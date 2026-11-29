@@ -62,6 +62,7 @@ public class BlockchainTransactionService {
     private final AssetDeploymentRepository deploymentRepository;
     private final SolanaFinalityReader solanaFinalityReader;
     private final StarknetFinalityReader starknetFinalityReader;
+    private final StellarFinalityReader stellarFinalityReader;
     private final java.util.concurrent.atomic.AtomicInteger pendingPage = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger lateMinedPage = new java.util.concurrent.atomic.AtomicInteger();
 
@@ -78,10 +79,11 @@ public class BlockchainTransactionService {
             SecondSourceConfirmer secondSource,
             AssetDeploymentRepository deploymentRepository,
             SolanaFinalityReader solanaFinalityReader,
-            StarknetFinalityReader starknetFinalityReader) {
+            StarknetFinalityReader starknetFinalityReader,
+            StellarFinalityReader stellarFinalityReader) {
         this(repository, clientRegistry, evmContractService, eventPublisher, txProperties, completionWriter,
                 finalityResolver, chainConfigRepository, nonceResolver, secondSource, deploymentRepository,
-                solanaFinalityReader, starknetFinalityReader,
+                solanaFinalityReader, starknetFinalityReader, stellarFinalityReader,
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -100,7 +102,9 @@ public class BlockchainTransactionService {
             AssetDeploymentRepository deploymentRepository,
             SolanaFinalityReader solanaFinalityReader,
             StarknetFinalityReader starknetFinalityReader,
+            StellarFinalityReader stellarFinalityReader,
             io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+        this.stellarFinalityReader = stellarFinalityReader;
         this.starknetFinalityReader = starknetFinalityReader;
         this.deploymentRepository = deploymentRepository;
         this.solanaFinalityReader = solanaFinalityReader;
@@ -416,6 +420,10 @@ public class BlockchainTransactionService {
                 pollStarknet(tx, timedOutRow);
                 return;
             }
+            if (chainConfig != null && chainConfig.getChainType() == ChainConfig.ChainType.STELLAR) {
+                complete(tx, timedOutRow, stellarFinalityReader.read(tx.getChainConfigId(), tx.getTxHash()));
+                return;
+            }
 
             // getEvmClient(ChainDescriptor) is the legacy static-client tier —
             // it bypasses BlockchainClientRegistry's node pool entirely, so this poller
@@ -539,6 +547,17 @@ public class BlockchainTransactionService {
                     "Transaction failed on-chain: " + result.failure());
             // Accepted on L2: like a mined EVM transaction below finality, it waits and never times out.
             case INCLUDED -> { }
+            case PENDING -> {
+                if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
+            }
+        }
+    }
+
+    private void complete(BlockchainTransaction tx, boolean timedOutRow, NativeTransactionOutcome outcome) {
+        switch (outcome.state()) {
+            case FINALIZED -> completionWriter.completeFinalized(tx, outcome.blockNumber(), outcome.blockHash(), null);
+            case FAILED -> completionWriter.completeFinalized(tx, outcome.blockNumber(), outcome.blockHash(),
+                    "Transaction failed on-chain: " + outcome.failure());
             case PENDING -> {
                 if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
             }

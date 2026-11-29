@@ -29,10 +29,7 @@ class AssetDeploymentCompletionWriterTest {
 
     @Test
     void stellarSubmission_addressKnownBeforeBroadcast_confirmsImmediately() {
-        // Stellar: StellarAssetService only resolves the future after Horizon's synchronous
-        // submitTransaction returns success (ledger already closed) — a non-null address here
-        // already proves finality, unlike EVM (receipt after 1 confirmation) or Starknet
-        // (UDC-precomputed address, known even before broadcast).
+        // Stellar: the Soroban service resolves its future only after the deployment succeeded in a closed ledger.
         UUID id = UUID.randomUUID();
         AssetDeployment deployment = new AssetDeployment();
         deployment.setId(id);

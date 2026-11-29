@@ -35,9 +35,13 @@ import { OperatorWallet } from '../../../core/models';
           <mat-radio-button value="EVM" style="margin-right: 16px">EVM (Ethereum / Polygon / Base)</mat-radio-button>
           <mat-radio-button value="SOLANA" style="margin-right: 16px">Solana</mat-radio-button>
           <mat-radio-button value="STARKNET" style="margin-right: 16px">Starknet</mat-radio-button>
+          <mat-radio-button value="STELLAR" style="margin-right: 16px">Stellar</mat-radio-button>
           <mat-radio-button value="CANTON">Canton (Daml)</mat-radio-button>
         </mat-radio-group>
       </div>
+      @if (type === 'STELLAR') {
+        <p class="subtitle">The account exists on chain once it has received XLM (Friendbot on testnet).</p>
+      }
       @if (type === 'STARKNET') {
         <p class="subtitle">
           The address is the account contract's address under the configured account class. After setting the

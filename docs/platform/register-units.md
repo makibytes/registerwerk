@@ -19,7 +19,6 @@ run any of those flows on a token that does not count in whole units.
 | Standard | Decimals of a new deployment |
 |---|---|
 | ERC-20 (`EwpgERC20`), ERC-3643 (T-REX), ERC-721, ERC-1155, ERC-3525 (EVM and Starknet), SPL / Token-2022, Daml bonds | **0** |
-| Starknet ERC-20 (Cairo, fixed at 18), Stellar assets (fixed at 7) | as the contract defines - **refused** by the flows below |
 | ERC-4626 / ERC-7540 vault shares (follow the underlying asset), confidential tokens, Canton tokens | not under the registry's control - recorded as *unknown*, **refused** |
 
 The decimals are recorded on the deployment (`asset_deployment.token_decimals`). Deployments created before this

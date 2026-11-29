@@ -114,7 +114,7 @@ class IndexingCoverageServiceTest {
 
         // Stellar Stage 1 is honest about what it cannot see, even with a fresh indexer state.
         chain(ChainConfig.ChainType.STELLAR, null);
-        state(IndexerState.IndexerType.STELLAR_HORIZON, IndexerState.IndexerStatus.ACTIVE, Instant.now());
+        state(IndexerState.IndexerType.STELLAR_RPC, IndexerState.IndexerStatus.ACTIVE, Instant.now());
         Coverage stellar = service.evaluate(deployment());
         assertThat(stellar.covered()).isFalse();
         assertThat(stellar.reason()).contains("holder-to-holder transfers not observable");

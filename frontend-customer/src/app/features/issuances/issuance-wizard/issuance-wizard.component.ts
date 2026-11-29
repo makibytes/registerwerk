@@ -493,7 +493,7 @@ export class IssuanceWizardComponent implements OnInit {
       { value: 'STARKNET_ERC20', label: 'Cairo ERC-20 (via UDC)' },
     ],
     STELLAR: [
-      { value: 'STELLAR_ASSET', label: 'Stellar Asset (classic trustline)' },
+      { value: 'SOROBAN_RWA', label: 'Soroban RWA token' },
     ],
     CANTON: [
       { value: 'CANTON_TOKEN', label: 'Canton / Daml Token Standard (CIP-0056)' },

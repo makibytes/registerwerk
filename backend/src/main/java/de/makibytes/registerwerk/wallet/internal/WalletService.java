@@ -20,6 +20,8 @@ import de.makibytes.registerwerk.wallet.api.WalletManagement;
 import de.makibytes.registerwerk.wallet.api.WalletUsagePort;
 import de.makibytes.registerwerk.wallet.events.WalletRestoredEvent;
 import org.p2p.solanaj.core.Account;
+import org.stellar.sdk.KeyPair;
+import org.stellar.sdk.StrKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -92,7 +94,7 @@ public class WalletService implements WalletManagement {
      * the new wallet metadata.
      *
      * @param name wallet display name (must be unique)
-     * @param type EVM, SOLANA or STARKNET
+     * @param type EVM, SOLANA, STARKNET or STELLAR
      */
     public OperatorWallet generate(String name, WalletType type, UUID actorId, String actorRole) {
         requireUniqueName(name);
@@ -108,6 +110,11 @@ public class WalletService implements WalletManagement {
             StarknetAccountKeys.Key key = starknetKeys.generate();
             address = key.accountAddress();
             relativePath = walletStorage.storeSolana(id, key.privateKey());
+        } else if (type == WalletType.STELLAR) {
+            byte[] seed = new byte[32];
+            new java.security.SecureRandom().nextBytes(seed);
+            address = KeyPair.fromSecretSeed(seed).getAccountId();
+            relativePath = walletStorage.storeSolana(id, seed);
         } else {
             requireSolana(type);
             Account account = new Account();
@@ -140,6 +147,10 @@ public class WalletService implements WalletManagement {
             StarknetAccountKeys.Key key = starknetKeys.fromPrivateKey(privateKeyHex);
             address = key.accountAddress();
             relativePath = walletStorage.storeSolana(id, key.privateKey());
+        } else if (type == WalletType.STELLAR) {
+            byte[] seed = stellarSeed(privateKeyHex);
+            address = KeyPair.fromSecretSeed(seed).getAccountId();
+            relativePath = walletStorage.storeSolana(id, seed);
         } else {
             requireSolana(type);
             String hex = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
@@ -414,6 +425,23 @@ public class WalletService implements WalletManagement {
         walletRepository.findByName(name).ifPresent(w -> {
             throw new IllegalArgumentException("A wallet named '" + name + "' already exists");
         });
+    }
+
+    /** A Stellar secret seed as its StrKey ({@code S…}) or as 64 hex characters. */
+    private static byte[] stellarSeed(String secret) {
+        String value = secret.trim();
+        try {
+            if (value.startsWith("S")) {
+                return StrKey.decodeEd25519SecretSeed(value.toCharArray());
+            }
+            String hex = value.startsWith("0x") ? value.substring(2) : value;
+            if (hex.length() == 64) {
+                return java.util.HexFormat.of().parseHex(hex);
+            }
+        } catch (IllegalArgumentException invalid) {
+            // refused below, without echoing the secret
+        }
+        throw new IllegalArgumentException("A Stellar secret is an S… secret seed or 64 hex characters");
     }
 
     private static void requireSolana(WalletType type) {

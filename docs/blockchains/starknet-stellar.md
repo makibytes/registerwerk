@@ -1,11 +1,11 @@
 ---
 title: StarkNet & Stellar
-description: StarkNet (Cairo ERC-3525) and Stellar (native asset) blockchain support status and configuration.
+description: StarkNet (Cairo) and Stellar (Soroban) blockchain support status and configuration.
 ---
 
 # StarkNet & Stellar
 
-Registerwerk contains working Starknet and Stellar integrations with explicit operational limits.
+Registerwerk contains Starknet and Stellar integrations with explicit operational limits.
 Neither integration should be treated as production-validated without network-specific testing.
 
 ---
@@ -91,30 +91,67 @@ hash on Sepolia and mainnet.
 
 ## Stellar
 
-Stellar is a payments-focused blockchain with native support for **Stellar Assets** — on-chain representations of any currency or instrument.
+Stellar's smart contracts run on **Soroban**. Registerwerk deploys its own regulated token there.
 
 ### Supported token type
 
 | Token enum | Description |
 |---|---|
-| `STELLAR_ASSET` | Stellar-native issued asset |
+| `SOROBAN_RWA` | OpenZeppelin Stellar Contracts RWA token, counting whole units (0 decimals) |
 
-### Stellar asset model
+### Contracts
 
-Unlike EVM or Solana, Stellar has a built-in asset type at the protocol level. No contract deployment is needed:
+`contracts/soroban/` (Rust; soroban-sdk 28, [OpenZeppelin Stellar Contracts](https://github.com/OpenZeppelin/stellar-contracts)
+0.8.0, the release that sets the soroban-sdk version) holds three contracts. The registry account is admin and
+manager of all of them.
 
-1. A holder creates a trustline for the issuer and asset code
-2. The issuing account sends the asset to the holder account via a `Payment` operation
-3. Balances are stored natively in Stellar account ledger entries
+| Contract | Role |
+|---|---|
+| `registerwerk-rwa-token` | Mint, burn, forced transfer, recovery, address and partial freezes, pause. Muxed destinations are refused, so the holder is always visible |
+| `registerwerk-identity-allowlist` | The token's identity verifier: the registry's allowlist of verified holders, with named recovery targets. Identity and KYC stay off chain |
+| `registerwerk-compliance` | OpenZeppelin's compliance hooks, without modules |
 
-In Registerwerk:
-- `AssetDeployment.contractAddress` stores the Stellar **issuing account address** (Stellar public key)
-- `StellarAssetService` builds and signs the required XDR and submits it through the **Horizon API**
+Building the contracts needs `stellar contract build` (stellar CLI).
+
+### Setup per network
+
+1. **Upload the contract code** once, with a funded account of your own:
+
+    ```bash
+    cd contracts/soroban && stellar contract build
+    for c in registerwerk_rwa_token registerwerk_identity_allowlist registerwerk_compliance; do
+      stellar contract upload --wasm target/wasm32v1-none/release/$c.wasm --source-account <uploader> --network testnet
+    done
+    ```
+
+    Set `STELLAR_TOKEN_WASM_HASH`, `STELLAR_ALLOWLIST_WASM_HASH` and `STELLAR_COMPLIANCE_WASM_HASH`
+    (`registerwerk.chains.stellar.*-wasm-hash`) to the printed hashes.
+
+2. **Configure Stellar RPC** for the chain (Operator Portal → Network Nodes). The seeded testnet row uses
+   `https://soroban-testnet.stellar.org`. The SDF runs no public mainnet RPC: the seeded mainnet row is
+   disabled with a placeholder URL until you set a provider's. The backend refuses a node whose network
+   passphrase does not match the chain's network type.
+
+3. **Create the signer:** a `STELLAR` wallet (Ed25519 seed), set as the chain's default, and funded with XLM
+   (Friendbot on testnet).
 
 ### Status
 
-`StellarAssetService` records the Registerwerk asset ID with a signed `ManageData` transaction
-and implements clawback and trustline authorization controls. It does not create holder
-trustlines or distribute an initial balance. `StellarTransferSyncService` indexes payments that
-touch the issuer account; direct holder-to-holder transfers are outside its current coverage.
-Stellar deployments also have no automated chain-confirmation path in `AssetDeploymentService`.
+`SorobanTokenService` deploys a token in four transactions (compliance, allowlist, token, binding), each
+awaited; a closed ledger is final, so a deployment is confirmed when the deployment call completes. Every fee
+is capped by `registerwerk.chains.stellar.max-fee-stroops` (default 50 XLM). The transaction poller reads
+outcomes with `getTransaction`.
+
+`StellarTransferSyncService` books `transfer` (including forced transfers and recoveries), `mint` and
+`burn` events from Stellar RPC `getEvents`, per deployment. Stellar RPC keeps events only for a retention
+window of days: a cursor that falls out of it stops the indexer with an error rather than skipping the gap,
+and a deployment first indexed after that window has history to reconcile from an archive.
+
+`StellarQuickstartIT` builds the contracts, uploads them to a local network, deploys through the backend,
+allowlists, mints, force-transfers, burns and indexes. It runs in CI (and locally with
+`STELLAR_QUICKSTART_IT=true`) in throwaway containers; it has not been run against the public testnet or
+mainnet.
+
+!!! note "No Stellar issuance or corrections from the backend yet"
+    The backend deploys the token but has no operation that allowlists holders, mints, freezes or corrects.
+    A §16 Sperrvermerk is not propagated to Stellar: apply it on chain with external tooling and verify it.

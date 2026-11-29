@@ -49,7 +49,7 @@ class IndexingCoverageService implements IndexingCoverage {
                     ChainConfig.ChainType.EVM, IndexerState.IndexerType.GRAPH_NODE,
                     ChainConfig.ChainType.SOLANA, IndexerState.IndexerType.SOLANA_POLL,
                     ChainConfig.ChainType.STARKNET, IndexerState.IndexerType.STARKNET_POLL,
-                    ChainConfig.ChainType.STELLAR, IndexerState.IndexerType.STELLAR_HORIZON,
+                    ChainConfig.ChainType.STELLAR, IndexerState.IndexerType.STELLAR_RPC,
                     ChainConfig.ChainType.CANTON, IndexerState.IndexerType.CANTON_STREAM));
 
     private final ChainConfigRepository chainConfigRepository;

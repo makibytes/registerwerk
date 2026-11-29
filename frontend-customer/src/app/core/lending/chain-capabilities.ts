@@ -49,7 +49,7 @@ export const CHAIN_LENDING_CAPABILITIES: Record<Chain, ChainLendingCapability> =
     lendingSupported: false,
     sponsoredTxSupported: false,
     maturity: 'PLACEHOLDER',
-    note: 'Stellar support is a placeholder pending trustline/indexer work — this holding has no lending market yet.',
+    note: 'Stellar has no lending market, and registry operations beyond deployment are not yet wired in this holding\'s tooling.',
   },
   CANTON: {
     lendingSupported: false,

@@ -78,7 +78,7 @@ Every EVM chain (via graph-node) and Starknet chain re-verifies its still-unsett
 - **Solana** — finality is established at write time: transfers are only indexed at
   `commitment: "finalized"`, and the signature's `err` field is checked so a failed transaction is
   never indexed as a successful transfer. There is no separate unsettled window to re-verify.
-- **Stellar / Canton** — ledger close (Stellar/Horizon) and synchronizer commit (Canton) are final
+- **Stellar / Canton** — ledger close (Stellar) and synchronizer commit (Canton) are final
   once observed; same reasoning as Solana.
 
 Every block a chain's unsettled window ever touches — the ones actually re-probed above — is also

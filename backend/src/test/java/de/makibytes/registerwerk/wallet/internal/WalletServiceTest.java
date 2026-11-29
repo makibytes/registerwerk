@@ -445,10 +445,29 @@ class WalletServiceTest {
     @Test
     @DisplayName("wallet types without a key format of their own cannot be created")
     void generate_refusesTypesWithoutAKeyFormat() {
-        for (WalletType type : java.util.List.of(WalletType.STELLAR, WalletType.CANTON)) {
-            assertThatThrownBy(() -> service.generate("w", type, actorId, "REGISTRY_ADMIN"))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
+        assertThatThrownBy(() -> service.generate("w", WalletType.CANTON, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("a Stellar wallet stores a 32-byte seed; both secret formats give the same G-address")
+    void generateAndImport_stellar() {
+        var pair = org.stellar.sdk.KeyPair.random();
+        byte[] seed = org.stellar.sdk.StrKey.decodeEd25519SecretSeed(pair.getSecretSeed());
+        org.mockito.ArgumentCaptor<byte[]> stored = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        when(walletStorage.storeSolana(any(), stored.capture())).thenReturn("w.json");
+
+        OperatorWallet fromSecret = service.importRaw("s1", WalletType.STELLAR, new String(pair.getSecretSeed()),
+                actorId, "REGISTRY_ADMIN");
+        OperatorWallet fromHex = service.importRaw("s2", WalletType.STELLAR,
+                java.util.HexFormat.of().formatHex(seed), actorId, "REGISTRY_ADMIN");
+        OperatorWallet generated = service.generate("s3", WalletType.STELLAR, actorId, "REGISTRY_ADMIN");
+
+        assertThat(fromSecret.getAddress()).isEqualTo(pair.getAccountId()).isEqualTo(fromHex.getAddress());
+        assertThat(generated.getAddress()).startsWith("G").hasSize(56).isNotEqualTo(pair.getAccountId());
+        assertThat(stored.getAllValues()).allSatisfy(bytes -> assertThat(bytes).hasSize(32));
+        assertThatThrownBy(() -> service.importRaw("s4", WalletType.STELLAR, "SNOTASEED", actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining("SNOTASEED");
     }
 
     @Test

@@ -482,12 +482,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x07a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5",
                 daysAgo(45));
 
-        // Issued classic asset on Stellar (Horizon)
+        // Issued Soroban RWA token on Stellar
         Asset stellarNote = asset("DEMO-NOTE-AF-002",
                 "Aurora Stellar Trade Note",
                 "DE000A3H9PN6",
                 aurora.getId(),
-                TokenStandard.STELLAR_ASSET,
+                TokenStandard.SOROBAN_RWA,
                 AssetStatus.ISSUED,
                 Jurisdiction.LU_CSSF,
                 OnchainLevel.SIMPLE,
@@ -498,12 +498,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                         "totalSupply", 20000,
                         "maturityDate", "2027-12-31",
                         "interestRate", 3.8,
-                        "description", "Short-dated trade-finance note issued as a classic Stellar asset (Horizon)"
+                        "description", "Short-dated trade-finance note issued as a Soroban RWA token on Stellar"
                 ));
 
         deployment(stellarNote.getId(),
                 Chain.STELLAR, Network.TESTNET,
-                "GDQP2KPQGKIHYJGXNUIYOMHARUARCA7DJT5FO2FFOOKY3B2WSQHG4W37",
+                "CAC6W5WVRQQ22WKA2R6YCMH5DS25IEJF7HQSDOHOZC66NTPTTWUFMCMS",
                 "3b9c7d1f5e2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c",
                 daysAgo(60));
 
@@ -1133,9 +1133,8 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 new NodeDef("STARKNET_MAINNET", "https://rpc.starknet.lava.build", "Lava", false),
                 new NodeDef("STARKNET_MAINNET", "https://api.cartridge.gg/x/starknet/mainnet", "Cartridge", false),
                 new NodeDef("STARKNET_SEPOLIA", "https://api.cartridge.gg/x/starknet/sepolia", "Cartridge", false),
-                // Stellar (Horizon REST API, not JSON-RPC — informational only)
-                new NodeDef("STELLAR_MAINNET", "https://horizon.stellar.org", "SDF Horizon", false),
-                new NodeDef("STELLAR_TESTNET", "https://horizon-testnet.stellar.org", "SDF Horizon Testnet", false),
+                // Stellar RPC (informational only). The SDF runs no public mainnet RPC.
+                new NodeDef("STELLAR_TESTNET", "https://soroban-testnet.stellar.org", "SDF Stellar RPC Testnet", false),
                 // Canton: operators wire their own participant via CANTON_DEVNET_LEDGER_URL.
                 // The devnet rpc_url is populated from that env var at runtime (see below).
                 new NodeDef("CANTON_DEVNET", cantonDevnetUrl(), "Local Participant", !cantonDevnetUrl().isBlank())

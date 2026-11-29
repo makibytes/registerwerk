@@ -69,7 +69,7 @@ public class IndexerAdminService {
             // The per-mint (Solana) and per-deployment (Stellar) positions live outside indexer_state.
             if (state.getIndexerType() == IndexerState.IndexerType.SOLANA_POLL) {
                 solanaMintCursors.clearPositions(state.getChainConfigId());
-            } else if (state.getIndexerType() == IndexerState.IndexerType.STELLAR_HORIZON) {
+            } else if (state.getIndexerType() == IndexerState.IndexerType.STELLAR_RPC) {
                 deploymentCursors.clearPositions(state.getChainConfigId());
             }
         }

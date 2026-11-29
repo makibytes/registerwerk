@@ -90,6 +90,9 @@ class BlockchainTransactionServiceTest {
     @Mock
     private de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader starknetFinalityReader;
 
+    @Mock
+    private de.makibytes.registerwerk.blockchain.api.StellarFinalityReader stellarFinalityReader;
+
     private BlockchainTxProperties txProperties;
     private BlockchainTransactionService service;
 
@@ -124,7 +127,7 @@ class BlockchainTransactionServiceTest {
         return new BlockchainTransactionService(repository, clientRegistry, evmContractService,
                 eventPublisher, txProperties, completionWriter, finalityResolver, chainConfigRepository,
                 new OutboxNonceResolver(outboxRepository), confirmer, deploymentRepository, solanaFinalityReader,
-                starknetFinalityReader);
+                starknetFinalityReader, stellarFinalityReader);
     }
 
     @AfterEach
@@ -1042,5 +1045,22 @@ class BlockchainTransactionServiceTest {
         givenStarknetResult(unknown, de.makibytes.registerwerk.blockchain.api.StarknetFinalityReader.Result.pending());
         service.pollPendingTransactions();
         assertThat(unknown.getStatus()).isEqualTo(BlockchainTransaction.Status.TIMEOUT);
+    }
+
+    @Test
+    @DisplayName("a successful Stellar transaction is final with its ledger")
+    void poll_stellarFinalized_success() {
+        ChainConfig testnet = chain("STELLAR_TESTNET", ChainConfig.ChainType.STELLAR);
+        BlockchainTransaction tx = pendingTx("ab12", "STELLAR", "TESTNET", Instant.now());
+        tx.setChainConfigId(testnet.getId());
+        stubPending(tx);
+        when(stellarFinalityReader.read(testnet.getId(), "ab12")).thenReturn(
+                de.makibytes.registerwerk.blockchain.api.NativeTransactionOutcome.finalized(9L, "ledgerhash"));
+
+        service.pollPendingTransactions();
+
+        assertThat(tx.getStatus()).isEqualTo(BlockchainTransaction.Status.SUCCESS);
+        assertThat(tx.getBlockHash()).isEqualTo("ledgerhash");
+        verify(clientRegistry, never()).getEvmClientByIdentifier(any());
     }
 }

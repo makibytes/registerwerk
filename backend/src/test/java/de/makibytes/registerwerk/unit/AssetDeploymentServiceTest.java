@@ -405,15 +405,15 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should route STELLAR_ASSET assets through TokenDeploymentPort")
-    void deploy_shouldRouteStellarAssetThroughStellarAssetService() {
+    @DisplayName("deploy should route SOROBAN_RWA assets through TokenDeploymentPort")
+    void deploy_shouldRouteSorobanRwaThroughTokenDeploymentPort() {
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
 
         Asset asset = new Asset();
         asset.setId(assetId);
-        asset.setTokenStandard(TokenStandard.STELLAR_ASSET);
+        asset.setTokenStandard(TokenStandard.SOROBAN_RWA);
 
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
         when(assetDeploymentRepository.save(any(AssetDeployment.class))).thenAnswer(invocation -> {
@@ -421,7 +421,7 @@ class AssetDeploymentServiceTest {
             deployment.setId(deploymentId);
             return deployment;
         });
-        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.STELLAR_ASSET), eq(Chain.STELLAR), eq(Network.TESTNET), any()))
+        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.SOROBAN_RWA), eq(Chain.STELLAR), eq(Network.TESTNET), any()))
                 .thenReturn(new CompletableFuture<>());
 
         AssetDeployment result = assetDeploymentService.deploy(
@@ -429,7 +429,7 @@ class AssetDeploymentServiceTest {
 
         assertThat(result.getChain()).isEqualTo(Chain.STELLAR);
         assertThat(result.getDeploymentStatus()).isEqualTo(AssetDeployment.DeploymentStatus.PENDING);
-        verify(tokenDeploymentPort).deploy(eq(assetId), eq(TokenStandard.STELLAR_ASSET), eq(Chain.STELLAR), eq(Network.TESTNET), eq("configured-owner"));
+        verify(tokenDeploymentPort).deploy(eq(assetId), eq(TokenStandard.SOROBAN_RWA), eq(Chain.STELLAR), eq(Network.TESTNET), eq("configured-owner"));
         verify(eventPublisher).publishEvent(any(Object.class));
     }
 

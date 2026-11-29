@@ -54,6 +54,7 @@ public class WalletBalanceService implements WalletBalancePort {
             BigDecimal balance = switch (chain.getChainType()) {
                 case EVM -> chainBalanceFetcher.getEvmBalance(wallet.getAddress(), chain.getIdentifier());
                 case STARKNET -> chainBalanceFetcher.getStarknetBalance(wallet.getAddress(), chain.getIdentifier());
+                case STELLAR -> chainBalanceFetcher.getStellarBalance(wallet.getAddress(), chain.getIdentifier());
                 default -> chainBalanceFetcher.getSolanaBalance(wallet.getAddress(), chain.getIdentifier());
             };
             return new WalletBalanceResponse(
@@ -69,6 +70,7 @@ public class WalletBalanceService implements WalletBalancePort {
     private static String nativeCurrencySymbol(ChainConfig chain) {
         if (chain.getChainType() == ChainConfig.ChainType.SOLANA) return "SOL";
         if (chain.getChainType() == ChainConfig.ChainType.STARKNET) return "STRK";
+        if (chain.getChainType() == ChainConfig.ChainType.STELLAR) return "XLM";
         String id = chain.getIdentifier().toUpperCase();
         if (id.contains("POLYGON") || id.contains("MATIC")) return "POL";
         if (id.contains("BNB") || id.contains("BSC")) return "BNB";

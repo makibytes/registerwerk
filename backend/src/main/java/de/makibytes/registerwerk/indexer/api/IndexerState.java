@@ -19,7 +19,7 @@ import java.util.UUID;
 )
 public class IndexerState {
 
-    public enum IndexerType { GRAPH_NODE, SOLANA_POLL, CANTON_STREAM, STARKNET_POLL, STELLAR_HORIZON }
+    public enum IndexerType { GRAPH_NODE, SOLANA_POLL, CANTON_STREAM, STARKNET_POLL, STELLAR_RPC }
 
     public enum IndexerStatus { ACTIVE, PAUSED, ERROR }
 
@@ -49,7 +49,7 @@ public class IndexerState {
 
     /**
      * Last successfully processed cursor as a string: Solana transaction signature, Canton
-     * ledger offset, or Stellar Horizon paging token. Null before first sync.
+     * ledger offset; Stellar keeps per-deployment cursors. Null before first sync.
      */
     @Column(name = "last_synced_signature", length = 200)
     private String lastSyncedSignature;

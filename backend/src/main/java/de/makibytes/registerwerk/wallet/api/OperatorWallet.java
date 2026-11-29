@@ -20,14 +20,15 @@ public class OperatorWallet {
         EVM, SOLANA, STARKNET, STELLAR, CANTON;
 
         /**
-         * The wallet type that signs on a chain of {@code chainType}. Stellar and Canton chains still use the
-         * Ed25519 (Solana) wallet format.
+         * The wallet type that signs on a chain of {@code chainType}. Canton chains still use the Ed25519
+         * (Solana) wallet format.
          */
         public static WalletType forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType chainType) {
             return switch (chainType) {
                 case EVM -> EVM;
                 case STARKNET -> STARKNET;
-                case SOLANA, STELLAR, CANTON -> SOLANA;
+                case STELLAR -> STELLAR;
+                case SOLANA, CANTON -> SOLANA;
             };
         }
 

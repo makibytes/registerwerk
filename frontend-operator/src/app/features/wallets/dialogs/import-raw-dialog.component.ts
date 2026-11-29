@@ -42,6 +42,7 @@ import { OperatorWallet } from '../../../core/models';
           <mat-radio-button value="EVM" style="margin-right: 16px">EVM</mat-radio-button>
           <mat-radio-button value="SOLANA" style="margin-right: 16px">Solana</mat-radio-button>
           <mat-radio-button value="STARKNET" style="margin-right: 16px">Starknet</mat-radio-button>
+          <mat-radio-button value="STELLAR" style="margin-right: 16px">Stellar</mat-radio-button>
           <mat-radio-button value="CANTON">Canton</mat-radio-button>
         </mat-radio-group>
       </div>
@@ -57,8 +58,8 @@ import { OperatorWallet } from '../../../core/models';
         </mat-form-field>
       } @else {
         <mat-form-field appearance="outline">
-          <mat-label>Private key (hex)</mat-label>
-          <input matInput [(ngModel)]="privateKey" type="password" placeholder="0x..." autocomplete="off" />
+          <mat-label>{{ type === 'STELLAR' ? 'Secret seed (S… or hex)' : 'Private key (hex)' }}</mat-label>
+          <input matInput [(ngModel)]="privateKey" type="password" [placeholder]="type === 'STELLAR' ? 'S...' : '0x...'" autocomplete="off" />
         </mat-form-field>
       }
     </mat-dialog-content>

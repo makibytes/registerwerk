@@ -39,7 +39,7 @@ interface StarknetAccountRow {
     .card-header h2 { font-size: 13px; font-weight: 600; color: var(--rw-text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
     .card-body { padding: 20px; }
     .account-note { margin: 0; padding: 14px 20px; font-size: 13px; color: var(--rw-text-secondary); }
-    .type-chip.starknet, .chain-badge.starknet { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
+    .type-chip.starknet, .chain-badge.starknet, .type-chip.stellar, .chain-badge.stellar { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
     .meta-item .type-chip { align-self: flex-start; }
 
     .wallet-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -122,7 +122,7 @@ interface StarknetAccountRow {
             </div>
             <div class="meta-item">
               <span class="meta-label">Type</span>
-              <span class="type-chip" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'">
+              <span class="type-chip" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'" [class.stellar]="wallet()!.type === 'STELLAR'">
                 {{ wallet()!.type }}
               </span>
             </div>
@@ -235,7 +235,7 @@ interface StarknetAccountRow {
               @for (b of balances(); track b.chainConfigId) {
                 <tr>
                   <td>
-                    <span class="chain-badge" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'">
+                    <span class="chain-badge" [class.evm]="wallet()!.type === 'EVM'" [class.solana]="wallet()!.type === 'SOLANA'" [class.canton]="wallet()!.type === 'CANTON'" [class.starknet]="wallet()!.type === 'STARKNET'" [class.stellar]="wallet()!.type === 'STELLAR'">
                       {{ b.chainDisplayName }}
                     </span>
                   </td>

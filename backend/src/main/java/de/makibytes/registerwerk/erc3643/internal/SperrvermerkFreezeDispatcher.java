@@ -126,8 +126,8 @@ class SperrvermerkFreezeDispatcher {
                     + "wallet-level propagation; " + nonEvmHint();
             case STARKNET -> "Starknet: the Cairo contracts expose freeze_address, but Starknet invokes are not in the "
                     + "durable outbox and their receipts are not tracked; " + nonEvmHint();
-            case STELLAR -> "Stellar: a freeze is a trustline authorization change (AUTH_REVOCABLE), not wired to "
-                    + "wallet-level propagation; " + nonEvmHint();
+            case STELLAR -> "Stellar: the Soroban RWA token exposes set_address_frozen, but Stellar calls are not in "
+                    + "the durable outbox and no backend operation calls it; " + nonEvmHint();
             case CANTON -> "Canton / Daml: the Registerwerk templates have no holder-level freeze that the register can "
                     + "drive; " + nonEvmHint();
             default -> "Chain " + chain + " has no automated freeze; " + nonEvmHint();

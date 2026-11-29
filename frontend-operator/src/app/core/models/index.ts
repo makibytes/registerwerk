@@ -1,7 +1,7 @@
 // ── Token standards ───────────────────────────────────────────────────────────
 export type TokenStandard =
   | 'ERC20' | 'ERC721' | 'ERC1155' | 'ERC3643' | 'CONF_ERC20' | 'CONF_ERC3643'
-  | 'SPL' | 'SPL_2022' | 'STARKNET_ERC20' | 'STELLAR_ASSET' | 'CANTON_TOKEN'
+  | 'SPL' | 'SPL_2022' | 'STARKNET_ERC20' | 'SOROBAN_RWA' | 'CANTON_TOKEN'
   | 'ERC3525' | 'ERC4626' | 'ERC7540' | 'STARKNET_ERC3525'
   | 'DAML_BOND_FIXED' | 'DAML_BOND_FLOATING' | 'DAML_BOND_ZERO'
   | 'SPL_2022_BOND' | 'SPL_2022_CONFIDENTIAL';
@@ -666,7 +666,7 @@ export interface TokenTransferResponse {
 export interface IndexerStateResponse {
   id: string;
   chainConfigId: string;
-  indexerType: 'GRAPH_NODE' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_HORIZON';
+  indexerType: 'GRAPH_NODE' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_RPC';
   status: 'ACTIVE' | 'PAUSED' | 'ERROR';
   lastSyncedBlock: number | null;
   lastFinalBlock: number | null;
@@ -859,7 +859,7 @@ export interface WalletBalance {
 export interface OperatorWallet {
   id: string;
   name: string;
-  type: 'EVM' | 'SOLANA' | 'STARKNET' | 'CANTON';
+  type: 'EVM' | 'SOLANA' | 'STARKNET' | 'STELLAR' | 'CANTON';
   address: string;
   custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS';
   keyReference: string | null;

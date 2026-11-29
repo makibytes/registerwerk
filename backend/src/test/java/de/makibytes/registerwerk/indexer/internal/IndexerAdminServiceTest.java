@@ -97,7 +97,7 @@ class IndexerAdminServiceTest {
         verify(solanaMintCursors).clearPositions(solana.getChainConfigId());
 
         IndexerState stellar = stuckState();
-        stellar.setIndexerType(IndexerState.IndexerType.STELLAR_HORIZON);
+        stellar.setIndexerType(IndexerState.IndexerType.STELLAR_RPC);
         when(repository.findById(stellar.getId())).thenReturn(Optional.of(stellar));
         service.reset(stellar.getId(), UUID.randomUUID(), "REGISTRY_ADMIN", true);
         verify(deploymentCursors).clearPositions(stellar.getChainConfigId());

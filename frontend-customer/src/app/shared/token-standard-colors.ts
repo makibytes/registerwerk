@@ -12,6 +12,6 @@ export const TOKEN_STANDARD_COLORS: Record<string, string> = {
   SPL:            '#84CC16',
   SPL_2022:       '#65A30D',
   STARKNET_ERC20: '#F97316',
-  STELLAR_ASSET:  '#06B6D4',
+  SOROBAN_RWA:  '#06B6D4',
   CANTON_TOKEN:   '#8B5CF6',
 };

@@ -45,7 +45,7 @@ is intentional (see "Why two paths?" below), not a stopgap.
    │  ETH   │  │ Polygon│  │ Base, … │  ← EVM chains (Web3j), incl. confidential (Zama fhEVM)
    └────────┘  └────────┘  └─────────┘
    ┌────────┐  ┌────────┐  ┌─────────┐
-   │ Solana │  │Starknet│  │ Stellar │  ← Solanaj / native Cairo v3 / Horizon
+   │ Solana │  │Starknet│  │ Stellar │  ← Solanaj / native Cairo v3 / Stellar RPC
    └────────┘  └────────┘  └─────────┘
         ┌──────────────────────┐
         │   Canton (Daml)      │  ← Daml Java bindings
@@ -248,7 +248,7 @@ Each backend module follows the pattern `<module>/api/` (public surface), `<modu
 | Confidential ERC-20 / ERC-3643 (Zama fhEVM) | Repository implementation present; production readiness unverified |
 | SPL / SPL-2022 (Solana) | Repository integration present; production readiness unverified |
 | Starknet ERC-20 / ERC-3525 (Cairo) | Repository integration present; production readiness unverified |
-| Stellar classic asset | Repository integration present; production readiness unverified |
+| Soroban RWA token (Stellar) | Repository integration present; production readiness unverified |
 | Custom Daml bond lifecycle (Canton) | Optional `-Pcanton` implementation; live participant/payment conformance still required |
 
 ### Supported Chains

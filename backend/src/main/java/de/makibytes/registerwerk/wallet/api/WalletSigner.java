@@ -165,6 +165,16 @@ public class WalletSigner {
         return addressCache.computeIfAbsent(walletId, id -> loadWallet(id).getAddress());
     }
 
+    /** The Ed25519 seed (a copy the caller may wipe) of the chain's default wallet, which must be a Stellar wallet. */
+    public byte[] stellarSeedForChain(UUID chainConfigId) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+        if (wallet.getType() != OperatorWallet.WalletType.STELLAR) {
+            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+                    + wallet.getType() + " wallet, not a STELLAR wallet. Set a Stellar wallet as the default.");
+        }
+        return rawPrivateKeyBytesForChain(chainConfigId).clone();
+    }
+
     // ── Cache management ──────────────────────────────────────────────────────
 
     /** Removes cached credentials for the given wallet, forcing a reload on next use. */

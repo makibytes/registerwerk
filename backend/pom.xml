@@ -23,6 +23,8 @@
     <spring-modulith.version>2.1.1</spring-modulith.version>
     <web3j.version>6.1.0</web3j.version>
     <solanaj.version>1.28.0</solanaj.version>
+    <!-- Official Stellar SDK: XDR, signing and the Stellar RPC client. -->
+    <stellar-sdk.version>6.0.0</stellar-sdk.version>
     <daml-bindings.version>3.6.2</daml-bindings.version>
     <grpc.version>1.85.0</grpc.version>
     <mapstruct.version>1.6.3</mapstruct.version>
@@ -204,6 +206,12 @@
           <artifactId>net-i2p-crypto-eddsa</artifactId>
         </exclusion>
       </exclusions>
+    </dependency>
+
+    <dependency>
+      <groupId>network.lightsail</groupId>
+      <artifactId>stellar-sdk</artifactId>
+      <version>${stellar-sdk.version}</version>
     </dependency>
 
     <!-- Canton/DAML bindings and gRPC are in the 'canton' Maven profile (-Pcanton). -->

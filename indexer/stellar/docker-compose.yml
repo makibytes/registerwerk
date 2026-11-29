@@ -1,21 +1,22 @@
 services:
-  # Stellar quickstart — local development node running Horizon (REST API) on port 8000, so
-  # Stellar asset issuance and the backend's Horizon transfer indexer
-  # (StellarTransferSyncService) can be exercised end-to-end without depending on the public
-  # testnet/mainnet Horizon.
+  # A self-contained local Stellar network (stellar/quickstart) whose Stellar RPC serves port 8000 at /rpc,
+  # with a faucet at /friendbot. For developing against contracts/soroban without the public testnet.
   #
-  # Production operators point the STELLAR_MAINNET / STELLAR_TESTNET chain_config rows (see
-  # Operator Portal → Network Nodes) at a real Horizon instance — this sidecar is not a
-  # substitute for that.
+  # Production operators point the STELLAR_MAINNET / STELLAR_TESTNET chain_config rows (Operator Portal →
+  # Network Nodes) at a Stellar RPC provider; this sidecar is not a substitute for that.
   stellar:
-    image: stellar/quickstart:${STELLAR_QUICKSTART_TAG:-v678-b1525.1-testing}
-    command: --testnet --enable-soroban-rpc
+    image: stellar/quickstart:${STELLAR_QUICKSTART_TAG:-latest@sha256:d44068b0032099bb3722c95f5ded46b715393a1a977edc56512aea79b44e3f8b}
+    command: --local
     ports:
-      - "8000:8000"    # Horizon REST API — backend connects here
+      - "127.0.0.1:8000:8000"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8000/ledgers?order=desc&limit=1 || exit 1"]
-      interval: 15s
+      test:
+        - CMD-SHELL
+        - >-
+          curl -sf -X POST -H 'content-type: application/json'
+          -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' http://localhost:8000/rpc | grep -q '"healthy"'
+      interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 12
       start_period: 60s

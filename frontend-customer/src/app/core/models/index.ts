@@ -225,7 +225,7 @@ export type TokenStandard =
   | 'SPL'
   | 'SPL_2022'
   | 'STARKNET_ERC20'
-  | 'STELLAR_ASSET'
+  | 'SOROBAN_RWA'
   | 'CANTON_TOKEN';
 
 export type Chain =

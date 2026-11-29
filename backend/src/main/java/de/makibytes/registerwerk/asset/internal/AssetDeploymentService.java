@@ -247,7 +247,7 @@ public class AssetDeploymentService {
             case STARKNET -> EnumSet.of(
                     TokenStandard.STARKNET_ERC20,
                     TokenStandard.STARKNET_ERC3525).contains(standard);
-            case STELLAR -> standard == TokenStandard.STELLAR_ASSET;
+            case STELLAR -> standard == TokenStandard.SOROBAN_RWA;
             case CANTON -> EnumSet.of(
                     TokenStandard.DAML_BOND_FIXED,
                     TokenStandard.DAML_BOND_FLOATING,

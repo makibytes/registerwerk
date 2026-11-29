@@ -402,7 +402,7 @@ export class InvestmentListComponent implements OnInit {
 
   readonly standardOptions: TokenStandard[] = [
     'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL',
-    'SPL_2022', 'STARKNET_ERC20', 'STELLAR_ASSET', 'CANTON_TOKEN',
+    'SPL_2022', 'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN',
   ];
 
   private readonly standardColors = TOKEN_STANDARD_COLORS;

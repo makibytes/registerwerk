@@ -148,7 +148,7 @@ class SperrvermerkFreezeDispatcherTest {
 
     @ParameterizedTest(name = "{0} has no automated freeze")
     @EnumSource(value = TokenStandard.class, names = {"CONF_ERC20", "SPL", "SPL_2022", "SPL_2022_BOND", "SPL_2022_CONFIDENTIAL",
-            "STARKNET_ERC20", "STARKNET_ERC3525", "STELLAR_ASSET", "CANTON_TOKEN", "DAML_BOND_FIXED", "DAML_BOND_FLOATING",
+            "STARKNET_ERC20", "STARKNET_ERC3525", "SOROBAN_RWA", "CANTON_TOKEN", "DAML_BOND_FIXED", "DAML_BOND_FLOATING",
             "DAML_BOND_ZERO"})
     void standardsWithoutAFreezeAreUnsupported(TokenStandard standard) {
         AssetDeployment dep = deployment(Chain.ETHEREUM, standard);

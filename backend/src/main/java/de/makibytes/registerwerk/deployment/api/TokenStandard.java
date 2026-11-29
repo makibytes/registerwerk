@@ -11,7 +11,7 @@ public enum TokenStandard {
     SPL,               // Solana Program Library token (classic)
     SPL_2022,          // Solana Token-2022 / Token Extensions (no extensions configured)
     STARKNET_ERC20,    // Cairo ERC-20 on Starknet (deployed via UDC, STARK ECDSA signed)
-    STELLAR_ASSET,     // Stellar classic asset (Horizon, Ed25519)
+    SOROBAN_RWA,     // Soroban RWA token on Stellar (contracts/soroban, Stellar RPC)
     CANTON_TOKEN,      // Reserved for a registry-specific CIP-0056 adapter; not deployable today
 
     // ── Securities-grade additions ────────────────────────────────────────

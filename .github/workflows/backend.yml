@@ -3,10 +3,10 @@ name: Backend CI
 on:
   push:
     branches: [main, feat/**, fix/**, release/**, develop, review/**]
-    paths: [backend/**, contracts/cairo/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
+    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
   pull_request:
     branches: [main, develop]
-    paths: [backend/**, contracts/cairo/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
+    paths: [backend/**, contracts/cairo/**, contracts/soroban/**, scripts/docker-build-retry.sh, scripts/docker-hub-mirror.sh, .github/workflows/backend.yml, .github/actions/trivy-image-scan/**, .github/actions/setup-solana-test-validator/**]
 
 # Read-only by default; the jobs that upload SARIF to code scanning ask for `security-events: write` themselves.
 permissions:
@@ -36,7 +36,7 @@ jobs:
   build-test:
     name: Build & Test
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         # Service containers are pulled before any step runs, so the daemon mirror below cannot help;
@@ -80,8 +80,10 @@ jobs:
           DB_PASSWORD: testpassword
           JWT_DEV_SECRET: ci-test-jwt-secret-not-for-production-use-at-all
           REGISTERWERK_WALLET_MASTER_KEY: ci-wallet-master-key-32-chars-min
-          # StarknetDevnetIT builds contracts/cairo in a throwaway image and runs it on starknet-devnet.
+          # StarknetDevnetIT builds contracts/cairo in a throwaway image and runs it on starknet-devnet;
+          # StellarQuickstartIT does the same for contracts/soroban on a local Stellar network.
           STARKNET_DEVNET_IT: "true"
+          STELLAR_QUICKSTART_IT: "true"
 
       # SolanaTokenValidatorIT skips itself without a validator, which must not pass for a green run here.
       - name: Check that the Solana validator test ran
@@ -91,12 +93,14 @@ jobs:
             echo "::error::SolanaTokenValidatorIT did not run its 3 tests"; exit 1
           fi
 
-      - name: Check that the Starknet devnet test ran
+      - name: Check that the Starknet and Stellar network tests ran
         run: |
-          report=target/failsafe-reports/TEST-de.makibytes.registerwerk.indexer.internal.StarknetDevnetIT.xml
-          if ! grep -Eq '<testsuite [^>]*tests="1"' "$report" || ! grep -Eq '<testsuite [^>]*skipped="0"' "$report"; then
-            echo "::error::StarknetDevnetIT did not run"; exit 1
-          fi
+          for test in StarknetDevnetIT StellarQuickstartIT; do
+            report=target/failsafe-reports/TEST-de.makibytes.registerwerk.indexer.internal.$test.xml
+            if ! grep -Eq '<testsuite [^>]*tests="1"' "$report" || ! grep -Eq '<testsuite [^>]*skipped="0"' "$report"; then
+              echo "::error::$test did not run"; exit 1
+            fi
+          done
 
       - name: Upload JaCoCo report
         uses: actions/upload-artifact@v7
