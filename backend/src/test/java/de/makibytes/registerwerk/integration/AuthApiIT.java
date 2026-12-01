@@ -497,6 +497,41 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("A signed-in browser's public read leaves the XSRF-TOKEN cookie alone, so its next write still works")
+    void publicReads_withASessionCookie_leaveTheCsrfCookieAlone() {
+        // A public read used to authenticate from the session cookie, which made Spring expire the CSRF token
+        // without issuing a new one: the new-issuance wizard reads /public/jurisdictions and then could not submit.
+        ResponseEntity<LoginResponse> loginResponse = restTemplate.postForEntity(
+            url("/api/v1/public/auth/login"),
+            new LoginRequest(ADMIN_EMAIL, ADMIN_PASSWORD),
+            LoginResponse.class
+        );
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, "rw_session=" + extractSessionToken(loginResponse) + "; XSRF-TOKEN=the-token");
+
+        for (String path : List.of("/api/v1/public/jurisdictions", "/api/v1/public/platform-capabilities",
+                "/api/v1/public/auth/config")) {
+            ResponseEntity<String> read = restTemplate.exchange(
+                url(path), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+            assertThat(read.getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
+            assertThat(setCookies(read)).as(path).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
+        }
+    }
+
+    @Test
+    @DisplayName("A stale session cookie does not turn a public read into a 401")
+    void publicReads_ignoreAnInvalidSessionCookie() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, "rw_session=not-a-valid-token");
+
+        ResponseEntity<String> read = restTemplate.exchange(
+            url("/api/v1/public/jurisdictions"), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        assertThat(read.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     @DisplayName("Session cookie alone does not exempt a mutating request from CSRF validation")
     void sessionCookie_withoutCsrfToken_isRejectedOnMutatingRequest() {
         ResponseEntity<LoginResponse> loginResponse = restTemplate.postForEntity(
