@@ -666,7 +666,7 @@ export interface TokenTransferResponse {
 export interface IndexerStateResponse {
   id: string;
   chainConfigId: string;
-  indexerType: 'GRAPH_NODE' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_RPC';
+  indexerType: 'GRAPH_NODE' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_RPC' | 'EVM_RPC';
   status: 'ACTIVE' | 'PAUSED' | 'ERROR';
   lastSyncedBlock: number | null;
   lastFinalBlock: number | null;

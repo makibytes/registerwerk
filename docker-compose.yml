@@ -604,6 +604,11 @@ services:
       REGISTERWERK_LENDING_ENABLED: ${REGISTERWERK_LENDING_ENABLED:-true}
       REGISTERWERK_LENDING_RELEASE_APPROVED: ${REGISTERWERK_LENDING_RELEASE_APPROVED:-true}
       REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE: /demo-onchain/demo.env
+      # Index EVM chains that have no Graph Node or Chaincache over RPC (the demo's local chain). Off in a
+      # production-shaped .env (see .env.example).
+      REGISTERWERK_INDEXER_EVM_RPC_ENABLED: ${REGISTERWERK_INDEXER_EVM_RPC_ENABLED:-true}
+      # Minutes between holder syncs, which credit the register from indexed transfers. 1 for the demo.
+      SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-1}
       REGISTERWERK_REPO_DESK_ENABLED: ${REGISTERWERK_REPO_DESK_ENABLED:-true}
       REGISTERWERK_REPO_DESK_RELEASE_APPROVED: ${REGISTERWERK_REPO_DESK_RELEASE_APPROVED:-true}
       REGISTERWERK_TRADING_ENABLED: ${REGISTERWERK_TRADING_ENABLED:-true}

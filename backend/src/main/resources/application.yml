@@ -698,6 +698,14 @@ registerwerk:
     check-interval-ms: ${REGISTERWERK_DRIFT_CHECK_INTERVAL_MS:900000}
     batch-size: ${REGISTERWERK_DRIFT_BATCH_SIZE:500}
   indexer:
+    # Fallback for EVM chains without a Graph Node or Chaincache: ERC-20 Transfer events of confirmed ERC-20 and
+    # ERC-3643 deployments, read with eth_getLogs over the chain's RPC nodes, finalized blocks only. A deployment
+    # counts as indexed once its history is read from its creation block and totalSupply() matches it.
+    evm-rpc:
+      enabled: ${REGISTERWERK_INDEXER_EVM_RPC_ENABLED:false}
+      sync-ms: ${REGISTERWERK_INDEXER_EVM_RPC_SYNC_MS:30000}
+      max-block-range: ${REGISTERWERK_INDEXER_EVM_RPC_MAX_BLOCK_RANGE:2000}
+      max-ranges-per-pass: ${REGISTERWERK_INDEXER_EVM_RPC_MAX_RANGES_PER_PASS:50}
     coverage:
       # P4-01 fail-closed guard: a deployment without a live, deployment-linked ingester blocks the
       # holder sync ("deployment not indexed") instead of reconciling against an empty history.

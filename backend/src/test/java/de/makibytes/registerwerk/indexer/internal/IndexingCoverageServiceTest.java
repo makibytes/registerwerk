@@ -29,6 +29,8 @@ class IndexingCoverageServiceTest {
     @Mock private ChainConfigRepository chainConfigRepository;
     @Mock private IndexerStateRepository indexerStateRepository;
     @Mock private SolanaMintSyncCursorRepository solanaMintSyncCursorRepository;
+    @Mock private EvmRpcIndexingPolicy evmRpc;
+    @Mock private IndexerDeploymentCursorRepository deploymentCursors;
 
     private IndexingCoverageService service;
     private final UUID chainId = UUID.randomUUID();
@@ -36,7 +38,7 @@ class IndexingCoverageServiceTest {
     @BeforeEach
     void setUp() {
         service = new IndexingCoverageService(chainConfigRepository, indexerStateRepository,
-                solanaMintSyncCursorRepository, true, Duration.ofHours(2));
+                solanaMintSyncCursorRepository, evmRpc, deploymentCursors, true, Duration.ofHours(2));
     }
 
     private AssetDeployment deployment() {
@@ -75,6 +77,44 @@ class IndexingCoverageServiceTest {
         Coverage c = service.evaluate(deployment());
         assertThat(c.covered()).isFalse();
         assertThat(c.reason()).contains("no Graph Node");
+    }
+
+    @Test
+    @DisplayName("RPC indexer: a deployment it cannot observe completely is NOT covered, with the reason")
+    void rpcIndexerGap() {
+        ChainConfig c = chain(ChainConfig.ChainType.EVM, null);
+        lenient().when(evmRpc.indexes(c)).thenReturn(true);
+        AssetDeployment d = deployment();
+        lenient().when(evmRpc.gap(d)).thenReturn(Optional.of("no creation block is recorded"));
+
+        Coverage coverage = service.evaluate(d);
+
+        assertThat(coverage.covered()).isFalse();
+        assertThat(coverage.reason()).contains("RPC indexer").contains("no creation block");
+    }
+
+    @Test
+    @DisplayName("RPC indexer: covered only once this deployment's own history is complete and recent")
+    void rpcIndexerNeedsTheDeploymentsCompleteHistory() {
+        ChainConfig c = chain(ChainConfig.ChainType.EVM, null);
+        lenient().when(evmRpc.indexes(c)).thenReturn(true);
+        AssetDeployment d = deployment();
+        lenient().when(evmRpc.gap(d)).thenReturn(Optional.empty());
+        assertThat(service.evaluate(d).reason()).contains("never ran");
+
+        state(IndexerState.IndexerType.EVM_RPC, IndexerState.IndexerStatus.ACTIVE, Instant.now());
+        assertThat(service.evaluate(d).reason()).contains("not complete");
+
+        IndexerDeploymentCursor cursor = new IndexerDeploymentCursor();
+        lenient().when(deploymentCursors.findByDeploymentIdAndIndexerType(d.getId(), IndexerState.IndexerType.EVM_RPC))
+                .thenReturn(Optional.of(cursor));
+        assertThat(service.evaluate(d).reason()).contains("not complete");
+
+        cursor.setLastSyncedAt(Instant.now().minus(Duration.ofHours(5)));
+        assertThat(service.evaluate(d).reason()).contains("stale");
+
+        cursor.setLastSyncedAt(Instant.now());
+        assertThat(service.evaluate(d).covered()).isTrue();
     }
 
     @Test
@@ -127,7 +167,7 @@ class IndexingCoverageServiceTest {
         d.setChainConfigId(null);
         assertThat(service.evaluate(d).covered()).isFalse();
         IndexingCoverageService relaxed = new IndexingCoverageService(chainConfigRepository, indexerStateRepository,
-                solanaMintSyncCursorRepository, false, Duration.ofHours(2));
+                solanaMintSyncCursorRepository, evmRpc, deploymentCursors, false, Duration.ofHours(2));
         assertThat(relaxed.evaluate(d).covered()).isTrue();
     }
 }

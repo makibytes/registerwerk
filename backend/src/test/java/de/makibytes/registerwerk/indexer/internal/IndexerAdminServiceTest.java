@@ -104,6 +104,21 @@ class IndexerAdminServiceTest {
     }
 
     @Test
+    @DisplayName("a full resync of the RPC indexer clears its per-deployment positions")
+    void reset_fullResync_clearsRpcIndexerPositions() {
+        IndexerState rpc = new IndexerState();
+        rpc.setChainConfigId(UUID.randomUUID());
+        rpc.setIndexerType(IndexerState.IndexerType.EVM_RPC);
+        UUID id = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(java.util.Optional.of(rpc));
+        when(repository.save(rpc)).thenReturn(rpc);
+
+        service.reset(id, UUID.randomUUID(), "REGISTRY_ADMIN", true);
+
+        verify(deploymentCursors).clearPositions(rpc.getChainConfigId());
+    }
+
+    @Test
     @DisplayName("throws EntityNotFoundException for an unknown indexer state id")
     void reset_throwsWhenNotFound() {
         UUID missingId = UUID.randomUUID();
