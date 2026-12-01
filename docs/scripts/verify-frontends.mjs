@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 const customerUrl = process.env.CUSTOMER_BASE_URL ?? 'http://localhost:44201';
 const operatorUrl = process.env.OPERATOR_BASE_URL ?? 'http://localhost:44200';
 const screenshotDir = process.env.BROWSER_SCREENSHOT_DIR ?? '/tmp/registerwerk-headless';
-const customerEmail = process.env.CUSTOMER_SMOKE_EMAIL ?? 'maria.braun@nordbank-invest.de';
+const customerEmail = process.env.CUSTOMER_SMOKE_EMAIL ?? 'maria.braun@nirgendbank-invest.example';
 const customerPassword = process.env.CUSTOMER_SMOKE_PASSWORD ?? 'demo1234!';
 const operatorEmail = process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@local';
 const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please';

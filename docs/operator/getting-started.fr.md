@@ -137,13 +137,13 @@ La démo associe les utilisateurs d'entreprise à ces comptes dérivés :
 
 | Identifiant client (mot de passe `demo1234!`) | Entreprise | Compte Anvil |
 |---|---|---|
-| `maria.braun@nordbank-invest.de` | Nordbank Invest | compte 1 |
-| `sabine.mueller@rheinische-kapital.de` | Rheinische Kapital | compte 2 |
-| `lisa.hoffmann@aurora-finance.de` | Aurora Finance | compte 3 |
-| `sandra.richter@fd-fonds.de` | Frankfurt Digital Fonds | compte 4 |
-| `ute.koenig@wi-invest.de` | Württemberg Invest | compte 5 |
+| `maria.braun@nirgendbank-invest.example` | Nirgendbank Invest | compte 1 |
+| `sabine.mueller@rheinmuster-kapital.example` | Rheinmuster Kapital | compte 2 |
+| `lisa.hoffmann@abendmuster-finance.example` | Abendmuster Finance | compte 3 |
+| `sandra.richter@fantasia-fonds.example` | Fantasia Digital Fonds | compte 4 |
+| `ute.koenig@wunschland-invest.example` | Wunschland Invest | compte 5 |
 
-Les cinq peuvent utiliser le Repo Desk. Les trois premiers détiennent des garanties en Green Bond ; Rheinische, Frankfurt et Württemberg détiennent des garanties en Infrastructure Note. La démo de prêt en chaîne est réinitialisée/redéployée par le service ponctuel `demo-onchain-deploy`, tandis que le Repo Desk démarre avec trois RFQ et deux cotations privées.
+Les cinq peuvent utiliser le Repo Desk. Les trois premiers détiennent des garanties en Green Bond ; Rheinmuster, Fantasia et Wunschland détiennent des garanties en Infrastructure Note. La démo de prêt en chaîne est réinitialisée/redéployée par le service ponctuel `demo-onchain-deploy`, tandis que le Repo Desk démarre avec trois RFQ et deux cotations privées.
 
 Kong fonctionne sans base de données (DB-less) à partir de `gateway/kong.yml` ; il n'y a donc pas d'identifiants de base de données pour la passerelle, et il n'y a pas de base de données `kong` ou `konga`. Son API d'administration est liée en local (loopback) — atteignez-la avec `docker compose exec kong kong health`, ne l'exposez jamais.
 

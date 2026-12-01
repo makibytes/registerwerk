@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class SolanaTokenServiceMintTest {
 
     private static final PublicKey REGISTRY = new Account().getPublicKey();
-    private static final String LONG_NAME = "Meridian Infrastructure Green Bond 2030/31 Tranche B – ümlaut";
+    private static final String LONG_NAME = "Musterhafen Infrastructure Green Bond 2030/31 Tranche B – ümlaut";
 
     private static List<TransactionInstruction> instructions(SplExtensionSet preset, PublicKey mint) {
         var metadata = preset.hasRegistryControls() ? new SolanaTokenService.Metadata(

@@ -69,10 +69,10 @@ class EcosystemDemoDataSeederPaymasterTest {
             d.setId(UUID.randomUUID());
             return d;
         });
-        OrgRegistration meridianOrg = new OrgRegistration();
-        meridianOrg.setId(UUID.randomUUID());
+        OrgRegistration musterhafenOrg = new OrgRegistration();
+        musterhafenOrg.setId(UUID.randomUUID());
 
-        seeder.seedPaymasterPermissions(meridianOrg);
+        seeder.seedPaymasterPermissions(musterhafenOrg);
 
         ArgumentCaptor<PermissionDefinition> saved = ArgumentCaptor.forClass(PermissionDefinition.class);
         verify(definitions, org.mockito.Mockito.times(2)).save(saved.capture());
@@ -90,17 +90,17 @@ class EcosystemDemoDataSeederPaymasterTest {
             d.setId(UUID.randomUUID());
             return d;
         });
-        OrgRegistration meridianOrg = new OrgRegistration();
-        meridianOrg.setId(UUID.randomUUID());
+        OrgRegistration musterhafenOrg = new OrgRegistration();
+        musterhafenOrg.setId(UUID.randomUUID());
 
-        seeder.seedPaymasterPermissions(meridianOrg);
+        seeder.seedPaymasterPermissions(musterhafenOrg);
 
         ArgumentCaptor<PermissionGrant> granted = ArgumentCaptor.forClass(PermissionGrant.class);
         verify(grants).save(granted.capture());
         verify(grants, never()).saveAll(any());
         List<PermissionGrant> all = granted.getAllValues();
         assertThat(all).hasSize(1);
-        assertThat(all.get(0).getOrgRegistrationId()).isEqualTo(meridianOrg.getId());
+        assertThat(all.get(0).getOrgRegistrationId()).isEqualTo(musterhafenOrg.getId());
         ArgumentCaptor<PermissionDefinition> defs = ArgumentCaptor.forClass(PermissionDefinition.class);
         verify(definitions, org.mockito.Mockito.times(2)).save(defs.capture());
         PermissionDefinition registerPolicy = defs.getAllValues().stream()

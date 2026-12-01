@@ -142,7 +142,7 @@ contract EwpgBondDeskTest is Test {
 
         ITREXFactory.TokenDetails memory tokenDetails = ITREXFactory.TokenDetails({
             owner: operator,
-            name: "Meridian Infrastructure Bond 2029",
+            name: "Musterhafen Infrastructure Bond 2029",
             symbol: "MIB29",
             decimals: 0,
             irs: address(0),
@@ -1076,7 +1076,7 @@ contract EwpgBondDeskTest is Test {
 
         address court = makeAddr("courtBlockedAccount");
         vm.prank(alice);
-        desk.releaseWithheld(1, investor1, court, "AG Frankfurt 2-01 O 123/26");
+        desk.releaseWithheld(1, investor1, court, "AG Fantasia 2-01 O 123/26");
 
         assertEq(stable.balanceOf(court), 45_000_000);
         assertEq(stable.balanceOf(issuerTreasury), treasuryAfterPay, "treasury is not charged again");
@@ -1189,9 +1189,9 @@ contract EwpgBondDeskTest is Test {
 
         address blockedAccount = makeAddr("courtBlockedAccount");
         vm.expectEmit(true, true, true, true, address(desk));
-        emit EwpgBondDesk.WithheldReleased(1, investor1, blockedAccount, amount, "AG Frankfurt 2-01 O 123/26");
+        emit EwpgBondDesk.WithheldReleased(1, investor1, blockedAccount, amount, "AG Fantasia 2-01 O 123/26");
         vm.prank(alice);
-        desk.releaseWithheld(1, investor1, blockedAccount, "AG Frankfurt 2-01 O 123/26");
+        desk.releaseWithheld(1, investor1, blockedAccount, "AG Fantasia 2-01 O 123/26");
 
         assertEq(stable.balanceOf(blockedAccount), amount);
         assertEq(desk.withheld(1, investor1), 0);

@@ -136,13 +136,13 @@ La demo associa gli utenti aziendali a questi account derivati:
 
 | Login cliente (password `demo1234!`) | Società | Account Anvil |
 |---|---|---|
-| `maria.braun@nordbank-invest.de` | Nordbank Invest | account 1 |
-| `sabine.mueller@rheinische-kapital.de` | Rheinische Kapital | account 2 |
-| `lisa.hoffmann@aurora-finance.de` | Aurora Finance | account 3 |
-| `sandra.richter@fd-fonds.de` | Frankfurt Digital Fonds | account 4 |
-| `ute.koenig@wi-invest.de` | Württemberg Invest | account 5 |
+| `maria.braun@nirgendbank-invest.example` | Nirgendbank Invest | account 1 |
+| `sabine.mueller@rheinmuster-kapital.example` | Rheinmuster Kapital | account 2 |
+| `lisa.hoffmann@abendmuster-finance.example` | Abendmuster Finance | account 3 |
+| `sandra.richter@fantasia-fonds.example` | Fantasia Digital Fonds | account 4 |
+| `ute.koenig@wunschland-invest.example` | Wunschland Invest | account 5 |
 
-Tutti e cinque possono usare il Repo Desk. I primi tre detengono garanzie in Green Bond; Rheinische, Frankfurt e Württemberg detengono garanzie in Infrastructure Note. La demo di lending on-chain viene reimpostata/ridistribuita dal servizio una tantum `demo-onchain-deploy`, mentre il Repo Desk parte con tre RFQ e due quotazioni private.
+Tutti e cinque possono usare il Repo Desk. I primi tre detengono garanzie in Green Bond; Rheinmuster, Fantasia e Wunschland detengono garanzie in Infrastructure Note. La demo di lending on-chain viene reimpostata/ridistribuita dal servizio una tantum `demo-onchain-deploy`, mentre il Repo Desk parte con tre RFQ e due quotazioni private.
 
 Kong esegue in modalità DB-less da `gateway/kong.yml`, quindi non esistono credenziali per un database del gateway, né un database `kong` o `konga`. La sua API di amministrazione è vincolata al loopback: raggiungila con `docker compose exec kong kong health`, non esporla mai.
 

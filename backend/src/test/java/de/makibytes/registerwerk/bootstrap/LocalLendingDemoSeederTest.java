@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Review phase 2 veto N2: the local on-chain demo moves the Meridian Green Bond register rows onto
+ * Review phase 2 veto N2: the local on-chain demo moves the Musterhafen Green Bond register rows onto
  * the funded Anvil wallets, but left the seeded transfer history on the synthetic wallets — the
  * holder sync then found finalized balances on unmapped wallets and blocked the asset (and its
  * corporate actions). The seeded transfers must follow the register.
@@ -59,27 +59,27 @@ class LocalLendingDemoSeederTest {
         Asset greenBond = new Asset();
         greenBond.setId(UUID.randomUUID());
         // Exactly what DemoDataSeeder writes (mixed case), plus an unrelated third-party row.
-        TokenTransfer mintNordbank = transfer(ZERO, "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", "5500");
+        TokenTransfer mintNirgendbank = transfer(ZERO, "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", "5500");
         TokenTransfer mintRhein = transfer(ZERO, "0x2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C", "3000");
-        TokenTransfer mintAurora = transfer(ZERO, "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D", "1500");
-        TokenTransfer nordbankToAurora = transfer("0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B",
+        TokenTransfer mintAbendmuster = transfer(ZERO, "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D", "1500");
+        TokenTransfer nirgendbankToAbendmuster = transfer("0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B",
                 "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D", "500");
         TokenTransfer unrelated = transfer(ZERO, "0x00000000000000000000000000000000000000ee", "1");
         when(transfers.findByAssetIdOrderByOccurredAtDesc(eq(greenBond.getId()), any()))
-                .thenReturn(new PageImpl<>(List.of(mintNordbank, mintRhein, mintAurora, nordbankToAurora, unrelated)));
+                .thenReturn(new PageImpl<>(List.of(mintNirgendbank, mintRhein, mintAbendmuster, nirgendbankToAbendmuster, unrelated)));
 
         seeder.remapSeededTransferWallets(greenBond);
 
         // The same Anvil wallets LocalLendingDemoSeeder puts on the register rows (COMPANY_WALLETS).
-        String nordbank = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
+        String nirgendbank = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
         String rhein = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc";
-        String aurora = "0x90f79bf6eb2c4f870365e785982e1f101e93b906";
-        assertThat(mintNordbank.getToAddress()).isEqualTo(nordbank);
+        String abendmuster = "0x90f79bf6eb2c4f870365e785982e1f101e93b906";
+        assertThat(mintNirgendbank.getToAddress()).isEqualTo(nirgendbank);
         assertThat(mintRhein.getToAddress()).isEqualTo(rhein);
-        assertThat(mintAurora.getToAddress()).isEqualTo(aurora);
-        assertThat(nordbankToAurora.getFromAddress()).isEqualTo(nordbank);
-        assertThat(nordbankToAurora.getToAddress()).isEqualTo(aurora);
-        assertThat(mintNordbank.getFromAddress()).isEqualTo(ZERO);
+        assertThat(mintAbendmuster.getToAddress()).isEqualTo(abendmuster);
+        assertThat(nirgendbankToAbendmuster.getFromAddress()).isEqualTo(nirgendbank);
+        assertThat(nirgendbankToAbendmuster.getToAddress()).isEqualTo(abendmuster);
+        assertThat(mintNirgendbank.getFromAddress()).isEqualTo(ZERO);
         assertThat(unrelated.getToAddress()).isEqualTo("0x00000000000000000000000000000000000000ee");
         verify(transfers, times(4)).save(any(TokenTransfer.class));
     }

@@ -164,9 +164,9 @@ registrieren muss.
 - Deploy-Skript: `contracts/script/DeployLiquidityDapps.s.sol` deployt `EwpgPaymaster` mit
   EntryPoint `ERC4337Utils.ENTRYPOINT_V09` zusammen mit `EwpgRepoFacility`.
 - Demo-Daten: `EcosystemDemoDataSeeder` legt drei `GasSponsorshipPolicy`-Zeilen an – den
-  Emittenten-Standard von Meridian Capital (Sponsor `ISSUER`), den Emittenten-Standard von Aurora
+  Emittenten-Standard von Musterhafen Capital (Sponsor `ISSUER`), den Emittenten-Standard von Abendmuster
   Finance, stattdessen vom Operator finanziert (Sponsor `OPERATOR`, als Beispiel für den anderen
-  Sponsortyp), und eine Überschreibung auf Deployment-Ebene für Meridians Green-Bond-Flaggschiff
+  Sponsortyp), und eine Überschreibung auf Deployment-Ebene für Musterhafens Green-Bond-Flaggschiff
   (`OPERATOR`, zeigt den Vorrang der Überschreibung vor dem Standard).
 - Tests: `contracts/test/ecosystem/EwpgPaymaster.t.sol` führt jeden gesponserten Pfad durch
   `handleOps` des **echten EntryPoint v0.9.0** (nur für Tests, angepinntes Git-Submodul
