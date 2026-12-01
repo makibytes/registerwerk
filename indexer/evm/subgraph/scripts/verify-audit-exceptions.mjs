@@ -27,24 +27,24 @@ if (!report.vulnerabilities) {
 
 // Accepted exception: advisories that only exist inside the dependency tree of the Graph CLI
 // (a devDependency used for `graph codegen` / `graph build` on trusted local input; none of it is
-// shipped or runs at indexing time) AND for which no patched release has been published, so an
-// `overrides` entry cannot clear them:
+// shipped or runs at indexing time) AND for which no compatible patched release has been published,
+// so an `overrides` entry cannot clear them:
 //   - decompress (latest 4.2.1 is still affected)
-//   - braces (latest 3.0.3 is still affected) <- micromatch <- fast-glob <- it-glob
-//     <- kubo-rpc-client
 //   - jayson pins stream-json ^1.x; the patched stream-json 3.x is two majors away
-// Everything that can be fixed is fixed through `overrides` in package.json (axios, js-yaml,
-// undici, ...) or by the lockfile; anything outside this set fails the build.
+//   - zod: only 4.6.6 and later are patched, while web3-validator (<- web3-utils, web3-eth-abi,
+//     which the Graph CLI pins) requires zod 3
+// Everything that can be fixed is fixed through `overrides` in package.json (axios, glob,
+// minimatch, follow-redirects, ...) or by the lockfile; anything outside this set fails the build.
 const expectedPackages = new Set([
   '@graphprotocol/graph-cli',
-  'braces',
+  'abitype',
   'decompress',
-  'fast-glob',
-  'it-glob',
   'jayson',
-  'kubo-rpc-client',
-  'micromatch',
   'stream-json',
+  'web3-eth-abi',
+  'web3-utils',
+  'web3-validator',
+  'zod',
 ]);
 const actualPackages = Object.keys(report.vulnerabilities);
 const unexpectedPackages = actualPackages.filter((name) => !expectedPackages.has(name));
@@ -59,18 +59,18 @@ const graphCli = vulnerabilities['@graphprotocol/graph-cli'];
 // involved, and every other excepted package is reached through it.
 const expectedShape =
   graphCli?.isDirect === true &&
-  sameMembers(graphCli.via, ['decompress', 'jayson', 'kubo-rpc-client']) &&
+  sameMembers(graphCli.via, ['decompress', 'jayson', 'web3-eth-abi']) &&
   [...expectedPackages]
     .filter((name) => name !== '@graphprotocol/graph-cli')
     .every((name) => vulnerabilities[name]?.isDirect === false) &&
   sameMembers(vulnerabilities.decompress?.effects, ['@graphprotocol/graph-cli']) &&
   sameMembers(vulnerabilities.jayson?.effects, ['@graphprotocol/graph-cli']) &&
-  sameMembers(vulnerabilities['kubo-rpc-client']?.effects, ['@graphprotocol/graph-cli']) &&
+  sameMembers(vulnerabilities['web3-eth-abi']?.effects, ['@graphprotocol/graph-cli']) &&
   sameMembers(vulnerabilities['stream-json']?.effects, ['jayson']) &&
-  sameMembers(vulnerabilities.braces?.effects, ['micromatch']) &&
-  sameMembers(vulnerabilities.micromatch?.effects, ['fast-glob']) &&
-  sameMembers(vulnerabilities['fast-glob']?.effects, ['it-glob']) &&
-  sameMembers(vulnerabilities['it-glob']?.effects, ['kubo-rpc-client']);
+  sameMembers(vulnerabilities['web3-utils']?.effects, ['web3-eth-abi']) &&
+  sameMembers(vulnerabilities['web3-validator']?.effects, ['web3-eth-abi', 'web3-utils']) &&
+  sameMembers(vulnerabilities.abitype?.effects, ['web3-eth-abi']) &&
+  sameMembers(vulnerabilities.zod?.effects, ['abitype', 'web3-validator']);
 
 if (unexpectedPackages.length || missingPackages.length || !expectedShape) {
   console.error('The Graph CLI advisory set changed; review it before updating the exception.');
