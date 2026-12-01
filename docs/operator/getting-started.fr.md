@@ -81,17 +81,20 @@ Un `401` signifie que le jeton est mauvais. Un `403` signifie que le jeton est c
 ## Quinze minutes pour un registre local
 
 ```bash
-git clone <your-registerwerk-remote> && cd registerwerk
-git submodule update --init --recursive
+git clone https://github.com/makibytes/registerwerk.git && cd registerwerk
 cp .env.example.test .env
-# CHAINCACHE_IMAGE dans .env doit désigner une image fournie indépendamment.
 docker compose up -d --build
 ```
 
-Avec `CHAINCACHE_ENABLED=true`, la même commande démarre les deux workloads Chaincache ainsi que
-leur PostgreSQL privé. Registerwerk exige seulement l'image indiquée par
-`CHAINCACHE_IMAGE` et ne construit pas `../chaincache`. Avec `false`, la pile principale démarre
-indépendamment.
+Aucun sous-module Git n'est nécessaire pour exécuter la pile. Le modèle de test laisse Chaincache désactivé
+(`CHAINCACHE_ENABLED=false`) et génère des pages de remplacement pour sa documentation, car Chaincache n'est pas
+publié. Si vous disposez de son image, voir [Intégration de Chaincache](blockchain/chaincache-integration.md).
+
+!!! warning "La démo utilise des mots de passe publiés"
+    Les portails, la passerelle et le serveur de documentation écoutent sur toutes les interfaces réseau, et le
+    modèle de test expose en plus l'API du backend avec Swagger UI. Exécutez la démo sur une machine et un réseau de
+    confiance, ou définissez dans `.env` `FRONTEND_BIND_ADDR`, `KONG_BIND_ADDR`, `DOCS_BIND_ADDR` et
+    `BACKEND_BIND_ADDR` à `127.0.0.1`.
 
 !!! danger "Laissez `JWT_ISSUER_URI` vide pour un démarrage local"
     Le configurer fait basculer le portail client en mode OIDC, qui nécessite un véritable tenant Entra, des enregistrements d'applications et l'accès conditionnel. Un URI d'émetteur à moitié configuré produit des échecs de connexion qui ressemblent à des bugs.

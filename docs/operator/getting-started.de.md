@@ -81,17 +81,20 @@ Unter `:44200`. Es umgeht das Gateway vollständig und nutzt die integrierte Ben
 ## Fünfzehn Minuten zu einem lokalen Register
 
 ```bash
-git clone <your-registerwerk-remote> && cd registerwerk
-git submodule update --init --recursive
+git clone https://github.com/makibytes/registerwerk.git && cd registerwerk
 cp .env.example.test .env
-# CHAINCACHE_IMAGE in .env must name an independently supplied image.
 docker compose up -d --build
 ```
 
-Mit `CHAINCACHE_ENABLED=true` startet derselbe Befehl beide Chaincache-Workloads sowie deren
-privates PostgreSQL. Registerwerk benötigt nur das in `CHAINCACHE_IMAGE` angegebene
-Image und baut `../chaincache` nicht selbst. Mit `false` bleibt der Kern-Stack unabhängig davon
-startfähig.
+Zum Betrieb des Stacks ist kein Git-Submodul nötig. In der Testvorlage ist Chaincache ausgeschaltet
+(`CHAINCACHE_ENABLED=false`), und für seine Dokumentation werden Platzhalterseiten gebaut, weil Chaincache nicht
+veröffentlicht ist. Wenn Sie das Image besitzen, siehe [Chaincache-Integration](blockchain/chaincache-integration.md).
+
+!!! warning "Die Demo verwendet veröffentlichte Passwörter"
+    Die Portale, das Gateway und der Dokumentationsserver lauschen auf allen Netzwerkschnittstellen, und die
+    Testvorlage gibt zusätzlich die Backend-API samt Swagger UI frei. Betreiben Sie die Demo auf einem Rechner und in
+    einem Netz, denen Sie vertrauen, oder setzen Sie in `.env` `FRONTEND_BIND_ADDR`, `KONG_BIND_ADDR`,
+    `DOCS_BIND_ADDR` und `BACKEND_BIND_ADDR` auf `127.0.0.1`.
 
 !!! danger "Lassen Sie `JWT_ISSUER_URI` für einen lokalen Start leer"
     Wird es gesetzt, schaltet das Kundenportal in den OIDC-Modus, der einen echten Entra-Mandanten, App-Registrierungen und Conditional Access erfordert. Eine halb konfigurierte Issuer-URI erzeugt Anmeldefehler, die wie Bugs aussehen.

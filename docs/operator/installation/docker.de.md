@@ -45,8 +45,8 @@ services:
 docker compose up -d
 ```
 
-Für den vollständigen Showcase kopieren Sie `.env.example.test` nach `.env`, setzen
-`CHAINCACHE_IMAGE` auf ein unabhängig gebautes, geladenes oder abrufbares Image und belassen
+Für den vollständigen Showcase mit dem nicht veröffentlichten Chaincache kopieren Sie `.env.example.test` nach `.env`, setzen
+`CHAINCACHE_IMAGE` auf ein unabhängig gebautes, geladenes oder abrufbares Image und setzen
 `CHAINCACHE_ENABLED=true`. Derselbe normale Befehl startet dann beide Chaincache-Workloads, die sich
 denselben `postgres`-Dienst wie Registerwerk selbst teilen (eine zweite Datenbank `chaincache` auf
 dieser einen Instanz, kein eigener Chaincache-Postgres-Container). Registerwerk baut niemals

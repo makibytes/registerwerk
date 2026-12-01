@@ -81,18 +81,19 @@ At `:44200`. It bypasses the gateway entirely and uses built-in username/passwor
 ## Fifteen minutes to a local registry
 
 ```bash
-git clone <your-registerwerk-remote> && cd registerwerk
-git submodule update --init --recursive
+git clone https://github.com/makibytes/registerwerk.git && cd registerwerk
 cp .env.example.test .env
-# Supply Chaincache under CHAINCACHE_IMAGE (pull, docker load, or build it independently).
-docker build -t chaincache:latest ../chaincache  # example for a sibling checkout
 docker compose up -d --build
 ```
 
-The test template sets `CHAINCACHE_ENABLED=true`; the normal command therefore starts both
-Chaincache workloads and their private Postgres service. Set it to `false` when you want the
-Registerwerk-only stack. See [Chaincache integration](blockchain/chaincache-integration.md) for the
-image contract and profile bridge.
+No Git submodule is needed to run the stack. The test template leaves Chaincache off
+(`CHAINCACHE_ENABLED=false`) and builds placeholder pages for its docs, because Chaincache is not published. If you
+have its image, see [Chaincache integration](blockchain/chaincache-integration.md).
+
+!!! warning "The demo uses published passwords"
+    The portals, the gateway and the documentation server listen on all network interfaces, and the test template
+    also exposes the backend API with Swagger UI. Run it on a machine and network you trust, or set
+    `FRONTEND_BIND_ADDR`, `KONG_BIND_ADDR`, `DOCS_BIND_ADDR` and `BACKEND_BIND_ADDR` to `127.0.0.1` in `.env`.
 
 !!! danger "Leave `JWT_ISSUER_URI` blank for a local start"
     Setting it switches the customer portal into OIDC mode, which needs a real Entra tenant, app registrations and Conditional Access. A half-configured issuer URI produces sign-in failures that look like bugs.

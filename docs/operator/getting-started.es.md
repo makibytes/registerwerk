@@ -81,16 +81,20 @@ En `:44200`. Omite la puerta de enlace por completo y utiliza el inicio de sesi�
 ## Quince minutos para un registro local { #fifteen-minutes-to-a-local-registry }
 
 ```bash
-git clone <your-registerwerk-remote> && cd registerwerk
-git submodule update --init --recursive
+git clone https://github.com/makibytes/registerwerk.git && cd registerwerk
 cp .env.example.test .env
-# CHAINCACHE_IMAGE en .env debe indicar una imagen suministrada de forma independiente.
 docker compose up -d --build
 ```
 
-Con `CHAINCACHE_ENABLED=true`, el mismo comando inicia ambos workloads Chaincache y sus PostgreSQL
-privado. Registerwerk solo necesita la imagen indicada por `CHAINCACHE_IMAGE` y no
-compila `../chaincache`. Con `false`, la pila principal puede arrancar de forma independiente.
+Para ejecutar la pila no hace falta ningún submódulo de Git. La plantilla de pruebas deja Chaincache
+desactivado (`CHAINCACHE_ENABLED=false`) y genera páginas de relleno para su documentación, porque Chaincache no está
+publicado. Si dispone de su imagen, consulte [Integración con Chaincache](blockchain/chaincache-integration.md).
+
+!!! warning "La demo usa contraseñas publicadas"
+    Los portales, la puerta de enlace y el servidor de documentación escuchan en todas las interfaces de red, y la
+    plantilla de pruebas expone además la API del backend con Swagger UI. Ejecútela en un equipo y una red de
+    confianza, o fije en `.env` `FRONTEND_BIND_ADDR`, `KONG_BIND_ADDR`, `DOCS_BIND_ADDR` y `BACKEND_BIND_ADDR` en
+    `127.0.0.1`.
 
 !!! danger "Deje `JWT_ISSUER_URI` en blanco para un inicio local"
     Al configurarla, el portal del cliente cambia al modo OIDC, que necesita un inquilino de Entra real, registros de aplicaciones y acceso condicional. Una URI de emisor configurada solo a medias produce fallos de inicio de sesión que parecen errores del sistema.
