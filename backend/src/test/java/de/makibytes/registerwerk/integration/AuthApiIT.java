@@ -425,61 +425,65 @@ class AuthApiIT {
     }
 
     @Test
-    @DisplayName("Cookie authentication rotates CSRF token and keeps browser mutations usable")
-    void sessionCookie_rotatesCsrfTokenForNextMutation() {
-        ResponseEntity<String> bootstrapResponse = restTemplate.getForEntity(
-            url("/api/v1/public/auth/config"),
-            String.class
-        );
-        String bootstrapCsrfToken = extractCookieValue(bootstrapResponse, "XSRF-TOKEN");
+    @DisplayName("Cookie-authenticated requests keep the CSRF token, so a write sent while a page loads is not refused")
+    void sessionCookie_keepsTheCsrfTokenAcrossRequests() {
+        // The token used to be replaced on every cookie-authenticated request. A write whose header was read just
+        // before a concurrent read swapped the cookie was then refused, and the portal signed the user out.
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, "rw_session=" + loginSessionToken() + "; XSRF-TOKEN=the-token");
 
-        HttpHeaders loginHeaders = new HttpHeaders();
-        loginHeaders.add(HttpHeaders.COOKIE, "XSRF-TOKEN=" + bootstrapCsrfToken);
-        loginHeaders.set("X-XSRF-TOKEN", bootstrapCsrfToken);
-        ResponseEntity<LoginResponse> loginResponse = restTemplate.exchange(
-            url("/api/v1/public/auth/login"),
-            HttpMethod.POST,
-            new HttpEntity<>(new LoginRequest(ADMIN_EMAIL, ADMIN_PASSWORD), loginHeaders),
-            LoginResponse.class
-        );
-        String sessionToken = extractSessionToken(loginResponse);
+        ResponseEntity<String> read = restTemplate.exchange(
+            url("/api/v1/entities"), HttpMethod.GET, new HttpEntity<>(headers), String.class);
 
-        HttpHeaders readHeaders = new HttpHeaders();
-        readHeaders.add(HttpHeaders.COOKIE,
-            "rw_session=" + sessionToken + "; XSRF-TOKEN=" + bootstrapCsrfToken);
-        ResponseEntity<String> readResponse = restTemplate.exchange(
-            url("/api/v1/entities"),
-            HttpMethod.GET,
-            new HttpEntity<>(readHeaders),
-            String.class
-        );
+        assertThat(read.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(setCookies(read)).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
 
-        assertThat(readResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        List<String> csrfCookies = setCookies(readResponse).stream()
+        headers.set("X-XSRF-TOKEN", "the-token");
+        for (int write = 0; write < 2; write++) {
+            ResponseEntity<Void> written = restTemplate.exchange(
+                url("/api/v1/auth/exit-impersonation"), HttpMethod.POST, new HttpEntity<>(headers), Void.class);
+
+            assertThat(written.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(setCookies(written)).noneMatch(cookie -> cookie.startsWith("XSRF-TOKEN="));
+        }
+    }
+
+    @Test
+    @DisplayName("Signing in and signing out replace the CSRF token, so one planted beforehand does not survive")
+    void startingAndEndingASession_replacesTheCsrfToken() {
+        HttpHeaders before = new HttpHeaders();
+        before.add(HttpHeaders.COOKIE, "XSRF-TOKEN=planted-token");
+        before.set("X-XSRF-TOKEN", "planted-token");
+
+        ResponseEntity<LoginResponse> login = restTemplate.exchange(
+            url("/api/v1/public/auth/login"), HttpMethod.POST,
+            new HttpEntity<>(new LoginRequest(ADMIN_EMAIL, ADMIN_PASSWORD), before), LoginResponse.class);
+
+        String signedIn = newCsrfToken(login);
+        assertThat(signedIn).isNotEqualTo("planted-token");
+
+        HttpHeaders session = new HttpHeaders();
+        session.add(HttpHeaders.COOKIE, "rw_session=" + extractSessionToken(login) + "; XSRF-TOKEN=" + signedIn);
+        ResponseEntity<Void> logout = restTemplate.exchange(
+            url("/api/v1/public/auth/logout"), HttpMethod.POST, new HttpEntity<>(session), Void.class);
+
+        assertThat(newCsrfToken(logout)).isNotEqualTo(signedIn);
+    }
+
+    private String loginSessionToken() {
+        return extractSessionToken(restTemplate.postForEntity(
+            url("/api/v1/public/auth/login"), new LoginRequest(ADMIN_EMAIL, ADMIN_PASSWORD), LoginResponse.class));
+    }
+
+    /** The token the browser ends up with: the value of the last XSRF-TOKEN cookie in the response. */
+    private static String newCsrfToken(ResponseEntity<?> response) {
+        List<String> values = setCookies(response).stream()
             .filter(cookie -> cookie.startsWith("XSRF-TOKEN="))
-            .toList();
-        assertThat(csrfCookies)
-            .as("the rotated token must be written after Spring expires the old token")
-            .isNotEmpty();
-        String rotatedCsrfToken = csrfCookies.stream()
             .map(cookie -> cookie.substring("XSRF-TOKEN=".length()).split(";", 2)[0])
-            .filter(value -> !value.isBlank())
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("No replacement CSRF token in response: " + csrfCookies));
-        assertThat(rotatedCsrfToken).isNotEqualTo(bootstrapCsrfToken);
-
-        HttpHeaders mutationHeaders = new HttpHeaders();
-        mutationHeaders.add(HttpHeaders.COOKIE,
-            "rw_session=" + sessionToken + "; XSRF-TOKEN=" + rotatedCsrfToken);
-        mutationHeaders.set("X-XSRF-TOKEN", rotatedCsrfToken);
-        ResponseEntity<Void> mutationResponse = restTemplate.exchange(
-            url("/api/v1/auth/exit-impersonation"),
-            HttpMethod.POST,
-            new HttpEntity<>(mutationHeaders),
-            Void.class
-        );
-
-        assertThat(mutationResponse.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+            .toList();
+        assertThat(values).as("a new XSRF-TOKEN cookie").isNotEmpty();
+        assertThat(values.getLast()).isNotBlank();
+        return values.getLast();
     }
 
     @Test

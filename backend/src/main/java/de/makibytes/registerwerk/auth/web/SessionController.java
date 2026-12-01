@@ -91,6 +91,9 @@ public class SessionController {
                     .build();
         }
 
+        // Every path from here on ends or changes the session.
+        String csrfCookie = cookies.newCsrfCookie(request).toString();
+
         // Ending the session revokes its jti server-side: the impersonation token stops working
         // everywhere, not just in this browser, and the end is audited.
         if (auth.getPrincipal() instanceof Jwt current && current.getId() != null) {
@@ -104,6 +107,7 @@ public class SessionController {
         var stashed = cookies.readAdminSessionCookie(request);
         if (stashed.isEmpty()) {
             return ResponseEntity.noContent()
+                    .header(HttpHeaders.SET_COOKIE, csrfCookie)
                     .header(HttpHeaders.SET_COOKIE, cookies.clearSessionCookie().toString())
                     .header(HttpHeaders.SET_COOKIE, cookies.clearAdminSessionCookie().toString())
                     .build();
@@ -114,18 +118,21 @@ public class SessionController {
             adminSession = jwtDecoder.decode(stashed.get()); // throws if expired/malformed
         } catch (JwtException e) {
             return ResponseEntity.noContent()
+                    .header(HttpHeaders.SET_COOKIE, csrfCookie)
                     .header(HttpHeaders.SET_COOKIE, cookies.clearSessionCookie().toString())
                     .header(HttpHeaders.SET_COOKIE, cookies.clearAdminSessionCookie().toString())
                     .build();
         }
         if (!isRestorableAdminSession(adminSession)) {
             return ResponseEntity.noContent()
+                    .header(HttpHeaders.SET_COOKIE, csrfCookie)
                     .header(HttpHeaders.SET_COOKIE, cookies.clearSessionCookie().toString())
                     .header(HttpHeaders.SET_COOKIE, cookies.clearAdminSessionCookie().toString())
                     .build();
         }
 
         return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, csrfCookie)
                 .header(HttpHeaders.SET_COOKIE, cookies.sessionCookie(stashed.get()).toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.clearAdminSessionCookie().toString())
                 .build();

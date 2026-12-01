@@ -28,7 +28,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.session.SessionManagementFilter;
 
@@ -112,7 +112,12 @@ public class SecurityConfig {
             // unguessable token in the request body rather than the ambient cookie, the same
             // reasoning step-up/dual-control endpoints already rely on.
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(sessionCookieService.csrfTokenRepository())
+                // No new token on every request. Spring's default replaces it whenever a request authenticates,
+                // and with stateless sessions that is every request: a write whose header was read just before a
+                // concurrent read swapped the cookie was refused, and the portal signed the user out. The token is
+                // replaced where a session starts or ends instead (SessionCookieService.replaceCsrfToken).
+                .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
                 .csrfTokenRequestHandler(new SpaCsrfConfig.SpaCsrfTokenRequestHandler())
                 .ignoringRequestMatchers("/api/v1/public/**", "/actuator/**"))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -168,12 +173,7 @@ public class SecurityConfig {
             .addFilterAfter(new ImpersonationGuardFilter(sessionState, authProps.getImpersonationDenyPatterns(),
                     de.makibytes.registerwerk.shared.ProductionMode.resolve(environment)),
                             UserSessionGuardFilter.class)
-            // SessionManagementFilter invokes CsrfAuthenticationStrategy after a cookie-backed
-            // bearer token is authenticated. That strategy deliberately expires the pre-login
-            // token and installs a fresh deferred token. This filter therefore MUST run after
-            // SessionManagementFilter: running it after BasicAuthenticationFilter is still too
-            // early and leaves the deletion cookie as the final response header, so Angular has
-            // no XSRF-TOKEN for its first mutating request (notably impersonation).
+            // Writes the XSRF-TOKEN cookie once the request is authenticated, for a browser that has none yet.
             .addFilterAfter(new SpaCsrfConfig.CsrfCookieFilter(), SessionManagementFilter.class);
 
         return http.build();

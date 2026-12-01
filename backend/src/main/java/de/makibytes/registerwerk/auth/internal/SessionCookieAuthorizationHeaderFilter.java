@@ -40,10 +40,8 @@ import java.util.List;
  * resource server still authenticates the request normally afterwards, via its own
  * unmodified default (header-only) {@code bearerTokenResolver}.
  *
- * <p>Public reads stay anonymous. They are the same for everyone (the gateway caches them), and authenticating one
- * from the cookie made Spring expire the browser's CSRF token without writing a new one
- * ({@link SpaCsrfConfig.CsrfCookieFilter} sets no cookie on a cacheable response), so the browser's next write was
- * refused. It also keeps a stale cookie from turning a public read into a 401.
+ * <p>Public reads stay anonymous. They are the same for everyone (the gateway caches them), so nothing about their
+ * response may depend on who asks, and a stale cookie must not turn one into a 401.
  */
 public class SessionCookieAuthorizationHeaderFilter extends OncePerRequestFilter {
 

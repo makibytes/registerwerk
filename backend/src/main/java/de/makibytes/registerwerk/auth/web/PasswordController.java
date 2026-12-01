@@ -4,6 +4,7 @@ import de.makibytes.registerwerk.auth.internal.PasswordChangeService;
 import de.makibytes.registerwerk.auth.internal.SessionCookieService;
 import de.makibytes.registerwerk.auth.web.dto.LoginResponse;
 import de.makibytes.registerwerk.shared.SecurityUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -39,12 +40,13 @@ public class PasswordController {
 
     @PostMapping("/change-password")
     public ResponseEntity<LoginResponse> change(@Valid @RequestBody ChangePasswordRequest request,
-                                                Authentication auth) {
+                                                Authentication auth, HttpServletRequest http) {
         Jwt jwt = auth.getPrincipal() instanceof Jwt j ? j : null;
         PasswordChangeService.Changed changed = passwords.change(SecurityUtils.extractUserId(auth),
                 jwt != null ? jwt.getId() : null, jwt != null ? jwt.getExpiresAt() : null,
                 request.currentPassword(), request.newPassword());
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookies.newCsrfCookie(http).toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.sessionCookie(changed.token()).toString())
                 .body(new LoginResponse(
                         changed.user().getId().toString(),
