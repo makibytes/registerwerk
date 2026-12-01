@@ -1,11 +1,15 @@
 /**
- * Live holder data from blockchain
+ * Live holder data from blockchain, as `GET /assets/{id}/holders/{deploymentId}/live` returns it
+ * (the backend's `LiveHolderResponse`).
  */
 export interface LiveHolder {
   walletAddress: string;
-  tokenBalance: number;
-  lastUpdated?: Date;
-  isWhitelisted?: boolean;
+  balance: number;
+  whitelisted: boolean;
+  /** Whether the wallet belongs to a registered legal entity. */
+  known?: boolean;
+  entityId?: string | null;
+  entityName?: string | null;
 }
 
 export interface MintAction {

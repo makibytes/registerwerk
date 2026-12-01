@@ -28,7 +28,7 @@ describe('IssuanceService', () => {
 
         const req = httpMock.expectOne(`${base}/asset-1/holders/deployment-1/live`);
         expect(req.request.method).toBe('GET');
-        req.flush([{ walletAddress: '0xabc', tokenBalance: 10, isWhitelisted: true }]);
+        req.flush([{ walletAddress: '0xabc', balance: 10, whitelisted: true, known: false }]);
     });
 
     it('burn() sends the operator approval token and the step-up bearer (T3-01)', () => {
