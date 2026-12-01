@@ -51,3 +51,14 @@ b0db7829847a07eaa2a254c55d2b81c1a5b709b8:scripts/e2e-exactly-once/run.sh:generic
 # manifest-signing.spec.ts used as its signer (reviewed 2026-10-20). The spec now generates a throwaway key
 # at run time; this entry only covers the commit that introduced the literal.
 80fddcdfe2ec2fcbbb9da66322720f0d0b3fa4c2:frontend-customer/src/app/features/publisher/publish-wizard/manifest-signing.spec.ts:generic-api-key:26
+
+# Reviewed 2026-12-01 for the release preparation. None of the three is a credential.
+
+# Usage line in a script's header comment: the "--ed25519-signature <hex>" option name after "signing-key.json".
+ad11889e5a103aaafa26592b35afa54856fdf1b9:scripts/verify-audit-export.mjs:generic-api-key:5
+
+# The ristretto255 base point, a published public constant, used as the auditor's ElGamal *public* key in a test.
+a3c1a2bfd14179781c423edfd0e3783f50a12258:backend/src/test/java/de/makibytes/registerwerk/blockchain/internal/deploy/SolanaTokenValidatorIT.java:generic-api-key:72
+
+# A derived Solana associated-token-account address (public) in golden test data built from fixed dummy keys.
+ff0449506c874500385fe420c618623da30a9cf4:backend/src/test/resources/solana/token2022-golden.json:generic-api-key:11
