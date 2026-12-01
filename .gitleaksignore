@@ -62,3 +62,7 @@ a3c1a2bfd14179781c423edfd0e3783f50a12258:backend/src/test/java/de/makibytes/regi
 
 # A derived Solana associated-token-account address (public) in golden test data built from fixed dummy keys.
 ff0449506c874500385fe420c618623da30a9cf4:backend/src/test/resources/solana/token2022-golden.json:generic-api-key:11
+
+# The topic hash of a public Solidity event (keccak256 of "TokenDeployed(bytes32,uint8,address)"), pinned as a
+# literal in a test.
+50b550042c002d6fd945223c0eb41a786b876c9b:backend/src/test/java/de/makibytes/registerwerk/unit/EventTopicsTest.java:generic-api-key:19
