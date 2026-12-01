@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.asset.internal;
 
+import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderSettledEvent;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderSettlementFailedEvent;
 import de.makibytes.registerwerk.blockchain.BlockchainApi;
@@ -50,10 +51,13 @@ class SubscriptionSettlementFinalizer {
     private final IndexedTransferLookup indexed;
     private final ApplicationEventPublisher events;
     private final IsolatedTransactionExecutor isolated;
+    private final AssetHolderRepository holders;
 
     SubscriptionSettlementFinalizer(SubscriptionOrderRepository orders, BlockchainApi blockchain,
                                     IndexedTransferLookup indexed, ApplicationEventPublisher events,
-                                    IsolatedTransactionExecutor isolated, MeterRegistry meterRegistry) {
+                                    IsolatedTransactionExecutor isolated, MeterRegistry meterRegistry,
+                                    AssetHolderRepository holders) {
+        this.holders = holders;
         this.orders = orders;
         this.blockchain = blockchain;
         this.indexed = indexed;
@@ -138,6 +142,7 @@ class SubscriptionSettlementFinalizer {
         order.setSettlementFailedAt(null);
         order.setSettlementFailureReason(null);
         orders.save(order);
+        markWhitelisted(order, tx);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("assetId", order.getAssetId());
         details.put("holderId", order.getResultingHolderId());
@@ -148,6 +153,16 @@ class SubscriptionSettlementFinalizer {
         details.put("mintTxHash", tx.txHash());
         events.publishEvent(new SubscriptionOrderSettledEvent(order.getId(), SYSTEM_ACTOR, "SYSTEM", details));
         log.info("Subscription order settled on the chain outcome: id={} mint={}", order.getId(), tx.txHash());
+    }
+
+    /** The final {@code mintAndWhitelist} put the wallet on the token's list: the register row says so too. */
+    private void markWhitelisted(SubscriptionOrder order, BlockchainTransactionView tx) {
+        if ("mintAndWhitelist".equals(tx.methodName()) && order.getResultingHolderId() != null) {
+            holders.findById(order.getResultingHolderId()).ifPresent(holder -> {
+                holder.setWhitelisted(true);
+                holders.save(holder);
+            });
+        }
     }
 
     private void markFailed(SubscriptionOrder order, BlockchainTransactionView tx) {

@@ -31,7 +31,7 @@ public final class RegistryMutatingMethods {
      */
     public static final Set<String> MUTATING = lower(
             // supply and forced moves
-            "mint", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
+            "mint", "mintAndWhitelist", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
             "forcedTransfer", "forcedTransferSingle", "forcedTransferValue", "batchForcedTransfer", "forcedApprove",
             "confidentialMint", "confidentialBurn", "forceConfidentialBurn", "forceConfidentialTransferFrom",
             // freezes and pauses (court-ordered freezes included)

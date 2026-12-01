@@ -64,7 +64,7 @@ Columns:
 | `POST /api/v1/entities/{entityId}/token-admin-grants/{grantId}/revoke` | `ASSET_TOKEN_ADMIN_REVOKE` | 10 | yes | yes | REGISTRY_ADMIN | `EntityTokenAdminGrantController.revoke` |
 | `POST /api/v1/orders/{orderId}/confirm-payment` | `SUBSCRIPTION_PAYMENT_CONFIRM` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.confirmPayment` |
 | `POST /api/v1/orders/{orderId}/release` | `SUBSCRIPTION_RELEASE` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.release` |
-| `POST /api/v1/orders/{orderId}/settle` | `SUBSCRIPTION_SETTLE` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.settle` |
+| `POST /api/v1/orders/{orderId}/settle` | `SUBSCRIPTION_SETTLE` | 10 | yes | yes | REGISTRY_ADMIN | `SubscriptionOrderController.settle` |
 
 ## blockchain
 

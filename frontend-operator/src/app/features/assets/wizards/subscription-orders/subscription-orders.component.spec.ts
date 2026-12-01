@@ -1,0 +1,71 @@
+import { ChangeDetectorRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { SubscriptionOrder } from '../../../../core/models';
+import { SubscriptionOrdersComponent } from './subscription-orders.component';
+
+describe('SubscriptionOrdersComponent settlement', () => {
+  const order = { id: 'order-1', status: 'PAYMENT_CONFIRMED' } as SubscriptionOrder;
+
+  function setup(dialogResult: unknown) {
+    const open = vi.fn().mockReturnValue({ afterClosed: () => of(dialogResult) });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialog, useValue: { open, closeAll: vi.fn() } },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
+        { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } },
+      ],
+    });
+    const component = TestBed.runInInjectionContext(() => new SubscriptionOrdersComponent());
+    return { component, open, http: TestBed.inject(HttpTestingController) };
+  }
+
+  it('asks for a second approver, bound to this order, because settling admits the wallet to the token', () => {
+    const { component, open } = setup(undefined);
+
+    component.settle(order);
+
+    expect(open.mock.calls[0][1].data).toMatchObject({
+      requireDualControl: true,
+      action: 'SUBSCRIPTION_SETTLE',
+      target: 'POST /api/v1/orders/order-1/settle',
+      targetBody: {},
+    });
+  });
+
+  it('sends the step-up token and the second approval with the settlement', () => {
+    const { component, http } = setup({ stepUpToken: 'mine', dualControlToken: 'theirs' });
+
+    component.settle(order);
+
+    const request = http.expectOne((r) => r.url.endsWith('/orders/order-1/settle'));
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({});
+    expect(request.request.headers.get('Authorization')).toBe('Bearer mine');
+    expect(request.request.headers.get('X-Dual-Control-Token')).toBe('theirs');
+  });
+
+  it('leaves the second-approval header out when none was needed (fewer than two enrolled admins)', () => {
+    const { component, http } = setup({ stepUpToken: 'mine' });
+
+    component.settle(order);
+
+    const request = http.expectOne((r) => r.url.endsWith('/orders/order-1/settle'));
+    expect(request.request.headers.has('X-Dual-Control-Token')).toBe(false);
+  });
+
+  it('settles nothing when the dialog is cancelled', () => {
+    const { component, http } = setup(undefined);
+
+    component.settle(order);
+
+    http.expectNone((r) => r.url.endsWith('/orders/order-1/settle'));
+  });
+});

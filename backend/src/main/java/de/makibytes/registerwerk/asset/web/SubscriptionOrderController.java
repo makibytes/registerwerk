@@ -144,7 +144,7 @@ public class SubscriptionOrderController {
     /** Enters the position on the register (compliance gates re-run; mint on a deployed asset). */
     @PostMapping("/orders/{orderId}/settle")
     @PreAuthorize("hasRole('REGISTRY_ADMIN') or @assetAccessChecker.canActAsIssuerForOrder(#orderId, authentication)")
-    @RequiresStepUp(reason = "SUBSCRIPTION_SETTLE")
+    @RequiresStepUp(requireSecondApprover = true, reason = "SUBSCRIPTION_SETTLE")
     public ResponseEntity<SubscriptionOrderResponse> settle(@PathVariable UUID orderId, Authentication auth) {
         UUID actorId = SecurityUtils.extractUserId(auth);
         String actorRole = SecurityUtils.extractRoles(auth).stream().findFirst().orElse("REGISTRY_ADMIN");

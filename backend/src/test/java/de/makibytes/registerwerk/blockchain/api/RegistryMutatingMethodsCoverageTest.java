@@ -63,8 +63,7 @@ class RegistryMutatingMethodsCoverageTest {
             "EvmFactoryDeploymentSupport.java", 3,       // deployVault / deployToken + 2 reads
             "TokenAdminService.java", 4,                 // forcedTransfer / forcedApprove, confidential burn and (un)block
             "Erc3643LifecycleService.java", 2,           // forcedTransfer / forcedApprove
-            "Erc7540AdminService.java", 3,               // fulfil / cancel / force-cancel request
-            "WhitelistService.java", 1);                 // whitelist / removeFromWhitelist
+            "Erc7540AdminService.java", 3);              // fulfil / cancel / force-cancel request
 
     /** The state-changing names those dynamic sites can produce. */
     private static final Map<String, Set<String>> DYNAMIC_MUTATING_NAMES = Map.of(
@@ -74,8 +73,7 @@ class RegistryMutatingMethodsCoverageTest {
             "Erc3643LifecycleService.java", Set.of("forcedTransfer", "forcedApprove"),
             "Erc7540AdminService.java", Set.of("fulfillDepositRequest", "fulfillRedeemRequest",
                     "cancelDepositRequest", "cancelRedeemRequest", "forceCancelDepositRequest",
-                    "forceCancelRedeemRequest", "forceReleaseClaimableDeposit", "forceReleaseClaimableRedeem"),
-            "WhitelistService.java", Set.of("whitelist", "removeFromWhitelist"));
+                    "forceCancelRedeemRequest", "forceReleaseClaimableDeposit", "forceReleaseClaimableRedeem"));
 
     private static final Pattern FUNCTION_LITERAL =
             Pattern.compile("new\\s+(?:org\\.web3j\\.abi\\.datatypes\\.)?Function\\(\\s*\"([^\"]*)\"");

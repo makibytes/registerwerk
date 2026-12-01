@@ -557,7 +557,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(ComplianceGateException.class).hasMessageContaining("not eligible");
 
         verify(holderService, never()).creditPosition(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -639,7 +639,7 @@ class SubscriptionOrderServiceTest {
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLED);
         assertThat(result.getResultingHolderId()).isEqualTo(holderId);
         assertThat(result.getSettledAt()).isNotNull();
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -661,7 +661,9 @@ class SubscriptionOrderServiceTest {
         mapping.setId(UUID.randomUUID());
         when(holderService.ensureMappingRow(eq(assetId), eq(investorId), any(), any(), any(), any())).thenReturn(mapping);
         UUID txId = UUID.randomUUID();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(txId);
+        // A first-time subscriber is not on the token's whitelist yet: one call admits the wallet and mints.
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any()))
+                .thenReturn(txId);
 
         SubscriptionOrder result = service.settle(orderId, actorId, "REGISTRY_ADMIN");
 
@@ -704,6 +706,20 @@ class SubscriptionOrderServiceTest {
 
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
                 .isInstanceOf(InvalidStateTransitionException.class);
+    }
+
+    @Test
+    @DisplayName("settling grants a wallet transfer rights, so it needs step-up and a second approver")
+    void settle_needsFourEyes() throws NoSuchMethodException {
+        var settle = java.util.Arrays.stream(
+                        de.makibytes.registerwerk.asset.web.SubscriptionOrderController.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("settle"))
+                .findFirst().orElseThrow();
+
+        var stepUp = settle.getAnnotation(de.makibytes.registerwerk.stepup.api.RequiresStepUp.class);
+
+        assertThat(stepUp.reason()).isEqualTo("SUBSCRIPTION_SETTLE");
+        assertThat(stepUp.requireSecondApprover()).isTrue();
     }
 
     // ── release ───────────────────────────────────────────────────────────────
@@ -801,7 +817,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(de.makibytes.registerwerk.shared.RegisterUnitsException.class)
                 .hasMessageContaining("Subscription settlement");
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
     }
@@ -852,7 +868,7 @@ class SubscriptionOrderServiceTest {
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
                 .isInstanceOf(InvalidStateTransitionException.class);
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLEMENT_PENDING);
     }
@@ -867,14 +883,14 @@ class SubscriptionOrderServiceTest {
         order.setSettlementFailureReason("mint 0xold FAILED: Transaction reverted on-chain");
         AssetDeployment dep = deployedErc20();
         UUID retryTx = UUID.randomUUID();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(retryTx);
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(retryTx);
 
         SubscriptionOrder result = service.settle(orderId, actorId, "REGISTRY_ADMIN");
 
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLEMENT_PENDING);
         assertThat(result.getSettlementTxId()).isEqualTo(retryTx);
         assertThat(result.getSettlementFailureReason()).isNull();
-        verify(tokenAdminPort, org.mockito.Mockito.times(1)).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, org.mockito.Mockito.times(1)).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -883,7 +899,7 @@ class SubscriptionOrderServiceTest {
         UUID orderId = UUID.randomUUID();
         SubscriptionOrder order = paidOrder(orderId);
         AssetDeployment dep = deployedErc20();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), any(), any(), any()))
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("signer unavailable"));
 
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
@@ -901,7 +917,7 @@ class SubscriptionOrderServiceTest {
         AssetDeployment dep = deployedErc20();
         // Behaves like DurableEvmTransactionGateway: the signed bytes are persisted with the caller's transaction,
         // the broadcast happens only in afterCommit.
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), any(), any(), any())).thenAnswer(inv -> {
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), any(), any(), any())).thenAnswer(inv -> {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override public void afterCommit() { broadcasts.add("mint"); }
@@ -949,7 +965,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(de.makibytes.registerwerk.shared.ComplianceGateException.class)
                 .hasMessageContaining("maximum of 1000").hasMessageContaining("300 more in flight");
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
     }
 

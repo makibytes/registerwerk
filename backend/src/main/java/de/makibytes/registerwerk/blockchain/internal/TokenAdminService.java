@@ -578,14 +578,37 @@ public class TokenAdminService implements TokenAdminPort {
             return mintOnSolana(dep, toAddress, amount, actorId, actorRole);
         }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
-        RegisterFreeze.requireOpen(asset.status(), asset.id(), "mint");
-        requireNotBlocked(toAddress);
-        destinationGate.require(dep.getAssetId(), toAddress, "mint");
+        requireMintable(dep, asset, toAddress);
         Function fn = new Function("mint",
                 Arrays.asList(new Address(toAddress), new Uint256(amount)),
                 Collections.emptyList());
         return submitAdmin(dep, asset, fn, "mint", Map.of("toAddress", toAddress, "amount", amount.toString()),
                 actorId, actorRole);
+    }
+
+    @Override
+    public UUID mintToSubscriber(UUID deploymentId, String toAddress, BigInteger amount, UUID actorId,
+                                 String actorRole) {
+        log.info("Subscription MINT to={} amount={} on deployment={}", toAddress, amount, deploymentId);
+        AssetDeployment dep = requireDeployment(deploymentId);
+        AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
+        if (asset.tokenStandard() != TokenStandard.ERC20) {
+            throw new IllegalArgumentException(
+                    "mintAndWhitelist exists on ERC-20 tokens only, not " + asset.tokenStandard());
+        }
+        requireMintable(dep, asset, toAddress);
+        Function fn = new Function("mintAndWhitelist",
+                Arrays.asList(new Address(toAddress), new Uint256(amount)),
+                Collections.emptyList());
+        return submitAdmin(dep, asset, fn, "mintAndWhitelist",
+                Map.of("toAddress", toAddress, "amount", amount.toString()), actorId, actorRole);
+    }
+
+    /** The gates every mint passes: open register, no holder block, an eligible register holder as destination. */
+    private void requireMintable(AssetDeployment dep, AssetLookupPort.AssetInfo asset, String toAddress) {
+        RegisterFreeze.requireOpen(asset.status(), asset.id(), "mint");
+        requireNotBlocked(toAddress);
+        destinationGate.require(dep.getAssetId(), toAddress, "mint");
     }
 
     /** {@link SolanaTokenAdminService#mintToHolder} runs the register-freeze and Sperrvermerk gates. */

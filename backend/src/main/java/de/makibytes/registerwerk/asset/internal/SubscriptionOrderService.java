@@ -391,6 +391,10 @@ public class SubscriptionOrderService {
      * finality, KYC, sanctions screening, Sperrvermerk, target market, holding cap) and then issues the
      * units. Everything is checked before anything is written.
      *
+     * <p>An ERC-20 admits only whitelisted wallets, and a first-time subscriber is not on the list: the mint is one
+     * {@code mintAndWhitelist} transaction. Because that grants transfer rights, settlement needs a second approver.
+     * (An ERC-3643 subscriber must already be in the token's identity registry.)
+     *
      * <p>Wave 0b C7: on an asset with a confirmed deployment the mint is only SUBMITTED here - through the durable
      * outbox, which persists the signed transaction in this database transaction and broadcasts only AFTER it
      * commits, so a failed commit can never leave a mint on the chain (and a retry never double-mints). The order
@@ -461,8 +465,8 @@ public class SubscriptionOrderService {
             UUID actor = actorId != null ? actorId : SYSTEM_ACTOR;
             txId = asset.getTokenStandard() == TokenStandard.ERC3643
                     ? erc3643MintPort.mint(deployment.getId(), order.getWalletAddress(), allocated, actor, actorRole)
-                    : tokenAdminPort.mint(deployment.getId(), order.getWalletAddress(), allocated.toBigIntegerExact(),
-                            actor, actorRole);
+                    : tokenAdminPort.mintToSubscriber(deployment.getId(), order.getWalletAddress(),
+                            allocated.toBigIntegerExact(), actor, actorRole);
         } else {
             boolean consumer = investor.getClientCategory() == ClientCategory.RETAIL;
             holderId = holderService.creditPosition(asset.getId(), investorId, order.getWalletAddress(), allocated,
