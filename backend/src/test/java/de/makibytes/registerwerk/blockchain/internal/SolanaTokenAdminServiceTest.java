@@ -32,6 +32,11 @@ import org.p2p.solanaj.core.TransactionInstruction;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicReference;
+import java.nio.charset.StandardCharsets;
+import java.net.InetSocketAddress;
+import java.net.InetAddress;
+import com.sun.net.httpserver.HttpServer;
 import java.nio.ByteOrder;
 import java.util.HexFormat;
 import java.util.List;
@@ -219,6 +224,38 @@ class SolanaTokenAdminServiceTest {
         assertThatThrownBy(() -> service.mintToHolder(deploymentId, new Account().getPublicKey().toBase58(),
                 BigInteger.ONE)).isInstanceOf(RegisterUnitsException.class);
         verifyNoInteractions(submissions);
+    }
+
+    @Test
+    @DisplayName("an account read goes through the real client: commitment confirmed, base64")
+    void accountReadsWorkWithTheRealClient() throws Exception {
+        givenDeployment(TokenStandard.SPL_2022_BOND, "ISSUED");
+        givenCluster(Map.of());
+        AtomicReference<String> sent = new AtomicReference<>();
+        HttpServer rpc = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        rpc.createContext("/", exchange -> {
+            sent.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] answer = "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"context\":{\"slot\":1},\"value\":null}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, answer.length);
+            exchange.getResponseBody().write(answer);
+            exchange.close();
+        });
+        rpc.start();
+        try {
+            // A mocked RpcApi accepts any parameter map; solanaj itself casts "commitment" to its enum.
+            when(clients.getSolanaClientByIdentifier("SOLANA_DEVNET"))
+                    .thenReturn(new RpcClient("http://127.0.0.1:" + rpc.getAddress().getPort()));
+            String account = new Account().getPublicKey().toBase58();
+
+            assertThatThrownBy(() -> service.describeTokenAccount(deploymentId, account))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no Solana account");
+            assertThat(sent.get()).contains("getAccountInfo", "\"commitment\":\"confirmed\"",
+                    "\"encoding\":\"base64\"");
+        } finally {
+            rpc.stop(0);
+        }
     }
 
     /** A cluster that holds exactly the given accounts; the submission runs in place. */

@@ -23,6 +23,7 @@ import org.p2p.solanaj.core.Account;
 import org.p2p.solanaj.core.PublicKey;
 import org.p2p.solanaj.core.Transaction;
 import org.p2p.solanaj.core.TransactionInstruction;
+import org.p2p.solanaj.rpc.types.config.Commitment;
 import org.p2p.solanaj.rpc.RpcClient;
 import org.p2p.solanaj.rpc.RpcException;
 import org.p2p.solanaj.rpc.types.AccountInfo;
@@ -354,8 +355,9 @@ public class SolanaTokenAdminService {
 
     private static AccountInfo accountInfo(Session session, String address) {
         try {
+            // solanaj casts "commitment" to its Commitment enum; a plain string throws ClassCastException.
             return session.client().getApi().getAccountInfo(key(address),
-                    Map.of("commitment", "confirmed", "encoding", "base64"));
+                    Map.of("commitment", Commitment.CONFIRMED, "encoding", "base64"));
         } catch (RpcException e) {
             throw new IllegalStateException("Could not read Solana account " + address + ": " + e.getMessage(), e);
         }
