@@ -214,7 +214,7 @@ services:
     build:
       context: ./contracts
       dockerfile: Dockerfile.demo
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     image: registerwerk-contracts-demo:local
     logging: *default-logging
     command:
@@ -450,7 +450,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     logging: *default-logging
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/registerwerk
@@ -702,7 +702,7 @@ services:
     build:
       context: ./zama-relayer
       dockerfile: Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     logging: *default-logging
     environment:
       ZAMA_CONFIG_PRESET: ${ZAMA_CONFIG_PRESET:-sepolia}
@@ -751,7 +751,7 @@ services:
     build:
       context: .
       dockerfile: frontend-operator/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BUILD_CONFIG: ${FRONTEND_BUILD_ENV:-production}
     logging: *default-logging
@@ -780,7 +780,7 @@ services:
     build:
       context: .
       dockerfile: frontend-customer/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BUILD_CONFIG: ${FRONTEND_BUILD_ENV:-production}
     logging: *default-logging
@@ -931,7 +931,7 @@ services:
     build:
       context: .
       dockerfile: docs/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BACKEND_URL: ${BACKEND_URL:-http://localhost:48080}
         DOCS_SITE_URL: ${DOCS_SITE_URL:-http://localhost:48003/}
