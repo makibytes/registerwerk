@@ -36,7 +36,7 @@ remappings = [
     "encrypted-types/=node_modules/encrypted-types/",
     # eth-infinitism/account-abstraction v0.9.0 (GPL-3.0 / MIT): a pinned submodule used ONLY by
     # test/ecosystem/EwpgPaymaster.t.sol to instantiate the real EntryPoint; nothing in src/ or script/
-    # imports it, so it is never deployed or shipped with the repo's own (proprietary) sources. The
+    # imports it, so it is never deployed or shipped with the repo's own MIT sources. The
     # paymaster, the deploy script and the customer portal target the canonical EntryPoint v0.9
     # singleton, and the test must exercise the code that runs there.
     "@account-abstraction/contracts/=lib/account-abstraction/contracts/"

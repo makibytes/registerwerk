@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
   "schemaVersion": 1,
-  "registryRevision": 16,
+  "registryRevision": 17,
   "generatedAt": "2026-10-08",
   "historyPath": "docs/claims/registry.history.json",
   "suppressionsPath": "docs/claims/suppressions.json",
@@ -90,7 +90,7 @@
       "statement": "The EVM subgraph gate validates configured ABI handler signatures and compiles every mapping; it does not prove deployed bytecode identity, chain finality, replay correctness, or legal effect.",
       "path": "docs/claims/README.md",
       "textSha256": "11aa4589b9d1f86d75771c1c6a7efa5ec085f5d6aee9c18c2b6f3fd0530c5fd6",
-      "recordSha256": "1afa55a4213ac27f5bec2476171150753336ae75c32f06bea27805831140a59d",
+      "recordSha256": "822806dc8d01c1c8d479a13b78d2a7de8540d00ab6588d60f92a1e7c22230731",
       "category": "OPERATIONS",
       "status": "SELF_ASSESSED_UNREVIEWED",
       "scope": "Static EVM subgraph manifest, ABI, renderer, code generation, and mapping build gate.",
@@ -114,7 +114,7 @@
         {
           "type": "REPOSITORY",
           "reference": "indexer/evm/subgraph/package.json",
-          "sha256": "a3db591a73adda4af35e7125e8d63ca9c707fc08bc586e263bc66c8e8a3391dc"
+          "sha256": "8610fc9c9ee5634f80bd86575200d3e34a845752e5a085cbc1068541da0efc71"
         }
       ],
       "limitations": [

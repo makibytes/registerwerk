@@ -2,6 +2,7 @@
 name = "registerwerk_cairo"
 version = "0.1.0"
 edition = "2024_07"
+license = "MIT"
 
 # Cairo compiler target: Sierra output for Starknet deployment
 [[target.starknet-contract]]

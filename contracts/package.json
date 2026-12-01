@@ -1,5 +1,6 @@
 {
   "name": "registerwerk-contracts",
+  "license": "MIT",
   "private": true,
   "description": "Solidity dependencies that are only published on npm (the Zama fhEVM sources are not on a public git remote). Everything else is a pinned git submodule under lib/.",
   "dependencies": {
