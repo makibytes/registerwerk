@@ -517,11 +517,11 @@ frontendOperator:
     limits:
       cpu: 250m
       memory: 128Mi
-  # nginx:1.30.6-alpine's master process binds :80 (a privileged port, <1024) before ever reading
+  # nginx:1.30.7-alpine's master process binds :80 (a privileged port, <1024) before ever reading
   # the `user` directive that drops worker processes to non-root — without NET_BIND_SERVICE, a
   # non-root runAsUser here makes that bind(2) fail with EACCES and the pod crash-loops before
   # serving a single request. 101 is the nginx image's own built-in "nginx" uid/gid (`id nginx`
-  # inside nginx:1.30.6-alpine), used instead of an arbitrary uid so ownership of files already
+  # inside nginx:1.30.7-alpine), used instead of an arbitrary uid so ownership of files already
   # baked into the image (/usr/share/nginx/html) lines up without also having to chown at build time.
   podSecurityContext:
     runAsNonRoot: true
@@ -601,7 +601,7 @@ frontendCustomer:
       cpu: 250m
       memory: 128Mi
   # See frontendOperator.podSecurityContext/securityContext above for the full rationale — the
-  # customer frontend image is built from the identical nginx:1.30.6-alpine base with the same
+  # customer frontend image is built from the identical nginx:1.30.7-alpine base with the same
   # `worker_processes 2` patch, so the same NET_BIND_SERVICE / uid 101 / read-only-root reasoning
   # applies unchanged.
   podSecurityContext:
