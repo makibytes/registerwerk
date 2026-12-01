@@ -33,6 +33,14 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Reinstatement of customers | Reinstating a closed or dissolved customer has no Sperrvermerk check at completion (the party gates enforce blocks on each transaction), and a reinstated merge source keeps its merge record |
 | Held entitlements | A coupon or redemption entitlement held back for a blocked holder has no automated "pay later" path; an operator resolves it outside the system |
 | Operator UI gaps | The replacement of a legacy ERC-3643 compliance module is API only; there is no read view of per-deployment freeze status ("confirmed on N of M deployments") |
+| Indexing without Graph Node or Chaincache | The [RPC fallback indexer](../operator/indexers/evm-rpc.md) covers confirmed ERC-20 and ERC-3643 deployments with a recorded creation block only. Other EVM tokens on such a chain, including the demo's pre-seeded assets, stay "not indexed" and their register sync stays blocked |
+| Units and amounts | The register counts whole units, but a holder's unit count is shown next to the currency as the "nominal amount", and the issue size, which the issuance form calls "total nominal amount", is checked against allocated units. The screens agree only when one unit is one currency unit, as in the walkthrough |
+| Amount due without bond terms | Payment confirmation refuses an underpayment only when the asset has bond terms with a face value. Without them (the case for an issuance drafted in the wizard until terms are added) it accepts any positive amount and records it as the amount due |
+| Primary market in the customer portal | The portal has no screen on which an issuer allocates, confirms payment for or settles subscription orders, although the API allows an issuer to; the [walkthrough](../intro/walkthrough.md) does these steps in the operator portal. Investors enter the asset ID and their wallet address by hand |
+| Automated subscription settlement | Settlement mints automatically for ERC-20 and ERC-3643 only. ERC-3643 also needs each investor in the token's identity registry first, and no flow automates that |
+| Whitelisting outside settlement | The token-admin `/whitelist` and `/unwhitelist` routes (step-up and a second approver) have no portal screen; only settlement whitelists from a portal. The ERC-3525 route `/deployments/{depId}/holders/whitelist` (and unwhitelist) is limited to `REGISTRY_ADMIN` but asks for neither step-up nor a second approver and does not run the destination gate |
+| On-chain identity creation | The backend calls `deployIdentityProxy`, which the pinned ONCHAINID `IdFactory` does not have (it offers `createIdentity(wallet, salt)`), so creating an ONCHAINID from the backend fails |
+| Contract addresses on testnets | `application.yml` reads contract addresses under `<chain>-testnet` keys, but ERC-3643 deployment, ONCHAINID and the ecosystem services look them up by chain identifier (for example `ethereum-sepolia` or `polygon-amoy`), so addresses set through the environment are not found on testnets. The token factories use the former; the local demo registers its token factories under both |
 | Migration pod | Flyway runs inside the backend, so the backend pod also holds the schema owner's password. A separate migration job is not built |
 
 ### Where the product is looser than the backend
@@ -54,7 +62,8 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Reinstatement tests | The reinstatement tests (customer state machine and migration) were written together with the code, so there is no red run against the unchanged code; a re-injection check is still owed |
 | Immediate-path idempotency | Idempotency of the immediate EVM send path is not de-duplicated at the nonce level (a design change to the nonce hot path); the `Idempotency-Key` is honoured at the API and on the outbox row |
 | Audit signatures | Audit signatures do not yet carry a domain-separation prefix |
-| Block-time evidence | Record-date freshness uses on-chain block time for EVM (Graph Node) only; Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
+| Block-time evidence | Record-date freshness uses on-chain block time for EVM only (Graph Node or the [RPC fallback indexer](../operator/indexers/evm-rpc.md)); Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
+| RPC fallback indexer | Tested with a mocked JSON-RPC client and end to end on the demo's local Anvil chain, not against a public network or a rate-limiting RPC provider |
 | Browser verification | The headless-browser smoke checks are run as a separate release step against the built containers and are not part of this documentation |
 
 ### Operations

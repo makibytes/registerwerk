@@ -13,6 +13,9 @@ That change sounds small. It is not. Once the certificate is gone, every questio
 
 ---
 
+!!! tip "See it first"
+    [An issuance from start to finish](intro/walkthrough.md) follows one bond from the issuer's draft to two investors' positions, with video and screenshots.
+
 ## Pick your door
 
 <div class="grid cards" markdown>

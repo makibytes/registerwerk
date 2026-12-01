@@ -13,6 +13,9 @@ Parece un cambio pequeño. No lo es. Una vez desaparecido el título físico, to
 
 ---
 
+!!! tip "Véalo primero"
+    [Una emisión de principio a fin](intro/walkthrough.md) sigue un bono desde el borrador del emisor hasta las posiciones de dos inversores, con vídeo y capturas.
+
 ## Elija su puerta de entrada
 
 <div class="grid cards" markdown>
