@@ -752,11 +752,11 @@ public class AssetDeploymentService {
             EnumSet.of(TokenStandard.ERC4626, TokenStandard.ERC7540);
 
     private static final String TOKEN_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+            org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
     private static final String VAULT_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
+            org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
     private static final String REGISTERWERK_SUITE_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("EwpgSuiteDeployed(bytes32,address,address,address)");
+            org.web3j.crypto.Hash.sha3String("EwpgSuiteDeployed(bytes32,address,address,address)");
 
     private Optional<String> extractDeployedAddress(TransactionReceipt receipt, TokenStandard standard) {
         if (TOKEN_DEPLOYED_STANDARDS.contains(standard)) {

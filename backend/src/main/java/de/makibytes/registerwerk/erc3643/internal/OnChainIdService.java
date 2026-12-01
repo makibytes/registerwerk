@@ -41,10 +41,6 @@ public class OnChainIdService {
 
     private static final Logger log = LoggerFactory.getLogger(OnChainIdService.class);
 
-    /** keccak256("WalletLinked(address)") — IdFactory event emitted after deployIdentityProxy. */
-    private static final String IDENTITY_CREATED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("WalletLinked(address)");
-
     private final OnchainIdentityRepository identityRepository;
     private final OnchainClaimRepository claimRepository;
     private final ChainConfigRepository chainConfigRepository;

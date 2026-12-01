@@ -92,7 +92,7 @@ public class Erc3643DeploymentService {
      * {@code EwpgTREXFactory.EwpgSuiteDeployed} event used to extract contract addresses.
      */
     private static final String REGISTERWERK_SUITE_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String(
+            org.web3j.crypto.Hash.sha3String(
                     "EwpgSuiteDeployed(bytes32,address,address,address)");
 
     private final BlockchainClientRegistry clientRegistry;

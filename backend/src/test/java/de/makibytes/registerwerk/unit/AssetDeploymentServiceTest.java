@@ -751,7 +751,7 @@ class AssetDeploymentServiceTest {
         receipt.setStatus("0x1"); // success — but no top-level contractAddress, since `to` was the factory
         receipt.setBlockNumber("0x64"); // block 100
         receipt.setBlockHash("0xblock100");
-        String topicSig = "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+        String topicSig = "0x6dbd710b12fc5c591558b1a7efe731f603e284d205a1ebd725bf875fb74b93e0";
         String tokenAddress = "0x" + "ab".repeat(20); // 20-byte address, 40 hex chars
         String tokenAddressTopic = "0x" + "0".repeat(24) + tokenAddress.substring(2); // left-padded to 32 bytes
         Log log = new Log();
@@ -805,7 +805,7 @@ class AssetDeploymentServiceTest {
         String vaultAddress = "0x" + "cd".repeat(20);
         Log log = new Log();
         log.setTopics(Arrays.asList(
-                "0x" + org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)"),
+                "0x6ecb33fa2b84d1b3c0a4fad78bf5bcc3284bfa6a8e3fcdcb41318f27ef86548c",
                 "0x" + "1".repeat(64), "0x" + "0".repeat(64),
                 "0x" + "0".repeat(24) + vaultAddress.substring(2)));
         receipt.setLogs(List.of(log));
@@ -853,7 +853,7 @@ class AssetDeploymentServiceTest {
         String tokenAddress = "0x" + "ab".repeat(20);
         Log log = new Log();
         log.setTopics(Arrays.asList(
-                "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)"),
+                "0x6dbd710b12fc5c591558b1a7efe731f603e284d205a1ebd725bf875fb74b93e0",
                 "0x" + "1".repeat(64), "0x" + "0".repeat(64),
                 "0x" + "0".repeat(24) + tokenAddress.substring(2)));
         receipt.setLogs(List.of(log));
