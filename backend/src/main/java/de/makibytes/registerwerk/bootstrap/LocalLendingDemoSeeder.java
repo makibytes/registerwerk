@@ -56,6 +56,7 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
 
     private static final Logger log = LoggerFactory.getLogger(LocalLendingDemoSeeder.class);
     private static final String DEMO_CHAIN = "ETHEREUM_SEPOLIA";
+    private static final String DEMO_CHAIN_NETWORK_KEY = "ethereum-testnet";
     private static final Map<String, String> COMPANY_WALLETS = Map.of(
             "DEMO-NI-001", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
             "DEMO-RK-001", "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
@@ -239,10 +240,14 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
                 .orElseThrow(() -> new IllegalStateException("Demo chain is missing: " + DEMO_CHAIN));
     }
 
-    private void reconcileInfrastructure(Properties addresses) {
+    void reconcileInfrastructure(Properties addresses) {
         String key = DEMO_CHAIN.toLowerCase().replace('_', '-');
-        contractAddresses.getAssetTokenFactory().put(key, requireAddress(addresses, "ASSET_TOKEN_FACTORY"));
-        contractAddresses.getTrexFactory().put(key, requireAddress(addresses, "TREX_FACTORY"));
+        // The token factories under both keys: most lookups use the chain identifier, but the token deployment
+        // services build "<chain>-<network>". Without it, deploying a new token from the portals fails on the demo.
+        for (String factoryKey : List.of(key, DEMO_CHAIN_NETWORK_KEY)) {
+            contractAddresses.getAssetTokenFactory().put(factoryKey, requireAddress(addresses, "ASSET_TOKEN_FACTORY"));
+            contractAddresses.getTrexFactory().put(factoryKey, requireAddress(addresses, "TREX_FACTORY"));
+        }
         contractAddresses.getIdFactory().put(key, requireAddress(addresses, "ID_FACTORY"));
         contractAddresses.getOrgRegistry().put(key, requireAddress(addresses, "ORG_REGISTRY"));
         contractAddresses.getPermissionRegistry().put(key, requireAddress(addresses, "PERMISSION_REGISTRY"));
