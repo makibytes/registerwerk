@@ -123,3 +123,10 @@ cd backend && ./mvnw org.codehaus.mojo:license-maven-plugin:2.7.0:add-third-part
 # Cargo
 cd contracts/soroban && cargo metadata --format-version 1 --locked
 ```
+
+## 6. Contributor consent
+
+Before the project was licensed, one commit was written by a contributor other than the copyright holder
+(`c9d01c82`, 2026-07-09, an accessibility change in the portals). That contributor agreed to the relicensing of
+their work under the MIT licence on 2026-12-03. Contributions made after the licence was added follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
