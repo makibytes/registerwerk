@@ -747,14 +747,16 @@ class SubscriptionOrderServiceTest {
         verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
-    @Test
-    @DisplayName("settleOnDeployedAssetMintsNotInserts: a deployed ERC-20 gets a mapping row and a mint, no register credit; "
-            + "the order is SETTLEMENT_PENDING, never SETTLED, on submission (C7)")
-    void settleOnDeployedAssetMintsNotInserts() {
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = TokenStandard.class,
+            names = {"ERC20", "STARKNET_ERC20", "SOROBAN_RWA"})
+    @DisplayName("settleOnDeployedAssetMintsNotInserts: a deployed ERC-20 (and the Cairo and Soroban tokens) gets a "
+            + "mapping row and a mint, no register credit; the order is SETTLEMENT_PENDING, never SETTLED, on submission (C7)")
+    void settleOnDeployedAssetMintsNotInserts(TokenStandard standard) {
         UUID orderId = UUID.randomUUID();
         paidOrder(orderId);
         Asset asset = approvedAsset();
-        asset.setTokenStandard(TokenStandard.ERC20);
+        asset.setTokenStandard(standard);
         stubAsset(asset);
         investorWithKyc(KycStatus.APPROVED);
         AssetDeployment dep = new AssetDeployment();

@@ -38,8 +38,8 @@ immer, wenn beide abweichen, bleibt der Holder-Sync dieses Assets **blockiert** 
 !!! warning "Was er nicht abdeckt"
     Nur bestätigte **ERC-20- und ERC-3643**-Deployments mit erfasstem Erstellungsblock. ERC-721, ERC-1155, ERC-3525,
     Vault- und vertrauliche Token verwenden andere Ereignisse oder verbergen Beträge und bleiben auf einer solchen
-    Chain „nicht indiziert“. Das gilt auch für Deployments ohne Erstellungsblock, einschließlich der vorbefüllten
-    Demo-Assets.
+    Chain „nicht indiziert“. Das gilt auch für Deployments ohne Erstellungsblock; die Demo erfasst einen
+    für ihre vorbefüllten Token.
 
 !!! danger "Er vertraut dem RPC-Knoten"
     Der Indexer glaubt, was der Knoten antwortet, so wie ein Graph Node. Lässt ein Knoten Übertragungen weg, fällt das

@@ -38,8 +38,8 @@ deux diffèrent, la synchronisation des titulaires de cet actif reste **bloquée
 !!! warning "Ce qu'il ne couvre pas"
     Uniquement les déploiements **ERC-20 et ERC-3643** confirmés dont le bloc de création est enregistré. Les jetons
     ERC-721, ERC-1155, ERC-3525, de coffre et confidentiels utilisent d'autres événements ou masquent les montants et
-    restent « non indexés » sur une telle chaîne. Il en va de même des déploiements sans bloc de création, dont les
-    actifs préchargés de la démo.
+    restent « non indexés » sur une telle chaîne. Il en va de même des déploiements sans bloc de création ; la démo en
+    enregistre un pour ses jetons préchargés.
 
 !!! danger "Il fait confiance au nœud RPC"
     L'indexeur croit ce que répond le nœud, comme un Graph Node. Si un nœud omet des transferts, la comparaison avec

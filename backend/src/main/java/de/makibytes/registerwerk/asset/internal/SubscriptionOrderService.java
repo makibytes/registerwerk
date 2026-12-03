@@ -455,7 +455,7 @@ public class SubscriptionOrderService {
                 throw new IllegalArgumentException("Allocated amount " + allocated.toPlainString()
                         + " is not a whole number of units and cannot be minted");
             }
-            if (asset.getTokenStandard() != TokenStandard.ERC20 && asset.getTokenStandard() != TokenStandard.ERC3643) {
+            if (!hasAutomatedMint(asset.getTokenStandard())) {
                 throw new InvalidStateTransitionException("No automated mint is wired for token standard "
                         + asset.getTokenStandard() + " — the units must be issued by an operator on the deployment "
                         + "(the order stays PAYMENT_CONFIRMED)");
@@ -590,5 +590,14 @@ public class SubscriptionOrderService {
                     "Investor " + investorEntityId + " is outside this asset's MiFID target market "
                     + "(client category and/or knowledge/experience requirement not met).");
         }
+    }
+
+    /**
+     * The standards whose subscription mint the registry submits itself: the ERC-20 and ERC-3643 of the EVM chains, the
+     * Cairo ERC-20 on Starknet and the Soroban RWA token on Stellar (whitelist, then mint).
+     */
+    private static boolean hasAutomatedMint(TokenStandard standard) {
+        return standard == TokenStandard.ERC20 || standard == TokenStandard.ERC3643
+                || standard == TokenStandard.STARKNET_ERC20 || standard == TokenStandard.SOROBAN_RWA;
     }
 }

@@ -38,7 +38,7 @@ siempre que difieran, la sincronización de titulares de ese activo permanece **
 !!! warning "Qué no cubre"
     Solo despliegues **ERC-20 y ERC-3643** confirmados con bloque de creación registrado. Los tokens ERC-721, ERC-1155,
     ERC-3525, de bóveda y confidenciales usan otros eventos u ocultan los importes y quedan como «no indexados» en una
-    cadena así. También los despliegues sin bloque de creación, incluidos los activos precargados de la demo.
+    cadena así. También los despliegues sin bloque de creación; la demo registra uno para sus tokens precargados.
 
 !!! danger "Confía en el nodo RPC"
     El indexador cree lo que responde el nodo, como un Graph Node. Si un nodo omite transferencias, la comparación con

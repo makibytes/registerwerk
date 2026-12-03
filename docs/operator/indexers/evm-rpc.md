@@ -38,7 +38,7 @@ holder sync of that asset stays **blocked** and says why.
 !!! warning "What it does not cover"
     Only confirmed **ERC-20 and ERC-3643** deployments with a recorded creation block. ERC-721, ERC-1155,
     ERC-3525, vault and confidential tokens use other events or hide amounts, and stay "not indexed" on such a
-    chain. So do deployments without a creation block, including the demo's pre-seeded assets.
+    chain. So do deployments without a creation block; the demo records one for its pre-seeded tokens.
 
 !!! danger "It trusts the RPC node"
     The indexer believes what the node answers, as a Graph Node does. A node that omits transfers is caught by the

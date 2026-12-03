@@ -38,7 +38,7 @@ motivo.
 !!! warning "Cosa non copre"
     Solo deployment **ERC-20 ed ERC-3643** confermati con il blocco di creazione registrato. I token ERC-721, ERC-1155,
     ERC-3525, di vault e confidenziali usano altri eventi o nascondono gli importi e su una chain simile restano «non
-    indicizzati». Lo stesso vale per i deployment senza blocco di creazione, compresi gli asset precaricati della demo.
+    indicizzati». Lo stesso vale per i deployment senza blocco di creazione; la demo ne registra uno per i suoi token precaricati.
 
 !!! danger "Si fida del nodo RPC"
     L'indicizzatore crede a ciò che risponde il nodo, come un Graph Node. Se un nodo omette dei trasferimenti, il

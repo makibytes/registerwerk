@@ -218,6 +218,48 @@ class StellarQuickstartIT {
                         tuple(TokenTransfer.EventType.MINT, null, alice, 100),
                         tuple(TokenTransfer.EventType.TRANSFER, alice, bob, 40),
                         tuple(TokenTransfer.EventType.BURN, bob, null, 5));
+
+        registerAdminControls(soroban, token, allowlist, alice);
+    }
+
+    /**
+     * What TokenAdminService sends on Stellar: allowlist, a mint to an allowlisted holder, a Sperrvermerk freeze and
+     * its lifting, a forced transfer and the removal from the allowlist, signed by the registry account.
+     */
+    private static void registerAdminControls(SorobanTokenService soroban, String token, String allowlist,
+            String firstHolder) throws Exception {
+        UUID depId = UUID.randomUUID();
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setId(depId);
+        deployment.setChain(Chain.STELLAR);
+        deployment.setNetwork(Network.TESTNET);
+        deployment.setContractAddress(token);
+        AssetDeploymentRepository deployments = mock(AssetDeploymentRepository.class);
+        when(deployments.findById(depId)).thenReturn(Optional.of(deployment));
+        var admin = new de.makibytes.registerwerk.blockchain.internal.deploy.SorobanTokenAdminService(
+                deployments, soroban);
+
+        String carol = KeyPair.random().getAccountId();
+        assertThat(admin.whitelist(depId, carol).get(2, TimeUnit.MINUTES)).hasSize(64);
+        assertThat(Scv.fromBoolean(soroban.read(Network.TESTNET, allowlist, "is_allowed",
+                List.of(Scv.toAddress(carol))))).isTrue();
+        assertThat(admin.mint(depId, carol, BigInteger.valueOf(7)).get(2, TimeUnit.MINUTES)).hasSize(64);
+        assertThat(balance(soroban, token, carol)).isEqualTo(7);
+
+        admin.setAddressFrozen(depId, carol, true).get(2, TimeUnit.MINUTES);
+        assertThat(Scv.fromBoolean(soroban.read(Network.TESTNET, token, "is_frozen",
+                List.of(Scv.toAddress(carol))))).isTrue();
+        admin.setAddressFrozen(depId, carol, false).get(2, TimeUnit.MINUTES);
+        assertThat(Scv.fromBoolean(soroban.read(Network.TESTNET, token, "is_frozen",
+                List.of(Scv.toAddress(carol))))).isFalse();
+
+        admin.forcedTransfer(depId, carol, firstHolder, BigInteger.valueOf(3)).get(2, TimeUnit.MINUTES);
+        assertThat(balance(soroban, token, carol)).isEqualTo(4);
+        assertThat(balance(soroban, token, firstHolder)).isEqualTo(63);
+
+        admin.removeFromWhitelist(depId, carol).get(2, TimeUnit.MINUTES);
+        assertThat(Scv.fromBoolean(soroban.read(Network.TESTNET, allowlist, "is_allowed",
+                List.of(Scv.toAddress(carol))))).isFalse();
     }
 
     private static SCVal units(long amount) {

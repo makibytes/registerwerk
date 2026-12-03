@@ -133,12 +133,12 @@ Sie werden erneut involviert, wenn Investoren onboarding brauchen, und danach da
 
 ### Zeichnungsorders und Registereinträge
 
-Investoren zeichnen über das Portal. Sie (oder der Emittent) bearbeiten die Warteschlange auf dem Tab **Subscription orders** des Vermögenswerts:
+Investoren zeichnen über das Portal. Sie (oder der Emittent, auf der Karte **Subscription orders** des Vermögenswerts im Kundenportal, wo die Abwicklung in Ihrem Freigabe-Posteingang landet) bearbeiten die Warteschlange auf dem Tab **Subscription orders** des Vermögenswerts:
 
 1. **Zuteilen** – voll oder gekürzt. Emissionsvolumen und Höchstbestand des Investors (einschließlich seiner übrigen offenen Zuteilungen) werden unter einer Sperre geprüft, parallele Zuteilungen können also nicht überschießen.
 2. Warten, bis der Investor **annimmt**. Die Zuteilung trägt dann eine Zahlungsfrist (Standard 10 TARGET-Geschäftstage). Wird nicht rechtzeitig gezahlt, setzt ein geplanter Job sie auf **verfallen** und gibt die Kapazität frei.
-3. **Zahlung bestätigen**, sobald das Geld auf dem Konto ist ([Step-up](../../compliance/step-up-mfa.md)). Bei Anleihen ist der Zahlbetrag zugeteilte Stücke × Nennwert × Ausgabekurs: Unterzahlung wird abgelehnt, Überzahlung als *Erstattung fällig* erfasst – die Erstattung selbst ist eine manuelle Zahlung. Bei Vermögenswerten ohne Anleihebedingungen erfassen Sie den erhaltenen Betrag.
-4. **Abwickeln.** KYC, Sanktionsprüfung, Sperrvermerk, Registereinfrierung, Finalität, Zielmarkt und Bestandsgrenze werden erneut geprüft. Bei einem deployten ERC-20- oder ERC-3643-Vermögenswert werden die Stücke gemintet und der Holder-Sync schreibt sie ins Register, sobald die Übertragung indiziert ist; bei anderen deployten Standards bleibt die Order auf *bezahlt*, bis Sie die Stücke von Hand ausgeben. Ohne Deployment wird das Register direkt belastet.
+3. **Zahlung bestätigen**, sobald das Geld auf dem Konto ist ([Step-up](../../compliance/step-up-mfa.md)). Der Zahlbetrag ist zugeteilte Stücke × Wert einer Einheit (Nennwert der Anleihe, sonst Stückelung des Vermögenswerts) × Ausgabekurs: Unterzahlung wird abgelehnt, Überzahlung als *Erstattung fällig* erfasst – die Erstattung selbst ist eine manuelle Zahlung.
+4. **Abwickeln.** KYC, Sanktionsprüfung, Sperrvermerk, Registereinfrierung, Finalität, Zielmarkt und Bestandsgrenze werden erneut geprüft. Bei einem deployten ERC-20- oder ERC-3643-Vermögenswert, dem Cairo-ERC-20 auf Starknet oder dem Soroban-Token auf Stellar werden die Stücke gemintet und der Holder-Sync schreibt sie ins Register, sobald die Übertragung indiziert ist; bei anderen deployten Standards bleibt die Order auf *bezahlt*, bis Sie die Stücke von Hand ausgeben. Ohne Deployment wird das Register direkt belastet.
 5. **Freigeben** gibt eine Zuteilung mit Begründung zurück; bei einer bezahlten Order wird die Zahlung als Erstattung fällig markiert.
 
 !!! note "Parteiprüfungen, Abwicklungs-Wallet und Term Sheet (Phase 6)"

@@ -40,10 +40,13 @@ jetons, émission, un transfert, finalité et indexation. Il s'exécute en CI (e
 `STARKNET_DEVNET_IT=true`) dans des conteneurs jetables ; il n'a pas été exécuté contre Sepolia ni le
 mainnet.
 
-!!! note "Pas encore d'émission ni de corrections Starknet depuis le backend"
-    L'ERC-20 Cairo dispose de points d'entrée de liste blanche, d'émission, de gel et d'opérations
-    forcées, mais le backend n'a aucune opération qui les appelle. Un Sperrvermerk au titre du §16 n'est
-    pas propagé à Starknet : appliquez-le sur la chaîne avec des outils externes et vérifiez-le.
+!!! note "Opérations Starknet depuis le backend"
+    Pour l'ERC-20 Cairo, le backend ajoute et retire des titulaires de la liste blanche, émet (une souscription
+    se règle par une liste blanche puis une émission), gèle et dégèle une adresse et force un transfert, signé avec
+    le compte du registre. Un Sperrvermerk au titre du §16 atteint l'ERC-20 et l'ERC-3525 Cairo sous forme de gel ;
+    il est confirmé lorsque son bloc est final sur L1, ce qui peut prendre des heures. La destruction, la pause et
+    le plafond d'offre ne sont pas raccordés : appliquez-les sur la chaîne avec des outils externes et vérifiez le
+    résultat.
 
 ### Contrats { #contracts }
 
@@ -163,7 +166,9 @@ ajoute des titulaires à l'allowlist, émet, transfère de force, détruit et in
 local avec `STELLAR_QUICKSTART_IT=true`) dans des conteneurs jetables ; il n'a pas été exécuté contre le
 testnet public ni le mainnet.
 
-!!! note "Pas encore d'émission ni de corrections Stellar depuis le backend"
-    Le backend déploie le jeton, mais n'a aucune opération qui ajoute des titulaires à l'allowlist, émette,
-    gèle ou corrige. Un Sperrvermerk au titre du §16 n'est pas propagé à Stellar : appliquez-le sur la
-    chaîne avec des outils externes et vérifiez-le.
+!!! note "Opérations Stellar depuis le backend"
+    Pour le jeton RWA Soroban, le backend ajoute et retire des titulaires de l'allowlist, émet, gèle et dégèle
+    une adresse et force un transfert, signé avec le compte du registre, qui doit être le gestionnaire du jeton.
+    Un Sperrvermerk au titre du §16 atteint le jeton sous la forme de `set_address_frozen`. La destruction, la
+    pause et les changements de conformité ne sont pas raccordés : appliquez-les sur la chaîne avec des outils
+    externes et vérifiez le résultat.
