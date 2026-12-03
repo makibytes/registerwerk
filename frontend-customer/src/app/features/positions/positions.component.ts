@@ -17,7 +17,8 @@ import { RegisterDocumentService } from '../../core/api/register-document.servic
 import { FormsModule } from '@angular/forms';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { CurrencyTotal, IndicativeMark, indicativeMark, nominalTotalsByCurrency } from '../../core/lending/portfolio.util';
+import { CurrencyTotal, IndicativeMark, indicativeMark } from '../../core/lending/portfolio.util';
+import { holdingNominal, nominalTotals } from '../../core/units.util';
 import { Chain, LendingMarket, RegisterDocumentMeta, SellableHolding } from '../../core/models';
 import { ChainLendingCapability, lendingCapabilityFor } from '../../core/lending/chain-capabilities';
 import { PlatformCapabilitiesService } from '../../core/feature/platform-capabilities';
@@ -28,8 +29,11 @@ interface PositionRow {
   assetName: string;
   isin: string | null;
   tokenStandard: string | null;
+  /** Units held. */
   nominalAmount: number;
   currency: string | null;
+  /** Value of one unit, null when the asset has none. */
+  denomination: number | null;
   whitelisted: boolean;
   chain: Chain | null;
   sellable: boolean;
@@ -99,10 +103,10 @@ interface PositionRow {
               <div class="summary-value">0</div>
             }
             <div class="summary-label">
-              Nominal total@if (partialHoldings) { (partial) }
+              Nominal total@if (partialHoldings) { (partial) }@if (unpricedHoldings > 0) { · {{ unpricedHoldings }} without a unit value }
               <mat-icon
                 class="info-icon"
-                matTooltip="Sum of the nominal amounts of your holdings, per currency; currencies are never added together. Market prices are shown per holding as an indicative mark and are not part of this total.">
+                matTooltip="Units held times the value of one unit (the denomination), per currency; currencies are never added together. Holdings whose unit has no value are not included. Market prices are shown per holding as an indicative mark and are not part of this total.">
                 info_outline
               </mat-icon>
             </div>
@@ -257,6 +261,7 @@ export class PositionsComponent implements OnInit {
   nominalTotals: CurrencyTotal[] = [];
   /** The page cap was hit: rows/totals cover only part of the holdings. */
   partialHoldings = false;
+  unpricedHoldings = 0;
   serverTotal = 0;
   pledgeableCount = 0;
   partialDataWarning = false;
@@ -273,10 +278,14 @@ export class PositionsComponent implements OnInit {
     { key: 'assetName', header: 'Asset', cell: (r: PositionRow) => r.assetName },
     { key: 'isin', header: 'ISIN', cell: (r: PositionRow) => r.isin, type: 'mono' },
     { key: 'tokenStandard', header: 'Standard', cell: (r: PositionRow) => r.tokenStandard },
+    { key: 'nominalAmount', header: 'Units', cell: (r: PositionRow) => String(r.nominalAmount), type: 'number' },
     {
-      key: 'nominalAmount',
+      key: 'nominal',
       header: 'Nominal',
-      cell: (r: PositionRow) => r.currency ? `${r.nominalAmount} ${r.currency}` : String(r.nominalAmount),
+      cell: (r: PositionRow) => {
+        const value = holdingNominal(r);
+        return value === null ? '—' : `${value} ${r.currency}`;
+      },
       type: 'number',
     },
     {
@@ -335,6 +344,7 @@ export class PositionsComponent implements OnInit {
             tokenStandard: inv.tokenStandard,
             nominalAmount: inv.nominalAmount,
             currency: inv.currency,
+            denomination: inv.denomination,
             whitelisted: inv.whitelisted,
             chain: inv.chain,
             sellable: sellableHolderIds.has(inv.id),
@@ -346,7 +356,9 @@ export class PositionsComponent implements OnInit {
         });
 
         this.pledgeableCount = this.rows.filter((r) => r.market).length;
-        this.nominalTotals = nominalTotalsByCurrency(this.rows);
+        const totals = nominalTotals(this.rows);
+        this.nominalTotals = totals.totals;
+        this.unpricedHoldings = totals.unpriced;
         this.state = 'ready';
         this.cdr.markForCheck();
         this.priceMatchedRows();

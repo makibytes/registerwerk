@@ -101,6 +101,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
   ],
 
   styles: [`
+    .unit-note { color: var(--rw-text-secondary); }
     .back-row { margin-bottom: 12px; }
     .freeze-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; font-size: 13px;
       background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
@@ -330,11 +331,14 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 <div class="field-value">{{ asset.currency ?? '—' }}</div>
               </div>
               <div class="field-item">
-                <div class="field-label">Issue Size</div>
-                <div class="field-value">{{ asset.issueSize != null ? (asset.issueSize | number) : '—' }}</div>
+                <div class="field-label">Issue Size{{ asset.currency ? ' (' + asset.currency + ')' : '' }}</div>
+                <div class="field-value">
+                  {{ asset.issueSize != null ? (asset.issueSize | number) : '—' }}
+                  @if (issueSizeUnits !== null) { <span class="unit-note"> · {{ issueSizeUnits | number }} units</span> }
+                </div>
               </div>
               <div class="field-item">
-                <div class="field-label">Denomination</div>
+                <div class="field-label">Denomination (value of one unit)</div>
                 <div class="field-value">{{ asset.denomination != null ? (asset.denomination | number) : '—' }}</div>
               </div>
               <div class="field-item">
@@ -1310,6 +1314,13 @@ export class AssetDetailComponent implements OnInit {
   holdersLoading = false;
 
   asset: Asset | null = null;
+
+  /** The issue size is money; this is how many whole units it makes (null without a unit value). */
+  get issueSizeUnits(): number | null {
+    const a = this.asset;
+    if (!a || a.issueSize == null || !a.denomination || a.denomination <= 0) return null;
+    return Math.round((a.issueSize / a.denomination) * 1e6) / 1e6;
+  }
   deployments: AssetDeployment[] = [];
   holders: AssetHolder[] = [];
   /** Page cap hit: the list is partial and percentages are not register shares. */

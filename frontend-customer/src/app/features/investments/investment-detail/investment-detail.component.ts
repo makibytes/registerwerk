@@ -1,3 +1,4 @@
+import { nominalValue } from '../../../core/units.util';
 import { ChangeDetectorRef, Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
 import { bondStatusLabel, corporateActionProgress, couponNote, couponWindow } from '../../../core/utils/lifecycle.labels';
 import { CommonModule } from '@angular/common';
@@ -119,9 +120,15 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
 
             <div class="detail-grid">
               <div class="detail-item">
-                <span class="detail-label">Nominal Amount</span>
-                <span class="detail-value large">{{ record.nominalAmount | number:'1.0-2' }} {{ record.currency ?? '' }}</span>
+                <span class="detail-label">Units held</span>
+                <span class="detail-value large">{{ record.nominalAmount | number:'1.0-2' }}</span>
               </div>
+              @if (nominal !== null) {
+                <div class="detail-item">
+                  <span class="detail-label">Nominal value</span>
+                  <span class="detail-value large">{{ nominal | number:'1.0-2' }} {{ record.currency }}</span>
+                </div>
+              }
               <div class="detail-item">
                 <span class="detail-label">Wallet Address</span>
                 <app-address [address]="record.walletAddress" />
@@ -827,6 +834,12 @@ export class InvestmentDetailComponent implements OnInit {
   }
 
   record: InvestmentRecord | null = null;
+
+  /** Units x denomination in the asset's currency; null when the unit has no value. */
+  get nominal(): number | null {
+    const r = this.record;
+    return r && r.currency ? nominalValue(r.nominalAmount, r.denomination) : null;
+  }
   loading = true;
   deploymentsSection: AsyncSection<AssetDeployment[]> = createAsyncSection<AssetDeployment[]>([]);
   identitySection: AsyncSection<IdentityRegistryEntry | null> = createAsyncSection<IdentityRegistryEntry | null>(null);

@@ -51,8 +51,8 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
           <div class="so-row header">
             <span>Investor</span>
             <span>Wallet</span>
-            <span>Requested</span>
-            <span>Allocated</span>
+            <span>Requested (units)</span>
+            <span>Allocated (units)</span>
             <span>Due / refund</span>
             <span>Status</span>
             <span></span>
@@ -133,11 +133,12 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
       <mat-dialog-content style="display:flex;flex-direction:column;gap:12px;padding-top:8px;min-width:400px">
         @if (decisionMode === 'allocate') {
           <p class="dimmed small" style="margin:0">
-            Requested: {{ activeOrder?.requestedAmount | number:'1.0-2' }}. Allocation may be scaled
-            down (partial allotment) but cannot exceed the requested amount or the asset's issue size.
+            Requested: {{ activeOrder?.requestedAmount | number:'1.0-2' }} units. Allocation may be scaled
+            down (partial allotment) but cannot exceed the requested units or the asset's issue size
+            (units × the value of one unit). The amount due is units × that value × the issue price.
           </p>
           <mat-form-field appearance="outline">
-            <mat-label>Allocated amount</mat-label>
+            <mat-label>Allocated units</mat-label>
             <input matInput type="number" min="0" [(ngModel)]="allocatedAmount">
           </mat-form-field>
         } @else if (decisionMode === 'payment') {

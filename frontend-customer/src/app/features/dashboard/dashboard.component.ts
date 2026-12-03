@@ -1,3 +1,4 @@
+import { nominalTotals } from '../../core/units.util';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -181,9 +182,10 @@ import { StatusBadgeComponent, DonutChartComponent, DonutSlice, BarChartComponen
               </mat-card>
               <mat-card class="stat-card">
                 <mat-card-content>
-                  <div class="stat-value">{{ totalNominal | number:'1.0-0' }}</div>
+                  <div class="stat-value">{{ totalUnits | number:'1.0-0' }}</div>
                   <div class="stat-label">
-                    Total Nominal{{ totalNominalCurrency ? ' (' + totalNominalCurrency + ')' : '' }}
+                    Units held
+                    @if (nominalSummary) { · Nominal {{ nominalSummary }} }
                   </div>
                 </mat-card-content>
               </mat-card>
@@ -237,7 +239,7 @@ import { StatusBadgeComponent, DonutChartComponent, DonutSlice, BarChartComponen
                         <span class="asset-name">{{ h.assetName ?? h.assetId }}</span>
                         <span class="wallet-addr">{{ h.walletAddress | slice:0:16 }}…</span>
                       </div>
-                      <span class="nominal-amount">{{ h.nominalAmount | number:'1.0-0' }} {{ h.currency ?? '' }}</span>
+                      <span class="nominal-amount">{{ h.nominalAmount | number:'1.0-0' }} units</span>
                       <app-status-badge [status]="h.whitelisted ? 'WHITELISTED' : 'NOT_WHITELISTED'"></app-status-badge>
                       <a mat-icon-button [routerLink]="['/investments', h.id]">
                         <mat-icon>arrow_forward</mat-icon>
@@ -394,9 +396,9 @@ export class DashboardComponent implements OnInit {
   // Investor stats
   totalHoldings = 0;
   whitelistedCount = 0;
-  totalNominal = 0;
-  /** Null when holdings span more than one currency (or none is set) — the total is unitless then. */
-  totalNominalCurrency: string | null = null;
+  totalUnits = 0;
+  /** Nominal value per currency, e.g. "EUR 6,000,000"; empty when no held asset has a unit value. */
+  nominalSummary = '';
   recentHoldings: InvestmentRecord[] = [];
   recentHoldingsSourceCount = 0;
   portfolioSampled = false;
@@ -484,10 +486,9 @@ export class DashboardComponent implements OnInit {
         this.recentHoldingsSourceCount = holdings.length;
         this.portfolioSampled = investments.totalElements > holdings.length;
         this.whitelistedCount = holdings.filter(h => h.whitelisted).length;
-        this.totalNominal     = holdings.reduce((sum, h) => sum + h.nominalAmount, 0);
-        this.totalNominalCurrency = holdings.length > 0 && holdings.every(h => h.currency === holdings[0].currency)
-          ? holdings[0].currency
-          : null;
+        this.totalUnits       = holdings.reduce((sum, h) => sum + h.nominalAmount, 0);
+        this.nominalSummary   = nominalTotals(holdings).totals
+          .map(t => `${t.currency} ${t.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}`).join(' · ');
         this.recentHoldings   = holdings.slice(0, 5);
 
         // Build portfolio donut chart (by token standard)

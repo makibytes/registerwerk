@@ -55,9 +55,9 @@ interface DialogData {
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Nominal Amount</mat-label>
+        <mat-label>Units</mat-label>
         <input matInput type="number" [(ngModel)]="nominalAmount" min="1" />
-        <mat-hint>Face value in the instrument's currency</mat-hint>
+        <mat-hint>Whole units of the instrument (one unit = its denomination)</mat-hint>
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="full-width">

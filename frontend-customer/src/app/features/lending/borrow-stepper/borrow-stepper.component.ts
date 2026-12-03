@@ -111,7 +111,7 @@ import { collateralPauseMessage } from '../../../core/utils/market-pause.util';
                 <div class="step-body">
                   <h3>{{ investment?.assetName ?? investment?.assetNumber }}</h3>
                   <div class="detail-grid">
-                    <div><span class="label">Nominal held</span><span class="value">{{ investment?.nominalAmount }}</span></div>
+                    <div><span class="label">Units held</span><span class="value">{{ investment?.nominalAmount }}</span></div>
                     <div><span class="label">Maximum origination LTV</span><span class="value">{{ ((market.maxLtvBps ?? 0) / 100).toFixed(1) }}%</span></div>
                     <div><span class="label">Liquidation threshold</span><span class="value">{{ (market.lltvBps / 100).toFixed(1) }}%</span></div>
                     <div><span class="label">Liquidation bonus</span><span class="value">{{ (market.liquidationBonusBps / 100).toFixed(1) }}%</span></div>
