@@ -51,29 +51,29 @@ class EcosystemTxGateway {
 
     String submitToOrgRegistry(UUID chainConfigId, Function fn, Map<String, Object> params) {
         ChainConfig chain = requireChain(chainConfigId);
-        return submit(chain, contractAddressConfig.requireOrgRegistry(chain.getIdentifier()), fn, params);
+        return submit(chain, contractAddressConfig.requireOrgRegistry(chain), fn, params);
     }
 
     String submitToPermissionRegistry(UUID chainConfigId, Function fn, Map<String, Object> params) {
         ChainConfig chain = requireChain(chainConfigId);
-        return submit(chain, contractAddressConfig.requirePermissionRegistry(chain.getIdentifier()), fn, params);
+        return submit(chain, contractAddressConfig.requirePermissionRegistry(chain), fn, params);
     }
 
     String submitToEcosystemTir(UUID chainConfigId, Function fn, Map<String, Object> params) {
         ChainConfig chain = requireChain(chainConfigId);
-        return submit(chain, contractAddressConfig.requireEcosystemTir(chain.getIdentifier()), fn, params);
+        return submit(chain, contractAddressConfig.requireEcosystemTir(chain), fn, params);
     }
 
     /** Read-only eth_call against the OrgRegistry (used by the reconciliation job). */
     List<Type> callOrgRegistry(ChainConfig chain, Function fn) {
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chain.getIdentifier());
-        return evmContractService.call(web3j, contractAddressConfig.requireOrgRegistry(chain.getIdentifier()), fn);
+        return evmContractService.call(web3j, contractAddressConfig.requireOrgRegistry(chain), fn);
     }
 
     /** Read-only eth_call against the PermissionRegistry (used by the reconciliation job). */
     List<Type> callPermissionRegistry(ChainConfig chain, Function fn) {
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chain.getIdentifier());
-        return evmContractService.call(web3j, contractAddressConfig.requirePermissionRegistry(chain.getIdentifier()), fn);
+        return evmContractService.call(web3j, contractAddressConfig.requirePermissionRegistry(chain), fn);
     }
 
     private String submit(ChainConfig chain, String contractAddress, Function fn, Map<String, Object> params) {

@@ -242,12 +242,10 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
 
     void reconcileInfrastructure(Properties addresses) {
         String key = DEMO_CHAIN.toLowerCase().replace('_', '-');
-        // The token factories under both keys: most lookups use the chain identifier, but the token deployment
-        // services build "<chain>-<network>". Without it, deploying a new token from the portals fails on the demo.
-        for (String factoryKey : List.of(key, DEMO_CHAIN_NETWORK_KEY)) {
-            contractAddresses.getAssetTokenFactory().put(factoryKey, requireAddress(addresses, "ASSET_TOKEN_FACTORY"));
-            contractAddresses.getTrexFactory().put(factoryKey, requireAddress(addresses, "TREX_FACTORY"));
-        }
+        // The token factories sit under "<chain>-<network>", the key the token deployment services build and
+        // application.yml uses; lookups by chain fall back to it (ContractAddressConfig#keysOf).
+        contractAddresses.getAssetTokenFactory().put(DEMO_CHAIN_NETWORK_KEY, requireAddress(addresses, "ASSET_TOKEN_FACTORY"));
+        contractAddresses.getTrexFactory().put(DEMO_CHAIN_NETWORK_KEY, requireAddress(addresses, "TREX_FACTORY"));
         contractAddresses.getIdFactory().put(key, requireAddress(addresses, "ID_FACTORY"));
         contractAddresses.getOrgRegistry().put(key, requireAddress(addresses, "ORG_REGISTRY"));
         contractAddresses.getPermissionRegistry().put(key, requireAddress(addresses, "PERMISSION_REGISTRY"));

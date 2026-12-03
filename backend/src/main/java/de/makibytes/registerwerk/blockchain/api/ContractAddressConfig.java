@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.chain.api.ChainConfig;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -206,6 +207,72 @@ public class ContractAddressConfig {
     public java.util.Optional<String> findRepoMarketFactory(String chainIdentifier) {
         String address = repoMarketFactory.get(chainIdentifier.toLowerCase().replace('_', '-'));
         return address == null || address.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(address);
+    }
+
+    /** As {@link #requireTrexFactory(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireTrexFactory(ChainConfig chain) {
+        return require(trexFactory, chain, "EwpgTREXFactory");
+    }
+
+    /** As {@link #requireIdFactory(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireIdFactory(ChainConfig chain) {
+        return require(idFactory, chain, "IdFactory");
+    }
+
+    /** As {@link #requireClaimIssuer(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireClaimIssuer(ChainConfig chain) {
+        return require(claimIssuer, chain, "ClaimIssuer");
+    }
+
+    /** As {@link #requireOrgRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireOrgRegistry(ChainConfig chain) {
+        return require(orgRegistry, chain, "OrgRegistry");
+    }
+
+    /** As {@link #requirePermissionRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requirePermissionRegistry(ChainConfig chain) {
+        return require(permissionRegistry, chain, "PermissionRegistry");
+    }
+
+    /** As {@link #requireDappRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireDappRegistry(ChainConfig chain) {
+        return require(dappRegistry, chain, "DappRegistry");
+    }
+
+    /** As {@link #requireEcosystemTir(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireEcosystemTir(ChainConfig chain) {
+        return require(ecosystemTir, chain, "EcosystemTrustedIssuersRegistry");
+    }
+
+    /**
+     * The keys under which an address can be configured for a chain, most specific first: its identifier
+     * ({@code ETHEREUM_SEPOLIA} becomes {@code ethereum-sepolia}), then {@code <chain>-<network>}
+     * ({@code ethereum-testnet}), the form {@code application.yml} and the token deployment services use. Without the
+     * second key, an address configured the documented way is never found for a chain named after its testnet.
+     */
+    public static List<String> keysOf(ChainConfig chain) {
+        String identifier = chain.getIdentifier();
+        List<String> keys = new ArrayList<>();
+        keys.add(identifier.toLowerCase().replace('_', '-'));
+        int split = identifier.lastIndexOf('_');
+        if (split > 0 && chain.getNetworkType() != null) {
+            keys.add(identifier.substring(0, split).toLowerCase().replace('_', '-') + "-"
+                    + chain.getNetworkType().name().toLowerCase());
+        }
+        return keys;
+    }
+
+    private String require(Map<String, String> map, ChainConfig chain, String contractName) {
+        List<String> keys = keysOf(chain);
+        for (String key : keys) {
+            String address = map.get(key);
+            if (address != null && !address.isBlank()) {
+                return address;
+            }
+        }
+        throw new IllegalStateException(contractName + " address not configured for chain: " + chain.getIdentifier()
+                + " (looked under " + keys + "). Set the corresponding environment variable "
+                + "(e.g. TREX_FACTORY_ETH_TESTNET).");
     }
 
     private String require(Map<String, String> map, String key, String contractName) {

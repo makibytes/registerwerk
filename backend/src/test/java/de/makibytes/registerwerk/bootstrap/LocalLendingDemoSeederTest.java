@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.bootstrap;
 
+import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
@@ -106,14 +107,15 @@ class LocalLendingDemoSeederTest {
 
         seeder.reconcileInfrastructure(addresses);
 
-        // Token deployments look the factory up as <chain>-<network>; ERC-3643 and the ecosystem by chain identifier.
+        // Token deployments look the factory up as <chain>-<network>; lookups by chain config find it there too.
         assertThat(contracts.requireAssetTokenFactory("ethereum-testnet"))
                 .isEqualTo(addresses.getProperty("ASSET_TOKEN_FACTORY"));
-        assertThat(contracts.requireAssetTokenFactory("ETHEREUM_SEPOLIA"))
-                .isEqualTo(addresses.getProperty("ASSET_TOKEN_FACTORY"));
         assertThat(contracts.requireTrexFactory("ethereum-testnet")).isEqualTo(addresses.getProperty("TREX_FACTORY"));
-        assertThat(contracts.requireTrexFactory("ETHEREUM_SEPOLIA")).isEqualTo(addresses.getProperty("TREX_FACTORY"));
-        assertThat(contracts.requireOrgRegistry("ETHEREUM_SEPOLIA")).isEqualTo(addresses.getProperty("ORG_REGISTRY"));
+        ChainConfig sepolia = new ChainConfig();
+        sepolia.setIdentifier("ETHEREUM_SEPOLIA");
+        sepolia.setNetworkType(ChainConfig.NetworkType.TESTNET);
+        assertThat(contracts.requireTrexFactory(sepolia)).isEqualTo(addresses.getProperty("TREX_FACTORY"));
+        assertThat(contracts.requireOrgRegistry(sepolia)).isEqualTo(addresses.getProperty("ORG_REGISTRY"));
     }
 
     private static TokenTransfer transfer(String from, String to, String amount) {

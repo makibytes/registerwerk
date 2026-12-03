@@ -120,7 +120,7 @@ public class OnChainIdService {
         String deployTxHash = null;
 
         try {
-            String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig.getIdentifier());
+            String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig);
             EvmSigner signer = evmContractService.signer(chainConfigId);
 
             // IdFactory.createIdentityWithManagementKeys(address _wallet, string _salt, bytes32[] _managementKeys)

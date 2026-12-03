@@ -39,7 +39,7 @@ class MarketplaceTxGateway {
 
     String submitToDappRegistry(UUID chainConfigId, Function fn, Map<String, Object> params) {
         ChainConfig chain = requireChain(chainConfigId);
-        String contractAddress = contractAddressConfig.requireDappRegistry(chain.getIdentifier());
+        String contractAddress = contractAddressConfig.requireDappRegistry(chain);
         return durableTransactions.submit(chain.getId(), contractAddress, fn, params);
     }
 

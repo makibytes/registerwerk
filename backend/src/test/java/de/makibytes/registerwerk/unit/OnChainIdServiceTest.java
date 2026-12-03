@@ -59,7 +59,7 @@ class OnChainIdServiceTest {
         when(identityRepository.findByLegalEntityIdAndChainConfigId(legalEntityId, chainConfigId))
                 .thenReturn(Optional.empty());
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chain));
-        when(contractAddressConfig.requireIdFactory("ETHEREUM_SEPOLIA"))
+        when(contractAddressConfig.requireIdFactory(chain))
                 .thenThrow(new IllegalStateException("missing IdFactory"));
 
         assertThatThrownBy(() -> service.getOrCreate(

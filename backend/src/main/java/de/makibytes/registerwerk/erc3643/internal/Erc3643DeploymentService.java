@@ -182,7 +182,7 @@ public class Erc3643DeploymentService {
             }
             ChainConfig chainConfig = resolveChainConfig(deployment, chain);
 
-            String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig.getIdentifier());
+            String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig);
             Web3j web3j = clientRegistry.getEvmClientByIdentifier(chainConfig.getIdentifier());
             EvmSigner signer = evmContractService.signer(chainConfig.getId());
             if (ownerAddress == null || !EvmUtils.normalizeAddress(ownerAddress)
@@ -203,7 +203,7 @@ public class Erc3643DeploymentService {
                     .orElseThrow(() -> new EntityNotFoundException("Asset", assetId));
             // Fails closed before broadcasting: a suite without a ClaimIssuer contract as trusted
             // issuer could never have a verified holder (T2-21).
-            String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig.getIdentifier());
+            String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig);
             Function fn = buildDeployEwpgSuiteFunction(assetIdBytes, salt, ownerAddress, claimIssuer,
                     assetInfo.name(), deriveSymbol(assetInfo.name()));
             String txHash = evmContractService.submitDeployment(chainConfig.getId(), web3j, signer, factoryAddress, fn);
@@ -255,7 +255,7 @@ public class Erc3643DeploymentService {
                 .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", deploymentId));
         ChainConfig chainConfig = resolveChainConfig(deployment,
                 new ChainDescriptor(deployment.getChain(), deployment.getNetwork()));
-        String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig.getIdentifier());
+        String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig);
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chainConfig.getIdentifier());
         EvmSigner signer = evmContractService.signer(chainConfig.getId());
         UUID assetId = deployment.getAssetId();
@@ -495,7 +495,7 @@ public class Erc3643DeploymentService {
         ChainConfig chainConfig = chainConfigRepository.findById(identity.getChainConfigId())
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig",
                         identity.getChainConfigId()));
-        String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig.getIdentifier());
+        String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig);
         requireSignerIsClaimKey(identity.getChainConfigId(), chainConfig, claimIssuer);
 
         // Sign via ClaimSigningService — real ABI encoding (abi.encode(address,uint256,bytes) for
@@ -543,7 +543,7 @@ public class Erc3643DeploymentService {
                                                      long topic, java.time.Instant expiresAt) {
         ChainConfig chainConfig = chainConfigRepository.findById(chainConfigId)
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
-        String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig.getIdentifier());
+        String claimIssuer = contractAddressConfig.requireClaimIssuer(chainConfig);
         return claimSigningService.signClaim(chainConfigId, claimIssuer, identityAddress, topic, expiresAt);
     }
 
