@@ -50,6 +50,7 @@ import {
 } from '../../../core/async/async-section';
 import { ApprovalFlowError, ApprovalRequestSession, CreateApprovalRequest, StatusBadgeComponent, DataStatePillComponent, claimApproval, fetchAllPages, downloadBlob, blobErrorMessage } from '@registerwerk/ui';
 import { ApprovalQueueService } from '../../../core/api/approval-queue.service';
+import { IssuerOrdersComponent } from './issuer-orders.component';
 import { ApprovalRequestBoxComponent } from '../../../shared/components/approval/approval-request-box.component';
 import { ChainIconComponent } from '../../../shared/components/chain-icon/chain-icon.component';
 
@@ -88,6 +89,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
     HolderDistributionComponent,
     TokenAdminPanelComponent,
     ApprovalRequestBoxComponent,
+    IssuerOrdersComponent,
     AddressComponent,
     ExternalIdEditorComponent,
   ],
@@ -677,6 +679,11 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
               }
             </mat-card-content>
           </mat-card>
+        }
+
+        <!-- ── Primary market: the issuer's subscription orders ─────────────── -->
+        @if (asset.status === 'APPROVED' || asset.status === 'ISSUED') {
+          <app-issuer-orders [assetId]="asset.id" [unitValue]="unitValue" [unitCurrency]="unitCurrency" />
         }
 
         <!-- ── Holders ───────────────────────────────────────────────────── -->

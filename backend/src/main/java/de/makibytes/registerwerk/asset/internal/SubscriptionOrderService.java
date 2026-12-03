@@ -174,6 +174,14 @@ public class SubscriptionOrderService {
         return repository.findByAssetIdOrderBySubmittedAtDesc(assetId, pageable);
     }
 
+    /** Current legal names of the investors behind a page of orders, for the issuer's and operator's lists. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> investorNames(java.util.Collection<UUID> investorEntityIds) {
+        Map<UUID, String> names = new java.util.HashMap<>();
+        legalEntityRepository.findAllById(investorEntityIds).forEach(e -> names.put(e.getId(), e.getCurrentName()));
+        return names;
+    }
+
     @Transactional(readOnly = true)
     public List<SubscriptionOrder> listForInvestor(UUID investorEntityId) {
         return repository.findByInvestorEntityIdOrderBySubmittedAtDesc(investorEntityId);

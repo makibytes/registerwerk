@@ -513,6 +513,10 @@ export interface SubscriptionOrder {
   settledAt: string | null;
   lapsedAt: string | null;
   releaseReason: string | null;
+  /** Why the mint of a SETTLEMENT_FAILED order did not happen. */
+  settlementFailureReason?: string | null;
+  /** The investor's current legal name; only the issuer's list fills it in. */
+  investorName?: string | null;
 }
 
 // ─── Company / User Administration ───────────────────────────────────────────

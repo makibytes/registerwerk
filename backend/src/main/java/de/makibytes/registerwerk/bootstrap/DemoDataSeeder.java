@@ -287,12 +287,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // customer frontend's matching WorkspaceService.ELIGIBILITY map) — so the entire
         // Investor workspace / "My Investments" screen was unreachable by any seeded user.
 
-        userWithRoles("heinz.weber@musterhafen-capital.example", "Heinz Weber",
+        issuerAdminWithTotp("heinz.weber@musterhafen-capital.example", "Heinz Weber",
                 Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), musterhafen.getId());
         user("anna.schreiber@musterhafen-capital.example", "Anna Schreiber",
                 AppUserRole.TRADER, musterhafen.getId());
 
-        userWithRoles("thomas.bauer@abendmuster-finance.example", "Thomas Bauer",
+        issuerAdminWithTotp("thomas.bauer@abendmuster-finance.example", "Thomas Bauer",
                 Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), abendmuster.getId());
         user("lisa.hoffmann@abendmuster-finance.example", "Lisa Hoffmann",
                 AppUserRole.TRADER, abendmuster.getId());
@@ -1330,6 +1330,23 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
             u.setEnabled(true);
             return users.save(u);
         });
+    }
+
+    /**
+     * An issuer's company admin, TOTP-enrolled with {@link #DEMO_TOTP_SECRET}: the issuer's own primary-market
+     * actions (confirm payment, settle, release) need the user's own step-up, which under built-in sign-in is a
+     * TOTP code. Settling also needs a second approver, who is an operator.
+     */
+    private AppUser issuerAdminWithTotp(String email, String fullName, Set<AppUserRole> roles, java.util.UUID entityId) {
+        AppUser u = userWithRoles(email, fullName, roles, entityId);
+        if (!u.isTotpEnabled()) {
+            u.setTotpEnabled(true);
+            u.setTotpEnrolledAt(Instant.now());
+            u.setTotpSecret(totpSecrets.encrypt(u.getId(), DEMO_TOTP_SECRET));
+            u.setTotpSecretKid(totpSecrets.kid());
+            u = users.save(u);
+        }
+        return u;
     }
 
     /** Seeds an operator (REGISTRY_ADMIN / COMPLIANCE_OFFICER / AUDIT) user, TOTP-enrolled with

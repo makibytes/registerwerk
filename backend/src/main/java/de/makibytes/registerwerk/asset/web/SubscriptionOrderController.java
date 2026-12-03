@@ -104,7 +104,10 @@ public class SubscriptionOrderController {
     @PreAuthorize("hasRole('REGISTRY_ADMIN') or @assetAccessChecker.canActAsIssuer(#assetId, authentication)")
     public ResponseEntity<PageResponse<SubscriptionOrderResponse>> listForAsset(
             @PathVariable UUID assetId, Pageable pageable) {
-        Page<SubscriptionOrderResponse> page = service.listForAsset(assetId, pageable).map(SubscriptionOrderResponse::from);
+        Page<SubscriptionOrder> orders = service.listForAsset(assetId, pageable);
+        var names = service.investorNames(orders.stream().map(SubscriptionOrder::getInvestorEntityId).distinct().toList());
+        Page<SubscriptionOrderResponse> page = orders
+                .map(o -> SubscriptionOrderResponse.from(o, names.get(o.getInvestorEntityId())));
         return ResponseEntity.ok(PageResponse.of(page));
     }
 
