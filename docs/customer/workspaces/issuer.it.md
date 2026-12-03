@@ -39,6 +39,8 @@ Delle tre aree di lavoro è quella con più responsabilità attaccata. Ciò che 
 
     Nome, ISIN, giurisdizione e l'economia dello strumento. Per un'obbligazione: valore nominale, valuta, date di emissione e scadenza, tasso cedolare, convenzione di calcolo giorni, frequenza di pagamento, rimborsabilità anticipata e prezzo di emissione come frazione del nominale.
 
+    **Dimensione dell'emissione e taglio.** La dimensione dell'emissione è il nominale totale nella valuta dell'emissione. Indicate con essa il valore di un'unità (il taglio): il registro conta unità intere, quindi la dimensione deve esserne un multiplo intero, e il modulo mostra quante unità sono.
+
     **Il prezzo di emissione** conta per le obbligazioni zero coupon: non pagano interessi e compensano l'investitore vendendo sotto la pari — compri a 800 €, ricevi 1.000 € a scadenza. Il valore predefinito è `1.0`.
 
     **La convenzione di calcolo giorni** (ACT/360, ACT/365, 30/360…) decide come un anno parziale diventa una frazione nel calcolo degli interessi. È poco appariscente e cambia il denaro.
@@ -108,6 +110,19 @@ Un asset può portare entrambe le forme contemporaneamente.
     Un errore qui non è un numero sbagliato in un report — sono strumenti finanziari veri nelle mani sbagliate.
 
     Regole di controllo del conio possono limitare quanto un indirizzo potrà mai ricevere, l'azione richiede l'[autenticazione rafforzata](../../compliance/step-up-mfa.md) e ogni conio è registrato con un attore nominato.
+
+---
+
+## Ordini di sottoscrizione
+
+*Emissioni → l'emissione → Subscription orders.* Quando un'emissione è `APPROVED` o `ISSUED`, la scheda elenca i suoi ordini con investitore, unità richieste e assegnate, importo dovuto e stato.
+
+- **Assegnare** dà all'investitore un numero di unità intere, per intero o in misura ridotta. Le unità sono limitate dalla dimensione dell'emissione (unità × valore di un'unità, cioè il valore nominale dell'obbligazione o, in mancanza, il taglio) e dal massimo detenibile dall'investitore.
+- **Confermare il pagamento** registra l'importo ricevuto, il riferimento e la data valuta. L'importo dovuto è fissato all'assegnazione (unità × valore di un'unità × prezzo di emissione) e un pagamento insufficiente viene rifiutato.
+- **Regolare** emette le unità. Servono l'[autenticazione step-up](../../compliance/step-up-mfa.md) **e un secondo approvatore**: il portale inoltra la richiesta, un operatore la approva nella sua casella e voi ritirate l'approvazione e inviate la regolazione.
+- **Rifiutare** e **Rilasciare** chiudono un ordine o restituiscono un'assegnazione.
+
+Gli importi seguono le [unità del registro](../../platform/register-units.md#units-and-nominal): la scheda mostra le unità e, accanto, il valore nominale quando l'emissione ha un taglio.
 
 ---
 

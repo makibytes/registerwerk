@@ -94,6 +94,8 @@ Il backend fornisce automaticamente questi argomenti quando si crea una nuova em
 
 Quando un investitore completa l'onboarding, il backend distribuisce per lui un contratto ONCHAINID e lo registra nel registro delle identità. Ciò avviene automaticamente quando inserisci nella whitelist un investitore tramite il frontend dell'operatore.
 
+L'identità viene creata con `createIdentityWithManagementKeys` sulla `IdFactory` della chain, una per entità giuridica e chain, con il firmatario del registro come unica chiave di gestione. La factory collega un'identità a un solo wallet; il backend la collega quindi a un indirizzo di ancoraggio derivato dall'ID dell'entità, di cui nessuno possiede la chiave. I wallet propri dell'investitore sono associati all'identità nel registro delle identità. Le chiamate `createIdentity` della factory sono `onlyOwner`: **il firmatario del registro della chain deve possedere la `IdFactory`** (`transferOwnership` dopo il deploy; il deploy della demo lo fa). L'indirizzo si configura come `ID_FACTORY_<CHAIN>_<NETWORK>`.
+
 Ogni registrazione richiede un paese in formato numerico ISO 3166-1. La finestra di dialogo
 dell'operatore lo precompila con il paese di registrazione KYC del soggetto giuridico e l'API
 rifiuta un paese mancante o il paese `0`. Non appena un paese è bloccato per un token,

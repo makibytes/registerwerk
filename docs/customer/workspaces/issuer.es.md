@@ -39,6 +39,8 @@ De los tres espacios de trabajo, este es el que lleva más responsabilidad adher
 
     Nombre, ISIN, jurisdicción y la economía del instrumento. Para un bono: valor nominal, divisa, fechas de emisión y vencimiento, tipo de cupón, base de cálculo de intereses, frecuencia de pago, amortizabilidad anticipada y precio de emisión como fracción del nominal.
 
+    **Tamaño de la emisión y denominación.** El tamaño de la emisión es el nominal total en la divisa de la emisión. Indique con él el valor de una unidad (la denominación): el registro cuenta unidades enteras, así que el tamaño debe ser un múltiplo entero de ella, y el formulario muestra cuántas unidades son.
+
     **El precio de emisión** importa en los bonos cupón cero: no pagan intereses y compensan al inversor vendiéndose bajo par — compra a 800 €, recibe 1.000 € al vencimiento. Por defecto es `1.0`.
 
     **La base de cálculo de intereses** (ACT/360, ACT/365, 30/360…) decide cómo un año parcial se convierte en fracción al calcular los intereses. Es poco vistosa y cambia el dinero.
@@ -108,6 +110,19 @@ Un activo puede sostener ambas formas a la vez.
     Un error aquí no es una cifra equivocada en un informe — son valores reales en manos equivocadas.
 
     Las reglas de control de acuñación pueden limitar cuánto podrá recibir jamás una dirección, la acción exige [autenticación reforzada](../../compliance/step-up-mfa.md), y toda acuñación queda registrada con un actor nombrado.
+
+---
+
+## Órdenes de suscripción
+
+*Emisiones → la emisión → Subscription orders.* Cuando una emisión está `APPROVED` o `ISSUED`, la tarjeta lista sus órdenes con el inversor, las unidades solicitadas y asignadas, el importe a pagar y el estado.
+
+- **Asignar** da al inversor un número de unidades enteras, en su totalidad o de forma reducida. Las unidades están limitadas por el tamaño de la emisión (unidades × valor de una unidad, es decir, el valor nominal del bono o, en su defecto, la denominación) y por la tenencia máxima del inversor.
+- **Confirmar el pago** registra el importe recibido, la referencia y la fecha valor. El importe a pagar queda fijado al asignar (unidades × valor de una unidad × precio de emisión) y un pago insuficiente se rechaza.
+- **Liquidar** emite las unidades. Requiere [autenticación step-up](../../compliance/step-up-mfa.md) **y un segundo aprobador**: el portal presenta la solicitud, un operador la aprueba en su bandeja y usted recoge la aprobación y envía la liquidación.
+- **Rechazar** y **Liberar** cierran una orden o devuelven una asignación.
+
+Los importes siguen las [unidades del registro](../../platform/register-units.md#units-and-nominal): la tarjeta muestra unidades y, junto a ellas, el valor nominal cuando la emisión tiene denominación.
 
 ---
 

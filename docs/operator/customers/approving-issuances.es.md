@@ -141,6 +141,10 @@ Los inversores suscriben a través del portal. Usted (o el emisor) trabaja la co
 4. **Liquidar.** Se comprueban de nuevo KYC, cribado de sanciones, Sperrvermerk, congelación del registro, finalidad, mercado objetivo y límite de tenencia. En un activo ERC-20 o ERC-3643 desplegado, el ERC-20 en Cairo de Starknet o el token Soroban de Stellar, las unidades se acuñan y la sincronización de titulares las abona en el registro cuando la transferencia está indexada; en otros estándares desplegados la orden permanece como *pagada* hasta que usted emita las unidades manualmente. Sin despliegue, el registro se abona directamente.
 5. **Liberar** devuelve una asignación con un motivo; en una orden pagada, el pago se marca como reembolso pendiente.
 
+### Lista blanca de titulares
+
+En la pestaña **Mint Control** del activo, el bloque **Holder whitelist** añade una cartera a la lista blanca de transferencias del token o la retira (despliegues ERC-20, ERC-721, ERC-1155, ERC-4626, ERC-7540 y ERC-3525; ERC-3643 mantiene su registro de identidad). Ambas acciones requieren [step-up](../../compliance/step-up-mfa.md) y un segundo aprobador, y añadir ejecuta las mismas comprobaciones de destino que una emisión: titular del registro activo, con KYC aprobado y cribado, y sin Sperrvermerk. La liquidación incluye por sí misma a los suscriptores nuevos; este bloque sirve para correcciones y para titulares que no llegaron por una suscripción.
+
 !!! note "Controles de la parte, wallet de liquidación y term sheet (fase 6)"
     El envío y la liquidación de una orden pasan por el mismo control de parte que la liquidación de operaciones: la entidad debe estar activa, con KYC aprobado y no vencido, sin coincidencias de screening sin resolver (entidad y beneficiarios finales) ni Sperrvermerk. La wallet de la orden debe ser una vinculada por la entidad (desafío de vinculación firmado) o ya mantenida para este activo; de lo contrario la orden se rechaza con «bind the wallet first». El screening de sanciones de la dirección por un proveedor de analítica blockchain no forma parte de este control (aparcado, T6-19).
 

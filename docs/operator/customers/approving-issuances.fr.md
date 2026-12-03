@@ -141,6 +141,10 @@ Les investisseurs souscrivent via le portail. Vous (ou l'émetteur) traitez la f
 4. **Régler.** KYC, filtrage des sanctions, Sperrvermerk, gel du registre, finalité, marché cible et plafond de détention sont revérifiés. Sur un actif ERC-20 ou ERC-3643 déployé, l'ERC-20 Cairo de Starknet ou le jeton Soroban de Stellar, les unités sont créées et la synchronisation des titulaires les inscrit au registre une fois le transfert indexé ; pour les autres standards déployés, l'ordre reste *payé* jusqu'à ce que vous émettiez les unités à la main. Sans déploiement, le registre est crédité directement.
 5. **Libérer** rend une allocation avec un motif ; sur un ordre payé, le paiement est marqué comme remboursement dû.
 
+### Liste blanche des titulaires
+
+Sur l'onglet **Mint Control** de l'actif, le bloc **Holder whitelist** ajoute un portefeuille à la liste blanche de transferts du jeton ou l'en retire (déploiements ERC-20, ERC-721, ERC-1155, ERC-4626, ERC-7540 et ERC-3525 ; l'ERC-3643 garde son registre d'identité). Les deux actions exigent un [step-up](../../compliance/step-up-mfa.md) et un second approbateur, et l'ajout exécute les mêmes contrôles de destination qu'une émission : titulaire du registre actif, KYC approuvé, filtré, et aucun Sperrvermerk. Le règlement inscrit lui-même les souscripteurs d'une première fois ; ce bloc sert aux corrections et aux titulaires qui ne viennent pas d'une souscription.
+
 !!! note "Contrôles de la partie, portefeuille de règlement et term sheet (phase 6)"
     La soumission et le règlement d'un ordre passent par le même contrôle de partie que le règlement des transactions : l'entité doit être active, avec un KYC approuvé et non expiré, sans résultat de filtrage non résolu (entité et bénéficiaires effectifs) ni Sperrvermerk. Le portefeuille de l'ordre doit être un portefeuille lié par l'entité (défi de liaison signé) ou déjà détenu pour cet actif ; sinon l'ordre est refusé avec « bind the wallet first ». Le filtrage des sanctions de l'adresse par un fournisseur d'analyse blockchain ne fait pas partie de ce contrôle (en suspens, T6-19).
 

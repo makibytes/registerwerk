@@ -94,6 +94,8 @@ El backend aprovisiona automáticamente estos temas al crear una nueva emisión 
 
 Cuando un inversionista está incorporado, el backend implementa un contrato ONCHAINID para ellos y lo registra en el Registro de identidad. Esto sucede automáticamente cuando incluye a un inversionista en la lista blanca a través de la interfaz del operador.
 
+La identidad se crea con `createIdentityWithManagementKeys` en la `IdFactory` de la cadena, una por entidad jurídica y cadena, con el firmante del registro como única clave de gestión. La fábrica vincula una identidad a una sola cartera, así que el backend la vincula a una dirección ancla derivada del id de la entidad, de la que nadie tiene la clave; las carteras propias del inversor se asignan a la identidad en el Registro de identidad. Las llamadas `createIdentity` de la fábrica son `onlyOwner`: **el firmante del registro de la cadena debe ser el propietario de la `IdFactory`** (`transferOwnership` tras el despliegue; el despliegue de la demo lo hace). La dirección se configura como `ID_FACTORY_<CHAIN>_<NETWORK>`.
+
 Cada registro necesita un país en formato numérico ISO 3166-1. El diálogo del operador lo
 rellena de antemano con el país de registro KYC de la entidad jurídica, y la API rechaza un país
 ausente o el país `0`. En cuanto se bloquea algún país para un token, `EwpgComplianceModule`

@@ -141,6 +141,10 @@ Investoren zeichnen über das Portal. Sie (oder der Emittent, auf der Karte **Su
 4. **Abwickeln.** KYC, Sanktionsprüfung, Sperrvermerk, Registereinfrierung, Finalität, Zielmarkt und Bestandsgrenze werden erneut geprüft. Bei einem deployten ERC-20- oder ERC-3643-Vermögenswert, dem Cairo-ERC-20 auf Starknet oder dem Soroban-Token auf Stellar werden die Stücke gemintet und der Holder-Sync schreibt sie ins Register, sobald die Übertragung indiziert ist; bei anderen deployten Standards bleibt die Order auf *bezahlt*, bis Sie die Stücke von Hand ausgeben. Ohne Deployment wird das Register direkt belastet.
 5. **Freigeben** gibt eine Zuteilung mit Begründung zurück; bei einer bezahlten Order wird die Zahlung als Erstattung fällig markiert.
 
+### Holder-Whitelist
+
+Auf dem Tab **Mint Control** des Vermögenswerts nimmt der Block **Holder whitelist** eine Wallet in die Transfer-Whitelist des Tokens auf oder entfernt sie (Deployments von ERC-20, ERC-721, ERC-1155, ERC-4626, ERC-7540 und ERC-3525; ERC-3643 behält sein Identity Registry). Beide Aktionen brauchen [Step-up](../../compliance/step-up-mfa.md) und einen zweiten Freigeber, und das Aufnehmen führt dieselben Zielprüfungen aus wie ein Mint: aktiver, KYC-geprüfter, gescreenter Registerinhaber und kein Sperrvermerk. Die Abwicklung nimmt Erstzeichner selbst auf die Whitelist; dieser Block dient Korrekturen und Inhabern, die nicht über eine Zeichnung kamen.
+
 !!! note "Parteiprüfungen, Abwicklungs-Wallet und Term Sheet (Phase 6)"
     Orderannahme und Abwicklung durchlaufen dasselbe Parteien-Gate wie die Handelsabwicklung: Die Entität muss aktiv, KYC-genehmigt und nicht abgelaufen sein sowie frei von ungeklärten Screening-Treffern (Entität und wirtschaftlich Berechtigte) und von jedem Sperrvermerk. Die Wallet der Order muss eine von der Entität gebundene (signierte Bind-Challenge) oder bereits für dieses Asset gehaltene Wallet sein; sonst wird die Order mit „bind the wallet first“ abgelehnt. Sanktionsprüfung der Wallet-Adresse durch einen Blockchain-Analytics-Anbieter ist nicht Teil dieser Prüfung (geparkt, T6-19).
 
