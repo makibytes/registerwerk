@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.bootstrap;
 
+import org.web3j.protocol.Web3j;
 import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
@@ -320,11 +321,61 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
                 .orElseThrow(() -> new IllegalStateException("Ethereum testnet deployment missing for "
                         + asset.getAssetNumber()));
         deployment.setContractAddress(contractAddress);
+        if (deployment.getBlockNumber() == null) {
+            // The RPC fallback indexer reads a token's history from its creation block; without one the demo's
+            // pre-seeded tokens would never count as indexed.
+            creationBlock(contractAddress).ifPresent(deployment::setBlockNumber);
+        }
         if (deployment.getChainConfigId() == null) {
             chains.findByIdentifier(DEMO_CHAIN).ifPresent(c -> deployment.setChainConfigId(c.getId()));
         }
         deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.CONFIRMED);
         deployments.save(deployment);
+    }
+
+    /** The first block at which the contract has code on the demo chain; empty when it cannot be determined. */
+    private java.util.Optional<Long> creationBlock(String contractAddress) {
+        try {
+            Web3j web3j = clientRegistry.getEvmClientByIdentifier(DEMO_CHAIN);
+            return firstBlockWithCode(web3j, contractAddress);
+        } catch (Exception e) {
+            log.warn("Could not determine the creation block of {} ({}); the RPC indexer will not read it",
+                    contractAddress, e.getMessage());
+            return java.util.Optional.empty();
+        }
+    }
+
+    /**
+     * Binary search over {@code eth_getCode}: the first block whose state holds code at {@code address}. Needs a node
+     * that serves historical state (the local Anvil does); a node that does not makes this fail, and the caller
+     * records nothing.
+     */
+    static java.util.Optional<Long> firstBlockWithCode(Web3j web3j, String address) throws java.io.IOException {
+        long head = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
+        if (!hasCode(web3j, address, head)) {
+            return java.util.Optional.empty();
+        }
+        long low = 0;
+        long high = head; // invariant: no code before low, code at high
+        while (low < high) {
+            long mid = low + (high - low) / 2;
+            if (hasCode(web3j, address, mid)) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        return java.util.Optional.of(high);
+    }
+
+    private static boolean hasCode(Web3j web3j, String address, long block) throws java.io.IOException {
+        var response = web3j.ethGetCode(address,
+                org.web3j.protocol.core.DefaultBlockParameter.valueOf(java.math.BigInteger.valueOf(block))).send();
+        if (response.hasError()) {
+            throw new java.io.IOException("eth_getCode failed at block " + block + ": " + response.getError().getMessage());
+        }
+        String code = response.getCode();
+        return code != null && !"0x".equals(code) && !"0x0".equals(code);
     }
 
     private void updateCompanyWallets(ChainConfig chain) {
