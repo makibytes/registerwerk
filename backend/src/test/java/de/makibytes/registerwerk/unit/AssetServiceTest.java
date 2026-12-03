@@ -97,6 +97,18 @@ class AssetServiceTest {
     }
 
     @Test
+    @DisplayName("createAsset should reject an issue size that is not a whole number of denominations")
+    void createAsset_shouldRejectIssueSizeThatIsNotWholeUnits() {
+        Asset asset = buildAsset();
+        asset.setIssueSize(new java.math.BigDecimal("10500"));
+        asset.setDenomination(new java.math.BigDecimal("1000"));
+
+        assertThatThrownBy(() -> assetService.createAsset(asset, UUID.randomUUID()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("whole multiple");
+    }
+
+    @Test
     @DisplayName("createAsset should require chain and network for on-chain assets")
     void createAsset_shouldRequireDeploymentTargetForOnchainAssets() {
         Asset asset = buildAsset();

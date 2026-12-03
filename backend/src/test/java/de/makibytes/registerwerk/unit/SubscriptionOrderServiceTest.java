@@ -116,6 +116,8 @@ class SubscriptionOrderServiceTest {
     private Asset approvedAsset() {
         Asset a = new Asset();
         a.setStatus(AssetStatus.APPROVED);
+        a.setCurrency("EUR");
+        a.setDenomination(BigDecimal.ONE); // one unit = 1 EUR unless a test says otherwise
         return a;
     }
 
@@ -298,6 +300,74 @@ class SubscriptionOrderServiceTest {
         SubscriptionOrder result = service.allocate(orderId, new BigDecimal("400"), actorId, "REGISTRY_ADMIN");
 
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.ALLOCATED);
+    }
+
+    @Test
+    @DisplayName("allocate() compares units x unit nominal with the issue size, which is a money amount")
+    void allocate_issueSizeIsMoney() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("500"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset bond = approvedAsset();
+        bond.setDenomination(new BigDecimal("1000"));
+        bond.setIssueSize(new BigDecimal("1000000")); // 1,000 units of 1,000 EUR
+        stubAsset(bond);
+        when(repository.sumAllocated(assetId)).thenReturn(new BigDecimal("900"));
+
+        assertThatThrownBy(() -> service.allocate(orderId, new BigDecimal("101"), actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("issue size");
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("100"), actorId, "REGISTRY_ADMIN");
+        assertThat(result.getAmountDue()).isEqualByComparingTo("100000.00");
+        assertThat(result.getPaymentCurrency()).isEqualTo("EUR");
+    }
+
+    @Test
+    @DisplayName("allocate() sets the amount due from the denomination when the asset has no bond terms")
+    void allocate_setsAmountDueWithoutBondTerms() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("250.50"));
+        stubAsset(asset);
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("3"), actorId, "REGISTRY_ADMIN");
+
+        assertThat(result.getAmountDue()).isEqualByComparingTo("751.50");
+    }
+
+    @Test
+    @DisplayName("allocate() prices with the bond's face value before the denomination")
+    void allocate_faceValueBeatsDenomination() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("1000"));
+        stubAsset(asset);
+        stubBondTerms("100", "0.995");
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("4"), actorId, "REGISTRY_ADMIN");
+
+        assertThat(result.getAmountDue()).isEqualByComparingTo("398.00"); // 4 x 100 x 0.995
+    }
+
+    @Test
+    @DisplayName("allocate() refuses an asset whose unit has no value: nothing to price or cap the order with")
+    void allocate_withoutUnitNominal_refused() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(null);
+        asset.setIssueSize(new BigDecimal("1000"));
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.allocate(orderId, new BigDecimal("5"), actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("denomination");
     }
 
     @Test
@@ -510,6 +580,41 @@ class SubscriptionOrderServiceTest {
         SubscriptionOrder result = service.confirmPayment(orderId, new BigDecimal("800.01"), "REF-2",
                 LocalDate.of(2026, 3, 2), actorId, "REGISTRY_ADMIN");
         assertThat(result.getAmountDue()).isEqualByComparingTo("800.01");
+    }
+
+    @Test
+    @DisplayName("confirmPayment(): without a unit value the paid amount is not accepted as the amount due")
+    void confirmPayment_withoutUnitNominal_refused() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = allocatedOrder();
+        order.setAcceptedAt(Instant.now());
+        when(repository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(null);
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.confirmPayment(orderId, new BigDecimal("1"), "REF", null, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("denomination");
+    }
+
+    @Test
+    @DisplayName("confirmPayment(): an asset without bond terms is checked against units x denomination")
+    void confirmPayment_denominationAmountDue() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = allocatedOrder(); // 800 units
+        order.setAcceptedAt(Instant.now());
+        when(repository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("10"));
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.confirmPayment(orderId, new BigDecimal("7999.99"), "REF", null, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("underpayment");
+        SubscriptionOrder result = service.confirmPayment(orderId, new BigDecimal("8000.00"), "REF-3",
+                LocalDate.of(2026, 3, 2), actorId, "REGISTRY_ADMIN");
+        assertThat(result.getAmountDue()).isEqualByComparingTo("8000.00");
+        assertThat(result.getRefundDue()).isEqualByComparingTo("0");
     }
 
     // ── settle ────────────────────────────────────────────────────────────────

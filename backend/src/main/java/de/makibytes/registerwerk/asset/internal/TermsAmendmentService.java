@@ -100,6 +100,7 @@ public class TermsAmendmentService {
         }
         c.apply("issueSize", asset.getIssueSize(), request.issueSize(), asset::setIssueSize);
         c.apply("denomination", asset.getDenomination(), request.denomination(), asset::setDenomination);
+        UnitNominal.requireWholeUnits(asset.getIssueSize(), asset.getDenomination());
         c.apply("minInvestmentAmount", asset.getMinInvestmentAmount(), request.minInvestmentAmount(), asset::setMinInvestmentAmount);
         c.apply("maxHoldingAmount", asset.getMaxHoldingAmount(), request.maxHoldingAmount(), asset::setMaxHoldingAmount);
         c.apply("issueDate", asset.getIssueDate(), request.issueDate(), asset::setIssueDate);

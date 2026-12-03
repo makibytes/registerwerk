@@ -28,7 +28,6 @@ import de.makibytes.registerwerk.kyc.api.PartyEligibilityGate;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWallet;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWalletRepository;
 import de.makibytes.registerwerk.shared.AddressNormalizer;
-import de.makibytes.registerwerk.shared.Money;
 import de.makibytes.registerwerk.shared.RegisterClock;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderCancelledEvent;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderRejectedEvent;
@@ -208,12 +207,18 @@ public class SubscriptionOrderService {
         if (allocatedAmount.compareTo(order.getRequestedAmount()) > 0) {
             throw new IllegalArgumentException("allocatedAmount cannot exceed the requested amount");
         }
+        // The unit's value is needed to price the order (amount due) and to compare units with the issue
+        // size, which is a money amount - so an asset without it cannot be allocated at all.
+        AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
+        BigDecimal unitNominal = UnitNominal.require(asset, terms, "Allocation");
         if (asset.getIssueSize() != null) {
             BigDecimal alreadyAllocated = repository.sumAllocated(order.getAssetId());
-            if (alreadyAllocated.add(allocatedAmount).compareTo(asset.getIssueSize()) > 0) {
+            BigDecimal committed = alreadyAllocated.add(allocatedAmount).multiply(unitNominal);
+            if (committed.compareTo(asset.getIssueSize()) > 0) {
                 throw new IllegalArgumentException(
                         "Allocation would exceed the asset's issue size ("
-                                + alreadyAllocated + " already allocated of " + asset.getIssueSize() + ")");
+                                + alreadyAllocated + " units already allocated at " + unitNominal.toPlainString()
+                                + " each of an issue size of " + asset.getIssueSize().toPlainString() + ")");
             }
         }
         BigDecimal maxHolding = investorLimitService.effectiveMaxHolding(asset, order.getInvestorEntityId());
@@ -235,13 +240,10 @@ public class SubscriptionOrderService {
         order.setAllocatedAt(now);
         order.setAllocatedBy(actorId);
         order.setAllocationExpiresAt(paymentDeadline(asset));
-        // Bonds: tell the investor what to pay right away (allocated x face value x issue price).
-        AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
-        if (terms != null && terms.getFaceValue() != null) {
-            String currency = terms.getCurrencyIso() != null ? terms.getCurrencyIso() : asset.getCurrency();
-            order.setAmountDue(amountDue(order.getAllocatedAmount(), terms, currency));
-            order.setPaymentCurrency(currency);
-        }
+        // Tell the investor what to pay right away: allocated units x unit nominal x issue price.
+        String currency = UnitNominal.currency(asset, terms);
+        order.setAmountDue(UnitNominal.amountDue(order.getAllocatedAmount(), unitNominal, terms, currency));
+        order.setPaymentCurrency(currency);
         SubscriptionOrder saved = repository.save(order);
 
         events.publishEvent(new SubscriptionOrderAllocatedEvent(orderId, actorId, actorRole, Map.of(
@@ -344,18 +346,13 @@ public class SubscriptionOrderService {
         Asset asset = assetRepository.findById(order.getAssetId())
                 .orElseThrow(() -> new EntityNotFoundException("Asset", order.getAssetId()));
         AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
-        BigDecimal due;
-        String currency;
-        if (terms != null && terms.getFaceValue() != null) {
-            currency = terms.getCurrencyIso() != null ? terms.getCurrencyIso() : asset.getCurrency();
-            due = amountDue(order.getAllocatedAmount(), terms, currency);
-            if (paidAmount.compareTo(due) < 0) {
-                throw new IllegalArgumentException("Payment of " + paidAmount + " is below the amount due of " + due
-                        + " " + currency + " — an underpayment cannot be confirmed");
-            }
-        } else {
-            currency = asset.getCurrency();
-            due = paidAmount;
+        // Never take the paid amount as the amount due: without a unit value there is nothing to check it against.
+        BigDecimal unitNominal = UnitNominal.require(asset, terms, "Payment confirmation");
+        String currency = UnitNominal.currency(asset, terms);
+        BigDecimal due = UnitNominal.amountDue(order.getAllocatedAmount(), unitNominal, terms, currency);
+        if (paidAmount.compareTo(due) < 0) {
+            throw new IllegalArgumentException("Payment of " + paidAmount + " is below the amount due of " + due
+                    + " " + currency + " — an underpayment cannot be confirmed");
         }
         order.setAmountDue(due);
         order.setPaymentCurrency(currency);
@@ -379,11 +376,6 @@ public class SubscriptionOrderService {
         details.put("paymentReference", reference);
         events.publishEvent(new SubscriptionOrderPaymentConfirmedEvent(orderId, actorId, actorRole, details));
         return saved;
-    }
-
-    private static BigDecimal amountDue(BigDecimal allocated, AssetBondTerms terms, String currency) {
-        BigDecimal price = terms.getIssuePrice() != null ? terms.getIssuePrice() : BigDecimal.ONE;
-        return Money.round(allocated.multiply(terms.getFaceValue()).multiply(price), currency);
     }
 
     /**

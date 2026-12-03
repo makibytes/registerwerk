@@ -158,6 +158,8 @@ class SubscriptionSettlementIT {
         a.setName("Subscription IT");
         a.setTokenStandard(TokenStandard.ERC20);
         a.setStatus(AssetStatus.ISSUED);
+        a.setCurrency("EUR");
+        a.setDenomination(BigDecimal.ONE); // one unit = 1 EUR, so the amount paid equals the units
         return assets.saveAndFlush(a);
     }
 }
