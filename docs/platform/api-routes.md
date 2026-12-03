@@ -141,8 +141,8 @@
 |---|---|---|---|
 | POST | `/api/v1/deployments/{depId}/holders/freeze` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/holders/unfreeze` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN | S+4 |
 | GET | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/deployments/{depId}/slots/{slotId}/mint` | REGISTRY_ADMIN | S+4 |

@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-174 annotated routes, 138 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+176 annotated routes, 138 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -56,6 +56,8 @@ Columns:
 | `POST /api/v1/assets/{assetId}/token-admin-grants/{grantId}/revoke` | `ASSET_TOKEN_ADMIN_REVOKE` | 10 | yes | yes | REGISTRY_ADMIN | `AssetTokenAdminGrantController.revoke` |
 | `POST /api/v1/assets/{id}/redeem` | `ASSET_REDEMPTION` | 10 | yes | yes | REGISTRY_ADMIN | `AssetController.redeemAsset` |
 | `POST /api/v1/deployments/{depId}/dealing-cutoff` | `VAULT_DEALING_CUTOFF` | 10 | yes | yes | REGISTRY_ADMIN | `VaultController.setDealingCutoff` |
+| `POST /api/v1/deployments/{depId}/holders/unwhitelist` | `WHITELIST_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.unwhitelistHolder` |
+| `POST /api/v1/deployments/{depId}/holders/whitelist` | `WHITELIST_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.whitelistHolder` |
 | `POST /api/v1/deployments/{depId}/slots` | `ERC3525_SLOT_CREATE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.createSlot` |
 | `POST /api/v1/deployments/{depId}/slots/{slotId}/mint` | `ERC3525_SLOT_MINT` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.mintIntoSlot` |
 | `POST /api/v1/deployments/{depId}/tokens/{tokenId}/forced-value-transfer` | `ERC3525_FORCED_VALUE_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.forcedValueTransfer` |

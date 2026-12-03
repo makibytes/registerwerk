@@ -1,3 +1,4 @@
+import { SlotService } from '../../../core/api/slot.service';
 import { ChangeDetectorRef, Component, OnInit, Input, ViewChild, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatTabGroup, MatTabsModule } from '@angular/material/tabs';
@@ -690,6 +691,39 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 </div>
               </div>
 
+              @if (canWhitelistHolders) {
+                <mat-divider />
+
+                <h3 style="font-size:16px;font-weight:500;margin:16px 0">Holder whitelist</h3>
+                <p style="margin:0 0 12px;color:var(--rw-text-secondary)">
+                  A wallet receives or moves tokens only once it is whitelisted. Settling a subscription whitelists the
+                  wallet itself; use this for corrections. Both directions need step-up and a second approver, and a
+                  wallet is added only for an active, KYC-approved, screened holder of this asset.
+                </p>
+                <div class="mint-form">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Wallet (registered holder)</mat-label>
+                    <mat-select [(ngModel)]="whitelistAddress">
+                      @for (h of mintRecipients; track h.walletAddress) {
+                        <mat-option [value]="h.walletAddress">{{ h.walletAddress }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <div style="display:flex;gap:8px">
+                    <button type="button" mat-raised-button color="primary" (click)="setWhitelisted(true)"
+                            [disabled]="!primaryDeploymentId || !whitelistAddress">
+                      <mat-icon>how_to_reg</mat-icon>
+                      Whitelist
+                    </button>
+                    <button type="button" mat-stroked-button color="warn" (click)="setWhitelisted(false)"
+                            [disabled]="!primaryDeploymentId || !whitelistAddress">
+                      <mat-icon>person_off</mat-icon>
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              }
+
               <mat-divider />
 
               <!-- Mint Control Rules -->
@@ -1304,6 +1338,7 @@ export class AssetDetailComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly slotService = inject(SlotService);
   private readonly auth = inject(AuthService);
 
   readonly canMutate = this.auth.hasRole('REGISTRY_ADMIN');
@@ -2030,6 +2065,41 @@ export class AssetDetailComponent implements OnInit {
         run({ stepUpToken: result.stepUpToken, dualControlToken: result.dualControlToken });
       }
     });
+  }
+
+  whitelistAddress = '';
+
+  /** Tokens with a holder whitelist the registry can change: the ERC-20/721/1155 and vault family, and ERC-3525. */
+  get canWhitelistHolders(): boolean {
+    switch (this.asset?.tokenStandard) {
+      case 'ERC20': case 'ERC721': case 'ERC1155': case 'ERC4626': case 'ERC7540': case 'ERC3525': return true;
+      default: return false;
+    }
+  }
+
+  setWhitelisted(whitelisted: boolean): void {
+    const depId = this.primaryDeploymentId;
+    const address = this.whitelistAddress;
+    if (!depId || !address) return;
+    const verb = whitelisted ? 'Whitelist' : 'Remove from the whitelist';
+    const erc3525 = this.isErc3525;
+    const path = erc3525
+      ? `/api/v1/deployments/${depId}/holders/${whitelisted ? 'whitelist' : 'unwhitelist'}`
+      : `/api/v1/assets/${this.id}/deployments/${depId}/admin/${whitelisted ? 'whitelist' : 'unwhitelist'}`;
+    this.withDualControl('WHITELIST_CHANGE', `${verb}: ${this.holderLabel(address)}`, (tokens) => {
+      const call = erc3525
+        ? this.slotService.setHolderWhitelisted(depId, address, whitelisted, tokens)
+        : this.assetService.setWhitelisted(this.id, depId, address, whitelisted, tokens);
+      call.subscribe({
+        next: (r) => {
+          this.txService.track(r.txId, whitelisted ? 'Whitelist' : 'Remove from whitelist');
+          this.snackBar.open(`${verb}: submitted.`, 'OK', { duration: 5000 });
+          this.whitelistAddress = '';
+          this.cdr.markForCheck();
+        },
+        error: (err) => this.showActionError(`${verb} failed.`, err),
+      });
+    }, `POST ${path}`, { address });
   }
 
   isWholeAmount(v: string | null): boolean {

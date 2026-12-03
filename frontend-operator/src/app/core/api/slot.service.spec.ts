@@ -34,4 +34,16 @@ describe('SlotService dual-control (9X-1)', () => {
     expect(req.request.headers.get('X-Dual-Control-Token')).toBe('dc-jwt');
     req.flush({ txId: 't' });
   });
+
+  it('holder whitelist changes carry the step-up bearer and the second approver token', () => {
+    service.setHolderWhitelisted('dep-1', '0xabc', true, tokens).subscribe();
+    const add = httpMock.expectOne(`${base}/holders/whitelist`);
+    expect(add.request.body).toEqual({ address: '0xabc' });
+    expect(add.request.headers.get('Authorization')).toBe('Bearer su-jwt');
+    expect(add.request.headers.get('X-Dual-Control-Token')).toBe('dc-jwt');
+    add.flush({ txId: 't' });
+
+    service.setHolderWhitelisted('dep-1', '0xabc', false, tokens).subscribe();
+    httpMock.expectOne(`${base}/holders/unwhitelist`).flush({ txId: 't' });
+  });
 });
