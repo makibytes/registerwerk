@@ -194,6 +194,7 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
             updateHoldingWallet(greenBond, "DEMO-NI-001");
             updateHoldingWallet(greenBond, "DEMO-RK-001");
             updateHoldingWallet(greenBond, "DEMO-AF-001");
+            dropSyntheticHistoryOfRealToken(greenBond);
             remapSeededTransferWallets(greenBond);
             updateHoldingWallet(infraNote, "DEMO-RK-001");
             updateHoldingWallet(infraNote, "DEMO-FD-001");
@@ -401,6 +402,31 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
                         "Demo holding is missing: " + entityNumber + "/" + asset.getAssetNumber()));
         holding.setWalletAddress(COMPANY_WALLETS.get(entityNumber));
         holders.save(holding);
+    }
+
+    /**
+     * The seeded Green Bond history was written for a placeholder contract. Once the deployment points at the real
+     * token on the demo chain and has a creation block, the RPC indexer reads the token's own Transfer events, and
+     * the placeholder rows would count the supply twice (so the token would never be called indexed). They are
+     * removed; rows that name the real contract stay.
+     */
+    void dropSyntheticHistoryOfRealToken(Asset asset) {
+        java.util.Optional<AssetDeployment> real = deployments.findByAssetId(asset.getId()).stream()
+                .filter(d -> d.getContractAddress() != null && d.getBlockNumber() != null)
+                .findFirst();
+        if (real.isEmpty()) {
+            return;
+        }
+        String contract = real.get().getContractAddress();
+        List<TokenTransfer> stale = tokenTransfers.findByAssetIdOrderByOccurredAtDesc(
+                asset.getId(), org.springframework.data.domain.Pageable.unpaged()).stream()
+                .filter(t -> t.getContractAddress() != null && !t.getContractAddress().equalsIgnoreCase(contract))
+                .toList();
+        if (!stale.isEmpty()) {
+            tokenTransfers.deleteAll(stale);
+            log.info("Removed {} placeholder transfer(s) of {}; the RPC indexer reads the real token's history",
+                    stale.size(), asset.getAssetNumber());
+        }
     }
 
     /**

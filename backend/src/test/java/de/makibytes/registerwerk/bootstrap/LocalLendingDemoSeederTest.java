@@ -87,6 +87,39 @@ class LocalLendingDemoSeederTest {
     }
 
     @Test
+    @DisplayName("drops the placeholder history once the deployment names the real token and has a creation block")
+    void dropsPlaceholderHistoryOfTheRealToken() {
+        TokenTransferRepository transfers = mock(TokenTransferRepository.class);
+        AssetDeploymentRepository deployments = mock(AssetDeploymentRepository.class);
+        LocalLendingDemoSeeder seeder = new LocalLendingDemoSeeder(
+                mock(AssetRepository.class), deployments, mock(AssetHolderRepository.class),
+                mock(LegalEntityRepository.class), mock(ChainConfigRepository.class), mock(RpcNodeRepository.class),
+                mock(BlockchainClientRegistry.class), mock(OrgRegistrationRepository.class),
+                mock(OrgMemberWalletRepository.class), mock(LendingMarketRepository.class),
+                mock(LendingMarketRegistrar.class), mock(ContractAddressConfig.class), transfers,
+                mock(de.makibytes.registerwerk.payment.api.PaymentRailRepository.class),
+                mock(de.makibytes.registerwerk.payment.api.PaymentRailChainAddressRepository.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
+        Asset greenBond = new Asset();
+        greenBond.setId(UUID.randomUUID());
+        de.makibytes.registerwerk.deployment.api.AssetDeployment deployment =
+                new de.makibytes.registerwerk.deployment.api.AssetDeployment();
+        deployment.setContractAddress("0x8a791620dd6260079bf849dc5567adc3f2fdc318");
+        deployment.setBlockNumber(6L);
+        when(deployments.findByAssetId(greenBond.getId())).thenReturn(List.of(deployment));
+        TokenTransfer placeholder = transfer(ZERO, "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", "5500");
+        placeholder.setContractAddress("0x4A2bE89cF7db5e2d698Da900Bd6e3DeC83B7cF11");
+        TokenTransfer real = transfer(ZERO, "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "5000");
+        real.setContractAddress("0x8A791620DD6260079BF849DC5567ADC3F2FDC318");
+        when(transfers.findByAssetIdOrderByOccurredAtDesc(eq(greenBond.getId()), any()))
+                .thenReturn(new PageImpl<>(List.of(placeholder, real)));
+
+        seeder.dropSyntheticHistoryOfRealToken(greenBond);
+
+        verify(transfers).deleteAll(List.of(placeholder));
+    }
+
+    @Test
     @DisplayName("registers the demo's token factories under both keys the deployment services look up")
     void registersTokenFactoriesForDeploymentsFromThePortals() {
         ContractAddressConfig contracts = new ContractAddressConfig();
