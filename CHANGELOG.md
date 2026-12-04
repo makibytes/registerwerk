@@ -30,6 +30,11 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - An RPC fallback indexer for EVM chains that have neither a Graph Node nor Chaincache (off by default, on in the
   demo). It reads finalized ERC-20 `Transfer` events and counts a token as indexed only once its history matches
   the total supply.
+- Native Starknet and Stellar token operations from the register: whitelist or allowlist, mint, freeze, unfreeze
+  and forced transfer on the Cairo ERC-20 and the Soroban token. Subscription settlement mints on both, and a
+  Sperrvermerk freeze now reaches them (Starknet confirms only at L1 finality).
+- Issuers can allocate, confirm payment and settle subscription orders in the customer portal (settling needs a
+  second approver); the operator portal has a holder whitelist panel.
 - Post-quantum protection where Registerwerk chooses the algorithm: hybrid Ed25519 + ML-DSA-65 audit signatures
   over a SHA-384 hash chain, AES-256-GCM keystores and HS512 session tokens.
 - ERC-7984 confidential tokens on OpenZeppelin Confidential Contracts and the current Zama SDK, a Soroban RWA
@@ -42,6 +47,12 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - Solana Token-2022, Starknet (Cairo 2.22, RPC 0.10) and Canton 3.7 integrations were rewritten or upgraded.
 - Settling a subscription now needs a second approver. On an ERC-20 it admits the subscriber's wallet to the
   token's whitelist and mints in one transaction (the new `mintAndWhitelist`).
+- The issue size is a money amount. One unit's nominal is the bond face value, else the asset's denomination;
+  allocation is capped by units x nominal and the amount due is derived from it. Existing assets without a
+  denomination fail closed (409) at allocation and payment confirmation until one is set.
+- Both portals show units and nominal value separately. The demo issuer is enrolled for step-up (TOTP).
+- Contract addresses are found under `<chain>-<network>` as well as the chain identifier, so testnet chains resolve.
+- The demo records the creation block of its pre-seeded tokens, so the RPC indexer covers them.
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
 - The test template starts without the unpublished Chaincache component.
@@ -74,6 +85,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - Solana forced transfers did not check the owner of the destination account.
 - The bond wizard deployed every standard to Ethereum, and the vault wizard targeted mainnet without saying so.
 - The AWS, Google and Azure key-service libraries were missing from the packaged backend.
+- ONCHAINID creation called a function the pinned `IdFactory` does not have. It now uses
+  `createIdentityWithManagementKeys` with a per-entity anchor wallet; the registry signer must own the factory.
+- The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
 
 ### Security
 
