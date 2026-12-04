@@ -9,6 +9,8 @@ const customerUrl = process.env.CUSTOMER_BASE_URL ?? 'http://localhost:44201';
 const operatorUrl = process.env.OPERATOR_BASE_URL ?? 'http://localhost:44200';
 const screenshotDir = process.env.BROWSER_SCREENSHOT_DIR ?? '/tmp/registerwerk-headless';
 const customerEmail = process.env.CUSTOMER_SMOKE_EMAIL ?? 'maria.braun@nirgendbank-invest.example';
+const issuerEmail = process.env.ISSUER_SMOKE_EMAIL ?? 'heinz.weber@musterhafen-capital.example';
+const issuerPassword = process.env.ISSUER_SMOKE_PASSWORD ?? 'demo1234!';
 const customerPassword = process.env.CUSTOMER_SMOKE_PASSWORD ?? 'demo1234!';
 const operatorEmail = process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@local';
 const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please';
@@ -18,7 +20,7 @@ const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please'
 const supportEmail = process.env.SUPPORT_SMOKE_EMAIL ?? 'dual-control.admin@registerwerk-demo.internal';
 const supportPassword = process.env.SUPPORT_SMOKE_PASSWORD ?? 'demo1234!';
 const supportTotpSecret = process.env.SUPPORT_SMOKE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'operator' | 'impersonation' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -173,6 +175,41 @@ async function verifyCustomer() {
   }
 }
 
+async function verifyIssuer() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  try {
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(issuerEmail);
+    await page.locator('#password').fill(issuerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Issuer');
+    await waitForDashboard(page, 'Issuer', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+    await visit(page, customerUrl, '/issuances', 'Issuances');
+    // The primary-market card sits on an approved or issued issuance: open the first one that shows it.
+    const links = page.locator('a[href^="/issuances/"]');
+    const count = await links.count();
+    let found = false;
+    for (let i = 0; i < count && !found; i++) {
+      const href = await links.nth(i).getAttribute('href');
+      if (!href || href.endsWith('/new')) continue;
+      await visit(page, customerUrl, href, 'Issuance');
+      found = (await page.getByText('Subscription orders', { exact: true }).count()) > 0;
+    }
+    assert.ok(found, 'An approved or issued issuance must show the issuer\'s Subscription orders card');
+    await assertVisualFoundation(page, 'issuer subscription orders');
+    await page.screenshot({ path: `${screenshotDir}/issuer-subscription-orders.png`, fullPage: true });
+    assert.deepEqual(failures, [], `Issuer runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/issuer-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyOperator() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -291,9 +328,10 @@ async function verifyImpersonation() {
 
 try {
   if (!only || only === 'customer') await verifyCustomer();
+  if (!only || only === 'issuer') await verifyIssuer();
   if (!only || only === 'operator') await verifyOperator();
   if (!only || only === 'impersonation') await verifyImpersonation();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, operator, impersonation'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }
