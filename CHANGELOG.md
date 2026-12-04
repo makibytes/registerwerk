@@ -87,6 +87,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The AWS, Google and Azure key-service libraries were missing from the packaged backend.
 - ONCHAINID creation called a function the pinned `IdFactory` does not have. It now uses
   `createIdentityWithManagementKeys` with a per-entity anchor wallet; the registry signer must own the factory.
+- The demo's Green Bond never counted as indexed: its seeded placeholder history was added to the real token's
+  mints, so the supply check failed.
 - The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
 
 ### Security

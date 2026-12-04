@@ -66,3 +66,6 @@ ff0449506c874500385fe420c618623da30a9cf4:backend/src/test/resources/solana/token
 # The topic hash of a public Solidity event (keccak256 of "TokenDeployed(bytes32,uint8,address)"), pinned as a
 # literal in a test.
 50b550042c002d6fd945223c0eb41a786b876c9b:backend/src/test/java/de/makibytes/registerwerk/unit/EventTopicsTest.java:generic-api-key:19
+# Public identifiers in unit tests, not secrets: a Stellar contract ID and Anvil's deterministic first-deploy address.
+848bc707d88572c7234c955396eae2bf9d4b769e:backend/src/test/java/de/makibytes/registerwerk/blockchain/internal/deploy/SorobanTokenAdminServiceTest.java:generic-api-key:36
+2880ef46f4f7e4559491f03991628af958f6f970:backend/src/test/java/de/makibytes/registerwerk/bootstrap/LocalLendingDemoSeederCreationBlockTest.java:generic-api-key:23
