@@ -18,6 +18,11 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
     private ProductionMode productionMode = ProductionMode.of(false);
 
     private boolean entraEnabled = false;
+    /**
+     * Scheme that new password hashes are written in ({@code bcrypt} or {@code argon2}). Every stored hash names its
+     * own scheme, so changing this only affects new hashes and the next successful login of each account.
+     */
+    private String passwordHash = "bcrypt";
     @NotBlank(message = "registerwerk.auth.dev-secret must not be blank")
     private String devSecret = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
     /**
@@ -79,6 +84,11 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
 
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
+    }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash == null || passwordHash.isBlank() ? "bcrypt" : passwordHash.trim().toLowerCase();
     }
 
     public boolean isEntraEnabled() { return entraEnabled; }

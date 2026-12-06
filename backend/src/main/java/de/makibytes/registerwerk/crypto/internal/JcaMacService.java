@@ -42,6 +42,15 @@ class JcaMacService implements MacService {
     }
 
     @Override
+    public byte[] mac(CryptoPurpose purpose, AlgorithmId algorithm, byte[] key, byte[] data) {
+        if (policy.state(algorithm) == AlgorithmState.BROKEN || !policy.purpose(purpose).accepts(List.of(algorithm))) {
+            throw new CryptoException(purpose + " does not accept " + algorithm);
+        }
+        metrics.used(purpose, algorithm, "mac");
+        return compute(algorithm, key, data);
+    }
+
+    @Override
     public boolean verify(CryptoPurpose purpose, AlgorithmId algorithm, byte[] key, byte[] data, byte[] tag) {
         if (policy.state(algorithm) == AlgorithmState.BROKEN || !policy.purpose(purpose).accepts(List.of(algorithm))) {
             return false;

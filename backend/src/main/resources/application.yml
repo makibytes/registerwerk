@@ -565,6 +565,9 @@ registerwerk:
     # warning only; enforcement at role assignment is parked (T6-15).
     sod-conflicts: ${ACCESS_REVIEW_SOD_CONFLICTS:REGISTRY_ADMIN+COMPLIANCE_OFFICER}
   auth:
+    # Scheme new password hashes are written in: bcrypt (default) or argon2. Stored hashes name their own scheme and
+    # are re-hashed at the next successful login of the account.
+    password-hash: ${REGISTERWERK_AUTH_PASSWORD_HASH:bcrypt}
     # Link an IdP identity to an existing account by e-mail even when the token does not assert a
     # verified address (xms_edov / email_verified). Blank = allowed unless REGISTERWERK_PRODUCTION_MODE=true.
     link-by-email-without-verification: ${LINK_BY_EMAIL_WITHOUT_VERIFICATION:}

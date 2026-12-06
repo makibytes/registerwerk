@@ -216,6 +216,30 @@ verifies. Replacing a peer's key keeps the old one valid for an overlap (default
 [Travel Rule page](../compliance/travel-rule.md). Webhooks already work this way (`v1=` entries, one per valid secret,
 during a secret overlap); their signing code still calls HMAC itself.
 
+## Passwords and the second factor
+
+**Password hashes** name their scheme: `{bcrypt}$2a$…` or `{argon2}$argon2id$…`. `registerwerk.auth.password-hash`
+(`REGISTERWERK_AUTH_PASSWORD_HASH`, default `bcrypt`) decides what new hashes are written in; every scheme stays
+readable, and a hash without a prefix is the bcrypt hash the column held before schemes were named. At a successful
+login an account whose hash is not in the current scheme is hashed again from the password just presented, with a
+compare-and-set so that a concurrent password change is never overwritten; a failure to do so never fails the login.
+Argon2 uses 16 MiB per hash (Spring Security's v5.8 defaults), so size the login throttle and the heap for it before
+switching. An account that never logs in again keeps its old hash, which is as strong as it was.
+
+**Authenticator codes** (TOTP) go through the MAC service under the `totp` purpose, and each enrolment records the HMAC it
+was made with (`app_user.totp_algorithm`; empty means SHA-1, as for every enrolment before the column). New enrolments use
+the policy's `produce` algorithm and put it in the `otpauth://` URI, so moving the policy does not break authenticator
+apps that are already set up. Only `hmac-sha1`, `hmac-sha256` and `hmac-sha512` have a name in authenticator apps. The
+default stays SHA-1: Google Authenticator ignores `algorithm=` and always computes SHA-1, so an enrolment made with
+another hash can never verify there. Raise it only for an app fleet you know honours the parameter. An enrolment whose
+algorithm the policy no longer accepts is refused with an instruction to reset it; resetting clears the algorithm.
+
+A TOTP code is a keyed hash, so a broken ECC or RSA scheme does not touch it. What it cannot cover is a forged Entra
+token: customer step-up in Entra mode is the Conditional Access context, and the one customer-facing step-up route is
+the webhook secret rotation. The fallback is `ENTRA_ENABLED=false` (see the
+[playbook](../operator/security/algorithm-break-playbook.md)), which needs local credentials for the accounts that
+should keep working.
+
 ## Digests
 
 Two kinds of digest exist, and they are kept apart on purpose.
@@ -248,5 +272,7 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
   format readable and converts it only through an explicit job (the KEK re-wrap, a key rotation).
 - It does not yet tag the stored content digests (see [Digests](#digests)): changing `content-digest` today affects
   only code that calls `DigestService`, and no stored document or statement hash does.
+- It does not give Entra-only accounts a local second factor ahead of time: the customer accounts that can sign in
+  after the switch to the built-in login are the ones that already have a local password (the playbook has the query).
 - It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
   before real secrets exist, or re-create the secrets after the switch.

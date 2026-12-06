@@ -28,6 +28,15 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID>, JpaSpec
     @Query("update AppUser u set u.lastLoginAt = :at where u.id = :id")
     int touchLastLogin(@Param("id") UUID id, @Param("at") Instant at);
 
+    /**
+     * Replaces a password hash in another scheme with a fresh one for the same password. Only while the stored hash is
+     * still {@code expected}, so a concurrent password change wins; returns the rows changed.
+     */
+    @Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update AppUser u set u.passwordHash = :fresh where u.id = :id and u.passwordHash = :expected")
+    int replacePasswordHash(@Param("id") UUID id, @Param("expected") String expected, @Param("fresh") String fresh);
+
     /** Primary lookup for an Entra principal: the token's {@code oid} is stable, its email is not. */
     Optional<AppUser> findByEntraObjectId(UUID entraObjectId);
 

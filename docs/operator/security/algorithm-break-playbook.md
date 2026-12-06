@@ -72,7 +72,18 @@ Act when any of these is credible, and do not wait for all of them:
 - **Revoke trust in claims** signed by the old claim-issuer key by removing the issuer from the trusted issuers
   registry and re-issuing claims from a new issuer.
 - **Customer sign-in.** `ENTRA_ENABLED=false` switches customers to the built-in login (HS512 tokens, local TOTP).
-  Check first which customer accounts have local credentials; an Entra-only account cannot sign in this way.
+  Check first which customer accounts have local credentials; an Entra-only account cannot sign in this way:
+
+  ```sql
+  SELECT auth_provider, enabled, (password_hash IS NOT NULL) AS has_local_password, count(*)
+    FROM app_user
+   WHERE legal_entity_id IS NOT NULL
+   GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+  ```
+
+  An account is signed in by this switch only when its provider is `LOCAL` and it has a password; the others need an
+  operator to give them local credentials (company user management, password reset) while Entra is still
+  trustworthy, so do this as preparation, not in the middle of an incident.
 - **Documents.** Keep issuing statements, but state that the PDF signature is not evidence by itself. The register
   stores a content hash per statement, computed from the register content at issuance; the operator can check a
   disputed statement against the current register.
