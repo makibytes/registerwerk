@@ -313,7 +313,7 @@ async function main() {
     await act.type(page.getByLabel('Currency'), 'EUR');
     await act.type(page.getByLabel('Issue Size'), '10000');
     // One unit is one euro: the portals show a holder's unit count next to the currency, and the issue size is
-    // checked against allocated units, so only then do all screens agree (docs/platform/known-limitations.md).
+    // checked against allocated units, so only then do all screens agree (docs/platform/register-units.md).
     await act.type(page.getByLabel('Denomination'), '1');
     await page.getByLabel('Issue Date').fill('2026-12-15');
     await page.getByLabel('Maturity Date').fill('2031-12-15');
@@ -374,8 +374,8 @@ async function main() {
       for (const investor of [investorA, investorB]) {
         await act.click(iconButton(orderRow(page, investor), 'check_circle'));
         const dialog = page.getByRole('dialog');
-        await dialog.getByLabel('Allocated amount').fill('');
-        await act.type(dialog.getByLabel('Allocated amount'), investor.allot);
+        await dialog.getByLabel('Allocated units').fill('');
+        await act.type(dialog.getByLabel('Allocated units'), investor.allot);
         await act.click(dialog.getByRole('button', { name: 'Allocate' }));
         await orderRow(page, investor).getByText('ALLOCATED', { exact: true }).waitFor({ state: 'visible' });
       }

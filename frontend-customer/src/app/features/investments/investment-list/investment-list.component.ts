@@ -138,7 +138,7 @@ interface Filters {
               <mat-card-content>
                 <app-bar-chart
                   [items]="topHoldingsBars"
-                  valueFormat="currency">
+                  valueFormat="compact">
                 </app-bar-chart>
               </mat-card-content>
             </mat-card>
