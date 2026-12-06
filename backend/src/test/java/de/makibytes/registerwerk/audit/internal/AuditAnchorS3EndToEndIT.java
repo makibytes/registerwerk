@@ -69,6 +69,17 @@ class AuditAnchorS3EndToEndIT {
         registry.add("registerwerk.audit.anchor.s3.create-bucket", () -> "true");
     }
 
+    /** CI saw MinIO drop connections and lose the bucket mid-test; its own log is the only evidence of why. */
+    @org.junit.jupiter.api.extension.RegisterExtension
+    static final org.junit.jupiter.api.extension.TestWatcher DUMP_MINIO_LOG_ON_FAILURE =
+            new org.junit.jupiter.api.extension.TestWatcher() {
+                @Override
+                public void testFailed(org.junit.jupiter.api.extension.ExtensionContext context, Throwable cause) {
+                    System.err.println("---- MinIO container log (test failed) ----\n" + minio.getLogs()
+                            + "\n---- end of MinIO container log; running=" + minio.isRunning() + " ----");
+                }
+            };
+
     @Autowired
     private AuditAnchorService anchors;
 
