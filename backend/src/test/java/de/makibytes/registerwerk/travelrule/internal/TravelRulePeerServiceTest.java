@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
 import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.MacService;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,8 @@ class TravelRulePeerServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TravelRulePeerService(jdbc, EnvelopeCipherFactory.defaults(), kek, mock(ApplicationEventPublisher.class),
-                new TravelRuleProperties(), Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new TravelRulePeerService(jdbc, EnvelopeCipherFactory.defaults(), kek, MacService.defaults(),
+                mock(ApplicationEventPublisher.class), new TravelRuleProperties(), Clock.fixed(NOW, ZoneOffset.UTC));
         // capture the encrypted key the service stores on registration
         when(jdbc.queryForObject(anyString(), org.mockito.ArgumentMatchers.eq(Boolean.class), any(Object[].class)))
                 .thenAnswer(inv -> {
@@ -115,6 +116,70 @@ class TravelRulePeerServiceTest {
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
         String t = ts(0);
         assertThatThrownBy(() -> service.authenticate("did:example:ghost", t, "00", body))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void schemePrefixedAndBareSignaturesAreBothAccepted() {
+        when(jdbc.update(anyString(), org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any()))
+                .thenReturn(1);
+        String t = ts(0);
+        String sig = TravelRulePeerService.sign(key, t, "did:example:vasp1", body);
+
+        assertThat(service.authenticate("did:example:vasp1", t, "v1=" + sig, body)).isEqualTo("did:example:vasp1");
+        assertThat(service.authenticate("did:example:vasp1", t, "V1=" + sig.toUpperCase(), body)).isEqualTo("did:example:vasp1");
+        assertThat(service.authenticate("did:example:vasp1", t, sig, body)).isEqualTo("did:example:vasp1");
+    }
+
+    @Test
+    void anEntryWithAnUnknownSchemeIsIgnoredButAHeaderWithoutAUsableEntryIsRefused() {
+        when(jdbc.update(anyString(), org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any()))
+                .thenReturn(1);
+        String t = ts(0);
+        String sig = TravelRulePeerService.sign(key, t, "did:example:vasp1", body);
+
+        assertThat(service.authenticate("did:example:vasp1", t, "v9=deadbeef, v1=" + sig, body)).isEqualTo("did:example:vasp1");
+        assertThatThrownBy(() -> service.authenticate("did:example:vasp1", t, "v9=" + sig, body))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.authenticate("did:example:vasp1", t, "v1=not-hex,,=", body))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void anotherMacSchemeIsNamedByItsAlgorithmId() throws Exception {
+        when(jdbc.update(anyString(), org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any()))
+                .thenReturn(1);
+        String t = ts(0);
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA384");
+        mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA384"));
+        String message = t + "|did:example:vasp1|" + de.makibytes.registerwerk.crypto.api.Hashes.sha256Hex(body);
+        String sig384 = java.util.HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(service.authenticate("did:example:vasp1", t, "hmac-sha384=" + sig384, body)).isEqualTo("did:example:vasp1");
+        // a v1 tag is not valid under the hmac-sha384 label
+        String v1 = TravelRulePeerService.sign(key, t, "did:example:vasp1", body);
+        assertThatThrownBy(() -> service.authenticate("did:example:vasp1", t, "hmac-sha384=" + v1, body))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void thePreviousKeyVerifiesOnlyWhileItsOverlapRuns() {
+        when(jdbc.update(anyString(), org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any()))
+                .thenReturn(1);
+        String oldKey = "the-previous-key";
+        String oldCiphertext = EnvelopeCipherFactory.defaults().forSecrets(kek).encrypt(oldKey, "travel-rule-peer:did:example:vasp1");
+        String t = ts(0);
+        String oldSig = TravelRulePeerService.sign(oldKey, t, "did:example:vasp1", body);
+
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of("vasp_id", "did:example:vasp1",
+                "hmac_key_ciphertext", storedCiphertext, "hmac_key_previous_ciphertext", oldCiphertext,
+                "previous_key_valid_until", java.sql.Timestamp.from(NOW.plusSeconds(60)))));
+        assertThat(service.authenticate("did:example:vasp1", t, oldSig, body)).isEqualTo("did:example:vasp1");
+
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of("vasp_id", "did:example:vasp1",
+                "hmac_key_ciphertext", storedCiphertext, "hmac_key_previous_ciphertext", oldCiphertext,
+                "previous_key_valid_until", java.sql.Timestamp.from(NOW.minusSeconds(60)))));
+        assertThatThrownBy(() -> service.authenticate("did:example:vasp1", t, oldSig, body))
                 .isInstanceOf(AccessDeniedException.class);
     }
 }

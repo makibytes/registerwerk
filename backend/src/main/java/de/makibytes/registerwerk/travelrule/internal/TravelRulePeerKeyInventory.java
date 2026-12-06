@@ -15,6 +15,7 @@ public class TravelRulePeerKeyInventory extends ColumnSecretInventory {
 
     public TravelRulePeerKeyInventory(JdbcTemplate jdbc, EnvelopeCipherFactory envelopes, KeyWrapper kek) {
         super("TRAVEL_RULE_PEER_KEY", envelopes.forSecrets(kek), List.of(
-                new JdbcSecretColumn(jdbc, "travel_rule_peer", "vasp_id", "hmac_key_ciphertext", "key_kid", kek::keyId)), 200);
+                new JdbcSecretColumn(jdbc, "travel_rule_peer", "vasp_id", "hmac_key_ciphertext", "key_kid", kek::keyId),
+                new JdbcSecretColumn(jdbc, "travel_rule_peer", "vasp_id", "hmac_key_previous_ciphertext")), 200);
     }
 }

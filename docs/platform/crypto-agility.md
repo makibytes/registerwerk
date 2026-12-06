@@ -16,8 +16,9 @@ describes the mechanism that lets the choice change.
     (rows, anchors and exports)** signs and verifies through them, **session, step-up and dual-control tokens** use a
     key ring, and **secrets at rest** (envelopes and wallet keystores) go through the module's cipher and are
     self-describing. No module creates a message digest itself any more: lookup keys and stored digests go through one
-    helper. Message authentication codes and documents still pick their own algorithms, and the stored digests are not
-    tagged yet; moving them over is the remaining work of the programme. A frozen architecture test
+    helper, and Travel Rule peer signatures name their scheme and rotate with an overlap. Webhook and token MACs and
+    documents still pick their own algorithms, and the stored digests are not tagged yet; moving them over is the
+    remaining work of the programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
     appears. For a module that has not been moved, setting a policy value changes nothing.
 
@@ -204,6 +205,16 @@ registerwerk.crypto.envelope-write-format=v2
 - The Zama relayer's KEK follows the same scheme: HKDF-SHA-384 from the master key, a `RWK2` header with the cipher code
   that is also the AAD. A value in the earlier relayer format is still read and a warning asks for it to be wrapped again
   (`npm run wrap-operator-key`).
+
+## Message authentication
+
+The Travel Rule inbox names the scheme of each signature: `v1=<hex>` is HMAC-SHA-256 (a bare hex value is read as
+`v1`), and any other MAC the `travel-rule-mac` purpose accepts is written as its algorithm id (`hmac-sha384=<hex>`). A
+peer can send several entries while it switches, an unknown scheme is ignored, and an algorithm declared `BROKEN` never
+verifies. Replacing a peer's key keeps the old one valid for an overlap (default 24 hours,
+`registerwerk.travel-rule.key-rotation-overlap-seconds`), so neither side has to change at the same instant; see the
+[Travel Rule page](../compliance/travel-rule.md). Webhooks already work this way (`v1=` entries, one per valid secret,
+during a secret overlap); their signing code still calls HMAC itself.
 
 ## Digests
 
