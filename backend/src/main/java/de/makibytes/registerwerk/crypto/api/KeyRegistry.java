@@ -1,0 +1,13 @@
+package de.makibytes.registerwerk.crypto.api;
+
+import java.util.Optional;
+
+/** Where the signature service finds keys. */
+public interface KeyRegistry {
+
+    /** The key new artefacts of {@code purpose} are signed with for {@code algorithm}. */
+    Optional<SigningKey> activeSigningKey(CryptoPurpose purpose, AlgorithmId algorithm);
+
+    /** The public key behind a key id used for {@code purpose}, whatever its state except PENDING. */
+    Optional<VerifyingKey> verifyingKey(CryptoPurpose purpose, String kid);
+}

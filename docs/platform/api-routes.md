@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-616 routes in 108 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+622 routes in 110 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -462,6 +462,24 @@
 |---|---|---|---|
 | GET | `/api/v1/customers/{entityId}/tax-certificates/{year}` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/me/tax-certificates/{year}` | isAuthenticated() |  |
+
+## crypto
+
+### CryptoAdminController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/crypto/keys/{kid}/activate` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/crypto/keys/{kid}/compromise` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
+| GET | `/api/v1/admin/crypto/policy` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+
+### PublicCryptoKeyController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/public/crypto/keys` | (authenticated) |  |
 
 ## customer
 

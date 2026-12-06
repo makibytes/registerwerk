@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-176 annotated routes, 138 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+178 annotated routes, 140 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -124,6 +124,13 @@ Columns:
 | `POST /api/v1/corporate-actions/{corporateActionId}/mark-settled` | `CORPORATE_ACTION_MANUAL_SETTLEMENT` | 10 | yes | yes | REGISTRY_ADMIN | `CorporateActionAdminController.markSettled` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/override-attestation` | `CORPORATE_ACTION_ATTESTATION_OVERRIDE` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.overrideAttestation` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/reject-proposal` | `CORPORATE_ACTION_PROPOSAL_REVIEW` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.rejectProposal` |
+
+## crypto
+
+| Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
+|---|---|---|---|---|---|---|
+| `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
+| `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
 
 ## customer
 

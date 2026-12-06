@@ -1,0 +1,241 @@
+package de.makibytes.registerwerk.crypto.internal;
+
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CompositeSignature;
+import de.makibytes.registerwerk.crypto.api.CryptoException;
+import de.makibytes.registerwerk.crypto.api.CryptoKey;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.KeyState;
+import de.makibytes.registerwerk.crypto.api.SignatureService;
+import de.makibytes.registerwerk.crypto.api.SignatureService.Outcome;
+import de.makibytes.registerwerk.crypto.api.SigningKey;
+import de.makibytes.registerwerk.crypto.api.SigningKeySource;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@ActiveProfiles("test")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@DisplayName("Crypto module - key registry lifecycle against PostgreSQL")
+class CryptoKeyLifecycleIT {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);
+
+    /** Private keys, by key reference: what a PKCS#11 or KMS source would look up. */
+    static final Map<String, TestKeys.Pair> PRIVATE_KEYS = new ConcurrentHashMap<>();
+
+    @TestConfiguration
+    static class Sources {
+        @Bean
+        SigningKeySource testKeySource() {
+            return new SigningKeySource() {
+                @Override
+                public boolean supports(String provider) {
+                    return "TEST".equals(provider);
+                }
+
+                @Override
+                public SigningKey open(String kid, AlgorithmId algorithm, String keyRef) {
+                    TestKeys.Pair pair = PRIVATE_KEYS.get(keyRef);
+                    if (pair == null) {
+                        throw new IllegalStateException("no such key " + keyRef);
+                    }
+                    return new SigningKey() {
+                        @Override public String kid() { return kid; }
+                        @Override public AlgorithmId algorithm() { return pair.algorithm; }
+                        @Override public byte[] sign(byte[] message) { return pair.sign(message); }
+                    };
+                }
+            };
+        }
+    }
+
+    @DynamicPropertySource
+    static void overrideProps(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "");
+        registry.add("registerwerk.auth.default-admin.email", () -> "admin@test.local");
+        registry.add("registerwerk.auth.default-admin.password", () -> "Sup3rSecret!");
+    }
+
+    @Autowired CryptoKeyService keys;
+    @Autowired SignatureService signatures;
+    @Autowired JdbcTemplate jdbc;
+
+    private static final UUID ADMIN = UUID.randomUUID();
+    private static final UUID APPROVER = UUID.randomUUID();
+    private static final byte[] DATA = "register entry 7".getBytes();
+
+    private CryptoKey register(String kid, AlgorithmId algorithm, TestKeys.Pair pair) {
+        String keyRef = "test/" + kid;
+        CryptoKey registered = keys.register(kid, CryptoPurpose.AUDIT_ROW, algorithm, "TEST", keyRef,
+                pair.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+        PRIVATE_KEYS.put(keyRef, pair);   // only once the registry took the key: a refused one must not replace a real one
+        return registered;
+    }
+
+    @Test
+    @Order(1)
+    @DisplayName("a registered key is PENDING with a tagged fingerprint, and signs nothing yet")
+    void registerIsPending() throws Exception {
+        CryptoKey key = register("ed-2026-12", AlgorithmId.ED25519, new TestKeys.Pair("ed-2026-12", AlgorithmId.ED25519));
+
+        assertThat(key.getState()).isEqualTo(KeyState.PENDING);
+        assertThat(key.getFingerprint()).startsWith("sha256:").hasSize("sha256:".length() + 64);
+        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_ROW, DATA))
+                .isInstanceOf(CryptoException.class).hasMessageContaining("no active ed25519 key");
+        assertThatThrownBy(() -> register("ed-2026-12", AlgorithmId.ED25519, new TestKeys.Pair("x", AlgorithmId.ED25519)))
+                .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("already registered");
+    }
+
+    @Test
+    @Order(2)
+    @DisplayName("activation proves the private key matches the registered public key")
+    void activationProvesControl() throws Exception {
+        TestKeys.Pair real = new TestKeys.Pair("real", AlgorithmId.ML_DSA_65);
+        TestKeys.Pair impostor = new TestKeys.Pair("impostor", AlgorithmId.ML_DSA_65);
+        // The public key of `real` is registered, but the key reference opens `impostor`.
+        PRIVATE_KEYS.put("test/mismatch", impostor);
+        keys.register("mldsa-mismatch", CryptoPurpose.AUDIT_ROW, AlgorithmId.ML_DSA_65, "TEST", "test/mismatch",
+                real.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+
+        assertThatThrownBy(() -> keys.activate("mldsa-mismatch", ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("does not verify");
+        assertThat(keys.list()).filteredOn(k -> k.getKid().equals("mldsa-mismatch"))
+                .singleElement().extracting(CryptoKey::getState).isEqualTo(KeyState.PENDING);
+
+        keys.register("mldsa-unreachable", CryptoPurpose.AUDIT_ROW, AlgorithmId.ML_DSA_65, "TEST", "test/nowhere",
+                real.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+        assertThatThrownBy(() -> keys.activate("mldsa-unreachable", ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("cannot be opened");
+    }
+
+    @Test
+    @Order(3)
+    @DisplayName("a hybrid audit signature is made and verified through the registry")
+    void signThroughRegistry() throws Exception {
+        keys.activate("ed-2026-12", ADMIN, "REGISTRY_ADMIN", APPROVER);
+        register("mldsa-2026-12", AlgorithmId.ML_DSA_65, new TestKeys.Pair("mldsa-2026-12", AlgorithmId.ML_DSA_65));
+        keys.activate("mldsa-2026-12", ADMIN, "REGISTRY_ADMIN", APPROVER);
+
+        byte[] signature = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+
+        assertThat(CompositeSignature.decode(signature).legs()).extracting(CompositeSignature.Leg::kid)
+                .containsExactly("ed-2026-12", "mldsa-2026-12");
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, signature).outcome()).isEqualTo(Outcome.EVIDENCE);
+    }
+
+    @Test
+    @Order(4)
+    @DisplayName("rotating a key in the middle: old signatures verify, new ones use the new key")
+    void rotationKeepsOldEvidence() throws Exception {
+        byte[] before = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+
+        register("ed-2027-01", AlgorithmId.ED25519, new TestKeys.Pair("ed-2027-01", AlgorithmId.ED25519));
+        keys.activate("ed-2027-01", ADMIN, "REGISTRY_ADMIN", APPROVER);
+        byte[] after = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+
+        assertThat(CompositeSignature.decode(after).legs().get(0).kid()).isEqualTo("ed-2027-01");
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, before).outcome()).isEqualTo(Outcome.EVIDENCE);
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, after).outcome()).isEqualTo(Outcome.EVIDENCE);
+        assertThat(keys.list()).filteredOn(k -> k.getKid().equals("ed-2026-12"))
+                .singleElement().extracting(CryptoKey::getState).isEqualTo(KeyState.VERIFY_ONLY);
+    }
+
+    @Test
+    @Order(5)
+    @DisplayName("a compromised active key stops signing (fail closed); what it signed no longer counts alone")
+    void compromiseFailsClosed() {
+        byte[] signed = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+
+        keys.markCompromised("mldsa-2026-12", "HSM firmware advisory", ADMIN, "REGISTRY_ADMIN", APPROVER);
+
+        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_ROW, DATA))
+                .isInstanceOf(CryptoException.class).hasMessageContaining("no active ml-dsa-65 key");
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, signed).outcome())
+                .as("the Ed25519 leg alone is not a quantum-resistant leg, so the policy no longer accepts it")
+                .isEqualTo(Outcome.NOT_EVIDENCE);
+        assertThatThrownBy(() -> keys.markCompromised("mldsa-2026-12", "again", ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        assertThatThrownBy(() -> keys.markCompromised("ed-2027-01", " ", ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("reason");
+    }
+
+    @Test
+    @Order(6)
+    @DisplayName("every step was audited with the second approver, and never with key material")
+    void lifecycleIsAudited() {
+        Integer activations = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_event WHERE event_type = 'CRYPTO_KEY_ACTIVATED'", Integer.class);
+        Integer retirements = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_event WHERE event_type = 'CRYPTO_KEY_RETIRED'", Integer.class);
+        String compromise = jdbc.queryForObject(
+                "SELECT payload::text FROM audit_event WHERE event_type = 'CRYPTO_KEY_COMPROMISED'", String.class);
+
+        assertThat(activations).isGreaterThanOrEqualTo(3);
+        assertThat(retirements).isEqualTo(1);
+        assertThat(compromise).contains("mldsa-2026-12").contains("HSM firmware advisory")
+                .contains(APPROVER.toString()).contains("fingerprint");
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("the database keeps key history: identity cannot change, rows cannot be deleted by the app role")
+    void databaseGuards() {
+        assertThatThrownBy(() -> jdbc.update("UPDATE crypto_key SET public_key = '\\x00'::bytea WHERE kid = 'ed-2026-12'"))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("is history");
+        assertThatThrownBy(() -> jdbc.update("UPDATE crypto_key SET kid = 'renamed' WHERE kid = 'ed-2026-12'"))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("is history");
+
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('registerwerk_app', 'crypto_key', 'DELETE')", Boolean.class))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('registerwerk_app', 'crypto_key', 'TRUNCATE')", Boolean.class))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('registerwerk_app', 'crypto_key', 'UPDATE')", Boolean.class))
+                .as("the state has to be able to move").isTrue();
+    }
+
+    @Test
+    @Order(8)
+    @DisplayName("at most one active key per purpose and algorithm, enforced by the database")
+    void oneActivePerPurposeAndAlgorithm() throws Exception {
+        byte[] spki = new TestKeys.Pair("dup", AlgorithmId.ED25519).keys.getPublic().getEncoded();
+        String insert = """
+                INSERT INTO crypto_key (kid, purpose, algorithm, provider, public_key, fingerprint, state)
+                VALUES (?, 'audit-export', 'ed25519', 'TEST', ?, 'sha256:00', ?)""";
+
+        jdbc.update(insert, "export-active-1", spki, "ACTIVE");
+        assertThatThrownBy(() -> jdbc.update(insert, "export-active-2", spki, "ACTIVE"))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("uq_crypto_key_active");
+        jdbc.update(insert, "export-retired", spki, "VERIFY_ONLY");   // history may hold any number of retired keys
+    }
+}

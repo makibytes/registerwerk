@@ -1,0 +1,403 @@
+{
+  "bomFormat" : "CycloneDX",
+  "specVersion" : "1.6",
+  "version" : 1,
+  "metadata" : {
+    "component" : {
+      "type" : "application",
+      "name" : "registerwerk"
+    }
+  },
+  "components" : [ {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ed25519",
+    "name" : "ed25519",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ed25519",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ecdsa-p256",
+    "name" : "ecdsa-p256",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ecdsa-p256",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ecdsa-p384",
+    "name" : "ecdsa-p384",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ecdsa-p384",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ecdsa-secp256k1",
+    "name" : "ecdsa-secp256k1",
+    "description" : "default state accepted; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ecdsa-secp256k1",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/stark-ecdsa",
+    "name" : "stark-ecdsa",
+    "description" : "default state accepted; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "stark-ecdsa",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/rsa-pkcs1-sha256",
+    "name" : "rsa-pkcs1-sha256",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "rsa-pkcs1-sha256",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 0
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ml-dsa-44",
+    "name" : "ml-dsa-44",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ml-dsa-44",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 2
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ml-dsa-65",
+    "name" : "ml-dsa-65",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ml-dsa-65",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 3
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ml-dsa-87",
+    "name" : "ml-dsa-87",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "ml-dsa-87",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 5
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/falcon-512",
+    "name" : "falcon-512",
+    "description" : "default state accepted; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "falcon-512",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/falcon-1024",
+    "name" : "falcon-1024",
+    "description" : "default state accepted; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "falcon-1024",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/slh-dsa-sha2-128s",
+    "name" : "slh-dsa-sha2-128s",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "slh-dsa-sha2-128s",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 1
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/slh-dsa-sha2-192s",
+    "name" : "slh-dsa-sha2-192s",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "slh-dsa-sha2-192s",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 3
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/slh-dsa-sha2-256s",
+    "name" : "slh-dsa-sha2-256s",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "signature",
+        "parameterSetIdentifier" : "slh-dsa-sha2-256s",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 5
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/sha256",
+    "name" : "sha256",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "sha256",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/sha384",
+    "name" : "sha384",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "sha384",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/sha512",
+    "name" : "sha512",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "sha512",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/sha3-256",
+    "name" : "sha3-256",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "sha3-256",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/sha3-384",
+    "name" : "sha3-384",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "sha3-384",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/keccak-256",
+    "name" : "keccak-256",
+    "description" : "default state accepted; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "hash",
+        "parameterSetIdentifier" : "keccak-256",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/hmac-sha256",
+    "name" : "hmac-sha256",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "mac",
+        "parameterSetIdentifier" : "hmac-sha256",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/hmac-sha384",
+    "name" : "hmac-sha384",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "mac",
+        "parameterSetIdentifier" : "hmac-sha384",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/hmac-sha512",
+    "name" : "hmac-sha512",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "mac",
+        "parameterSetIdentifier" : "hmac-sha512",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/hmac-sha1",
+    "name" : "hmac-sha1",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "mac",
+        "parameterSetIdentifier" : "hmac-sha1",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/aes-256-gcm",
+    "name" : "aes-256-gcm",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "ae",
+        "parameterSetIdentifier" : "aes-256-gcm",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/ml-kem-768",
+    "name" : "ml-kem-768",
+    "description" : "default state recommended",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "kem",
+        "parameterSetIdentifier" : "ml-kem-768",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown",
+        "nistQuantumSecurityLevel" : 3
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/x25519-ml-kem-768",
+    "name" : "x25519-ml-kem-768",
+    "description" : "default state recommended; not implemented by the in-process backend",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "kem",
+        "parameterSetIdentifier" : "x25519-ml-kem-768",
+        "executionEnvironment" : "unknown",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  } ]
+}

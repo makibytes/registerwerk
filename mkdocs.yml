@@ -855,6 +855,7 @@ nav:
       - Sperrvermerk §16 eWpG: compliance/sperrvermerk.md
       - Step-up MFA & 4-eyes: compliance/step-up-mfa.md
       - Step-up matrix (generated): compliance/step-up-matrix.md
+      - Cryptographic inventory (generated): compliance/crypto-inventory.md
       - Token admin grants: compliance/token-admin-grants.md
       - DORA — ICT risk: compliance/dora.md
       - MiFIR transaction reporting: compliance/mifir.md
@@ -893,6 +894,7 @@ nav:
       - Microsoft Entra ID setup: platform/entra-setup.md
       - Audit log: platform/audit-log.md
       - Post-quantum cryptography: platform/post-quantum.md
+      - Crypto-agility: platform/crypto-agility.md
       - REST API overview: platform/api.md
       - API route index (generated): platform/api-routes.md
       - Webhooks: platform/webhooks.md

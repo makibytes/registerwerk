@@ -1,0 +1,180 @@
+package de.makibytes.registerwerk.crypto.internal;
+
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.ContentDigest;
+import de.makibytes.registerwerk.crypto.api.CryptoKey;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyRepository;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.DigestService;
+import de.makibytes.registerwerk.crypto.api.KeyState;
+import de.makibytes.registerwerk.crypto.api.SigningKey;
+import de.makibytes.registerwerk.crypto.events.CryptoKeyChangedEvent;
+import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * Life of the keys in the registry. A key is registered (public key and where its private half lives), proved and
+ * activated, retired when the next one is activated, and marked compromised if its private half may be known.
+ */
+@Service
+public class CryptoKeyService {
+
+    private static final Pattern KID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final CryptoKeyRepository repository;
+    private final DatabaseKeyRegistry registry;
+    private final DigestService digests;
+    private final ApplicationEventPublisher events;
+
+    CryptoKeyService(CryptoKeyRepository repository, DatabaseKeyRegistry registry, DigestService digests,
+                     ApplicationEventPublisher events) {
+        this.repository = repository;
+        this.registry = registry;
+        this.digests = digests;
+        this.events = events;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CryptoKey> list() {
+        return repository.findAllByOrderByCreatedAtDesc();
+    }
+
+    @Transactional
+    public CryptoKey register(String kid, CryptoPurpose purpose, AlgorithmId algorithm, String provider,
+                              String keyRef, byte[] publicKeySpki, UUID actorId, String actorRole) {
+        if (algorithm.kind() != AlgorithmId.Kind.SIGNATURE || !algorithm.softwareSupported()) {
+            throw new IllegalArgumentException(algorithm + " cannot be registered here: only signature algorithms the "
+                    + "software verifier implements; chain-specific keys belong to the wallet module");
+        }
+        if (purpose.kind() != AlgorithmId.Kind.SIGNATURE) {
+            throw new IllegalArgumentException(purpose + " is not a signature purpose");
+        }
+        if (provider == null || !provider.matches("[A-Z0-9_]{2,20}")) {
+            throw new IllegalArgumentException("provider must be 2 to 20 upper-case letters, digits or underscores");
+        }
+        try {
+            new SoftwareVerifyingKey("check", algorithm, KeyState.PENDING, publicKeySpki);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            throw new IllegalArgumentException("The public key is not a valid " + algorithm + " SubjectPublicKeyInfo", e);
+        }
+        ContentDigest fingerprint = digests.digest(CryptoPurpose.CONTENT_DIGEST, publicKeySpki);
+        String effectiveKid = kid == null || kid.isBlank()
+                ? purpose.id() + "-" + algorithm.id() + "-" + fingerprint.hex().substring(0, 12) : kid.trim();
+        if (!KID.matcher(effectiveKid).matches()) {
+            throw new IllegalArgumentException("A key id is 1 to 128 characters: letters, digits and . _ : -");
+        }
+        if (repository.findByKid(effectiveKid).isPresent()) {
+            throw new InvalidStateTransitionException("A key with id " + effectiveKid + " is already registered");
+        }
+        CryptoKey saved = repository.save(new CryptoKey(effectiveKid, purpose, algorithm, provider, keyRef,
+                publicKeySpki, fingerprint.format(), actorId));
+        publish(saved, "REGISTERED", actorId, actorRole, null, Map.of("provider", provider));
+        return saved;
+    }
+
+    /**
+     * Makes a PENDING key the one that signs. Before it does, the private half is opened and signs a challenge that
+     * the registered public key must verify: a key that is unreachable, or is not the key it claims to be, never
+     * becomes active. The previously active key for the purpose and algorithm becomes verify-only.
+     */
+    @Transactional
+    public CryptoKey activate(String kid, UUID actorId, String actorRole, UUID approverId) {
+        CryptoKey key = require(kid);
+        if (key.getState() != KeyState.PENDING) {
+            throw new InvalidStateTransitionException("CryptoKey", key.getState().name(), KeyState.ACTIVE.name());
+        }
+        proveControl(key);
+        Map<String, Object> details = new LinkedHashMap<>();
+        repository.findByPurposeAndAlgorithmAndState(key.getPurposeId(), key.getAlgorithmId(), KeyState.ACTIVE)
+                .ifPresent(previous -> {
+                    previous.retire(Instant.now());
+                    repository.saveAndFlush(previous);
+                    details.put("replaced", previous.getKid());
+                    publish(previous, "RETIRED", actorId, actorRole, approverId, Map.of("replacedBy", kid));
+                });
+        key.activate(Instant.now());
+        repository.saveAndFlush(key);
+        registry.evictAll();
+        publish(key, "ACTIVATED", actorId, actorRole, approverId, details);
+        return key;
+    }
+
+    /**
+     * Marks a key whose private half may be known to others. Its signatures still verify, but never count as evidence.
+     * If it was the active key, nothing signs for that purpose and algorithm until another key is activated: failing
+     * closed is deliberate.
+     */
+    @Transactional
+    public CryptoKey markCompromised(String kid, String reason, UUID actorId, String actorRole, UUID approverId) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A reason is required");
+        }
+        CryptoKey key = require(kid);
+        if (key.getState() == KeyState.COMPROMISED) {
+            throw new InvalidStateTransitionException("CryptoKey", key.getState().name(), KeyState.COMPROMISED.name());
+        }
+        boolean wasActive = key.getState() == KeyState.ACTIVE;
+        key.compromise(Instant.now(), reason.trim());
+        repository.saveAndFlush(key);
+        registry.evictAll();
+        publish(key, "COMPROMISED", actorId, actorRole, approverId,
+                Map.of("reason", reason.trim(), "wasActive", wasActive));
+        return key;
+    }
+
+    private void proveControl(CryptoKey key) {
+        byte[] challenge = new byte[32];
+        RANDOM.nextBytes(challenge);
+        SigningKey signer;
+        try {
+            signer = registry.open(key);
+        } catch (RuntimeException e) {
+            throw new InvalidStateTransitionException("Key " + key.getKid() + " cannot be opened: " + e.getMessage());
+        }
+        if (signer.algorithm() != key.algorithm()) {
+            throw new InvalidStateTransitionException("Key " + key.getKid() + " opens as " + signer.algorithm()
+                    + ", registered as " + key.algorithm());
+        }
+        try {
+            byte[] signature = signer.sign(challenge);
+            boolean matches = new SoftwareVerifyingKey(key.getKid(), key.algorithm(), KeyState.ACTIVE, key.getPublicKey())
+                    .verify(challenge, signature);
+            if (!matches) {
+                throw new InvalidStateTransitionException("Key " + key.getKid()
+                        + " signed a challenge that its registered public key does not verify");
+            }
+        } catch (GeneralSecurityException e) {
+            throw new InvalidStateTransitionException("Key " + key.getKid() + " cannot be checked: " + e.getMessage());
+        }
+    }
+
+    private CryptoKey require(String kid) {
+        return repository.findByKid(kid).orElseThrow(() -> new EntityNotFoundException("CryptoKey", "kid", kid));
+    }
+
+    private void publish(CryptoKey key, String action, UUID actorId, String actorRole, UUID approverId,
+                         Map<String, Object> extra) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("kid", key.getKid());
+        details.put("purpose", key.getPurposeId());
+        details.put("algorithm", key.getAlgorithmId());
+        details.put("fingerprint", key.getFingerprint());
+        if (extra != null) {
+            details.putAll(extra);
+        }
+        events.publishEvent(new CryptoKeyChangedEvent(key.getId(), action, actorId, actorRole, details, approverId));
+    }
+}
