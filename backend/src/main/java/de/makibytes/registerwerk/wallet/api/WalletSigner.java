@@ -64,9 +64,28 @@ public class WalletSigner {
      * @throws IllegalStateException if no default wallet is set for this chain
      */
     public EvmSigner evmSignerForChain(UUID chainConfigId) {
-        UUID walletId = resolveWalletId(chainConfigId);
+        return evmSigner(resolveWalletId(chainConfigId), false);
+    }
+
+    /**
+     * Returns the signer of one specific EVM wallet, whatever its custody (software keystore, PKCS#11 or cloud
+     * KMS), independent of any chain default. For purposes that have a key of their own and must stay apart from
+     * the operator's deployment key, such as the paymaster voucher signer.
+     *
+     * @throws IllegalStateException if the wallet is not an EVM wallet: another key type's bytes must never be
+     *                               used as an EVM signing key
+     */
+    public EvmSigner evmSignerForWallet(UUID walletId) {
+        return evmSigner(walletId, true);
+    }
+
+    private EvmSigner evmSigner(UUID walletId, boolean requireEvmType) {
         return evmCache.computeIfAbsent(walletId, id -> {
             OperatorWallet wallet = loadWallet(id);
+            if (requireEvmType && wallet.getType() != OperatorWallet.WalletType.EVM) {
+                throw new IllegalStateException("Wallet " + id + " is a " + wallet.getType()
+                        + " wallet, not an EVM wallet; it cannot sign for an EVM purpose.");
+            }
             log.debug("Loading {} EVM signer for wallet '{}' ({})", wallet.getCustodyType(), wallet.getName(), id);
             if (wallet.getCustodyType() == OperatorWallet.CustodyType.PKCS11) {
                 return new Pkcs11EvmSigner(pkcs11HsmService, wallet.getKeyReference(), wallet.getAddress());

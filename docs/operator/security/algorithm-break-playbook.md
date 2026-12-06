@@ -1,0 +1,102 @@
+---
+title: Playbook for a broken signature algorithm
+description: What to do if elliptic-curve or RSA signatures are no longer trustworthy, which of Registerwerk's controls still hold, and which do not.
+---
+
+# Playbook: a signature algorithm is broken
+
+This is an engineering runbook for the case that **256-bit elliptic-curve signatures (ECDSA on secp256k1 and
+P-256, Ed25519, the STARK curve) or RSA-2048 can be forged**. It lists what the operator can do with the controls
+that exist today. It has not been exercised against a real break and is neither legal advice nor evidence of regulatory
+conformity.
+
+!!! warning "Pausing is signed by the key you are protecting"
+    Pause, freeze, forced transfer and role changes on a chain are transactions signed by the operator key. Once
+    someone can forge that key's signature, they can undo a pause as easily as you made it. Containment on a chain
+    therefore buys hours, not safety. The durable answer is the register: positions on an exposed chain are
+    corrected there and reissued on a migrated chain, using the correction paths that model §§ 24 and 26 eWpG
+    (whether the register has legal effect depends on the operator, the instrument and the jurisdiction; see the
+    [eWpG notes](../../legal/ewpg.md)). See also [Post-quantum cryptography](../../platform/post-quantum.md).
+
+## Triggers
+
+Act when any of these is credible, and do not wait for all of them:
+
+- a published break or practical attack on one of the algorithms above, or an advisory from a chain, an HSM or
+  KMS vendor, an identity provider or the OpenSSL / JDK projects;
+- a chain announces a signature-scheme migration with a deadline;
+- on-chain activity from an operator or holder address that the register did not originate (chain drift events
+  and the reconciliation views are the detector);
+- a statement, claim or voucher whose signature verifies but whose content the register has never produced.
+
+## What still holds, and what does not
+
+| Control | Algorithm | After a break of ECC-256 / RSA-2048 |
+|---|---|---|
+| Audit trail (rows, anchors, exports) | Ed25519 **and** ML-DSA-65; both must verify | Holds while ML-DSA-65 holds. Ed25519 alone no longer vouches for anything |
+| Registerwerk's own tokens, TOTP, webhook and Travel Rule MACs | HS512, HMAC | Hold. The secrets must never have been exposed |
+| Wallet keystores, TOTP secrets and webhook secrets at rest | AES-256-GCM under a KMS or HSM key | Hold |
+| Operator EVM, Solana, Stellar and Starknet signing keys | secp256k1, Ed25519, STARK curve | **Do not hold.** The public key is on chain once the account has sent a transaction |
+| Gas-sponsorship vouchers | secp256k1 | **Do not hold.** Anyone who can forge the voucher key can spend sponsorship budget |
+| Claim signatures (ERC-3643 / ONCHAINID) | secp256k1 | **Do not hold.** Forged KYC or AML claims would pass the identity registry |
+| Register statements and extracts (PDF) | SHA-256 with RSA | **Do not hold.** Verify a disputed statement against the register, not against its signature |
+| Customer sign-in with Entra | RS256 | Depends on Microsoft |
+| TLS certificates, container image signatures | RSA / ECDSA | Depends on the CAs, Sigstore and your edge |
+
+## First hour: contain
+
+1. **Decide the scope.** Which chains, which token standards, which wallets. A break of ECDSA does not touch
+   Solana's Ed25519 accounts, and the reverse.
+2. **Suspend the affected assets** (`POST /api/v1/assets/{id}/suspend`). A suspended asset is refused new
+   subscriptions, secondary trading, lending markets and repo trades. It is a register-side status: it does not
+   stop transactions on the chain, and an issued asset can be reactivated afterwards.
+3. **Pause the tokens on the exposed chains** (`POST /api/v1/assets/{assetId}/deployments/{depId}/admin/pause`, or
+   the pause action on the issuer page). Pausing and freezing need no second approver, which makes them fast;
+   unfreezing does need one ([dual control](approval-queue.md)). Treat the pause as a delay, per the warning above.
+4. **Stop gas sponsorship.** Clear `registerwerk.paymaster.voucher-signer-wallet-id`
+   (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`) and restart; issued vouchers expire after
+   `voucher-validity-seconds` (default 300). The funder can withdraw a policy's balance from the `EwpgPaymaster`
+   (`withdrawPolicy`).
+5. **Watch reconciliation.** Every on-chain movement the register did not originate is a drift event; open a case
+   for each one and freeze the affected position.
+
+## Next days: take the keys out of the path
+
+- **Move operator keys.** Generate a new wallet (`POST /api/v1/admin/wallets/generate`) or attach an HSM or KMS
+  key (`POST /api/v1/admin/wallets/attach-hsm`, `POST /api/v1/admin/wallets/attach-kms`), and make it the chain
+  default (`PUT /api/v1/admin/wallet-defaults/{chainId}`). A new key of the **same** broken algorithm only helps
+  if the old key cannot yet be forged; it does not help on a chain whose only scheme is the broken one.
+- **Hand over contract roles** with the contracts' own functions from the old key (token owner, agent,
+  `OPERATOR_ROLE`, ONCHAINID management keys). The backend does not wrap these today. If the old key is already
+  forgeable, the roles cannot be protected on that chain.
+- **Revoke trust in claims** signed by the old claim-issuer key by removing the issuer from the trusted issuers
+  registry and re-issuing claims from a new issuer.
+- **Customer sign-in.** `ENTRA_ENABLED=false` switches customers to the built-in login (HS512 tokens, local TOTP).
+  Check first which customer accounts have local credentials; an Entra-only account cannot sign in this way.
+- **Documents.** Keep issuing statements, but state that the PDF signature is not evidence by itself. The register
+  stores a content hash per statement, computed from the register content at issuance; the operator can check a
+  disputed statement against the current register.
+- **KMS and HSM keys.** Rotate key-encryption keys per [KEK rotation](kek-rotation.md) if key material may have
+  been exposed; this does not depend on the broken algorithms.
+
+## Correct the register, then the chain
+
+1. Compare the register with the chain per asset and treat the register as the reference.
+2. Correct positions by forced transfer, burn and re-mint under dual control, with the case reference recorded.
+3. Reissue the affected tokens on a chain that has migrated, or on a new deployment under a new key, and move
+   holders with the usual register-transfer flows.
+4. Record each step: the audit trail keeps its integrity as long as ML-DSA-65 holds.
+
+## What is not possible yet
+
+These are known gaps, not oversights in this page:
+
+- There is no switch that makes the backend refuse a broken algorithm; the algorithms are chosen in code.
+- One operator key per chain holds the deployer, owner, agent, operator and claim-issuer roles at once.
+- Audit signatures carry no key identifier, so the audit signing keys cannot be rotated without breaking
+  verification of older rows.
+- Holder wallets are the holders' own; the register can freeze and correct positions but cannot give a holder a
+  new key.
+- The PDF signing algorithm is fixed (RSA with SHA-256).
+
+Keep this page next to your incident process and review it whenever a chain announces its post-quantum plans.

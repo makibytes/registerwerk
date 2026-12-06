@@ -258,6 +258,11 @@ class ProductionReadinessCheck {
         if (DEFAULT_CHAINCACHE_SECRET.equals(env.getProperty("registerwerk.chaincache.jwt-secret", ""))) {
             throw new IllegalStateException("CHAINCACHE_JWT_SECRET is the published default; set a unique secret.");
         }
+        if (!env.getProperty("registerwerk.paymaster.voucher-signer-key", "").isBlank()) {
+            throw new IllegalStateException("REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY puts a raw private key in the "
+                    + "environment, outside the HSM/KMS custody every other signing key is under. Keep the voucher key "
+                    + "in a dedicated EVM wallet and set REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID to its id.");
+        }
     }
 
     static boolean allOriginsLocal(String origins) {

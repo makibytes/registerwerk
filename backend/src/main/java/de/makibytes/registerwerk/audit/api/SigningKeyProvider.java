@@ -26,6 +26,15 @@ public interface SigningKeyProvider {
     /** Human-readable name logged at startup and written into signed exports. */
     String name();
 
+    /**
+     * True for a provider whose private keys are derivable from configuration (the seed-based development
+     * provider). Production mode refuses it: whoever can read the configuration can sign, so it is no external
+     * anchor.
+     */
+    default boolean developmentOnly() {
+        return false;
+    }
+
     /** The hybrid signature of {@code data}: see {@code HybridSignature} for its encoding. */
     byte[] sign(byte[] data);
 

@@ -83,7 +83,7 @@ Imposta `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | una chiave `ECC_NIST_EDWARDS25519` e una `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | produzione |
 | `GCP_KMS` | una versione di chiave `EC_SIGN_ED25519` e una `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | produzione |
-| `ENV_VAR` | entrambe derivate da `…signing.seed` | solo sviluppo e test |
+| `ENV_VAR` | entrambe derivate da `…signing.seed` | solo sviluppo e test; rifiutato in modalità di produzione |
 
 Azure Key Vault non offre nessuno dei due algoritmi; un'installazione Azure può usare chiavi in AWS o GCP. La
 verifica avviene nel backend con le chiavi pubbliche, senza chiamare il KMS. Vedi

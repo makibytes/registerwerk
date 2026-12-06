@@ -101,11 +101,14 @@ die Deployment-ID und die vorbereitete UserOperation entgegen. Vor dem Signieren
   anderen Inhaber aufbraucht.
 
 Jeder Voucher ist `voucher-validity-seconds` lang gültig (Standard 300) und erzeugt das
-Audit-Event `GAS_SPONSORSHIP_VOUCHER_ISSUED`. Der Entwicklungs-Signaturschlüssel ist
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). Er ist
-in die `EvmSigner`-Abstraktion des Wallet-Moduls eingebettet; in Produktion wandert er in KMS/HSM.
-Er darf **niemals** die Claim-Signing-Wallet (Trusted Issuer) sein: Ein Voucher-Schlüssel kann
-Sponsoring-Budget ausgeben. Leer deaktiviert das Sponsoring. Paymaster-Adressen werden je Chain
+Audit-Event `GAS_SPONSORSHIP_VOUCHER_ISSUED`. Der Voucher-Signer ist eine eigene EVM-Operator-Wallet,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+ihr Schlüssel kann wie jeder andere Signaturschlüssel in einem PKCS#11-HSM oder einem Cloud-KMS
+liegen. `registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`)
+ist ein roher Hex-Schlüssel nur für die Entwicklung; der Produktionsmodus lehnt ihn ab. Der
+Voucher-Signer darf **niemals** die Claim-Signing-Wallet (Trusted Issuer) sein: Ein
+Voucher-Schlüssel kann Sponsoring-Budget ausgeben. Ist keines von beiden gesetzt, ist das
+Sponsoring deaktiviert. Paymaster-Adressen werden je Chain
 unter `registerwerk.paymaster.addresses` konfiguriert (`PAYMASTER_<CHAIN>_<NETWORK>`). Die
 On-Chain-`policyId` einer `GasSponsorshipPolicy`-Zeile ist `keccak256(id.toString())`.
 

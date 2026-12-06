@@ -730,10 +730,13 @@ registerwerk:
     # reads it; production deployments leave it blank.
     local-demo-addresses-file: ${REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE:}
   # EwpgPaymaster voucher issuer (POST /api/v1/gas-sponsorship/vouchers). Each on-chain policy
-  # registers this key's address as its policySigner. Dev only: a raw hex key — production moves
-  # it to the KMS/HSM track. NEVER reuse the claim-signing (trusted-issuer) wallet key here.
-  # Blank = no sponsorship (customers pay their own gas).
+  # registers the signer's address as its policySigner. Production: voucher-signer-wallet-id, the id
+  # of a dedicated EVM operator wallet (software keystore, PKCS#11 HSM or cloud KMS custody).
+  # voucher-signer-key is a raw hex key for development only and is refused in production mode.
+  # NEVER reuse the claim-signing (trusted-issuer) wallet here. Neither set = no sponsorship
+  # (customers pay their own gas).
   paymaster:
+    voucher-signer-wallet-id: ${REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID:}
     voucher-signer-key: ${REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY:}
     voucher-validity-seconds: ${REGISTERWERK_PAYMASTER_VOUCHER_VALIDITY_SECONDS:300}
     max-fee-per-gas-cap-wei: ${REGISTERWERK_PAYMASTER_MAX_FEE_PER_GAS_CAP_WEI:50000000000}
@@ -861,12 +864,18 @@ registerwerk:
         port: ${REGISTERWERK_REPORTING_SFTP_DE_PORT:22}
         username: ${REGISTERWERK_REPORTING_SFTP_DE_USER:}
         private-key-path: ${REGISTERWERK_REPORTING_SFTP_DE_KEY:}
+        # SHA256:... as printed by ssh-keygen -lf. Without it the endpoint is not contacted.
+        host-key-fingerprint: ${REGISTERWERK_REPORTING_SFTP_DE_HOST_KEY_FINGERPRINT:}
+        # Lab servers only: connect without host-key verification.
+        allow-unverified-host-key: ${REGISTERWERK_REPORTING_SFTP_DE_ALLOW_UNVERIFIED_HOST_KEY:false}
         remote-dir: ${REGISTERWERK_REPORTING_SFTP_DE_DIR:/incoming/mifir/}
       FR_AMF:
         host: ${REGISTERWERK_REPORTING_SFTP_FR_HOST:}
         port: ${REGISTERWERK_REPORTING_SFTP_FR_PORT:22}
         username: ${REGISTERWERK_REPORTING_SFTP_FR_USER:}
         private-key-path: ${REGISTERWERK_REPORTING_SFTP_FR_KEY:}
+        host-key-fingerprint: ${REGISTERWERK_REPORTING_SFTP_FR_HOST_KEY_FINGERPRINT:}
+        allow-unverified-host-key: ${REGISTERWERK_REPORTING_SFTP_FR_ALLOW_UNVERIFIED_HOST_KEY:false}
         remote-dir: ${REGISTERWERK_REPORTING_SFTP_FR_DIR:/incoming/mifir/}
   register:
     # T3-05/T3-06: the zone the register's calendar days are counted in — "today" for the

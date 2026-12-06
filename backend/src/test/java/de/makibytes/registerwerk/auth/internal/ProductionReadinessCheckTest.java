@@ -167,6 +167,23 @@ class ProductionReadinessCheckTest {
     }
 
     @Test
+    @DisplayName("production refuses a raw paymaster voucher key in the environment; a wallet reference is fine")
+    void rawVoucherKeyRefused() {
+        env.setProperty("registerwerk.paymaster.voucher-signer-key", "0x" + "11".repeat(32));
+        assertThatThrownBy(() -> check().check())
+                .hasMessageContaining("PAYMASTER_VOUCHER_SIGNER_KEY")
+                .hasMessageContaining("VOUCHER_SIGNER_WALLET_ID");
+
+        // With a wallet reference instead, the voucher no longer objects: the next refusal is an unrelated one
+        // (the wallet master key is read from the OS environment, which a unit test cannot set).
+        env.setProperty("registerwerk.paymaster.voucher-signer-key", "");
+        env.setProperty("registerwerk.paymaster.voucher-signer-wallet-id", "5b1f0c1e-7a41-4d6b-9a55-0a6d3a4a9c10");
+        assertThatThrownBy(() -> check().check())
+                .hasMessageContaining("REGISTERWERK_WALLET_MASTER_KEY")
+                .hasMessageNotContaining("VOUCHER_SIGNER");
+    }
+
+    @Test
     @DisplayName("seeded admin: sole admin is fatal; with another own-password admin it is degraded and login refused")
     void seededAdminPolicy() {
         AppUser seeded = new AppUser();

@@ -12,6 +12,8 @@ import de.makibytes.registerwerk.deployment.api.GasSponsorshipPolicy;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWallet;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWalletRepository;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.web3j.crypto.Credentials;
 import org.web3j.crypto.Keys;
+import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
@@ -66,6 +69,7 @@ class GasSponsorshipVoucherServiceTest {
     @Mock AssetHolderRepository assetHolderRepository;
     @Mock GasSponsorshipVoucherRepository voucherRepository;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock WalletSigner walletSigner;
 
     PaymasterProperties properties;
     GasSponsorshipVoucherService service;
@@ -84,7 +88,7 @@ class GasSponsorshipVoucherServiceTest {
         properties.getAddresses().put("ethereum-testnet", PAYMASTER);
         Clock clock = Clock.fixed(Instant.parse("2026-09-15T10:00:00Z"), ZoneOffset.UTC);
         service = new GasSponsorshipVoucherService(gasSponsorshipService, deploymentRepository, chainConfigService,
-                memberWalletRepository, assetHolderRepository, voucherRepository, properties, eventPublisher, clock, null);
+                memberWalletRepository, assetHolderRepository, voucherRepository, properties, eventPublisher, clock, null, walletSigner);
 
         AssetDeployment deployment = new AssetDeployment();
         deployment.setId(deploymentId);
@@ -261,6 +265,40 @@ class GasSponsorshipVoucherServiceTest {
         assertThatThrownBy(() -> service.issueVoucher(entityId, null, "INVESTOR", deploymentId, op(execute(TOKEN, 0))))
                 .isInstanceOf(InvalidStateTransitionException.class)
                 .hasMessageContaining("monthly");
+    }
+
+    @Test
+    @DisplayName("signs with an operator wallet's key (HSM/KMS custody) when one is configured, not with the dev key")
+    void signsWithTheConfiguredWallet() throws Exception {
+        String walletKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
+        Credentials walletCredentials = Credentials.create(walletKey);
+        UUID walletId = UUID.randomUUID();
+        properties.setVoucherSignerKey("");
+        properties.setVoucherSignerWalletId(walletId);
+        when(walletSigner.evmSignerForWallet(walletId)).thenReturn(new EvmSigner() {
+            @Override public String address() { return walletCredentials.getAddress(); }
+            @Override public byte[] signTransaction(RawTransaction transaction, long chainId) {
+                throw new UnsupportedOperationException();
+            }
+            @Override public Sign.SignatureData signDigest(byte[] digest) {
+                return Sign.signMessage(digest, walletCredentials.getEcKeyPair(), false);
+            }
+        });
+
+        PaymasterVoucherDigest.UserOpFields op = op(execute(TOKEN, 0));
+        GasSponsorshipVoucherService.IssuedVoucher v = service.issueVoucher(entityId, UUID.randomUUID(), "INVESTOR", deploymentId, op);
+
+        byte[] data = Numeric.hexStringToByteArray(v.paymasterData());
+        byte[] policyId = Arrays.copyOfRange(data, 0, 32);
+        long validUntil = new BigInteger(1, Arrays.copyOfRange(data, 32, 38)).longValueExact();
+        byte[] digest = PaymasterVoucherDigest.digest(op, 11155111L, PAYMASTER, policyId, validUntil, 0L,
+                properties.getMaxFeePerGasCapWei());
+        byte[] sig = Arrays.copyOfRange(data, 60, 125);
+        Sign.SignatureData sd = new Sign.SignatureData(sig[64], Arrays.copyOfRange(sig, 0, 32), Arrays.copyOfRange(sig, 32, 64));
+        String recovered = "0x" + Keys.getAddress(Sign.signedPrefixedMessageToKey(digest, sd));
+        assertThat(recovered).isEqualToIgnoringCase(walletCredentials.getAddress());
+        assertThat(recovered).isNotEqualToIgnoringCase(Credentials.create(SIGNER_KEY).getAddress());
+        assertThat(service.voucherSignerAddress()).isEqualToIgnoringCase(walletCredentials.getAddress());
     }
 
     @Test

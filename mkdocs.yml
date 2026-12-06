@@ -809,6 +809,7 @@ nav:
       - HSM-backed wallets: operator/security/hsm-wallets.md
       - Cloud-KMS signer setup: operator/security/kms-signer.md
       - KEK rotation runbook: operator/security/kek-rotation.md
+      - Broken signature algorithm playbook: operator/security/algorithm-break-playbook.md
       - On-chain security review: operator/security/onchain-review.md
     - Indexers:
       - The Graph: operator/indexers/the-graph.md

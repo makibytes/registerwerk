@@ -12,6 +12,7 @@ import de.makibytes.registerwerk.orgidentity.api.OrgMemberWalletRepository;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -91,6 +92,7 @@ public class GasSponsorshipVoucherService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final PaymasterOnchainReader onchainReader;
+    private final WalletSigner walletSigner;
 
     public GasSponsorshipVoucherService(
             GasSponsorshipService gasSponsorshipService,
@@ -102,7 +104,9 @@ public class GasSponsorshipVoucherService {
             PaymasterProperties properties,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
-            PaymasterOnchainReader onchainReader) {
+            PaymasterOnchainReader onchainReader,
+            WalletSigner walletSigner) {
+        this.walletSigner = walletSigner;
         this.gasSponsorshipService = gasSponsorshipService;
         this.assetDeploymentRepository = assetDeploymentRepository;
         this.chainConfigService = chainConfigService;
@@ -406,10 +410,15 @@ public class GasSponsorshipVoucherService {
     }
 
     /**
-     * The voucher key behind the wallet module's {@link EvmSigner} abstraction, so moving it to
-     * PKCS#11/KMS later swaps only this factory. Dev mode: the configured software key.
+     * The voucher key behind the wallet module's {@link EvmSigner} abstraction. Normally an EVM operator wallet
+     * ({@code registerwerk.paymaster.voucher-signer-wallet-id}), so the key can sit in a PKCS#11 HSM or a cloud
+     * KMS; without one, the raw development key from the environment (production mode refuses that).
      */
     private EvmSigner voucherSigner() {
+        UUID walletId = properties.getVoucherSignerWalletId();
+        if (walletId != null) {
+            return walletSigner.evmSignerForWallet(walletId);
+        }
         Credentials credentials = Credentials.create(properties.getVoucherSignerKey().trim());
         return new EvmSigner() {
             @Override public String address() { return credentials.getAddress(); }

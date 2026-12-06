@@ -91,11 +91,14 @@ l'identifiant du déploiement et la UserOperation préparée. Avant de signer, i
   au détriment des autres détenteurs.
 
 Chaque bon est valable `voucher-validity-seconds` (300 par défaut) et émet l'événement d'audit
-`GAS_SPONSORSHIP_VOUCHER_ISSUED`. La clé de signature de développement est
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). Elle est
-encapsulée dans l'abstraction `EvmSigner` du module wallet ; en production, elle passe en KMS/HSM.
-Elle ne doit **jamais** être le wallet de signature des claims (émetteur de confiance) : une clé de
-bons peut dépenser le budget de sponsoring. Vide, elle désactive le sponsoring. Les adresses du
+`GAS_SPONSORSHIP_VOUCHER_ISSUED`. Le signataire des bons est un wallet d'opérateur EVM dédié,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`) ;
+sa clé peut résider dans un HSM PKCS#11 ou un KMS cloud, comme toute autre clé de signature.
+`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) est une
+clé hexadécimale brute réservée au développement ; le mode production la refuse. Le signataire des
+bons ne doit **jamais** être le wallet de signature des claims (émetteur de confiance) : une clé
+de bons peut dépenser le budget de sponsoring. Si aucune des deux n'est définie, le sponsoring est
+désactivé. Les adresses du
 paymaster se configurent par chaîne sous `registerwerk.paymaster.addresses`
 (`PAYMASTER_<CHAIN>_<NETWORK>`). Le `policyId` on-chain d'une ligne `GasSponsorshipPolicy` est
 `keccak256(id.toString())`.

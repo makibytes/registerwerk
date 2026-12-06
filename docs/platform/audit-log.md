@@ -77,7 +77,7 @@ Set `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | one `ECC_NIST_EDWARDS25519` and one `ML_DSA_65` key (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | production |
 | `GCP_KMS` | one `EC_SIGN_ED25519` and one `PQ_SIGN_ML_DSA_65` key version (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | production |
-| `ENV_VAR` | both derived from `…signing.seed` | development and tests only |
+| `ENV_VAR` | both derived from `…signing.seed` | development and tests only; refused in production mode |
 
 Azure Key Vault offers neither algorithm; an Azure deployment can use keys in AWS or GCP. Verification runs inside the backend against the public keys, without calling the KMS. See [Post-quantum cryptography](post-quantum.md).
 

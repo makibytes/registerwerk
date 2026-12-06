@@ -97,11 +97,13 @@ takes the deployment id and the prepared UserOperation. Before signing it checks
   single organisation cannot exhaust an issuer's budget for every other holder.
 
 Each voucher is valid for `voucher-validity-seconds` (default 300) and emits the
-`GAS_SPONSORSHIP_VOUCHER_ISSUED` audit event. The dev signing key is
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). It
-is wrapped in the wallet module's `EvmSigner` abstraction; production moves it to KMS/HSM. It
-must **never** be the claim-signing (trusted-issuer) wallet: a voucher key can spend
-sponsorship budget. Blank disables sponsorship. Paymaster addresses are configured per chain
+`GAS_SPONSORSHIP_VOUCHER_ISSUED` audit event. The voucher signer is a dedicated EVM operator wallet,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+its key can sit in a PKCS#11 HSM or a cloud KMS like every other signing key.
+`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) is a raw
+hex key for development only; production mode refuses it. The voucher signer must **never** be the
+claim-signing (trusted-issuer) wallet: a voucher key can spend sponsorship budget. With neither set,
+sponsorship is disabled. Paymaster addresses are configured per chain
 under `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). The on-chain
 `policyId` for a `GasSponsorshipPolicy` row is `keccak256(id.toString())`.
 

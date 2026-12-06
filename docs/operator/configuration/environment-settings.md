@@ -87,6 +87,8 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_LENDING_REQUIRE_FACTORY` | `true` | Market registration requires the configured factory to vouch for the address | Tests only; keep `true` |
 | `REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE`, `LENDING_LOCAL_DEMO_BACKEND_RPC_URL`, `LENDING_LOCAL_DEMO_PUBLIC_RPC_URL` | blank, `http://anvil:8545`, `http://localhost:48545` | Local lending demo wiring | Leave blank |
 | `REGISTERWERK_REPO_DESK_MIN_MARGIN_CURE_HOURS`, `REGISTERWERK_REPO_DESK_DEFAULT_GRACE_HOURS` | `24`, `24` | Minimum margin cure period and default grace after notice (interim values, T5-09) | Review |
+| `REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID` | blank | Id of the dedicated EVM operator wallet (software keystore, PKCS#11 HSM or cloud KMS custody) that signs gas-sponsorship vouchers. Blank, with no key below, disables sponsorship | Set if you sponsor gas |
+| `REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY` | blank | A raw hex voucher key in the environment, for development only | Refused if set |
 | `REGISTERWERK_PAYMASTER_VOUCHER_VALIDITY_SECONDS`, `_MAX_FEE_PER_GAS_CAP_WEI`, `_MAX_TOTAL_GAS`, `_ENTITY_MONTHLY_CAP_SHARE` | `300`, `50000000000`, `3000000`, `0.10` | Gas-sponsorship limits; the last is the share of a policy's monthly cap one legal entity may use | Review |
 
 ## Trading
@@ -128,13 +130,14 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_OPERATOR_TIN`, `REGISTERWERK_OPERATOR_LEI` | blank | Operator identifiers used in the draft reports | Set |
 | `REGISTERWERK_REPORTING_GATEWAY` | `NOOP` | Report transport; `NOOP` sends nothing | Review |
 | `REGISTERWERK_REPORTING_SFTP_{DE,FR}_HOST`, `_PORT`, `_USER`, `_KEY`, `_DIR` | blank, `22`, blank, blank, `/incoming/mifir/` | SFTP drop per country. It proves transport, not filing or acceptance by an authority | Review |
+| `REGISTERWERK_REPORTING_SFTP_{DE,FR}_HOST_KEY_FINGERPRINT`, `_ALLOW_UNVERIFIED_HOST_KEY` | blank, `false` | The server's host-key fingerprint as `ssh-keygen -lf` prints it (`SHA256:…`). Without it the endpoint is not contacted; the second variable acknowledges connecting unverified (a local lab server only) | Set the fingerprint |
 | `REGISTERWERK_REPORTING_PROTOTYPE_ENABLED` | `false` | The MiFIR/DAC8 prototype (outputs are `DRAFT_UNVALIDATED`) | Refused if `true` |
 
 ## Audit log
 
 | Variable | Default | Purpose | Production |
 |---|---|---|---|
-| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing provider of the audit chain, hybrid Ed25519 + ML-DSA-65: blank (no signature), `ENV_VAR` (development and test only), `AWS_KMS` or `GCP_KMS` (Azure Key Vault offers neither algorithm) | Refused when blank; use `AWS_KMS` or `GCP_KMS` (see [release gates](../security/production-mode.md)) |
+| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing provider of the audit chain, hybrid Ed25519 + ML-DSA-65: blank (no signature), `ENV_VAR` (development and test only), `AWS_KMS` or `GCP_KMS` (Azure Key Vault offers neither algorithm) | Refused when blank or `ENV_VAR`; use `AWS_KMS` or `GCP_KMS` (see [release gates](../security/production-mode.md)) |
 | `REGISTERWERK_AUDIT_SIGNING_SEED` | blank | Seed of both keys of the `ENV_VAR` provider | Development only |
 | `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION`, `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION` | blank | The `EC_SIGN_ED25519` and `PQ_SIGN_ML_DSA_65` key versions of `GCP_KMS` | Required with `GCP_KMS` |
 | `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID`, `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID` | blank | The `ECC_NIST_EDWARDS25519` and `ML_DSA_65` keys of `AWS_KMS` | Required with `AWS_KMS` |

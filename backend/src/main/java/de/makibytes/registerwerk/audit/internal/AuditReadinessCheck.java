@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Production readiness for audit integrity (6-11, T6-17). Conditions:
  * <ul>
- *   <li>a signing key provider must be active;</li>
+ *   <li>a signing key provider must be active, and not the seed-derived development one;</li>
  *   <li>the runtime DB login must not own (or be a superuser over) {@code audit_event}: an owner
  *       can lift any privilege or trigger, so the REVOKEs in V1__initial_schema.sql and the WORM triggers do not bind it.
  *       Compose and Helm split the logins (owner/migrator for Flyway only, {@code registerwerk_app}
@@ -73,6 +73,12 @@ class AuditReadinessCheck implements ApplicationRunner {
         }
         if (signing.isEmpty()) {
             throw new IllegalStateException("AUDIT: production mode requires an audit signing key provider "
+                    + "(registerwerk.audit.signing.provider).");
+        }
+        if (signing.get().developmentOnly()) {
+            throw new IllegalStateException("AUDIT: the audit signing provider '" + signing.get().name()
+                    + "' derives its keys from configuration and is for development only: whoever can read the seed "
+                    + "can sign, so it is no external anchor. Use GCP_KMS or AWS_KMS "
                     + "(registerwerk.audit.signing.provider).");
         }
         if (owns && !allowOwnerRuntimeRole) {

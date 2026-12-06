@@ -7,23 +7,34 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Voucher-issuer settings for {@code EwpgPaymaster} (contracts/src/ecosystem/EwpgPaymaster.sol).
  *
- * <p>{@link #voucherSignerKey} is the dev-mode signing key whose address each on-chain policy
- * registers as its {@code policySigner}. It must never be the claim-signing (trusted-issuer)
- * wallet: a voucher key can spend sponsorship budget, a claim key vouches for KYC — keeping them
- * apart is domain separation, on top of the {@code VOUCHER_TYPEHASH} tag in the digest itself.
- * Production moves this key behind the KMS/HSM track; blank disables voucher issuance
- * (fail closed — the customer UI then falls back to a self-paid transaction).
+ * <p>The voucher signer's address is what each on-chain policy registers as its {@code policySigner}.
+ * It must never be the claim-signing (trusted-issuer) wallet: a voucher key can spend sponsorship
+ * budget, a claim key vouches for KYC — keeping them apart is domain separation, on top of the
+ * {@code VOUCHER_TYPEHASH} tag in the digest itself. The key is an EVM wallet of the wallet module
+ * ({@link #voucherSignerWalletId}), so it can sit in an HSM or a cloud KMS like every other signing
+ * key; {@link #voucherSignerKey} is a raw development key that production mode refuses. Neither set
+ * disables voucher issuance (fail closed — the customer UI then falls back to a self-paid transaction).
  */
 @Component
 @ConfigurationProperties(prefix = "registerwerk.paymaster")
 public class PaymasterProperties {
 
-    /** Hex secp256k1 private key of the voucher signer. Blank = sponsorship unavailable. */
+    /**
+     * Development only: hex secp256k1 private key of the voucher signer, read from the environment.
+     * Refused in production mode; use {@link #voucherSignerWalletId}.
+     */
     private String voucherSignerKey = "";
+
+    /**
+     * Id of the EVM operator wallet (software keystore, PKCS#11 or cloud KMS custody) that signs vouchers.
+     * Takes precedence over {@link #voucherSignerKey}. Blank (with no key) = sponsorship unavailable.
+     */
+    private UUID voucherSignerWalletId;
 
     /** How long a signed voucher stays valid ({@code validUntil = now + this}). */
     private long voucherValiditySeconds = 300;
@@ -51,8 +62,11 @@ public class PaymasterProperties {
     }
 
     public boolean isVoucherSigningEnabled() {
-        return voucherSignerKey != null && !voucherSignerKey.isBlank();
+        return voucherSignerWalletId != null || (voucherSignerKey != null && !voucherSignerKey.isBlank());
     }
+
+    public UUID getVoucherSignerWalletId() { return voucherSignerWalletId; }
+    public void setVoucherSignerWalletId(UUID voucherSignerWalletId) { this.voucherSignerWalletId = voucherSignerWalletId; }
 
     public String getVoucherSignerKey() { return voucherSignerKey; }
     public void setVoucherSignerKey(String voucherSignerKey) { this.voucherSignerKey = voucherSignerKey; }
