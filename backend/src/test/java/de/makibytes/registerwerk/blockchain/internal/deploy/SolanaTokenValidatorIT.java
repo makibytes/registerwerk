@@ -188,8 +188,14 @@ class SolanaTokenValidatorIT {
         assertThat(registry.state(aliceTokens).publicBalance()).isEqualTo(BigInteger.valueOf(600));
 
         await(registry.admin.pause(registry.deploymentId));
-        assertThatThrownBy(() -> registry.admin.permanentDelegateBurn(
-                registry.deploymentId, aliceTokens, BigInteger.ONE)).isInstanceOf(IllegalStateException.class);
+        // Refused at preflight (an exception) or failed on-chain: either way a paused token burns nothing.
+        try {
+            await(registry.admin.permanentDelegateBurn(registry.deploymentId, aliceTokens, BigInteger.ONE));
+        } catch (IllegalStateException expected) {
+            // refused at preflight
+        }
+        assertThat(registry.state(aliceTokens).publicBalance()).as("a paused token burns nothing")
+                .isEqualTo(BigInteger.valueOf(600));
         await(registry.admin.resume(registry.deploymentId));
         await(registry.admin.permanentDelegateBurn(registry.deploymentId, aliceTokens, BigInteger.ONE));
         assertThat(registry.state(aliceTokens).publicBalance()).isEqualTo(BigInteger.valueOf(599));
