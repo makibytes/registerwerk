@@ -39,6 +39,9 @@ import java.util.List;
  * validation. Running it <em>before</em> {@code BearerTokenAuthenticationFilter} means the
  * resource server still authenticates the request normally afterwards, via its own
  * unmodified default (header-only) {@code bearerTokenResolver}.
+ *
+ * <p>Public reads stay anonymous. They are the same for everyone (the gateway caches them), so nothing about their
+ * response may depend on who asks, and a stale cookie must not turn one into a 401.
  */
 public class SessionCookieAuthorizationHeaderFilter extends OncePerRequestFilter {
 
@@ -52,7 +55,7 @@ public class SessionCookieAuthorizationHeaderFilter extends OncePerRequestFilter
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         HttpServletRequest downstream = request;
-        if (request.getHeader(HttpHeaders.AUTHORIZATION) == null) {
+        if (request.getHeader(HttpHeaders.AUTHORIZATION) == null && !SpaCsrfConfig.isPublicRead(request)) {
             downstream = cookies.readSessionCookie(request)
                     .<HttpServletRequest>map(token -> new WrappedRequest(request, token))
                     .orElse(request);

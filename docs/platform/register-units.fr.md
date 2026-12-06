@@ -26,6 +26,23 @@ Les décimales sont enregistrées sur le déploiement (`asset_deployment.token_d
 à cette règle conservent ce que l'ancien code avait déployé (par exemple 18 pour ERC-20 et ERC-3643) ; ils sont
 donc refusés eux aussi.
 
+## Unités et valeur nominale { #units-and-nominal }
+
+La position d'un titulaire est un nombre d'unités. Ce que vaut une unité est un chiffre distinct : la valeur nominale
+de l'obligation ou, sans conditions d'obligation, la coupure de l'actif. Le montant nominal affiché par les portails
+est unités × cette valeur, dans la devise de l'actif.
+
+- La **taille de l'émission** est un montant en argent, le nominal total dans la devise de l'actif. Une allocation est
+  plafonnée pour que unités × valeur d'une unité ne la dépasse pas. L'assistant d'émission demande une coupure avec la
+  taille de l'émission, et l'API refuse une taille qui n'est pas un multiple entier de la coupure.
+- Le **montant dû** d'une souscription est unités allouées × valeur d'une unité × prix d'émission (100 % sauf
+  indication contraire des conditions de l'obligation), arrondi à la plus petite unité de la devise, et il est fixé à
+  l'allocation. Un paiement insuffisant est refusé.
+- Un actif sans valeur nominale ni coupure **échoue en mode fermé** : l'allocation et la confirmation du paiement
+  répondent `409`. Un actif créé avant cette règle sans coupure en a d'abord besoin d'une (un avenant de l'opérateur).
+- Les portails affichent unités et nominal dans des colonnes séparées. Un actif sans coupure n'affiche que les unités
+  et reste en dehors des totaux par devise.
+
 ## Ce qui est refusé { #what-is-refused }
 
 Tout actif ayant un déploiement actif (en attente ou confirmé) dont les décimales ne sont pas exactement 0 - y

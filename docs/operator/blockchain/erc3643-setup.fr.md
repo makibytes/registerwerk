@@ -94,6 +94,8 @@ Le backend provisionne automatiquement ces sujets lors de la création d'une nou
 
 Lorsqu'un investisseur est intégré, le backend déploie un contrat ONCHAINID pour lui et l'enregistre dans le registre d'identité. Cela se produit automatiquement lorsque vous ajoutez un investisseur à la liste blanche via l'interface de l'opérateur.
 
+L'identité est créée avec `createIdentityWithManagementKeys` sur l'`IdFactory` de la chaîne, une par entité juridique et par chaîne, avec le signataire du registre comme seule clé de gestion. La fabrique relie une identité à un seul portefeuille ; le backend la relie donc à une adresse d'ancrage dérivée de l'identifiant de l'entité, dont personne ne détient la clé. Les portefeuilles propres de l'investisseur sont associés à l'identité dans le registre d'identité. Les appels `createIdentity` de la fabrique sont `onlyOwner` : **le signataire du registre de la chaîne doit posséder l'`IdFactory`** (`transferOwnership` après le déploiement ; le déploiement de la démo le fait). L'adresse se configure sous la forme `ID_FACTORY_<CHAIN>_<NETWORK>`.
+
 Chaque enregistrement exige un pays au format numérique ISO 3166-1. La boîte de dialogue de
 l'opérateur le préremplit à partir du pays d'enregistrement KYC de l'entité juridique, et l'API
 rejette un pays manquant ou le pays `0`. Dès qu'un pays est bloqué pour un jeton,

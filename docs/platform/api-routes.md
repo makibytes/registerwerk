@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-617 routes in 108 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+616 routes in 108 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -141,8 +141,8 @@
 |---|---|---|---|
 | POST | `/api/v1/deployments/{depId}/holders/freeze` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/holders/unfreeze` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN | S+4 |
 | GET | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/deployments/{depId}/slots/{slotId}/mint` | REGISTRY_ADMIN | S+4 |
@@ -179,7 +179,6 @@
 | GET | `/api/v1/assets/{assetId}/holders/{depId}/live` | REGISTRY_ADMIN, AUDIT |  |
 | DELETE | `/api/v1/assets/{assetId}/holders/{holderId}` | REGISTRY_ADMIN |  |
 | PATCH | `/api/v1/assets/{assetId}/holders/{holderId}/single-entry-attributes` | REGISTRY_ADMIN | S+4 |
-| POST | `/api/v1/assets/{assetId}/holders/{holderId}/whitelist` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/assets/{assetId}/holders/change-requests` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/holders/change-requests` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/holders/change-requests/{requestId}/execute` | REGISTRY_ADMIN | S+4 |
@@ -228,7 +227,7 @@
 | POST | `/api/v1/orders/{orderId}/confirm-payment` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/orders/{orderId}/reject` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/orders/{orderId}/release` | REGISTRY_ADMIN | S |
-| POST | `/api/v1/orders/{orderId}/settle` | REGISTRY_ADMIN | S |
+| POST | `/api/v1/orders/{orderId}/settle` | REGISTRY_ADMIN | S+4 |
 
 ### TermsAmendmentController
 

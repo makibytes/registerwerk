@@ -59,13 +59,13 @@ class OnChainIdServiceTest {
         when(identityRepository.findByLegalEntityIdAndChainConfigId(legalEntityId, chainConfigId))
                 .thenReturn(Optional.empty());
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chain));
-        when(contractAddressConfig.requireIdFactory("ETHEREUM_SEPOLIA"))
+        when(contractAddressConfig.requireIdFactory(chain))
                 .thenThrow(new IllegalStateException("missing IdFactory"));
 
         assertThatThrownBy(() -> service.getOrCreate(
                 legalEntityId, chainConfigId, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("deployIdentityProxy submission failed")
+                .hasMessageContaining("createIdentityWithManagementKeys submission failed")
                 .hasRootCauseMessage("missing IdFactory");
 
         verify(identityRepository, never()).save(org.mockito.ArgumentMatchers.any());

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.shared.ComplianceGateException;
 import static org.mockito.Mockito.verify;
 
 import static org.mockito.Mockito.never;
@@ -550,6 +551,45 @@ class TokenAdminServiceTest {
     }
 
     // ── §16 eWpG Sperrvermerk enforcement ────────────────────────────────────
+
+    @Test
+    @DisplayName("subscription mint: one mintAndWhitelist transaction, behind the gates of a mint")
+    void mintToSubscriber_admitsAndMintsInOneTransaction() {
+        UUID assetId = UUID.randomUUID();
+        AssetDeployment dep = deploymentFor(assetId, TokenStandard.ERC20);
+        String wallet = "0x" + "b".repeat(40);
+        org.mockito.ArgumentCaptor<org.web3j.abi.datatypes.Function> call =
+                org.mockito.ArgumentCaptor.forClass(org.web3j.abi.datatypes.Function.class);
+        when(durableTransactions.submit(eq(dep.getChainConfigId()), eq(dep.getContractAddress()), call.capture(), any()))
+                .thenReturn("0xhash");
+
+        tokenAdminService.mintToSubscriber(dep.getId(), wallet, java.math.BigInteger.valueOf(800),
+                UUID.randomUUID(), "REGISTRY_ADMIN");
+
+        assertThat(call.getValue().getName()).isEqualTo("mintAndWhitelist");
+        assertThat(call.getValue().getInputParameters()).extracting(parameter -> String.valueOf(parameter.getValue()))
+                .containsExactly(wallet, "800");
+        org.mockito.Mockito.verify(destinationGate).require(assetId, wallet, "mint");
+        org.mockito.Mockito.verify(durableTransactions).submit(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("subscription mint: a blocked wallet and any standard but ERC-20 sign nothing")
+    void mintToSubscriber_refusals() {
+        UUID assetId = UUID.randomUUID();
+        AssetDeployment nft = deploymentFor(assetId, TokenStandard.ERC721);
+        String wallet = "0x" + "b".repeat(40);
+        assertThatThrownBy(() -> tokenAdminService.mintToSubscriber(nft.getId(), wallet, java.math.BigInteger.ONE,
+                UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ERC-20");
+
+        AssetDeployment dep = deploymentFor(UUID.randomUUID(), TokenStandard.ERC20);
+        when(holderBlockGate.isBlocked(null, wallet)).thenReturn(true);
+        assertThatThrownBy(() -> tokenAdminService.mintToSubscriber(dep.getId(), wallet, java.math.BigInteger.ONE,
+                UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(ComplianceGateException.class);
+        verifyNoInteractions(durableTransactions);
+    }
 
     @Test
     @DisplayName("mint refuses when the recipient wallet has an active holder block")

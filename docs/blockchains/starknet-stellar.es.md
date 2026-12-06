@@ -39,10 +39,13 @@ ERC-20/ERC-3525.
 tokens, emisión, una transferencia, finalidad e indexación. Se ejecuta en CI (y en local con
 `STARKNET_DEVNET_IT=true`) en contenedores desechables; no se ha ejecutado contra Sepolia ni mainnet.
 
-!!! note "Aún no hay emisión ni correcciones en Starknet desde el backend"
-    El ERC-20 en Cairo tiene puntos de entrada de lista blanca, emisión, congelación y operaciones
-    forzosas, pero el backend no tiene ninguna operación que los invoque. Un Sperrvermerk del §16 no se
-    propaga a Starknet: aplíquelo en la cadena con herramientas externas y verifíquelo.
+!!! note "Operaciones de Starknet desde el backend"
+    Para el ERC-20 en Cairo, el backend incluye y retira titulares de la lista blanca, emite (una suscripción se
+    liquida con la lista blanca y después la emisión), congela y descongela una dirección y fuerza una
+    transferencia, firmado con la cuenta del registro. Un Sperrvermerk del §16 llega al ERC-20 y al ERC-3525 en
+    Cairo como congelación; se da por confirmado cuando su bloque es final en L1, lo que puede tardar horas.
+    Quemar, pausar y el límite de oferta no están conectados: aplíquelos en la cadena con herramientas externas y
+    verifique el resultado.
 
 ### Contratos { #contracts }
 
@@ -162,7 +165,9 @@ incluye titulares en la allowlist, emite, transfiere a la fuerza, quema e indexa
 local con `STELLAR_QUICKSTART_IT=true`) en contenedores desechables; no se ha ejecutado contra la testnet
 pública ni mainnet.
 
-!!! note "Aún no hay emisión ni correcciones en Stellar desde el backend"
-    El backend despliega el token, pero no tiene ninguna operación que incluya titulares en la allowlist,
-    emita, congele o corrija. Un Sperrvermerk del §16 no se propaga a Stellar: aplíquelo en la cadena con
-    herramientas externas y verifíquelo.
+!!! note "Operaciones de Stellar desde el backend"
+    Para el token RWA de Soroban, el backend incluye y retira titulares de la allowlist, emite, congela y
+    descongela una dirección y fuerza una transferencia, firmado con la cuenta del registro, que debe ser el
+    gestor del token. Un Sperrvermerk del §16 llega al token como `set_address_frozen`. Quemar, pausar y los
+    cambios de cumplimiento no están conectados: aplíquelos en la cadena con herramientas externas y verifique el
+    resultado.

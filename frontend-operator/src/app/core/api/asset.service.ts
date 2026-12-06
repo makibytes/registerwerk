@@ -116,6 +116,17 @@ export class AssetService {
       `${this.base}/${assetId}/deployments/${deploymentId}/issuer/mint`, body, { headers: dualControlHeaders(tokens) });
   }
 
+  /**
+   * Adds a holder's wallet to the token's transfer whitelist, or removes it (`WHITELIST_CHANGE`): step-up and a
+   * second approver. Adding needs the destination to be an active, KYC-approved, screened holder of the asset.
+   */
+  setWhitelisted(assetId: string, deploymentId: string, address: string, whitelisted: boolean, tokens: DualControlTokens):
+      Observable<{ txId: string; destinationHolder?: string | null }> {
+    return this.http.post<{ txId: string; destinationHolder?: string | null }>(
+      `${this.base}/${assetId}/deployments/${deploymentId}/admin/${whitelisted ? 'whitelist' : 'unwhitelist'}`,
+      { address }, { headers: dualControlHeaders(tokens) });
+  }
+
   /** Burn from any address is a §26 Einziehung: step-up + 4-eyes (`ISSUER_BURN_EWG26`, T3-01). */
   burn(assetId: string, deploymentId: string, body: { fromAddress: string; amount: string }, tokens: DualControlTokens): Observable<{ txId: string }> {
     return this.http.post<{ txId: string }>(`${this.base}/${assetId}/deployments/${deploymentId}/issuer/burn`, body,

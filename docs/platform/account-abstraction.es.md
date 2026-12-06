@@ -161,9 +161,9 @@ devuelve la dirección que cada política debe registrar como firmante.
 - Script de despliegue: `contracts/script/DeployLiquidityDapps.s.sol` despliega `EwpgPaymaster` con
   el EntryPoint `ERC4337Utils.ENTRYPOINT_V09` junto a `EwpgRepoFacility`.
 - Datos de demostración: `EcosystemDemoDataSeeder` crea tres filas `GasSponsorshipPolicy`: el valor
-  por defecto propio de Meridian Capital (patrocinador `ISSUER`), el valor por defecto de Aurora
+  por defecto propio de Musterhafen Capital (patrocinador `ISSUER`), el valor por defecto de Abendmuster
   Finance financiado en cambio por el operador (patrocinador `OPERATOR`, para mostrar el otro tipo)
-  y una excepción a nivel de despliegue en el Green Bond insignia de Meridian (`OPERATOR`, que
+  y una excepción a nivel de despliegue en el Green Bond insignia de Musterhafen (`OPERATOR`, que
   muestra la precedencia de la excepción sobre el valor por defecto).
 - Pruebas: `contracts/test/ecosystem/EwpgPaymaster.t.sol` ejecuta cada ruta patrocinada a través de
   `handleOps` del **EntryPoint v0.9.0 real** (solo para pruebas, submódulo git fijado

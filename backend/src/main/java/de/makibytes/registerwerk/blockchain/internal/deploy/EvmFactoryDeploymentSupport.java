@@ -62,9 +62,9 @@ public class EvmFactoryDeploymentSupport {
     private static final Logger log = LoggerFactory.getLogger(EvmFactoryDeploymentSupport.class);
 
     static final String TOKEN_DEPLOYED_TOPIC =
-            "0x" + Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+            Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
     static final String VAULT_DEPLOYED_TOPIC =
-            "0x" + Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
+            Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
 
     private final EvmContractService evmContractService;
 

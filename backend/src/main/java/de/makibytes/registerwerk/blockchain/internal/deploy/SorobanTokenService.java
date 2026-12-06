@@ -141,6 +141,11 @@ public class SorobanTokenService {
                 session -> submit(session, invocation(contractId, function, args)).txHash());
     }
 
+    /** The registry account that signs and is the admin and manager of the tokens it deployed. */
+    public String registryAccount(Network network) {
+        return session(resolveChain(network)).registry().getAccountId();
+    }
+
     /** Evaluates a read-only contract function; nothing is submitted. */
     public SCVal read(Network network, String contractId, String function, List<SCVal> args) {
         ChainConfig chain = resolveChain(network);

@@ -22,7 +22,8 @@ class IndexedChainTimeServiceTest {
 
     private final ChainConfigRepository chains = mock(ChainConfigRepository.class);
     private final IndexerStateRepository states = mock(IndexerStateRepository.class);
-    private final IndexedChainTimeService service = new IndexedChainTimeService(chains, states);
+    private final EvmRpcIndexingPolicy evmRpc = mock(EvmRpcIndexingPolicy.class);
+    private final IndexedChainTimeService service = new IndexedChainTimeService(chains, states, evmRpc);
 
     private AssetDeployment deployment(UUID chainId, AssetDeployment.DeploymentStatus status) {
         AssetDeployment d = new AssetDeployment();
@@ -92,4 +93,28 @@ class IndexedChainTimeServiceTest {
         assertThat(service.indexedThrough(List.of(
                 deployment(UUID.randomUUID(), AssetDeployment.DeploymentStatus.FAILED)))).isEmpty();
     }
+
+    @Test
+    @DisplayName("an RPC-indexed chain: its block time counts only for a deployment the RPC indexer covers")
+    void rpcIndexedDeployment() {
+        Instant t = Instant.parse("2025-06-28T01:00:00Z");
+        UUID id = UUID.randomUUID();
+        ChainConfig chain = mock(ChainConfig.class);
+        when(chain.getId()).thenReturn(id);
+        when(chain.getChainType()).thenReturn(ChainConfig.ChainType.EVM);
+        when(chains.findById(id)).thenReturn(Optional.of(chain));
+        when(evmRpc.indexes(chain)).thenReturn(true);
+        IndexerState state = new IndexerState();
+        state.setLastSyncedBlockTime(t);
+        when(states.findByChainConfigIdAndIndexerType(id, IndexerState.IndexerType.EVM_RPC))
+                .thenReturn(Optional.of(state));
+        AssetDeployment covered = deployment(id, AssetDeployment.DeploymentStatus.CONFIRMED);
+        AssetDeployment other = deployment(id, AssetDeployment.DeploymentStatus.CONFIRMED);
+        when(evmRpc.gap(covered)).thenReturn(Optional.empty());
+        when(evmRpc.gap(other)).thenReturn(Optional.of("not observable"));
+
+        assertThat(service.indexedThrough(List.of(covered))).contains(t);
+        assertThat(service.indexedThrough(List.of(covered, other))).isEmpty();
+    }
+
 }

@@ -51,8 +51,8 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
           <div class="so-row header">
             <span>Investor</span>
             <span>Wallet</span>
-            <span>Requested</span>
-            <span>Allocated</span>
+            <span>Requested (units)</span>
+            <span>Allocated (units)</span>
             <span>Due / refund</span>
             <span>Status</span>
             <span></span>
@@ -96,7 +96,7 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
                 }
                 @if (o.status === 'PAYMENT_CONFIRMED' || o.status === 'SETTLEMENT_FAILED') {
                   <button type="button" mat-icon-button color="primary"
-                          [matTooltip]="o.status === 'SETTLEMENT_FAILED' ? 'Settle again: submit a new mint (the previous one did not happen)' : 'Settle: enter on the register (mint if deployed)'"
+                          [matTooltip]="o.status === 'SETTLEMENT_FAILED' ? 'Settle again: submit a new mint (the previous one did not happen)' : 'Settle: enter on the register (mint if deployed); needs a second approver'"
                           (click)="settle(o)">
                     <mat-icon>{{ o.status === 'SETTLEMENT_FAILED' ? 'replay' : 'verified' }}</mat-icon>
                   </button>
@@ -133,11 +133,12 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
       <mat-dialog-content style="display:flex;flex-direction:column;gap:12px;padding-top:8px;min-width:400px">
         @if (decisionMode === 'allocate') {
           <p class="dimmed small" style="margin:0">
-            Requested: {{ activeOrder?.requestedAmount | number:'1.0-2' }}. Allocation may be scaled
-            down (partial allotment) but cannot exceed the requested amount or the asset's issue size.
+            Requested: {{ activeOrder?.requestedAmount | number:'1.0-2' }} units. Allocation may be scaled
+            down (partial allotment) but cannot exceed the requested units or the asset's issue size
+            (units × the value of one unit). The amount due is units × that value × the issue price.
           </p>
           <mat-form-field appearance="outline">
-            <mat-label>Allocated amount</mat-label>
+            <mat-label>Allocated units</mat-label>
             <input matInput type="number" min="0" [(ngModel)]="allocatedAmount">
           </mat-form-field>
         } @else if (decisionMode === 'payment') {
@@ -332,9 +333,24 @@ export class SubscriptionOrdersComponent implements OnInit {
     });
   }
 
+  /**
+   * Settlement grants transfer rights (the mint admits the wallet to an ERC-20's whitelist), so it needs a second
+   * approver: requested in the dialog through the approval queue and bound to this order.
+   */
   settle(order: SubscriptionOrder): void {
-    this.withStepUp('SUBSCRIPTION_SETTLE', 'Settle subscription: enter the position on the register', (token) =>
-      this.service.settle(order.id, token).subscribe({
+    this.dialog.open(StepUpDialogComponent, {
+      data: {
+        requireDualControl: true,
+        reason: 'Settle subscription: enter the position on the register and admit the wallet to the token',
+        action: 'SUBSCRIPTION_SETTLE',
+        target: `POST /api/v1/orders/${order.id}/settle`,
+        targetBody: {},
+      },
+      width: '500px',
+      disableClose: true,
+    }).afterClosed().subscribe((result: StepUpDialogResult | undefined) => {
+      if (!result?.stepUpToken) return;
+      this.service.settle(order.id, result.stepUpToken, result.dualControlToken).subscribe({
         next: (o) => {
           this.snackBar.open(o.settlementTxId
             ? 'Settled — mint dispatched; the register is credited once the transfer is indexed.'
@@ -342,7 +358,8 @@ export class SubscriptionOrdersComponent implements OnInit {
           this.load();
         },
         error: (err) => this.snackBar.open(err?.error?.message ?? 'Settlement failed.', 'Dismiss', { duration: 9000 }),
-      }));
+      });
+    });
   }
 
   submitDecision(): void {

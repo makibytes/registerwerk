@@ -13,6 +13,9 @@ Le changement paraît mineur. Il ne l'est pas. Une fois le papier disparu, toute
 
 ---
 
+!!! tip "Voir d'abord"
+    [Une émission de bout en bout](intro/walkthrough.md) suit une obligation, du brouillon de l'émetteur aux positions de deux investisseurs, avec vidéo et captures.
+
 ## Choisissez votre porte d'entrée
 
 <div class="grid cards" markdown>

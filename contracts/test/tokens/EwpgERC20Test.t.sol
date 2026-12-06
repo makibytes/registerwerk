@@ -17,6 +17,74 @@ contract EwpgERC20Test is Test {
     }
 
     // -------------------------------------------------------------------------
+    // Primary-market settlement: whitelist and mint in one transaction
+    // -------------------------------------------------------------------------
+
+    function test_mintAndWhitelist_admitsAFirstTimeHolderAndMints() public {
+        address subscriber = makeAddr("subscriber");
+        assertFalse(token.isWhitelisted(subscriber));
+
+        vm.expectEmit(true, false, false, true, address(token));
+        emit IEwpgCompliant.Whitelisted(subscriber);
+        vm.prank(registry);
+        token.mintAndWhitelist(subscriber, 6000);
+
+        assertTrue(token.isWhitelisted(subscriber));
+        assertEq(token.balanceOf(subscriber), 6000);
+    }
+
+    function test_mintAndWhitelist_worksAgainForAnExistingHolderWithoutAnotherEvent() public {
+        address subscriber = makeAddr("subscriber");
+        vm.startPrank(registry);
+        token.mintAndWhitelist(subscriber, 1);
+        vm.recordLogs();
+        token.mintAndWhitelist(subscriber, 2);
+        vm.stopPrank();
+
+        assertEq(vm.getRecordedLogs().length, 1, "only the Transfer");
+        assertEq(token.balanceOf(subscriber), 3);
+    }
+
+    function test_mintAndWhitelist_isRegistryOnly() public {
+        address subscriber = makeAddr("subscriber");
+
+        vm.prank(subscriber);
+        vm.expectRevert("EwpgCompliance: caller is not registry");
+        token.mintAndWhitelist(subscriber, 1);
+    }
+
+    /// @dev Atomic: a refused mint must not leave the wallet with transfer rights.
+    function test_mintAndWhitelist_refusedMintDoesNotWhitelist() public {
+        address frozen = makeAddr("frozen");
+        address capped = makeAddr("capped");
+        address paused = makeAddr("paused");
+        vm.startPrank(registry);
+        token.freezeAddress(frozen, "sanctions hit");
+        vm.expectRevert("EwpgCompliance: recipient is frozen");
+        token.mintAndWhitelist(frozen, 1);
+
+        token.setSupplyCap(5);
+        vm.expectRevert("EwpgCompliance: supply cap exceeded");
+        token.mintAndWhitelist(capped, 6);
+
+        token.pause();
+        vm.expectRevert("EwpgCompliance: transfers are paused");
+        token.mintAndWhitelist(paused, 1);
+        vm.stopPrank();
+
+        assertFalse(token.isWhitelisted(frozen));
+        assertFalse(token.isWhitelisted(capped));
+        assertFalse(token.isWhitelisted(paused));
+        assertEq(token.totalSupply(), 0);
+    }
+
+    function test_mintAndWhitelist_refusesTheZeroAddress() public {
+        vm.prank(registry);
+        vm.expectRevert("EwpgCompliance: zero address");
+        token.mintAndWhitelist(address(0), 1);
+    }
+
+    // -------------------------------------------------------------------------
     // Deployment / metadata
     // -------------------------------------------------------------------------
 

@@ -77,6 +77,7 @@ public class TokenAdminService implements TokenAdminPort {
     private final ApplicationEventPublisher eventPublisher;
     private final ZamaRelayerClient zamaRelayerClient;
     private final SolanaTokenAdminService solanaTokenAdminService;
+    private final NativeTokenAdmin nativeTokens;
 
     public TokenAdminService(
             AssetDeploymentRepository deploymentRepository,
@@ -89,8 +90,10 @@ public class TokenAdminService implements TokenAdminPort {
             OutboundDestinationGate destinationGate,
             ApplicationEventPublisher eventPublisher,
             ZamaRelayerClient zamaRelayerClient,
-            SolanaTokenAdminService solanaTokenAdminService) {
+            SolanaTokenAdminService solanaTokenAdminService,
+            NativeTokenAdmin nativeTokens) {
         this.solanaTokenAdminService = solanaTokenAdminService;
+        this.nativeTokens = nativeTokens;
         this.deploymentRepository = deploymentRepository;
         this.assetLookupPort = assetLookupPort;
         this.evmContractService = evmContractService;
@@ -133,6 +136,12 @@ public class TokenAdminService implements TokenAdminPort {
                                UUID actorId, String actorRole) {
         log.info("ADMIN freezeAddress={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            String tx = nativeTokens.freeze(nativeKind, dep.getId(), walletAddress, reason);
+            return recordAdmin(dep, dep.getAssetId(), tx, "freezeAddress",
+                    Map.of("address", walletAddress, "reason", reason, "legalBasis", legalBasis), actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep, true);
         if (asset.tokenStandard() == TokenStandard.CONF_ERC3643) {
             Function confidential = new Function("blockUser",
@@ -167,6 +176,12 @@ public class TokenAdminService implements TokenAdminPort {
     private UUID doUnfreezeAddress(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN unfreezeAddress={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            String tx = nativeTokens.unfreeze(nativeKind, dep.getId(), walletAddress);
+            return recordAdmin(dep, dep.getAssetId(), tx, "unfreezeAddress", Map.of("address", walletAddress),
+                    actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep, true);
         if (asset.tokenStandard() == TokenStandard.CONF_ERC3643) {
             Function confidential = new Function("unblockUser",
@@ -186,6 +201,14 @@ public class TokenAdminService implements TokenAdminPort {
     public UUID whitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN whitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            requireNotBlocked(walletAddress);
+            destinationGate.require(dep.getAssetId(), walletAddress, "whitelist");
+            String tx = nativeTokens.whitelist(nativeKind, dep.getId(), walletAddress);
+            return recordAdmin(dep, dep.getAssetId(), tx, "whitelist", Map.of("address", walletAddress),
+                    actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
         requireNotBlocked(walletAddress);
         destinationGate.require(dep.getAssetId(), walletAddress, "whitelist");
@@ -199,6 +222,12 @@ public class TokenAdminService implements TokenAdminPort {
     public UUID unwhitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN removeFromWhitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            String tx = nativeTokens.unwhitelist(nativeKind, dep.getId(), walletAddress);
+            return recordAdmin(dep, dep.getAssetId(), tx, "removeFromWhitelist", Map.of("address", walletAddress),
+                    actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
         Function fn = new Function("removeFromWhitelist",
                 Collections.singletonList(new Address(walletAddress)),
@@ -212,7 +241,7 @@ public class TokenAdminService implements TokenAdminPort {
                                UUID actorId, String actorRole) {
         log.info("ADMIN forcedTransfer from={} to={} value={} on deployment={}", from, to, value, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
-        AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
+        AssetLookupPort.AssetInfo asset = requireTokenForForcedTransfer(dep);
         RegisterFreeze.requireOpen(asset.status(), asset.id(), "forcedTransfer");
         if (asset.tokenStandard() == TokenStandard.ERC1155) {
             throw new IllegalArgumentException(
@@ -227,6 +256,13 @@ public class TokenAdminService implements TokenAdminPort {
         // submitting the on-chain transfer. No EUR valuation is available at this layer (parked T6-06:
         // unknown = above the Art. 14(5) threshold); the instructed token amount travels in transferDetails.
         travelRuleGate.enforceOutbound(travelRuleContext(dep, asset, from, to, value));
+        NativeTokenAdmin.Kind nativeKind = NativeTokenAdmin.kindOf(dep, asset.tokenStandard());
+        if (nativeKind != null) {
+            String tx = nativeTokens.forcedTransfer(nativeKind, dep.getId(), from, to, value, legalBasis);
+            return recordAdmin(dep, asset.id(), tx, "forcedTransfer",
+                    Map.of("from", from, "to", to, "value", value.toString(), "legalBasis", legalBasis),
+                    actorId, actorRole);
+        }
         Function fn = new Function(
                 forcedTransferMethodName(asset.tokenStandard()),
                 Arrays.asList(new Address(from), new Address(to), new Uint256(value), new Utf8String(legalBasis)),
@@ -577,15 +613,54 @@ public class TokenAdminService implements TokenAdminPort {
         if (dep.getChain() == Chain.SOLANA) {
             return mintOnSolana(dep, toAddress, amount, actorId, actorRole);
         }
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            requireMintable(dep, requireAsset(dep), toAddress);
+            String tx = nativeTokens.mint(nativeKind, dep.getId(), toAddress, amount);
+            return recordAdmin(dep, dep.getAssetId(), tx, "mint",
+                    Map.of("toAddress", toAddress, "amount", amount.toString()), actorId, actorRole);
+        }
         AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
-        RegisterFreeze.requireOpen(asset.status(), asset.id(), "mint");
-        requireNotBlocked(toAddress);
-        destinationGate.require(dep.getAssetId(), toAddress, "mint");
+        requireMintable(dep, asset, toAddress);
         Function fn = new Function("mint",
                 Arrays.asList(new Address(toAddress), new Uint256(amount)),
                 Collections.emptyList());
         return submitAdmin(dep, asset, fn, "mint", Map.of("toAddress", toAddress, "amount", amount.toString()),
                 actorId, actorRole);
+    }
+
+    @Override
+    public UUID mintToSubscriber(UUID deploymentId, String toAddress, BigInteger amount, UUID actorId,
+                                 String actorRole) {
+        log.info("Subscription MINT to={} amount={} on deployment={}", toAddress, amount, deploymentId);
+        AssetDeployment dep = requireDeployment(deploymentId);
+        NativeTokenAdmin.Kind nativeKind = nativeKind(dep);
+        if (nativeKind != null) {
+            requireMintable(dep, requireAsset(dep), toAddress);
+            NativeTokenAdmin.WhitelistedMint sent = nativeTokens.whitelistAndMint(nativeKind, dep.getId(), toAddress, amount);
+            recordAdmin(dep, dep.getAssetId(), sent.whitelistTx(), "whitelist", Map.of("address", toAddress),
+                    actorId, actorRole);
+            return recordAdmin(dep, dep.getAssetId(), sent.mintTx(), "mint",
+                    Map.of("toAddress", toAddress, "amount", amount.toString()), actorId, actorRole);
+        }
+        AssetLookupPort.AssetInfo asset = requireEvmToken(dep);
+        if (asset.tokenStandard() != TokenStandard.ERC20) {
+            throw new IllegalArgumentException(
+                    "mintAndWhitelist exists on ERC-20 tokens only, not " + asset.tokenStandard());
+        }
+        requireMintable(dep, asset, toAddress);
+        Function fn = new Function("mintAndWhitelist",
+                Arrays.asList(new Address(toAddress), new Uint256(amount)),
+                Collections.emptyList());
+        return submitAdmin(dep, asset, fn, "mintAndWhitelist",
+                Map.of("toAddress", toAddress, "amount", amount.toString()), actorId, actorRole);
+    }
+
+    /** The gates every mint passes: open register, no holder block, an eligible register holder as destination. */
+    private void requireMintable(AssetDeployment dep, AssetLookupPort.AssetInfo asset, String toAddress) {
+        RegisterFreeze.requireOpen(asset.status(), asset.id(), "mint");
+        requireNotBlocked(toAddress);
+        destinationGate.require(dep.getAssetId(), toAddress, "mint");
     }
 
     /** {@link SolanaTokenAdminService#mintToHolder} runs the register-freeze and Sperrvermerk gates. */
@@ -666,6 +741,21 @@ public class TokenAdminService implements TokenAdminPort {
         return requireEvmToken(dep, false);
     }
 
+    private AssetLookupPort.AssetInfo requireAsset(AssetDeployment dep) {
+        return assetLookupPort.findById(dep.getAssetId())
+                .orElseThrow(() -> new EntityNotFoundException("Asset", dep.getAssetId()));
+    }
+
+    /** The native token (Cairo ERC-20 on Starknet, Soroban RWA on Stellar) of a deployment, else null. */
+    private NativeTokenAdmin.Kind nativeKind(AssetDeployment dep) {
+        return NativeTokenAdmin.kindOf(dep, requireAsset(dep).tokenStandard());
+    }
+
+    private AssetLookupPort.AssetInfo requireTokenForForcedTransfer(AssetDeployment dep) {
+        AssetLookupPort.AssetInfo asset = requireAsset(dep);
+        return NativeTokenAdmin.kindOf(dep, asset.tokenStandard()) != null ? asset : requireEvmToken(dep);
+    }
+
     /**
      * @param addressFreezeOnly the caller only freezes/unfreezes one address, a control that the vault shares
      *        (ERC-4626/7540, via {@code EwpgCompliance}) and the confidential ERC-3643 expose on this port even
@@ -675,6 +765,10 @@ public class TokenAdminService implements TokenAdminPort {
         AssetLookupPort.AssetInfo asset = assetLookupPort.findById(dep.getAssetId())
                 .orElseThrow(() -> new de.makibytes.registerwerk.shared.EntityNotFoundException("Asset", dep.getAssetId()));
         TokenStandard standard = asset.tokenStandard();
+        if (NativeTokenAdmin.kindOf(dep, standard) != null) {
+            throw new UnsupportedOperationException("On " + dep.getChain() + " the register can whitelist, mint, "
+                    + "freeze and unfreeze addresses and force a transfer; this operation is not available.");
+        }
         if (addressFreezeOnly && (standard == TokenStandard.ERC4626 || standard == TokenStandard.ERC7540
                 || standard == TokenStandard.CONF_ERC3643)) {
             requireDeployedContract(dep);

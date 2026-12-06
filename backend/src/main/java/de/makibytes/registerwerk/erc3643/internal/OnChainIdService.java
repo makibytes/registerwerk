@@ -19,7 +19,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.web3j.abi.TypeReference;
 import org.web3j.abi.datatypes.Address;
+import org.web3j.abi.datatypes.DynamicArray;
 import org.web3j.abi.datatypes.Function;
+import org.web3j.abi.datatypes.Utf8String;
+import org.web3j.abi.datatypes.generated.Bytes32;
+import org.web3j.crypto.Hash;
+import org.web3j.utils.Numeric;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
 
 import java.time.Instant;
@@ -40,10 +47,6 @@ import java.util.UUID;
 public class OnChainIdService {
 
     private static final Logger log = LoggerFactory.getLogger(OnChainIdService.class);
-
-    /** keccak256("WalletLinked(address)") — IdFactory event emitted after deployIdentityProxy. */
-    private static final String IDENTITY_CREATED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("WalletLinked(address)");
 
     private final OnchainIdentityRepository identityRepository;
     private final OnchainClaimRepository claimRepository;
@@ -74,12 +77,19 @@ public class OnChainIdService {
     }
 
     /**
-     * Returns the existing ONCHAINID identity for a legal entity on a chain, or deploys a new one.
+     * Returns the existing ONCHAINID identity for a legal entity on a chain, or creates a new one.
      *
-     * <p>If no identity record exists for the (legalEntityId, chainConfigId) pair, this method
-     * submits a {@code deployIdentityProxy} transaction and persists a placeholder record.
-     * The placeholder record's {@code identityAddress} will be updated by the blockchain event
-     * listener once the transaction is confirmed.
+     * <p>If no identity record exists for the (legalEntityId, chainConfigId) pair, this method submits
+     * {@code IdFactory.createIdentityWithManagementKeys} and persists a placeholder record. The placeholder's
+     * {@code identityAddress} is replaced by {@link OnchainIdentityReceiptListener} from the factory's
+     * {@code WalletLinked} event once the transaction is final.
+     *
+     * <p>The pinned ONCHAINID factory has no "deploy a proxy for this key" call: it creates an identity for a
+     * <em>wallet</em> and refuses a second identity for the same wallet. The identity of a legal entity is managed
+     * by the registry signer (its only MANAGEMENT key, so it can issue and revoke claims), and is linked to
+     * {@link #anchorWallet(UUID)}, an address derived from the entity id that nobody holds a key for. The factory
+     * is {@code onlyOwner}: the chain's registry signer must own it (see the ONCHAINID section of the ERC-3643
+     * documentation).
      *
      * @param legalEntityId ID of the legal entity
      * @param chainConfigId ID of the chain configuration
@@ -110,14 +120,17 @@ public class OnChainIdService {
         String deployTxHash = null;
 
         try {
-            String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig.getIdentifier());
+            String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig);
             EvmSigner signer = evmContractService.signer(chainConfigId);
 
-            // IdFactory.deployIdentityProxy(address _managementKey) returns address
-            // The management key is the registry wallet (it manages the identity on behalf of the entity)
+            // IdFactory.createIdentityWithManagementKeys(address _wallet, string _salt, bytes32[] _managementKeys)
+            // The registry signer is the identity's only management key; the salt makes the call idempotent per
+            // entity (the factory refuses a salt twice).
             Function fn = new Function(
-                    "deployIdentityProxy",
-                    List.of(new Address(signer.address())),
+                    "createIdentityWithManagementKeys",
+                    List.of(new Address(anchorWallet(legalEntityId)),
+                            new Utf8String(salt(legalEntityId)),
+                            new DynamicArray<>(Bytes32.class, new Bytes32(managementKey(signer.address())))),
                     List.of(new TypeReference<Address>() {})
             );
             Map<String, Object> params = Map.of(
@@ -136,7 +149,7 @@ public class OnChainIdService {
                     params
             );
         } catch (Exception e) {
-            throw new RuntimeException("deployIdentityProxy submission failed for entity=" + legalEntityId
+            throw new RuntimeException("createIdentityWithManagementKeys submission failed for entity=" + legalEntityId
                     + " on chain=" + chainConfigId + ": " + e.getMessage(), e);
         }
 
@@ -152,6 +165,28 @@ public class OnChainIdService {
         eventPublisher.publishEvent(new OnchainIdentityDeployedEvent(saved.getId(), actorId, actorRole, java.util.Map.of()));
 
         return saved;
+    }
+
+    /** Salt of the entity's identity: unique per entity, so a retry cannot create a second identity. */
+    static String salt(UUID legalEntityId) {
+        return "rw-" + legalEntityId;
+    }
+
+    /**
+     * The wallet the factory links the entity's identity to: the last 20 bytes of
+     * {@code keccak256("registerwerk.onchainid.anchor:" + legalEntityId)}. It is unique per entity, controlled by
+     * nobody, and never signs; the identity is managed through its management key instead.
+     */
+    static String anchorWallet(UUID legalEntityId) {
+        byte[] hash = Hash.sha3(("registerwerk.onchainid.anchor:" + legalEntityId).getBytes(StandardCharsets.UTF_8));
+        return Numeric.toHexString(Arrays.copyOfRange(hash, 12, 32));
+    }
+
+    /** ERC-734 key id of an address: {@code keccak256(abi.encode(address))}. */
+    static byte[] managementKey(String address) {
+        byte[] padded = Numeric.hexStringToByteArray(Numeric.toHexStringWithPrefixZeroPadded(
+                Numeric.toBigInt(address), 64));
+        return Hash.sha3(padded);
     }
 
     private String parseChain(String identifier) {

@@ -22,14 +22,16 @@ import java.util.UUID;
  * <ul>
  *   <li>{@link Path#SUITE} - ERC-3643 (T-REX): {@code Erc3643LifecycleService} -> {@code setAddressFrozen};</li>
  *   <li>{@link Path#ERC3525_ADMIN} - ERC-3525: {@code Erc3525AdminPort} -> {@code EwpgCompliance.freezeAddress};</li>
- *   <li>{@link Path#TOKEN_ADMIN} - ERC-20/721/1155, the ERC-4626/7540 vault shares and the confidential
- *       ERC-3643: {@code TokenAdminPort};</li>
+ *   <li>{@link Path#TOKEN_ADMIN} - ERC-20/721/1155, the ERC-4626/7540 vault shares, the confidential
+ *       ERC-3643, the Cairo ERC-20 on Starknet and the Soroban RWA token on Stellar: {@code TokenAdminPort};</li>
  *   <li>{@link Path#UNSUPPORTED} - everything else, with the reason the operator is shown.</li>
  * </ul>
  *
- * <p>UNSUPPORTED is deliberate, not a gap papered over: the non-EVM chains have no durable submission and the
- * transaction poller reads EVM receipts only, so a freeze there could be submitted but never confirmed or failed
- * (the exact blind spot this sync exists to remove); and the contracts of some standards have no freeze at all.
+ * <p>UNSUPPORTED is deliberate, not a gap papered over: a freeze must end in a verdict the transaction poller can
+ * read. That holds for EVM chains, for Starknet (Cairo ERC-20 and ERC-3525; the verdict arrives once the block is
+ * final on L1, which can take hours) and for Stellar (Soroban RWA token; ledgers are final). Solana and Canton have
+ * no wallet-level freeze that is submitted and tracked this way, and the contracts of some standards have no freeze
+ * at all.
  */
 @Component
 class SperrvermerkFreezeDispatcher {
@@ -75,6 +77,16 @@ class SperrvermerkFreezeDispatcher {
     Route route(AssetDeployment dep) {
         Chain chain = dep.getChain();
         if (chain != null && NON_EVM_CHAINS.contains(chain)) {
+            // Starknet and Stellar tokens have a freeze whose transaction the poller tracks to a verdict.
+            TokenStandard nativeStandard = assets.findById(dep.getAssetId())
+                    .map(AssetLookupPort.AssetInfo::tokenStandard).orElse(null);
+            if (chain == Chain.STARKNET && nativeStandard == TokenStandard.STARKNET_ERC20
+                    || chain == Chain.STELLAR && nativeStandard == TokenStandard.SOROBAN_RWA) {
+                return Route.of(Path.TOKEN_ADMIN);
+            }
+            if (chain == Chain.STARKNET && nativeStandard == TokenStandard.STARKNET_ERC3525) {
+                return Route.of(Path.ERC3525_ADMIN);
+            }
             return new Route(Path.UNSUPPORTED, null, nonEvmReason(chain));
         }
         Optional<Erc3643Suite> suite = suites.findByAssetDeploymentId(dep.getId());
@@ -124,10 +136,8 @@ class SperrvermerkFreezeDispatcher {
         return switch (chain) {
             case SOLANA -> "Solana (SPL / Token-2022): FreezeAccount works per token account and is not wired to "
                     + "wallet-level propagation; " + nonEvmHint();
-            case STARKNET -> "Starknet: the Cairo contracts expose freeze_address, but Starknet invokes are not in the "
-                    + "durable outbox and their receipts are not tracked; " + nonEvmHint();
-            case STELLAR -> "Stellar: the Soroban RWA token exposes set_address_frozen, but Stellar calls are not in "
-                    + "the durable outbox and no backend operation calls it; " + nonEvmHint();
+            case STARKNET -> "Starknet: only the Cairo ERC-20 and ERC-3525 have a tracked freeze; " + nonEvmHint();
+            case STELLAR -> "Stellar: only the Soroban RWA token has a tracked freeze; " + nonEvmHint();
             case CANTON -> "Canton / Daml: the Registerwerk templates have no holder-level freeze that the register can "
                     + "drive; " + nonEvmHint();
             default -> "Chain " + chain + " has no automated freeze; " + nonEvmHint();

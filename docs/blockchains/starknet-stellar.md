@@ -33,13 +33,16 @@ Other registry transactions follow the same rule: accepted on L2 they stay pendi
 `StarknetTransferSyncService` indexes ERC-20/ERC-3525 transfer events.
 
 `StarknetDevnetIT` runs the path against starknet-devnet: account deployment, both token deployments,
-issuance, a transfer, finality and indexing. It runs in CI (and locally with `STARKNET_DEVNET_IT=true`)
+issuance, a transfer, finality and indexing, then the registry's whitelist, mint, freeze, forced-transfer and
+removal calls. It runs in CI (and locally with `STARKNET_DEVNET_IT=true`)
 in throwaway containers; it has not been run against Sepolia or mainnet.
 
-!!! note "No Starknet issuance or corrections from the backend yet"
-    The Cairo ERC-20 has whitelist, mint, freeze and forced-operation entry points, but the backend has no
-    operation that calls them. A §16 Sperrvermerk is not propagated to Starknet: apply it on chain with
-    external tooling and verify it.
+!!! note "Starknet operations from the backend"
+    For the Cairo ERC-20 the backend whitelists and removes holders, mints (a subscription settles with a whitelist,
+    then a mint), freezes and unfreezes an address and forces a transfer, signed with the registry account. A §16
+    Sperrvermerk reaches the Cairo ERC-20 and ERC-3525 as a freeze; it counts as confirmed once its block is final
+    on L1, which can take hours. Burn, pause and the supply cap are not wired: apply them on chain with external
+    tooling and verify the result.
 
 ### Contracts
 
@@ -148,10 +151,13 @@ window of days: a cursor that falls out of it stops the indexer with an error ra
 and a deployment first indexed after that window has history to reconcile from an archive.
 
 `StellarQuickstartIT` builds the contracts, uploads them to a local network, deploys through the backend,
-allowlists, mints, force-transfers, burns and indexes. It runs in CI (and locally with
+allowlists, mints, force-transfers, burns and indexes, then runs the registry's allowlist, mint, freeze,
+forced-transfer and removal calls. It runs in CI (and locally with
 `STELLAR_QUICKSTART_IT=true`) in throwaway containers; it has not been run against the public testnet or
 mainnet.
 
-!!! note "No Stellar issuance or corrections from the backend yet"
-    The backend deploys the token but has no operation that allowlists holders, mints, freezes or corrects.
-    A §16 Sperrvermerk is not propagated to Stellar: apply it on chain with external tooling and verify it.
+!!! note "Stellar operations from the backend"
+    For the Soroban RWA token the backend allowlists and removes holders, mints, freezes and unfreezes an address
+    and forces a transfer, signed with the registry account, which has to be the token's manager. A §16
+    Sperrvermerk reaches the token as `set_address_frozen`. Burn, pause and compliance changes are not wired:
+    apply them on chain with external tooling and verify the result.

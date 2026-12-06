@@ -116,6 +116,8 @@ class SubscriptionOrderServiceTest {
     private Asset approvedAsset() {
         Asset a = new Asset();
         a.setStatus(AssetStatus.APPROVED);
+        a.setCurrency("EUR");
+        a.setDenomination(BigDecimal.ONE); // one unit = 1 EUR unless a test says otherwise
         return a;
     }
 
@@ -298,6 +300,74 @@ class SubscriptionOrderServiceTest {
         SubscriptionOrder result = service.allocate(orderId, new BigDecimal("400"), actorId, "REGISTRY_ADMIN");
 
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.ALLOCATED);
+    }
+
+    @Test
+    @DisplayName("allocate() compares units x unit nominal with the issue size, which is a money amount")
+    void allocate_issueSizeIsMoney() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("500"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset bond = approvedAsset();
+        bond.setDenomination(new BigDecimal("1000"));
+        bond.setIssueSize(new BigDecimal("1000000")); // 1,000 units of 1,000 EUR
+        stubAsset(bond);
+        when(repository.sumAllocated(assetId)).thenReturn(new BigDecimal("900"));
+
+        assertThatThrownBy(() -> service.allocate(orderId, new BigDecimal("101"), actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("issue size");
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("100"), actorId, "REGISTRY_ADMIN");
+        assertThat(result.getAmountDue()).isEqualByComparingTo("100000.00");
+        assertThat(result.getPaymentCurrency()).isEqualTo("EUR");
+    }
+
+    @Test
+    @DisplayName("allocate() sets the amount due from the denomination when the asset has no bond terms")
+    void allocate_setsAmountDueWithoutBondTerms() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("250.50"));
+        stubAsset(asset);
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("3"), actorId, "REGISTRY_ADMIN");
+
+        assertThat(result.getAmountDue()).isEqualByComparingTo("751.50");
+    }
+
+    @Test
+    @DisplayName("allocate() prices with the bond's face value before the denomination")
+    void allocate_faceValueBeatsDenomination() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("1000"));
+        stubAsset(asset);
+        stubBondTerms("100", "0.995");
+
+        SubscriptionOrder result = service.allocate(orderId, new BigDecimal("4"), actorId, "REGISTRY_ADMIN");
+
+        assertThat(result.getAmountDue()).isEqualByComparingTo("398.00"); // 4 x 100 x 0.995
+    }
+
+    @Test
+    @DisplayName("allocate() refuses an asset whose unit has no value: nothing to price or cap the order with")
+    void allocate_withoutUnitNominal_refused() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = submittedOrder(new BigDecimal("10"));
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(null);
+        asset.setIssueSize(new BigDecimal("1000"));
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.allocate(orderId, new BigDecimal("5"), actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("denomination");
     }
 
     @Test
@@ -512,6 +582,41 @@ class SubscriptionOrderServiceTest {
         assertThat(result.getAmountDue()).isEqualByComparingTo("800.01");
     }
 
+    @Test
+    @DisplayName("confirmPayment(): without a unit value the paid amount is not accepted as the amount due")
+    void confirmPayment_withoutUnitNominal_refused() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = allocatedOrder();
+        order.setAcceptedAt(Instant.now());
+        when(repository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(null);
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.confirmPayment(orderId, new BigDecimal("1"), "REF", null, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("denomination");
+    }
+
+    @Test
+    @DisplayName("confirmPayment(): an asset without bond terms is checked against units x denomination")
+    void confirmPayment_denominationAmountDue() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = allocatedOrder(); // 800 units
+        order.setAcceptedAt(Instant.now());
+        when(repository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        Asset asset = approvedAsset();
+        asset.setDenomination(new BigDecimal("10"));
+        stubAsset(asset);
+
+        assertThatThrownBy(() -> service.confirmPayment(orderId, new BigDecimal("7999.99"), "REF", null, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("underpayment");
+        SubscriptionOrder result = service.confirmPayment(orderId, new BigDecimal("8000.00"), "REF-3",
+                LocalDate.of(2026, 3, 2), actorId, "REGISTRY_ADMIN");
+        assertThat(result.getAmountDue()).isEqualByComparingTo("8000.00");
+        assertThat(result.getRefundDue()).isEqualByComparingTo("0");
+    }
+
     // ── settle ────────────────────────────────────────────────────────────────
 
     private SubscriptionOrder paidOrder(UUID orderId) {
@@ -557,7 +662,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(ComplianceGateException.class).hasMessageContaining("not eligible");
 
         verify(holderService, never()).creditPosition(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -639,17 +744,19 @@ class SubscriptionOrderServiceTest {
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLED);
         assertThat(result.getResultingHolderId()).isEqualTo(holderId);
         assertThat(result.getSettledAt()).isNotNull();
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
-    @Test
-    @DisplayName("settleOnDeployedAssetMintsNotInserts: a deployed ERC-20 gets a mapping row and a mint, no register credit; "
-            + "the order is SETTLEMENT_PENDING, never SETTLED, on submission (C7)")
-    void settleOnDeployedAssetMintsNotInserts() {
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = TokenStandard.class,
+            names = {"ERC20", "STARKNET_ERC20", "SOROBAN_RWA"})
+    @DisplayName("settleOnDeployedAssetMintsNotInserts: a deployed ERC-20 (and the Cairo and Soroban tokens) gets a "
+            + "mapping row and a mint, no register credit; the order is SETTLEMENT_PENDING, never SETTLED, on submission (C7)")
+    void settleOnDeployedAssetMintsNotInserts(TokenStandard standard) {
         UUID orderId = UUID.randomUUID();
         paidOrder(orderId);
         Asset asset = approvedAsset();
-        asset.setTokenStandard(TokenStandard.ERC20);
+        asset.setTokenStandard(standard);
         stubAsset(asset);
         investorWithKyc(KycStatus.APPROVED);
         AssetDeployment dep = new AssetDeployment();
@@ -661,7 +768,9 @@ class SubscriptionOrderServiceTest {
         mapping.setId(UUID.randomUUID());
         when(holderService.ensureMappingRow(eq(assetId), eq(investorId), any(), any(), any(), any())).thenReturn(mapping);
         UUID txId = UUID.randomUUID();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(txId);
+        // A first-time subscriber is not on the token's whitelist yet: one call admits the wallet and mints.
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any()))
+                .thenReturn(txId);
 
         SubscriptionOrder result = service.settle(orderId, actorId, "REGISTRY_ADMIN");
 
@@ -704,6 +813,20 @@ class SubscriptionOrderServiceTest {
 
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
                 .isInstanceOf(InvalidStateTransitionException.class);
+    }
+
+    @Test
+    @DisplayName("settling grants a wallet transfer rights, so it needs step-up and a second approver")
+    void settle_needsFourEyes() throws NoSuchMethodException {
+        var settle = java.util.Arrays.stream(
+                        de.makibytes.registerwerk.asset.web.SubscriptionOrderController.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("settle"))
+                .findFirst().orElseThrow();
+
+        var stepUp = settle.getAnnotation(de.makibytes.registerwerk.stepup.api.RequiresStepUp.class);
+
+        assertThat(stepUp.reason()).isEqualTo("SUBSCRIPTION_SETTLE");
+        assertThat(stepUp.requireSecondApprover()).isTrue();
     }
 
     // ── release ───────────────────────────────────────────────────────────────
@@ -801,7 +924,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(de.makibytes.registerwerk.shared.RegisterUnitsException.class)
                 .hasMessageContaining("Subscription settlement");
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
     }
@@ -852,7 +975,7 @@ class SubscriptionOrderServiceTest {
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
                 .isInstanceOf(InvalidStateTransitionException.class);
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLEMENT_PENDING);
     }
@@ -867,14 +990,14 @@ class SubscriptionOrderServiceTest {
         order.setSettlementFailureReason("mint 0xold FAILED: Transaction reverted on-chain");
         AssetDeployment dep = deployedErc20();
         UUID retryTx = UUID.randomUUID();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(retryTx);
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), eq(BigInteger.valueOf(800)), any(), any())).thenReturn(retryTx);
 
         SubscriptionOrder result = service.settle(orderId, actorId, "REGISTRY_ADMIN");
 
         assertThat(result.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLEMENT_PENDING);
         assertThat(result.getSettlementTxId()).isEqualTo(retryTx);
         assertThat(result.getSettlementFailureReason()).isNull();
-        verify(tokenAdminPort, org.mockito.Mockito.times(1)).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, org.mockito.Mockito.times(1)).mintToSubscriber(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -883,7 +1006,7 @@ class SubscriptionOrderServiceTest {
         UUID orderId = UUID.randomUUID();
         SubscriptionOrder order = paidOrder(orderId);
         AssetDeployment dep = deployedErc20();
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), any(), any(), any()))
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("signer unavailable"));
 
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
@@ -901,7 +1024,7 @@ class SubscriptionOrderServiceTest {
         AssetDeployment dep = deployedErc20();
         // Behaves like DurableEvmTransactionGateway: the signed bytes are persisted with the caller's transaction,
         // the broadcast happens only in afterCommit.
-        when(tokenAdminPort.mint(eq(dep.getId()), any(), any(), any(), any())).thenAnswer(inv -> {
+        when(tokenAdminPort.mintToSubscriber(eq(dep.getId()), any(), any(), any(), any())).thenAnswer(inv -> {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override public void afterCommit() { broadcasts.add("mint"); }
@@ -949,7 +1072,7 @@ class SubscriptionOrderServiceTest {
                 .isInstanceOf(de.makibytes.registerwerk.shared.ComplianceGateException.class)
                 .hasMessageContaining("maximum of 1000").hasMessageContaining("300 more in flight");
 
-        verify(tokenAdminPort, never()).mint(any(), any(), any(), any(), any());
+        verify(tokenAdminPort, never()).mintToSubscriber(any(), any(), any(), any(), any());
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
     }
 

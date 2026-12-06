@@ -42,12 +42,12 @@ DEMO_ERC20_TOKEN=""
 # /dev/null. Resolved live from chain_config in setup() instead.
 SEPOLIA_CHAIN_CONFIG_ID=""
 # Must be an asset with ZERO pre-existing asset_deployment/token_transfer rows, not just "any real
-# demo asset" — confirmed live: reusing an already-deployed demo asset (Meridian Green Bond 2024)
+# demo asset" — confirmed live: reusing an already-deployed demo asset (Musterhafen Green Bond 2024)
 # made a reorg's holder-recompute compensation sweep in that asset's *seeded* fake transfers too
 # (grouped by asset, not by deployment), which fail reconciliation because those seed rows'
 # synthetic wallet addresses were never given a registered holder identity — an
 # UnmappedHolderIdentityException that Registerwerk then (correctly) treats as a local finality
-# conflict and quarantines the whole chain, wedging every later scenario. "Meridian Infrastructure
+# conflict and quarantines the whole chain, wedging every later scenario. "Musterhafen Infrastructure
 # Bond 2025" has no deployments/transfers of any kind, seeded or otherwise, so this harness's own
 # reorgs only ever touch its own test data.
 FIXTURE_ASSET_ID="317fe773-4c0f-4161-8017-80620523f82c"

@@ -245,6 +245,49 @@ class StarknetDevnetIT {
                                 "0x" + registry.toString(16)),
                         org.assertj.core.groups.Tuple.tuple(TokenTransfer.EventType.TRANSFER, 40,
                                 "0x" + holder.toString(16)));
+
+        registerAdminControls(tokens, chain, erc20.contractAddress(), holder);
+    }
+
+    /**
+     * What TokenAdminService sends on Starknet: whitelist, a mint to a whitelisted holder, a Sperrvermerk freeze and
+     * its lifting, and a forced transfer, through the registry's real STARK-signed invokes.
+     */
+    private static void registerAdminControls(StarknetTokenService tokens, ChainConfig chain, String token,
+            BigInteger firstHolder) throws Exception {
+        UUID depId = UUID.randomUUID();
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setId(depId);
+        deployment.setChain(Chain.STARKNET);
+        deployment.setNetwork(Network.TESTNET);
+        deployment.setContractAddress(token);
+        AssetDeploymentRepository deployments = mock(AssetDeploymentRepository.class);
+        when(deployments.findById(depId)).thenReturn(Optional.of(deployment));
+        ChainConfigRepository chains = mock(ChainConfigRepository.class);
+        when(chains.findByIdentifierStartingWith("STARKNET_")).thenReturn(List.of(chain));
+        var admin = new de.makibytes.registerwerk.blockchain.internal.deploy.StarknetErc20AdminService(
+                deployments, chains, tokens);
+
+        BigInteger investor = BigInteger.valueOf(0x5678);
+        String investorAddress = "0x" + investor.toString(16);
+        String whitelisted = admin.whitelist(depId, investorAddress).get(2, TimeUnit.MINUTES);
+        admin.awaitAccepted(depId, whitelisted);
+        awaitSuccess(whitelisted);
+        awaitSuccess(admin.mint(depId, investorAddress, BigInteger.valueOf(7)).get(2, TimeUnit.MINUTES));
+        assertThat(call(token, "balance_of", investor)).containsExactly(BigInteger.valueOf(7), BigInteger.ZERO);
+
+        awaitSuccess(admin.freezeAddress(depId, investorAddress, "court order").get(2, TimeUnit.MINUTES));
+        assertThat(call(token, "is_frozen", investor)).containsExactly(BigInteger.ONE);
+        awaitSuccess(admin.unfreezeAddress(depId, investorAddress).get(2, TimeUnit.MINUTES));
+        assertThat(call(token, "is_frozen", investor)).containsExactly(BigInteger.ZERO);
+
+        awaitSuccess(admin.forcedTransfer(depId, investorAddress, "0x" + firstHolder.toString(16),
+                BigInteger.valueOf(3), "BaFin 4711").get(2, TimeUnit.MINUTES));
+        assertThat(call(token, "balance_of", investor)).containsExactly(BigInteger.valueOf(4), BigInteger.ZERO);
+        assertThat(call(token, "balance_of", firstHolder)).containsExactly(BigInteger.valueOf(43), BigInteger.ZERO);
+
+        awaitSuccess(admin.removeFromWhitelist(depId, investorAddress).get(2, TimeUnit.MINUTES));
+        assertThat(call(token, "is_whitelisted", investor)).containsExactly(BigInteger.ZERO);
     }
 
     private static StarknetFinalityReader.Result finality(StarknetTokenService tokens, UUID chainId, String hash)

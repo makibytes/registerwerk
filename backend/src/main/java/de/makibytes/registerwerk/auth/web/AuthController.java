@@ -61,11 +61,12 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest req,
-                                               jakarta.servlet.http.HttpServletRequest http) {
+                                               HttpServletRequest http) {
         // Source address as resolved by the container: getRemoteAddr() already honours X-Forwarded-For
         // only from the configured trusted proxies (server.tomcat.remoteip), never from a raw header.
         LoginResult result = authService.login(req.email(), req.password(), http.getRemoteAddr());
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookies.newCsrfCookie(http).toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.sessionCookie(result.token()).toString())
                 // A successful fresh login must never inherit an admin session left by an
                 // interrupted impersonation flow; otherwise a later exit could restore the
@@ -87,6 +88,7 @@ public class AuthController {
                 .flatMap(Optional::stream)
                 .forEach(this::revokeQuietly);
         return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookies.newCsrfCookie(request).toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.clearSessionCookie().toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.clearAdminSessionCookie().toString())
                 .build();
@@ -157,6 +159,7 @@ public class AuthController {
         UUID entityId = exchange.get().session().getTargetEntityId();
 
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        response.header(HttpHeaders.SET_COOKIE, cookies.newCsrfCookie(request).toString());
         Optional<String> stashedAdminSession = cookies.readAdminSessionCookie(request);
         boolean hasRestorableAdminSession = stashedAdminSession
                 .filter(this::isRestorableAdminSession)

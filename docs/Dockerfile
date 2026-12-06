@@ -51,7 +51,10 @@ RUN python docs/prepare_chaincache_docs.py \
          cp site/sitemap.xml.gz "site/${locale}/sitemap.xml.gz"; \
        done
 
-FROM nginx:1.30.6-alpine
+FROM nginx:1.30.7-alpine
+# The pinned nginx tag can lag patched Alpine packages (libxml2 among them), so upgrade the small runtime layer
+# during the build, as the portal images do.
+RUN apk upgrade --no-cache
 RUN sed -i 's/^worker_processes.*/worker_processes 2;/' /etc/nginx/nginx.conf
 COPY --from=build /docs/site /usr/share/nginx/html
 COPY docs/nginx.conf /etc/nginx/conf.d/default.conf

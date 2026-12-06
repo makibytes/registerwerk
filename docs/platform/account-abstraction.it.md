@@ -164,9 +164,9 @@ restituisce l'indirizzo che ogni policy deve registrare come firmatario.
 - Script di deploy: `contracts/script/DeployLiquidityDapps.s.sol` esegue il deploy di
   `EwpgPaymaster` con EntryPoint `ERC4337Utils.ENTRYPOINT_V09` insieme a `EwpgRepoFacility`.
 - Dati demo: `EcosystemDemoDataSeeder` crea tre righe `GasSponsorshipPolicy`: il default proprio di
-  Meridian Capital (sponsor `ISSUER`), il default di Aurora Finance finanziato invece dall'operatore
+  Musterhafen Capital (sponsor `ISSUER`), il default di Abendmuster Finance finanziato invece dall'operatore
   (sponsor `OPERATOR`, per mostrare l'altro tipo) e un override a livello di deployment sul Green
-  Bond di punta di Meridian (`OPERATOR`, che mostra la precedenza dell'override sul default).
+  Bond di punta di Musterhafen (`OPERATOR`, che mostra la precedenza dell'override sul default).
 - Test: `contracts/test/ecosystem/EwpgPaymaster.t.sol` fa passare ogni percorso sponsorizzato per
   `handleOps` del **vero EntryPoint v0.9.0** (solo per i test, submodule git fissato `contracts/lib/account-abstraction` al tag v0.9.0; GPL-3.0, mai importato da `src/` o `script/`),
   con test di regressione per gli scenari di svuotamento citati nel rollout più sotto.

@@ -17,6 +17,14 @@
   <version>0.1.0-SNAPSHOT</version>
   <name>Registerwerk</name>
   <description>Registerwerk — electronic securities registry by Maki Bytes</description>
+  <url>https://github.com/makibytes/registerwerk</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://github.com/makibytes/registerwerk/blob/main/LICENSE</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
 
   <properties>
     <java.version>25</java.version>
@@ -59,6 +67,10 @@
            4.5.29). 4.5.35 is the newest 4.5.x patch release; the Boot BOM does not manage vert.x. -->
     <kotlin.version>2.4.21</kotlin.version>
     <vertx.version>4.5.35</vertx.version>
+    <!-- Guava reaches the app only through grpc-netty-shaded 1.85.0, which brings 33.6.0; CVE-2026-102554 (HIGH,
+         rejected by the Trivy image scan) is fixed in 33.7.2. The "android" flavour is the one gRPC depends on.
+         Drop this once gRPC does so itself. -->
+    <guava.version>33.7.2-android</guava.version>
     <!-- Bouncy Castle: provider, util and PKIX artifacts are all published at 1.86 now (they used to differ by a patch). -->
     <bouncycastle.version>1.87</bouncycastle.version>
     <!--
@@ -71,6 +83,11 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>${guava.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.vertx</groupId>
         <artifactId>vertx-core</artifactId>

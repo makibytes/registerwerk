@@ -4,6 +4,9 @@ import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -33,9 +36,12 @@ public class SessionCookieService {
 
     public static final String SESSION_COOKIE = "rw_session";
     public static final String ADMIN_SESSION_COOKIE = "rw_admin_session";
+    /** The name Angular's HttpClient and {@code CookieCsrfTokenRepository} both use by default. */
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
 
     private final RegisterwerkAuthProperties authProps;
     private final boolean secure;
+    private final CsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
 
     @org.springframework.beans.factory.annotation.Autowired
     public SessionCookieService(
@@ -47,6 +53,29 @@ public class SessionCookieService {
     public SessionCookieService(RegisterwerkAuthProperties authProps, boolean productionMode) {
         this.authProps = authProps;
         this.secure = productionMode;
+    }
+
+    /** The double-submit token that protects the session cookie: one repository for the filter and the controllers. */
+    CsrfTokenRepository csrfTokenRepository() {
+        return csrfTokens;
+    }
+
+    /**
+     * A cookie with a new CSRF token. Send it wherever a session starts, changes or ends, so that a token known before
+     * (for example one planted by another site on a shared domain) is worthless afterwards. Requests within a session
+     * keep their token.
+     *
+     * <p>It goes into the {@code ResponseEntity} next to the session cookies: Spring replaces every {@code Set-Cookie}
+     * already on the servlet response with the entity's, so {@code CsrfTokenRepository.saveToken} would be lost.
+     * The attributes are those of {@link #csrfTokenRepository()}: readable by the portals' scripts.
+     */
+    public ResponseCookie newCsrfCookie(HttpServletRequest request) {
+        CsrfToken token = csrfTokens.generateToken(request);
+        return ResponseCookie.from(CSRF_COOKIE, token.getToken())
+                .secure(secure || request.isSecure())
+                .sameSite("Lax")
+                .path("/")
+                .build();
     }
 
     public ResponseCookie sessionCookie(String token) {

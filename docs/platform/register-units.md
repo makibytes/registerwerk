@@ -24,6 +24,23 @@ run any of those flows on a token that does not count in whole units.
 The decimals are recorded on the deployment (`asset_deployment.token_decimals`). Deployments created before this
 rule keep what the earlier code deployed (for example 18 for ERC-20 and ERC-3643), so they are refused too.
 
+## Units and nominal value { #units-and-nominal }
+
+A holder's count is a number of units. What one unit is worth is a separate figure: the bond's face value, or the
+asset's denomination when there are no bond terms. The nominal amount the portals show is units × that value, in the
+asset's currency.
+
+- The **issue size** is a money amount, the total nominal in the asset's currency. An allocation is capped so that
+  units × the value of one unit does not exceed it. The issuance wizard asks for a denomination together with an issue
+  size, and the API refuses an issue size that is not a whole multiple of the denomination.
+- The **amount due** of a subscription is allocated units × the value of one unit × the issue price (100 % unless the
+  bond terms say otherwise), rounded in the currency's minor units, and is fixed when the allocation is made. An
+  underpayment is refused.
+- An asset with neither a face value nor a denomination **fails closed**: allocation and payment confirmation answer
+  `409`. An asset created before this rule without a denomination needs one (an operator amendment) first.
+- The portals show units and nominal in separate columns. An asset without a denomination shows units only and is left
+  out of the currency totals.
+
 ## What is refused { #what-is-refused }
 
 Any asset with a live (pending or confirmed) deployment whose decimals are not exactly 0 - including unknown - is

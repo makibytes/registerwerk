@@ -62,6 +62,20 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
         _burn(from, amount);
     }
 
+    /// @notice Admits `to` to the whitelist and mints to it in one transaction: the settlement of a primary-market
+    ///         subscription, whose subscriber may hold nothing yet. Atomic: when the mint is refused (frozen, paused,
+    ///         supply cap), the wallet is not whitelisted either. Only callable by the registry wallet; the backend
+    ///         requires a second approver for the settlement that calls it.
+    /// @param to     Subscriber's wallet (must not be frozen).
+    /// @param amount Number of tokens to mint in smallest unit.
+    function mintAndWhitelist(address to, uint256 amount) external onlyRegistry {
+        if (!isWhitelisted(to)) {
+            _addToWhitelist(to);
+        }
+        _requireWithinCap(totalSupply(), amount);
+        _mint(to, amount);
+    }
+
     // ── Forced transfer — eWpG §24 Berichtigung ───────────────────────────────
 
     /// @notice Transfers tokens from `from` to `to` regardless of whitelist, freeze, or pause.

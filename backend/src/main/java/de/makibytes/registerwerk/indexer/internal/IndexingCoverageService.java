@@ -55,17 +55,23 @@ class IndexingCoverageService implements IndexingCoverage {
     private final ChainConfigRepository chainConfigRepository;
     private final IndexerStateRepository indexerStateRepository;
     private final SolanaMintSyncCursorRepository solanaMintSyncCursorRepository;
+    private final EvmRpcIndexingPolicy evmRpc;
+    private final IndexerDeploymentCursorRepository deploymentCursors;
     private final boolean enforce;
     private final Duration maxStaleness;
 
     IndexingCoverageService(ChainConfigRepository chainConfigRepository,
                             IndexerStateRepository indexerStateRepository,
                             SolanaMintSyncCursorRepository solanaMintSyncCursorRepository,
+                            EvmRpcIndexingPolicy evmRpc,
+                            IndexerDeploymentCursorRepository deploymentCursors,
                             @Value("${registerwerk.indexer.coverage.enforce:true}") boolean enforce,
                             @Value("${registerwerk.indexer.coverage.max-staleness:PT2H}") Duration maxStaleness) {
         this.chainConfigRepository = chainConfigRepository;
         this.indexerStateRepository = indexerStateRepository;
         this.solanaMintSyncCursorRepository = solanaMintSyncCursorRepository;
+        this.evmRpc = evmRpc;
+        this.deploymentCursors = deploymentCursors;
         this.enforce = enforce;
         this.maxStaleness = maxStaleness;
     }
@@ -96,11 +102,19 @@ class IndexingCoverageService implements IndexingCoverage {
             return Coverage.notIndexed("indexing of " + where + " is incomplete: " + partial
                     + "; holder balances cannot be reconciled from indexed history");
         }
+        IndexerState.IndexerType indexerType = INDEXER_TYPE.get(type);
         if (type == ChainConfig.ChainType.EVM
                 && (chain.getGraphNodeUrl() == null || chain.getGraphNodeUrl().isBlank())) {
-            return Coverage.notIndexed("chain " + where + " has no Graph Node configured, nothing indexes it");
+            if (!evmRpc.indexes(chain)) {
+                return Coverage.notIndexed("chain " + where + " has no Graph Node configured, nothing indexes it");
+            }
+            Optional<String> gap = evmRpc.gap(deployment);
+            if (gap.isPresent()) {
+                return Coverage.notIndexed("the RPC indexer cannot cover this deployment on " + where + ": "
+                        + gap.get());
+            }
+            indexerType = IndexerState.IndexerType.EVM_RPC;
         }
-        IndexerState.IndexerType indexerType = INDEXER_TYPE.get(type);
         if (indexerType == null) {
             return Coverage.notIndexed("no indexer exists for chain type " + type);
         }
@@ -118,6 +132,22 @@ class IndexingCoverageService implements IndexingCoverage {
         if (s.getLastSyncedAt() == null || s.getLastSyncedAt().isBefore(threshold)) {
             return Coverage.notIndexed(indexerType + " indexer for " + where + " is stale (last synced "
                     + s.getLastSyncedAt() + ", allowed " + maxStaleness + ")");
+        }
+        if (indexerType == IndexerState.IndexerType.EVM_RPC) {
+            // The chain-wide state says the indexer runs; only this deployment's cursor says its own history is
+            // complete: caught up to the finalized block, with the total supply matching the indexed transfers.
+            Instant completeAt = deploymentCursors
+                    .findByDeploymentIdAndIndexerType(deployment.getId(), indexerType)
+                    .map(IndexerDeploymentCursor::getLastSyncedAt)
+                    .orElse(null);
+            if (completeAt == null) {
+                return Coverage.notIndexed("the indexed history of the deployment on " + where + " is not complete "
+                        + "(still being read, not yet final, or the total supply does not match the indexed transfers)");
+            }
+            if (completeAt.isBefore(threshold)) {
+                return Coverage.notIndexed("the indexed history of the deployment on " + where + " is stale (complete "
+                        + "at " + completeAt + ", allowed " + maxStaleness + ")");
+            }
         }
         if (type == ChainConfig.ChainType.SOLANA) {
             Optional<SolanaMintSyncCursor> cursor = solanaMintSyncCursorRepository

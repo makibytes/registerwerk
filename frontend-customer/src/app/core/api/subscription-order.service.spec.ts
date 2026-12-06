@@ -39,4 +39,36 @@ describe('SubscriptionOrderService (T3-08)', () => {
         expect(req.request.body.instructionReference).toBe('AZ 1');
         req.flush({});
     });
+
+    it('issuer calls hit the order endpoints and carry the right credentials', () => {
+        service.listForAsset('asset-1').subscribe();
+        const list = httpMock.expectOne(r => r.url === `${base}/assets/asset-1/orders`);
+        expect(list.request.params.get('size')).toBe('100');
+        list.flush({ content: [], totalElements: 0, totalPages: 0, page: 0, size: 100 });
+
+        service.allocate('o1', 40).subscribe();
+        const allocate = httpMock.expectOne(`${base}/orders/o1/allocate`);
+        expect(allocate.request.body).toEqual({ allocatedAmount: 40 });
+        allocate.flush({});
+
+        service.confirmPayment('o1', { paidAmount: 40, paymentReference: 'PAY-1' }, 'su-token').subscribe();
+        const pay = httpMock.expectOne(`${base}/orders/o1/confirm-payment`);
+        expect(pay.request.headers.get('Authorization')).toBe('Bearer su-token');
+        pay.flush({});
+
+        service.release('o1', 'investor withdrew').subscribe();
+        const release = httpMock.expectOne(`${base}/orders/o1/release`);
+        expect(release.request.headers.has('Authorization')).toBe(false);
+        release.flush({});
+    });
+
+    it('settle() sends the claimed approval and the initiator\'s own step-up token with an empty body', () => {
+        service.settle('o1', { approvalToken: 'dc-token', stepUpToken: 'su-token' }).subscribe();
+        const req = httpMock.expectOne(`${base}/orders/o1/settle`);
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body).toEqual({});
+        expect(req.request.headers.get('X-Dual-Control-Token')).toBe('dc-token');
+        expect(req.request.headers.get('Authorization')).toBe('Bearer su-token');
+        req.flush({});
+    });
 });

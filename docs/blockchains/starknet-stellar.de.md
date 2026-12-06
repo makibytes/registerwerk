@@ -39,10 +39,13 @@ Token-Bereitstellungen, Ausgabe, eine Übertragung, Finalität und Indexierung. 
 (lokal mit `STARKNET_DEVNET_IT=true`) in Wegwerf-Containern; er wurde nicht gegen Sepolia oder Mainnet
 ausgeführt.
 
-!!! note "Noch keine Ausgabe oder Korrekturen auf Starknet aus dem Backend"
-    Der Cairo-ERC-20 hat Einstiegspunkte für Whitelist, Mint, Freeze und erzwungene Operationen, aber das
-    Backend hat keine Operation, die sie aufruft. Ein Sperrvermerk nach §16 wird nicht an Starknet
-    weitergegeben: Setzen Sie ihn mit externen Werkzeugen on-chain durch und prüfen Sie das Ergebnis.
+!!! note "Starknet-Operationen aus dem Backend"
+    Für den Cairo-ERC-20 setzt das Backend Inhaber auf die Whitelist und entfernt sie, gibt aus (eine Zeichnung
+    wird mit Whitelist und anschließendem Mint abgewickelt), friert eine Adresse ein und gibt sie frei und erzwingt
+    eine Übertragung, signiert mit dem Registerkonto. Ein Sperrvermerk nach §16 erreicht den Cairo-ERC-20 und den
+    ERC-3525 als Freeze; er gilt als bestätigt, sobald sein Block auf L1 final ist, was Stunden dauern kann.
+    Burn, Pause und Supply-Cap sind nicht angebunden: Setzen Sie sie mit externen Werkzeugen on-chain durch und
+    prüfen Sie das Ergebnis.
 
 ### Verträge { #contracts }
 
@@ -164,7 +167,9 @@ bereit, setzt Inhaber auf die Allowlist, gibt aus, überträgt zwangsweise, vern
 Test läuft in der CI (lokal mit `STELLAR_QUICKSTART_IT=true`) in Wegwerf-Containern; er wurde nicht gegen
 das öffentliche Testnet oder Mainnet ausgeführt.
 
-!!! note "Noch keine Ausgabe oder Korrekturen auf Stellar aus dem Backend"
-    Das Backend stellt den Token bereit, hat aber keine Operation, die Inhaber auf die Allowlist setzt,
-    ausgibt, einfriert oder korrigiert. Ein Sperrvermerk nach §16 wird nicht an Stellar weitergegeben:
-    Setzen Sie ihn mit externen Werkzeugen on-chain durch und prüfen Sie das Ergebnis.
+!!! note "Stellar-Operationen aus dem Backend"
+    Für den Soroban-RWA-Token setzt das Backend Inhaber auf die Allowlist und entfernt sie, gibt aus, friert eine
+    Adresse ein und gibt sie frei und erzwingt eine Übertragung, signiert mit dem Registerkonto, das Manager des
+    Tokens sein muss. Ein Sperrvermerk nach §16 erreicht den Token als `set_address_frozen`. Burn, Pause und
+    Compliance-Änderungen sind nicht angebunden: Setzen Sie sie mit externen Werkzeugen on-chain durch und prüfen
+    Sie das Ergebnis.

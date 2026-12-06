@@ -156,9 +156,9 @@ signataire.
 - Script de déploiement : `contracts/script/DeployLiquidityDapps.s.sol` déploie `EwpgPaymaster`
   (EntryPoint par défaut `ERC4337Utils.ENTRYPOINT_V09`) aux côtés de `EwpgRepoFacility`.
 - Données de démo : `EcosystemDemoDataSeeder` initialise trois lignes `GasSponsorshipPolicy` — la
-  valeur par défaut propre à Meridian Capital (sponsor `ISSUER`), la valeur par défaut d'Aurora
+  valeur par défaut propre à Musterhafen Capital (sponsor `ISSUER`), la valeur par défaut d'Abendmuster
   Finance financée par l'opérateur à la place (sponsor `OPERATOR`, illustrant l'autre type de
-  sponsor), et une dérogation au niveau déploiement sur le Green Bond phare de Meridian
+  sponsor), et une dérogation au niveau déploiement sur le Green Bond phare de Musterhafen
   (`OPERATOR`, illustrant la priorité d'une dérogation sur une valeur par défaut).
 - Tests : `contracts/test/ecosystem/EwpgPaymaster.t.sol` fait passer chaque chemin sponsorisé par
   `handleOps` du **véritable EntryPoint v0.9.0** (pour les tests uniquement, sous-module git épinglé

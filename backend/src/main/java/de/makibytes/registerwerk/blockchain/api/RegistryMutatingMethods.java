@@ -31,7 +31,7 @@ public final class RegistryMutatingMethods {
      */
     public static final Set<String> MUTATING = lower(
             // supply and forced moves
-            "mint", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
+            "mint", "mintAndWhitelist", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
             "forcedTransfer", "forcedTransferSingle", "forcedTransferValue", "batchForcedTransfer", "forcedApprove",
             "confidentialMint", "confidentialBurn", "forceConfidentialBurn", "forceConfidentialTransferFrom",
             // freezes and pauses (court-ordered freezes included)
@@ -53,7 +53,7 @@ public final class RegistryMutatingMethods {
             // forward pricing: the dealing cut-off decides which NAV a vault request settles at (T1-07)
             "setDealingCutoff",
             // ownership and instrument / identity deployments
-            "acceptOwnership", "deployEwpgSuite", "deployIdentityProxy", "deployConfidentialErc20",
+            "acceptOwnership", "deployEwpgSuite", "createIdentityWithManagementKeys", "deployConfidentialErc20",
             "deployConfidentialErc3643", "deployToken", "deployVault",
             // ecosystem: organisations, permissions, dApp registry
             "registerOrg", "suspendOrg", "reinstateOrg", "addMember", "removeMember", "setMemberRoles",

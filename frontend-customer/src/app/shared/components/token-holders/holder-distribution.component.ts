@@ -43,9 +43,9 @@ import { LiveHolder } from './models';
                 {{ shortenAddress(holder.walletAddress) }}
               </span>
               <div class="bar-wrapper">
-                <div class="bar" [style.width.%]="(holder.tokenBalance / largestHolderAmount) * 100"></div>
+                <div class="bar" [style.width.%]="(holder.balance / largestHolderAmount) * 100"></div>
               </div>
-              <span class="bar-value">{{ holder.tokenBalance | number:'1.0-0' }}</span>
+              <span class="bar-value">{{ holder.balance | number:'1.0-0' }}</span>
             </div>
           }
         </div>
@@ -163,12 +163,12 @@ export class HolderDistributionComponent {
   @Input() holders: LiveHolder[] = [];
 
   get totalSupply(): number {
-    return this.holders.reduce((sum, h) => sum + h.tokenBalance, 0);
+    return this.holders.reduce((sum, h) => sum + h.balance, 0);
   }
 
   get largestHolderAmount(): number {
     if (this.holders.length === 0) return 1;
-    return Math.max(...this.holders.map(h => h.tokenBalance));
+    return Math.max(...this.holders.map(h => h.balance));
   }
 
   get averageBalance(): number {
@@ -178,7 +178,7 @@ export class HolderDistributionComponent {
 
   get topHolders(): LiveHolder[] {
     return [...this.holders]
-      .sort((a, b) => b.tokenBalance - a.tokenBalance)
+      .sort((a, b) => b.balance - a.balance)
       .slice(0, 5);
   }
 

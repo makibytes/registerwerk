@@ -112,7 +112,7 @@ class Erc3643DeploymentServiceClaimTest {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void stubClaimIssuer(boolean signerIsKey) {
-        when(contractAddressConfig.requireClaimIssuer("ETHEREUM_MAINNET")).thenReturn(CLAIM_ISSUER);
+        when(contractAddressConfig.requireClaimIssuer(org.mockito.ArgumentMatchers.any(ChainConfig.class))).thenReturn(CLAIM_ISSUER);
         when(evmContractService.signer(chainConfigId)).thenReturn(signer);
         when(signer.address()).thenReturn(SIGNER);
         when(evmContractService.call(any(), eq(CLAIM_ISSUER), any(Function.class)))
@@ -152,7 +152,7 @@ class Erc3643DeploymentServiceClaimTest {
     void issueKycClaim_failsClosedWithoutClaimIssuer() {
         when(identityRepository.findById(identityId)).thenReturn(Optional.of(deployedIdentity()));
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig()));
-        when(contractAddressConfig.requireClaimIssuer("ETHEREUM_MAINNET"))
+        when(contractAddressConfig.requireClaimIssuer(org.mockito.ArgumentMatchers.any(ChainConfig.class)))
                 .thenThrow(new IllegalStateException("ClaimIssuer address not configured"));
 
         assertThatThrownBy(() -> service.issueKycClaim(identityId, 1L, null))

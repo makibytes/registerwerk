@@ -53,10 +53,10 @@ class ScreeningServiceHitDetectedTest {
     @DisplayName("a HIT on the periodic re-screen publishes ScreeningHitDetectedEvent")
     void hit_publishesEvent() {
         when(provider.screen(any())).thenReturn(new ScreeningResult(List.of(
-                new ScreeningHitDto("EU_FSF", "name", "Meridian", 0.93, null, "SANCTIONS"),
-                new ScreeningHitDto("OFAC_SDN", "name", "Meridian", 0.71, null, "SANCTIONS")), null, null));
+                new ScreeningHitDto("EU_FSF", "name", "Musterhafen", 0.93, null, "SANCTIONS"),
+                new ScreeningHitDto("OFAC_SDN", "name", "Musterhafen", 0.71, null, "SANCTIONS")), null, null));
 
-        service.screenEntity(entityId, "Meridian GmbH", "DE", null, ScreeningTrigger.PERIODIC_REFRESH);
+        service.screenEntity(entityId, "Musterhafen GmbH", "DE", null, ScreeningTrigger.PERIODIC_REFRESH);
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events).publishEvent(captor.capture());

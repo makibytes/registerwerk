@@ -56,6 +56,13 @@ public final class SpaCsrfConfig {
         }
     }
 
+    /** A {@code GET} or {@code HEAD} under {@code /api/v1/public/}: anonymous by design. */
+    static boolean isPublicRead(HttpServletRequest request) {
+        String method = request.getMethod();
+        return ("GET".equals(method) || "HEAD".equals(method))
+                && request.getRequestURI().startsWith("/api/v1/public/");
+    }
+
     public static final class CsrfCookieFilter extends OncePerRequestFilter {
         /**
          * The one public read that hands a browser its XSRF-TOKEN: the SPAs call it first on every page load, and
@@ -70,11 +77,7 @@ public final class SpaCsrfConfig {
          * and every browser still gets its own cookie from {@link #BOOTSTRAP_PATH} and from protected requests.
          */
         private static boolean isCacheablePublicRead(HttpServletRequest request) {
-            String method = request.getMethod();
-            String path = request.getRequestURI();
-            return ("GET".equals(method) || "HEAD".equals(method))
-                    && path.startsWith("/api/v1/public/")
-                    && !BOOTSTRAP_PATH.equals(path);
+            return isPublicRead(request) && !BOOTSTRAP_PATH.equals(request.getRequestURI());
         }
 
         @Override

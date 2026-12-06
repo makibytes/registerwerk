@@ -5,6 +5,8 @@ site_description: >-
   and how Registerwerk implements each step. Written for customers, operators,
   compliance teams and engineers.
 
+copyright: "© 2026 makibytes · MIT licence, with GPL-3.0 parts (see Licensing)"
+
 docs_dir: docs
 site_dir: site
 
@@ -144,6 +146,7 @@ plugins:
             ERC-3643 setup: ERC-3643 einrichten
             Confidential tokens: Vertrauliche Token
             The Graph: The Graph
+            RPC fallback indexer (EVM): RPC-Ersatzindexer (EVM)
             Solana: Solana
             Resilience: Ausfallsicherheit
             Running it: Betrieb
@@ -158,6 +161,7 @@ plugins:
             Core concepts: Grundbegriffe
             System architecture: Systemarchitektur
             User roles and permissions: Benutzerrollen und Berechtigungen
+            An issuance from start to finish: "Eine Emission von Anfang bis Ende"
             Legal frameworks: Rechtsrahmen
             Germany — eWpG: Deutschland — eWpG
             Luxembourg — CSSF: Luxemburg — CSSF
@@ -207,6 +211,8 @@ plugins:
             Account abstraction: Account Abstraction
             DeFi interoperability: DeFi-Interoperabilität
             dApp development & marketplace: dApp-Entwicklung und Marktplatz
+            Licensing: "Lizenzierung"
+            Release checklist: "Release-Checkliste"
             Assurance review ledger: Prüfungsregister
 
         - locale: fr
@@ -283,6 +289,7 @@ plugins:
             ERC-3643 setup: Configuration ERC-3643
             Confidential tokens: Jetons confidentiels
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indexeur de secours par RPC (EVM)
             Solana: Solana
             Resilience: Résilience
             Running it: Exploitation
@@ -297,6 +304,7 @@ plugins:
             Core concepts: Notions fondamentales
             System architecture: Architecture du système
             User roles and permissions: Rôles et autorisations
+            An issuance from start to finish: "Une émission de bout en bout"
             Legal frameworks: Cadres juridiques
             Germany — eWpG: Allemagne — eWpG
             Luxembourg — CSSF: Luxembourg — CSSF
@@ -346,6 +354,8 @@ plugins:
             Account abstraction: Abstraction de compte
             DeFi interoperability: Interopérabilité DeFi
             dApp development & marketplace: Développement de dApp et place de marché
+            Licensing: "Licences"
+            Release checklist: "Liste de contrôle de publication"
             Assurance review ledger: Registre des revues d'assurance
 
         - locale: it
@@ -422,6 +432,7 @@ plugins:
             ERC-3643 setup: Configurazione ERC-3643
             Confidential tokens: Token riservati
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indicizzatore di riserva via RPC (EVM)
             Solana: Solana
             Resilience: Resilienza
             Running it: Gestione operativa
@@ -436,6 +447,7 @@ plugins:
             Core concepts: Concetti fondamentali
             System architecture: Architettura del sistema
             User roles and permissions: Ruoli utente e autorizzazioni
+            An issuance from start to finish: "Un'emissione dall'inizio alla fine"
             Legal frameworks: Quadri normativi
             Germany — eWpG: Germania — eWpG
             Luxembourg — CSSF: Lussemburgo — CSSF
@@ -485,6 +497,8 @@ plugins:
             Account abstraction: Account abstraction
             DeFi interoperability: Interoperabilità DeFi
             dApp development & marketplace: Sviluppo di dApp e marketplace
+            Licensing: "Licenze"
+            Release checklist: "Checklist di rilascio"
             Assurance review ledger: Registro delle revisioni
 
         - locale: es
@@ -561,6 +575,7 @@ plugins:
             ERC-3643 setup: Configuración de ERC-3643
             Confidential tokens: Tokens confidenciales
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indexador de respaldo por RPC (EVM)
             Solana: Solana
             Resilience: Resiliencia
             Running it: Operación
@@ -575,6 +590,7 @@ plugins:
             Core concepts: Conceptos básicos
             System architecture: Arquitectura del sistema
             User roles and permissions: Funciones de usuario y permisos
+            An issuance from start to finish: "Una emisión de principio a fin"
             Legal frameworks: Marcos jurídicos
             Germany — eWpG: Alemania — eWpG
             Luxembourg — CSSF: Luxemburgo — CSSF
@@ -624,6 +640,8 @@ plugins:
             Account abstraction: Abstracción de cuentas
             DeFi interoperability: Interoperabilidad DeFi
             dApp development & marketplace: Desarrollo de dApps y mercado
+            Licensing: "Licencias"
+            Release checklist: "Lista de comprobación de versiones"
             Assurance review ledger: Registro de revisiones
 
   - search:
@@ -705,6 +723,12 @@ markdown_extensions:
 
 extra:
   generator: false
+  # A plain footer link. `repo_url` would make every page call api.github.com for star counts, which the docs
+  # server's content security policy blocks and which readers did not ask for.
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/makibytes/registerwerk
+      name: Registerwerk on GitHub
 
 nav:
   - Home: index.md
@@ -788,6 +812,7 @@ nav:
       - On-chain security review: operator/security/onchain-review.md
     - Indexers:
       - The Graph: operator/indexers/the-graph.md
+      - RPC fallback indexer (EVM): operator/indexers/evm-rpc.md
       - Solana: operator/indexers/solana.md
       - Resilience: operator/indexers/resilience.md
       - Finality policy and reorg compensation: operator/indexers/finality-and-compensation.md
@@ -813,6 +838,7 @@ nav:
       - Core concepts: intro/concepts.md
       - System architecture: intro/architecture.md
       - User roles and permissions: intro/user-roles.md
+      - An issuance from start to finish: intro/walkthrough.md
     - Legal frameworks:
       - legal/index.md
       - Germany — eWpG: legal/ewpg.md
@@ -873,6 +899,8 @@ nav:
       - Open decisions and known limitations: platform/known-limitations.md
       - Glamsterdam (EVM upgrade): platform/glamsterdam.md
       - Continuous integration: platform/continuous-integration.md
+      - Licensing: platform/licensing.md
+      - Release checklist: platform/releasing.md
       - Account abstraction: platform/account-abstraction.md
       - DeFi interoperability: platform/defi-interoperability.md
       - dApp development & marketplace: platform/dapp-development.md

@@ -141,6 +141,10 @@ After any frontend, documentation UI, authentication, routing, CSS, icon/font, o
 
 With the local demo stack running, execute `cd docs && npm run test:frontends && npm run test:browser`. The frontend suite uses the seeded trader and local operator accounts, writes desktop/mobile screenshots to `/tmp/registerwerk-headless`, and accepts `CUSTOMER_BASE_URL`, `OPERATOR_BASE_URL`, credential, and screenshot-directory environment overrides.
 
+**Walkthrough media:** `docs/assets/walkthrough/` (README GIF, docs MP4 and screenshots) comes from `cd docs && npm run record:walkthrough && ./scripts/render-walkthrough.sh` against a freshly seeded stack; re-record when a shown screen changes.
+
+**Licence:** MIT, except the ERC-3643/ONCHAINID-derived contracts, which stay GPL-3.0 (`SPDX` headers and `THIRD-PARTY-NOTICES.md`; do not relicense them or copy their code into MIT files). `node scripts/check-dependency-licenses.mjs` checks the npm lockfiles.
+
 **Claims pins:** `docs/claims/registry.json` pins evidence files (e.g. `ERC3525.sol`, `EwpgERC3525Test.t.sol`, `validate-abi-parity.mjs`) by SHA-256, so editing one makes the `Claims registry pins` check fail. After the file is final run `node scripts/repin-claims.mjs --write --run` (runs the evidence command, then renews the pin) and mention the re-pin in the commit; CI notes: `docs/platform/continuous-integration.md`.
 
 ```bash
@@ -211,6 +215,6 @@ Marketplace = metadata-only listings: signed manifests (EIP-191 `personal_sign` 
 
 ## Indexers / Gateway
 
-**Indexers:** EVM (Graph Node / RPC) and Solana write to `token_transfer` / `indexer_state` tables. `IndexerMonitorService` checks liveness.
+**Indexers:** EVM (Graph Node / Chaincache) and Solana write to `token_transfer` / `indexer_state` tables. `IndexerMonitorService` checks liveness. For an EVM chain with neither a Graph Node nor Chaincache, `EvmRpcTransferSyncService` (`registerwerk.indexer.evm-rpc.enabled`, off by default, on in Compose) reads finalized ERC-20 `Transfer` logs; a deployment counts as indexed only once `totalSupply()` matches indexed mints minus burns (`docs/operator/indexers/evm-rpc.md`).
 
 **Kong 3.9** (`gateway/`, image `kong:3.9.4` in `docker-compose.yml`): declarative `kong.yml`, DB-less. Plugins: `rate-limiting`, `proxy-cache` on public routes, `request-transformer` (strips client-supplied identity headers), `cors`, `bot-detection`, `ip-restriction` on `/api/v1/admin`, `response-transformer` (security headers). It does **not** validate JWTs — `openid-connect` is Enterprise/Konnect-only. Operator bypasses Kong entirely.

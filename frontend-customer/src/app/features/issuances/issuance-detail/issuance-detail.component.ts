@@ -1,3 +1,4 @@
+import { nominalValue } from '../../../core/units.util';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
 import { corporateActionProgress } from '../../../core/utils/lifecycle.labels';
 import { CommonModule } from '@angular/common';
@@ -49,6 +50,7 @@ import {
 } from '../../../core/async/async-section';
 import { ApprovalFlowError, ApprovalRequestSession, CreateApprovalRequest, StatusBadgeComponent, DataStatePillComponent, claimApproval, fetchAllPages, downloadBlob, blobErrorMessage } from '@registerwerk/ui';
 import { ApprovalQueueService } from '../../../core/api/approval-queue.service';
+import { IssuerOrdersComponent } from './issuer-orders.component';
 import { ApprovalRequestBoxComponent } from '../../../shared/components/approval/approval-request-box.component';
 import { ChainIconComponent } from '../../../shared/components/chain-icon/chain-icon.component';
 
@@ -87,6 +89,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
     HolderDistributionComponent,
     TokenAdminPanelComponent,
     ApprovalRequestBoxComponent,
+    IssuerOrdersComponent,
     AddressComponent,
     ExternalIdEditorComponent,
   ],
@@ -678,6 +681,11 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
           </mat-card>
         }
 
+        <!-- ── Primary market: the issuer's subscription orders ─────────────── -->
+        @if (asset.status === 'APPROVED' || asset.status === 'ISSUED') {
+          <app-issuer-orders [assetId]="asset.id" [unitValue]="unitValue" [unitCurrency]="unitCurrency" />
+        }
+
         <!-- ── Holders ───────────────────────────────────────────────────── -->
         <mat-card class="section-card">
           <mat-card-header>
@@ -705,8 +713,11 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
                   </td>
                 </ng-container>
                 <ng-container matColumnDef="amount">
-                  <th mat-header-cell *matHeaderCellDef>Nominal Amount</th>
-                  <td mat-cell *matCellDef="let h">{{ h.nominalAmount | number:'1.0-2' }}</td>
+                  <th mat-header-cell *matHeaderCellDef>Units</th>
+                  <td mat-cell *matCellDef="let h">
+                    {{ h.nominalAmount | number:'1.0-2' }}
+                    @if (nominalOf(h.nominalAmount); as nominal) { <span class="nominal-note">= {{ nominal | number:'1.0-2' }} {{ unitCurrency }}</span> }
+                  </td>
                 </ng-container>
                 <ng-container matColumnDef="whitelisted">
                   <th mat-header-cell *matHeaderCellDef>Whitelisted</th>
@@ -795,7 +806,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
                     <td mat-cell *matCellDef="let h"><app-address [address]="h.walletAddress" /></td>
                   </ng-container>
                   <ng-container matColumnDef="register">
-                    <th mat-header-cell *matHeaderCellDef>Register Amount</th>
+                    <th mat-header-cell *matHeaderCellDef>Register Units</th>
                     <td mat-cell *matCellDef="let h">{{ h.nominalAmount | number:'1.0-2' }}</td>
                   </ng-container>
                   <ng-container matColumnDef="onchain">
@@ -952,6 +963,7 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
     </div>
   `,
   styles: [`
+    .nominal-note { color: var(--rw-text-secondary); margin-left: 6px; }
     .back-link { margin-bottom: 16px; display: inline-flex; }
     .header-card, .timeline-card, .section-card { margin-bottom: 16px; }
     .register-warning {
@@ -1121,6 +1133,20 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
   tokenActionInProgress = false;
 
   readonly deploymentColumns = ['chain', 'network', 'contract', 'status', 'deployedAt'];
+  /** Value of one unit: the bond's face value, else the asset's denomination (null when neither is set). */
+  get unitValue(): number | null {
+    return this.bondTerms?.faceValue ?? this.asset?.denomination ?? null;
+  }
+
+  get unitCurrency(): string | null {
+    return this.bondTerms?.currencyIso ?? this.asset?.currency ?? null;
+  }
+
+  /** Nominal value of a unit count in the unit's currency; null when the unit has no value. */
+  nominalOf(units: number): number | null {
+    return this.unitCurrency ? nominalValue(units, this.unitValue) : null;
+  }
+
   readonly baseHolderColumns  = ['wallet', 'amount', 'whitelisted', 'externalId'];
   readonly erc3643HolderColumns = ['wallet', 'amount', 'whitelisted', 'externalId', 'onchainId', 'kyc'];
   readonly confidentialHolderColumns = ['wallet', 'register', 'onchain'];

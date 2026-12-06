@@ -39,6 +39,8 @@ Of the three workspaces this is the one with the most responsibility attached. W
 
     Name, ISIN, jurisdiction, and the economics. For a bond: face value, currency, issue and maturity dates, coupon rate, day count convention, payment frequency, callability, and issue price as a fraction of face value.
 
+    **Issue size and denomination.** The issue size is the total nominal amount in the issuance's currency. Give the value of one unit (the denomination) with it: the register counts whole units, so the issue size has to be a whole multiple of it, and the form shows how many units that is.
+
     **Issue price** matters for zero-coupon bonds, which pay no interest and compensate the investor by being sold below par — buy at €800, receive €1,000 at maturity. It defaults to `1.0`.
 
     **Day count convention** (ACT/360, ACT/365, 30/360…) decides how a partial year becomes a fraction when interest is computed. It is unglamorous and it changes the money.
@@ -108,6 +110,19 @@ An asset may hold both forms at once.
     An error here is not a wrong number in a report — it is real securities in the wrong hands.
 
     Mint control rules can cap what an address may ever receive, the action requires [step-up authentication](../../compliance/step-up-mfa.md), and every mint is logged with a named actor.
+
+---
+
+## Subscription orders
+
+*Issuances → the issuance → Subscription orders.* Once an issuance is `APPROVED` or `ISSUED`, the card lists its orders with the investor, the units requested and allocated, the amount due and the status.
+
+- **Allocate** gives the investor a number of whole units, fully or scaled down. The units are capped by the issue size (units × the value of one unit, which is the bond's face value or else the denomination) and by the investor's maximum holding.
+- **Confirm payment** records the amount received, the reference and the value date. The amount due is fixed at allocation (units × the value of one unit × issue price), and an underpayment is refused.
+- **Settle** issues the units. It needs [step-up authentication](../../compliance/step-up-mfa.md) **and a second approver**: the portal files the request, an operator approves it in their inbox, and you then claim the approval and send the settlement.
+- **Reject** and **Release** end an order or give an allocation back.
+
+Amounts follow the [register units](../../platform/register-units.md#units-and-nominal): the card shows units, and the nominal value next to them when the issuance has a denomination.
 
 ---
 

@@ -116,8 +116,8 @@ class Erc3643DeploymentServiceIdempotencyTest {
         chainConfig.setIdentifier("ETHEREUM_SEPOLIA");
         chainConfig.setNetworkType(ChainConfig.NetworkType.TESTNET);
         org.mockito.Mockito.lenient().when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig));
-        org.mockito.Mockito.lenient().when(contractAddressConfig.requireTrexFactory("ETHEREUM_SEPOLIA")).thenReturn(FACTORY);
-        org.mockito.Mockito.lenient().when(contractAddressConfig.requireClaimIssuer("ETHEREUM_SEPOLIA")).thenReturn(OTHER);
+        org.mockito.Mockito.lenient().when(contractAddressConfig.requireTrexFactory(chainConfig)).thenReturn(FACTORY);
+        org.mockito.Mockito.lenient().when(contractAddressConfig.requireClaimIssuer(chainConfig)).thenReturn(OTHER);
         org.mockito.Mockito.lenient().when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_SEPOLIA")).thenReturn(web3j);
         org.mockito.Mockito.lenient().when(evmContractService.signer(chainConfigId)).thenReturn(signer);
         org.mockito.Mockito.lenient().when(signer.address()).thenReturn(SIGNER);

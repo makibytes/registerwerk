@@ -28,6 +28,7 @@ import org.p2p.solanaj.core.Account;
 import org.p2p.solanaj.core.PublicKey;
 import org.p2p.solanaj.core.Transaction;
 import org.p2p.solanaj.core.TransactionInstruction;
+import org.p2p.solanaj.rpc.types.config.Commitment;
 import org.p2p.solanaj.rpc.RpcClient;
 import org.p2p.solanaj.rpc.RpcException;
 import org.p2p.solanaj.rpc.types.AccountInfo;
@@ -302,7 +303,7 @@ class SolanaTokenValidatorIT {
     }
 
     private static AccountInfo account(PublicKey address) throws RpcException {
-        return client.getApi().getAccountInfo(address, Map.of("commitment", "confirmed", "encoding", "base64"));
+        return client.getApi().getAccountInfo(address, Map.of("commitment", Commitment.CONFIRMED, "encoding", "base64"));
     }
 
     private static void pause() {

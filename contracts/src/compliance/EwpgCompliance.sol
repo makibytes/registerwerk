@@ -99,9 +99,7 @@ abstract contract EwpgCompliance is IEwpgCompliant, IEwpgAdminControls {
 
     /// @inheritdoc IEwpgCompliant
     function whitelist(address account) external override onlyRegistry {
-        require(account != address(0), "EwpgCompliance: zero address");
-        _whitelisted[account] = true;
-        emit Whitelisted(account);
+        _addToWhitelist(account);
     }
 
     /// @inheritdoc IEwpgCompliant
@@ -113,6 +111,13 @@ abstract contract EwpgCompliance is IEwpgCompliant, IEwpgAdminControls {
     /// @inheritdoc IEwpgCompliant
     function isWhitelisted(address account) public view override returns (bool) {
         return _whitelisted[account];
+    }
+
+    /// @dev For token functions that admit a holder as part of their own registry-only operation.
+    function _addToWhitelist(address account) internal {
+        require(account != address(0), "EwpgCompliance: zero address");
+        _whitelisted[account] = true;
+        emit Whitelisted(account);
     }
 
     // ── Pause / Unpause (MiCAR Art. 36, 84; eWpG §24) ────────────────────────

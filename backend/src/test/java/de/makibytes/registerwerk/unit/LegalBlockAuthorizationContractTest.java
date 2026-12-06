@@ -56,6 +56,24 @@ class LegalBlockAuthorizationContractTest {
         assertThat(stepUp.reason()).isEqualTo("UNFREEZE");
     }
 
+    static Stream<Arguments> whitelistEndpoints() {
+        return Stream.of(
+                Arguments.of(TokenAdminController.class, "/whitelist"),
+                Arguments.of(TokenAdminController.class, "/unwhitelist"),
+                Arguments.of(Erc3525SlotController.class, "/holders/whitelist"),
+                Arguments.of(Erc3525SlotController.class, "/holders/unwhitelist"));
+    }
+
+    @ParameterizedTest(name = "{0} POST {1}")
+    @MethodSource("whitelistEndpoints")
+    @DisplayName("every holder whitelist change requires step-up + a second approver, ERC-3525 included")
+    void whitelistChangeRequiresSecondApprover(Class<?> controller, String path) {
+        RequiresStepUp stepUp = post(controller, path).getAnnotation(RequiresStepUp.class);
+        assertThat(stepUp).isNotNull();
+        assertThat(stepUp.requireSecondApprover()).isTrue();
+        assertThat(stepUp.reason()).isEqualTo("WHITELIST_CHANGE");
+    }
+
     @Test
     @DisplayName("removeViewerRequiresSecondApprover (T3-21)")
     void removeViewerRequiresSecondApprover() {

@@ -13,6 +13,9 @@ Das klingt nach einer kleinen Änderung. Ist es nicht. Sobald die Urkunde entfä
 
 ---
 
+!!! tip "Erst ansehen"
+    [Eine Emission von Anfang bis Ende](intro/walkthrough.md) begleitet eine Anleihe vom Entwurf des Emittenten bis zu den Beständen zweier Anleger, mit Video und Screenshots.
+
 ## Wählen Sie Ihren Einstieg
 
 <div class="grid cards" markdown>

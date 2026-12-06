@@ -30,11 +30,11 @@ import "../test/ecosystem/mocks/MockOnchainId.sol";
 /// It must never be used outside a disposable local/demo chain.
 contract DeployLocalLendingDemo is Script {
     uint256 private constant KYC_TOPIC = 1;
-    address private constant NORDBANK = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
-    address private constant RHEINISCHE = 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC;
-    address private constant AURORA = 0x90F79bf6EB2c4f870365E785982E1f101E93b906;
-    address private constant FRANKFURT = 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65;
-    address private constant WUERTTEMBERG = 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc;
+    address private constant NIRGENDBANK = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
+    address private constant RHEINMUSTER = 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC;
+    address private constant ABENDMUSTER = 0x90F79bf6EB2c4f870365E785982E1f101E93b906;
+    address private constant FANTASIA = 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65;
+    address private constant WUNSCHLAND = 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc;
 
     OrgRegistry private orgRegistry;
     PermissionRegistry private permissions;
@@ -75,8 +75,8 @@ contract DeployLocalLendingDemo is Script {
         trustedIssuers.addTrustedIssuer(address(claimIssuer), topics);
 
         loanToken = new MockStablecoin("Demo Euro", "DEMOEUR", 6);
-        greenBond = new MockStablecoin("Meridian Green Bond", "MGB24", 0);
-        infraNote = new MockStablecoin("Aurora Infrastructure Note", "AIN25", 0);
+        greenBond = new MockStablecoin("Musterhafen Green Bond", "MGB24", 0);
+        infraNote = new MockStablecoin("Abendmuster Infrastructure Note", "AIN25", 0);
         assetFactory = new AssetTokenFactory(deployer);
         AssetTokenFactoryBootstrap.configure(assetFactory, deployer);
         _deployStandardProducts(deployer);
@@ -101,7 +101,7 @@ contract DeployLocalLendingDemo is Script {
         _defineAndGrant(operatorOrg, "repo-markets.reconcile");
         _defineAndGrant(operatorOrg, "repo-facility.borrow");
 
-        address[5] memory traders = [NORDBANK, RHEINISCHE, AURORA, FRANKFURT, WUERTTEMBERG];
+        address[5] memory traders = [NIRGENDBANK, RHEINMUSTER, ABENDMUSTER, FANTASIA, WUNSCHLAND];
         for (uint256 i = 0; i < traders.length; i++) {
             address org = _registerMember(traders[i]);
             permissions.grantToOrg(org, keccak256("repo-facility.borrow"));
@@ -112,12 +112,12 @@ contract DeployLocalLendingDemo is Script {
 
         _seedStandardProducts(deployer, traders);
 
-        greenBond.mint(NORDBANK, 5_000);
-        greenBond.mint(RHEINISCHE, 3_000);
-        greenBond.mint(AURORA, 2_000);
-        infraNote.mint(RHEINISCHE, 20_000);
-        infraNote.mint(WUERTTEMBERG, 15_000);
-        infraNote.mint(FRANKFURT, 10_000);
+        greenBond.mint(NIRGENDBANK, 5_000);
+        greenBond.mint(RHEINMUSTER, 3_000);
+        greenBond.mint(ABENDMUSTER, 2_000);
+        infraNote.mint(RHEINMUSTER, 20_000);
+        infraNote.mint(WUNSCHLAND, 15_000);
+        infraNote.mint(FANTASIA, 10_000);
 
         navOracle.pushPrice(address(greenBond), 1_050e6);
         navOracle.pushPrice(address(infraNote), 502_500_000);
@@ -185,7 +185,7 @@ contract DeployLocalLendingDemo is Script {
     }
 
     function _whitelistAll(address deployer) private {
-        address[6] memory accounts = [deployer, NORDBANK, RHEINISCHE, AURORA, FRANKFURT, WUERTTEMBERG];
+        address[6] memory accounts = [deployer, NIRGENDBANK, RHEINMUSTER, ABENDMUSTER, FANTASIA, WUNSCHLAND];
         for (uint256 i = 0; i < accounts.length; i++) {
             EwpgERC20(erc20Token).whitelist(accounts[i]);
             EwpgERC721(erc721Token).whitelist(accounts[i]);
@@ -224,11 +224,11 @@ contract DeployLocalLendingDemo is Script {
     function _writeManifest(address deployer, address greenMarket, address infraMarket) private {
         string memory output = "CHAIN_ID=11155111\n";
         output = string.concat(output, "OPERATOR_WALLET=", vm.toString(deployer), "\n");
-        output = string.concat(output, "CUSTOMER_NORDBANK_WALLET=", vm.toString(NORDBANK), "\n");
-        output = string.concat(output, "CUSTOMER_RHEINISCHE_WALLET=", vm.toString(RHEINISCHE), "\n");
-        output = string.concat(output, "CUSTOMER_AURORA_WALLET=", vm.toString(AURORA), "\n");
-        output = string.concat(output, "CUSTOMER_FRANKFURT_WALLET=", vm.toString(FRANKFURT), "\n");
-        output = string.concat(output, "CUSTOMER_WUERTTEMBERG_WALLET=", vm.toString(WUERTTEMBERG), "\n");
+        output = string.concat(output, "CUSTOMER_NIRGENDBANK_WALLET=", vm.toString(NIRGENDBANK), "\n");
+        output = string.concat(output, "CUSTOMER_RHEINMUSTER_WALLET=", vm.toString(RHEINMUSTER), "\n");
+        output = string.concat(output, "CUSTOMER_ABENDMUSTER_WALLET=", vm.toString(ABENDMUSTER), "\n");
+        output = string.concat(output, "CUSTOMER_FANTASIA_WALLET=", vm.toString(FANTASIA), "\n");
+        output = string.concat(output, "CUSTOMER_WUNSCHLAND_WALLET=", vm.toString(WUNSCHLAND), "\n");
         output = string.concat(output, "ASSET_TOKEN_FACTORY=", vm.toString(address(assetFactory)), "\n");
         output = string.concat(output, "DEPLOYMENT_REGISTRY=", vm.toString(address(deploymentRegistry)), "\n");
         output = string.concat(output, "ORG_REGISTRY=", vm.toString(address(orgRegistry)), "\n");

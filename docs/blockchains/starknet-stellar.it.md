@@ -38,10 +38,12 @@ che può durare ore. `StarknetTransferSyncService` indicizza gli eventi di trasf
 entrambi i token, emissione, un trasferimento, finalità e indicizzazione. Gira in CI (e in locale con
 `STARKNET_DEVNET_IT=true`) in container usa e getta; non è stato eseguito contro Sepolia né mainnet.
 
-!!! note "Ancora nessuna emissione o correzione Starknet dal backend"
-    L'ERC-20 in Cairo ha entry point per whitelist, emissione, congelamento e operazioni forzate, ma il
-    backend non ha alcuna operazione che li richiami. Un Sperrvermerk ai sensi del §16 non viene propagato a
-    Starknet: applicalo on-chain con strumenti esterni e verificalo.
+!!! note "Operazioni Starknet dal backend"
+    Per l'ERC-20 in Cairo il backend inserisce e rimuove titolari dalla whitelist, emette (una sottoscrizione si
+    regola con una whitelist e poi un'emissione), congela e scongela un indirizzo e forza un trasferimento, firmato
+    con l'account del registro. Un Sperrvermerk ai sensi del §16 raggiunge l'ERC-20 e l'ERC-3525 in Cairo come
+    congelamento; è confermato quando il suo blocco è finale su L1, il che può richiedere ore. Burn, pausa e
+    limite di offerta non sono collegati: applicali on-chain con strumenti esterni e verifica il risultato.
 
 ### Contratti { #contracts }
 
@@ -159,7 +161,8 @@ inserisce i titolari nell'allowlist, emette, trasferisce forzosamente, distrugge
 in locale con `STELLAR_QUICKSTART_IT=true`) in container usa e getta; non è stato eseguito contro la
 testnet pubblica né mainnet.
 
-!!! note "Ancora nessuna emissione o correzione Stellar dal backend"
-    Il backend distribuisce il token ma non ha alcuna operazione che inserisca titolari nell'allowlist,
-    emetta, congeli o corregga. Un Sperrvermerk ai sensi del §16 non viene propagato a Stellar: applicalo
-    on-chain con strumenti esterni e verificalo.
+!!! note "Operazioni Stellar dal backend"
+    Per il token RWA Soroban il backend inserisce e rimuove titolari dall'allowlist, emette, congela e scongela un
+    indirizzo e forza un trasferimento, firmato con l'account del registro, che deve essere il manager del token.
+    Un Sperrvermerk ai sensi del §16 raggiunge il token come `set_address_frozen`. Burn, pausa e modifiche di
+    conformità non sono collegati: applicali on-chain con strumenti esterni e verifica il risultato.

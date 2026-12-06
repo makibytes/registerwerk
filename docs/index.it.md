@@ -13,6 +13,9 @@ Sembra un cambiamento piccolo. Non lo è. Una volta scomparso il certificato, og
 
 ---
 
+!!! tip "Guardalo prima"
+    [Un'emissione dall'inizio alla fine](intro/walkthrough.md) segue un'obbligazione dalla bozza dell'emittente alle posizioni di due investitori, con video e schermate.
+
 ## Scegli il tuo ingresso
 
 <div class="grid cards" markdown>

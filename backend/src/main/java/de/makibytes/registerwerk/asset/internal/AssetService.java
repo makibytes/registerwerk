@@ -51,6 +51,7 @@ public class AssetService {
 
     public Asset createAsset(Asset asset, UUID actorId) {
         validateCreate(asset);
+        UnitNominal.requireWholeUnits(asset.getIssueSize(), asset.getDenomination());
         asset.setAssetNumber(customerApi.nextEntityNumber());
         asset.setStatus(AssetStatus.DRAFT);
         Asset saved = assetRepository.save(asset);
@@ -147,6 +148,7 @@ public class AssetService {
         if (patch.getMaturityDate() != null) existing.setMaturityDate(patch.getMaturityDate());
         if (patch.getMinInvestmentAmount() != null) existing.setMinInvestmentAmount(patch.getMinInvestmentAmount());
         if (patch.getMaxHoldingAmount() != null) existing.setMaxHoldingAmount(patch.getMaxHoldingAmount());
+        UnitNominal.requireWholeUnits(existing.getIssueSize(), existing.getDenomination());
         Asset saved = assetRepository.save(existing);
         eventPublisher.publishEvent(new AssetUpdatedEvent(id, actorId, null));
         return saved;

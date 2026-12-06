@@ -26,6 +26,24 @@ Los decimales se registran en el despliegue (`asset_deployment.token_decimals`).
 regla conservan lo que desplegó el código anterior (por ejemplo 18 para ERC-20 y ERC-3643), por lo que también se
 rechazan.
 
+## Unidades y valor nominal { #units-and-nominal }
+
+La posición de un titular es un número de unidades. Lo que vale una unidad es una cifra aparte: el valor nominal del
+bono o, sin condiciones de bono, la denominación del activo. El importe nominal que muestran los portales es
+unidades × ese valor, en la divisa del activo.
+
+- El **tamaño de la emisión** es un importe en dinero, el nominal total en la divisa del activo. Una asignación se
+  limita para que unidades × valor de una unidad no lo supere. El asistente de emisión pide una denominación junto
+  con el tamaño de la emisión, y la API rechaza un tamaño que no sea múltiplo entero de la denominación.
+- El **importe a pagar** de una suscripción es unidades asignadas × valor de una unidad × precio de emisión (100 %
+  salvo que las condiciones del bono indiquen otra cosa), redondeado a la unidad menor de la divisa, y queda fijado al
+  asignar. Un pago insuficiente se rechaza.
+- Un activo sin valor nominal ni denominación **falla de forma cerrada**: la asignación y la confirmación del pago
+  responden `409`. Un activo creado antes de esta regla sin denominación necesita primero una (una enmienda del
+  operador).
+- Los portales muestran unidades y nominal en columnas separadas. Un activo sin denominación muestra solo unidades y
+  queda fuera de los totales por divisa.
+
 ## Qué se rechaza { #what-is-refused }
 
 Todo activo con un despliegue activo (pendiente o confirmado) cuyos decimales no sean exactamente 0 - incluidos

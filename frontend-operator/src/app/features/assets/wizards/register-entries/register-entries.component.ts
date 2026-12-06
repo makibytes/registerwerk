@@ -116,7 +116,7 @@ import { DualControlTokens } from '../../../../core/api/dual-control-headers';
           <input matInput [(ngModel)]="form.walletAddress" autocomplete="off">
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Nominal amount (0 on a chain-deployed asset)</mat-label>
+          <mat-label>Units (0 on a chain-deployed asset)</mat-label>
           <input matInput type="number" min="0" [(ngModel)]="form.nominalAmount">
         </mat-form-field>
         <mat-checkbox [(ngModel)]="form.singleEntry">Single entry (Einzeleintragung, §8/§17 eWpG)</mat-checkbox>
