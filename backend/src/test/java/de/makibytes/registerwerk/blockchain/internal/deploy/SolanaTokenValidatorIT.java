@@ -145,7 +145,15 @@ class SolanaTokenValidatorIT {
         assertThat(registry.state(bobTokens).frozen()).isTrue();
         TransactionInstruction toFrozen = Token2022.mintToChecked(Token2022.PROGRAM_ID, mint,
                 new PublicKey(bobTokens), REGISTRY.getPublicKey(), BigInteger.ONE, 0);
-        assertThatThrownBy(() -> send(toFrozen)).isInstanceOf(RpcException.class);
+        // Whether the cluster refuses the transaction at preflight or only fails it on-chain depends on the
+        // validator's configuration; either way the frozen account must stay empty.
+        try {
+            send(toFrozen);
+        } catch (RpcException expected) {
+            // refused at preflight
+        }
+        assertThat(registry.state(bobTokens).publicBalance()).as("a frozen account receives nothing")
+                .isEqualTo(BigInteger.ZERO);
         assertThatThrownBy(() -> registry.admin.mintToHolder(registry.deploymentId, bob.toBase58(), BigInteger.ONE))
                 .isInstanceOf(ComplianceGateException.class);
 
