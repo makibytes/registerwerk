@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
 import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.crypto.api.KeyWrapper;
@@ -172,7 +173,7 @@ public class TravelRulePeerService {
     /** Signature a peer computes: hex(HMAC-SHA256(key, timestamp|vaspId|sha256hex(body))). */
     public static String sign(String key, String timestamp, String vaspId, byte[] body) {
         try {
-            String bodyHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+            String bodyHash = Hashes.sha256Hex(body);
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return HexFormat.of().formatHex(

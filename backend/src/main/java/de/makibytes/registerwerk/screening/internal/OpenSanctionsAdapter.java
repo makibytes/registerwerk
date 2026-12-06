@@ -213,12 +213,7 @@ class OpenSanctionsAdapter implements SanctionsScreeningPort {
         }
         String hash = "";
         if (content.length() > 0) {
-            try {
-                hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(content.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            } catch (java.security.NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
-            }
+            hash = de.makibytes.registerwerk.crypto.api.Hashes.sha256Hex(content.toString());
         }
         return (lastChange == null ? "" : lastChange + ":") + hash;
     }

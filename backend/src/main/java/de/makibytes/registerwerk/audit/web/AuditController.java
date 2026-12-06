@@ -1,8 +1,7 @@
 package de.makibytes.registerwerk.audit.web;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -247,12 +246,9 @@ public class AuditController {
         return CsvWriter.write(header, rows);
     }
 
+    /** Export format 4 is defined over SHA-384 (the trailer says {@code digest-sha384}), so the algorithm is fixed here. */
     private static byte[] sha384(byte[] data) {
-        try {
-            return MessageDigest.getInstance("SHA-384").digest(data);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-384 not available", e);
-        }
+        return Hashes.sha384(data);
     }
 
     private static Object nullToEmpty(Object v) { return v == null ? "" : v; }

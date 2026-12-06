@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.registerstatement.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.asset.api.AssetDocument;
 import de.makibytes.registerwerk.asset.api.AssetDocumentRepository;
@@ -39,12 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -478,11 +476,6 @@ public class RegisterStatementService {
     }
 
     private static String sha256Hex(byte[] data) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
-            return "0x" + HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return "0x" + Hashes.sha256Hex(data);
     }
 }

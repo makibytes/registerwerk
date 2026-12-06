@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.idempotency.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.idempotency.api.IdempotencyContext;
 import de.makibytes.registerwerk.idempotency.api.IdempotencyRecord;
 import de.makibytes.registerwerk.shared.SecurityUtils;
@@ -18,10 +19,7 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -228,16 +226,6 @@ class IdempotencyFilter extends OncePerRequestFilter {
     }
 
     private static String hash(String method, String path, byte[] body) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(method.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) '\n');
-            digest.update(path.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) '\n');
-            digest.update(body);
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return Hashes.sha256().update(method).update((byte) '\n').update(path).update((byte) '\n').update(body).hex();
     }
 }

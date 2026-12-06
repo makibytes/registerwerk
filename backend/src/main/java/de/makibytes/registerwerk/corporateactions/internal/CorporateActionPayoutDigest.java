@@ -1,14 +1,12 @@
 package de.makibytes.registerwerk.corporateactions.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.corporateactions.api.CorporateAction;
 import de.makibytes.registerwerk.corporateactions.api.CorporateActionEntry;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -50,12 +48,7 @@ final class CorporateActionPayoutDigest {
                         .append('|').append(e.getPayoutStatus() == CorporateActionEntry.PayoutStatus.HELD_LOOK_THROUGH
                                 ? "HELD_LOOK_THROUGH" : "PAYABLE")
                         .append('\n'));
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
+        return Hashes.sha256Hex(canonical.toString());
     }
 
     private static String num(BigDecimal value) {

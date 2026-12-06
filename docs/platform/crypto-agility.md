@@ -15,8 +15,9 @@ describes the mechanism that lets the choice change.
     The module, the policy, composite signatures and the key registry exist and are tested. The **audit trail
     (rows, anchors and exports)** signs and verifies through them, **session, step-up and dual-control tokens** use a
     key ring, and **secrets at rest** (envelopes and wallet keystores) go through the module's cipher and are
-    self-describing. Digests, message authentication codes and documents still pick their own algorithms; moving them
-    over is the remaining work of the programme. A frozen architecture test
+    self-describing. No module creates a message digest itself any more: lookup keys and stored digests go through one
+    helper. Message authentication codes and documents still pick their own algorithms, and the stored digests are not
+    tagged yet; moving them over is the remaining work of the programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
     appears. For a module that has not been moved, setting a policy value changes nothing.
 
@@ -204,6 +205,24 @@ registerwerk.crypto.envelope-write-format=v2
   that is also the AAD. A value in the earlier relayer format is still read and a warning asks for it to be wrapped again
   (`npm run wrap-operator-key`).
 
+## Digests
+
+Two kinds of digest exist, and they are kept apart on purpose.
+
+- **Fixed digests** (`crypto.api.Hashes`): the key a hashed token is looked up by (user action, onboarding and
+  impersonation hand-off tokens), idempotency fingerprints, screening and event deduplication hashes, the body hash
+  inside a Travel Rule peer signature, the SHA-384 of a signed audit export, the binding digest of a dual-control
+  approval. Their algorithm is part of a stored row, a peer's wire format or a 15-minute approval, so it does not follow
+  the policy; changing it means migrating those rows or peers.
+- **Policy digests** (`DigestService`, purpose `content-digest`): a digest that is evidence about content is written as a
+  tagged `ContentDigest` (`sha256:ab12...`, `sha384:...`); a bare 64-character hex string is read as SHA-256.
+
+The stored content digests of documents, term sheets, register statements, register transfers, payout digests, repo
+terms and payment-rail attestations are still bare SHA-256 and go through `Hashes`. Tagging them is a data migration
+(about a dozen columns are 64 or 66 characters wide, the term sheet hash can be read from an on-chain document
+reference, the operator portal sends the payout digest back to confirm a settlement, and the customer portal shows the
+repo terms hash), so it is listed as open work below rather than done silently.
+
 ## Guardrail
 
 `CryptoPrimitivesArchTest` forbids creating `MessageDigest`, `Signature`, `Mac`, `Cipher`, `KeyPairGenerator`,
@@ -216,5 +235,7 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
   [broken signature algorithm playbook](../operator/security/algorithm-break-playbook.md).
 - It does not change any existing artefact in place. Each module that moves onto the crypto module keeps its old
   format readable and converts it only through an explicit job (the KEK re-wrap, a key rotation).
+- It does not yet tag the stored content digests (see [Digests](#digests)): changing `content-digest` today affects
+  only code that calls `DigestService`, and no stored document or statement hash does.
 - It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
   before real secrets exist, or re-create the secrets after the switch.
