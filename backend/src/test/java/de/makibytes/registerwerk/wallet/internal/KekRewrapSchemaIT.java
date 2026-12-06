@@ -1,9 +1,11 @@
 package de.makibytes.registerwerk.wallet.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.MigratedDb;
 import de.makibytes.registerwerk.TestPostgres;
 import de.makibytes.registerwerk.notification.internal.SecureLinkInventory;
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.stepup.internal.TotpSecretInventory;
 import de.makibytes.registerwerk.travelrule.internal.TravelRulePeerKeyInventory;
@@ -35,6 +37,8 @@ import static org.mockito.Mockito.mock;
 @Testcontainers
 class KekRewrapSchemaIT {
 
+    private static final EnvelopeCipherFactory ENVELOPES = EnvelopeCipherFactory.defaults();
+
     private static final String K1 = "k1-0123456789-0123456789-0123456789-aaaa";
     private static final String K2 = "k2-0123456789-0123456789-0123456789-bbbb";
 
@@ -53,7 +57,9 @@ class KekRewrapSchemaIT {
     @DisplayName("TOTP, webhook (current + previous), Travel Rule peer keys re-wrapped in the database; secure link blocks retirement until delivered")
     void realTablesRewrapAndGuard() {
         JdbcTemplate jdbc = MigratedDb.migrate(postgres).jdbc();
-        EnvelopeCipher v1 = new EnvelopeCipher(provider("v1", K1, Map.of()));
+        // values written by a build before enc:v2 (v1 framing, AES-256-GCM, no header) - the job must carry them over
+        EnvelopeCipher v1 = new EnvelopeCipher(provider("v1", K1, Map.of()), () -> AlgorithmId.AES_256_GCM,
+                a -> true, EnvelopeCipher.Format.V1);
         UUID user = UUID.randomUUID();
         UUID hook = UUID.randomUUID();
         jdbc.update("INSERT INTO app_user (id, email, totp_secret, totp_secret_kid) VALUES (?, 'op@example.test', ?, 'old')",
@@ -70,9 +76,9 @@ class KekRewrapSchemaIT {
                 "{\"inviteLink\":\"" + v1.encrypt("https://x/register/tok", "notification-link:" + user) + "\"}");
 
         EnvVarKekProvider v2 = provider("v2", K2, Map.of("v1", K1));
-        List<de.makibytes.registerwerk.shared.EnvelopeSecretInventory> inventories = List.of(
-                new TotpSecretInventory(jdbc, v2), new WebhookSecretInventory(jdbc, v2),
-                new TravelRulePeerKeyInventory(jdbc, v2), new SecureLinkInventory(jdbc, v2));
+        List<de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory> inventories = List.of(
+                new TotpSecretInventory(jdbc, ENVELOPES, v2), new WebhookSecretInventory(jdbc, ENVELOPES, v2),
+                new TravelRulePeerKeyInventory(jdbc, ENVELOPES, v2), new SecureLinkInventory(jdbc, ENVELOPES, v2));
         KekRewrapService svc = new KekRewrapService(inventories, v2, c -> Optional.of(() -> { }),
                 new SimpleMeterRegistry(), mock(ApplicationEventPublisher.class), new KekRewrapProperties());
 
@@ -89,7 +95,14 @@ class KekRewrapSchemaIT {
         assertThat(v2Only.decrypt(jdbc.queryForObject("SELECT totp_secret FROM app_user WHERE id = ?", String.class, user),
                 "totp-secret:" + user)).isEqualTo("TOTPSECRET");
         assertThat(jdbc.queryForObject("SELECT totp_secret_kid FROM app_user WHERE id = ?", String.class, user))
-                .isEqualTo("ENV_VAR_KEK");
+                .isEqualTo("ENV_VAR_KEK:v2");
+        assertThat(jdbc.queryForObject("SELECT key_kid FROM travel_rule_peer", String.class)).isEqualTo("ENV_VAR_KEK:v2");
+        // every stored envelope is now self-describing: the re-wrap re-framed the enc:v1 values as enc:v2
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE totp_secret LIKE 'enc:v1:%'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM webhook_subscription WHERE secret LIKE 'enc:v1:%' "
+                + "OR secret_previous_enc LIKE 'enc:v1:%'", Long.class)).isZero();
+        assertThat(v2Only.describe(jdbc.queryForObject("SELECT totp_secret FROM app_user WHERE id = ?", String.class, user)))
+                .hasValueSatisfying(d -> assertThat(d.kekVersion()).isEqualTo("v2"));
         assertThat(v2Only.decrypt(jdbc.queryForObject("SELECT secret_previous_enc FROM webhook_subscription WHERE id = ?",
                 String.class, hook), "webhook-subscription:" + hook)).isEqualTo("whsec-old");
         assertThat(v2Only.decrypt(jdbc.queryForObject("SELECT hmac_key_ciphertext FROM travel_rule_peer", String.class),

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.MigratedDb;
 import de.makibytes.registerwerk.travelrule.events.TravelRuleControlEvent;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
@@ -44,7 +45,7 @@ class TravelRulePeerServiceIT {
     @Test
     void reRegisteringRotatesTheKeyButKeepsADisabledPeerDisabledUntilExplicitEnable() {
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        TravelRulePeerService service = new TravelRulePeerService(jdbc, kek, events, new TravelRuleProperties(),
+        TravelRulePeerService service = new TravelRulePeerService(jdbc, EnvelopeCipherFactory.defaults(), kek, events, new TravelRuleProperties(),
                 Clock.systemUTC());
         UUID actor = UUID.randomUUID();
         UUID approver = UUID.randomUUID();

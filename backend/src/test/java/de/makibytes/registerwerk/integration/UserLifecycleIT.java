@@ -195,7 +195,7 @@ class UserLifecycleIT {
         assertThat(invited.getStatusCode()).isEqualTo(HttpStatus.OK);
         var invitedEvent = recorded.stream(OperatorUserInvitedNotificationEvent.class)
                 .filter(e -> e.email().equals(email)).findFirst().orElseThrow();
-        assertThat(invitedEvent.inviteLink()).startsWith("enc:v1:");
+        assertThat(invitedEvent.inviteLink()).startsWith("enc:v2:");
         String link = links.open(invitedEvent.inviteLink(), invitedEvent.userId());
         String registrationToken = link.substring(link.lastIndexOf('/') + 1);
         AppUser invitee = users.findByEmailIgnoreCase(email).orElseThrow();

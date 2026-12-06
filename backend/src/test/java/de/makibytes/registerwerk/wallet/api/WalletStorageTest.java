@@ -1,5 +1,11 @@
 package de.makibytes.registerwerk.wallet.api;
 
+import de.makibytes.registerwerk.crypto.api.Aead;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +65,8 @@ class WalletStorageTest {
 
         assertThat(loaded.getEcKeyPair().getPrivateKey()).isEqualTo(pair.getPrivateKey());
         String json = new String(blobStore.read(relativePath), StandardCharsets.UTF_8);
-        assertThat(json).contains("\"version\":\"2\"", "\"type\":\"evm\"", "wrappedDek")
+        assertThat(json).contains("\"version\":\"3\"", "\"type\":\"evm\"", "\"aead\":\"aes-256-gcm\"",
+                        "\"kekProvider\":\"STUB_KEK\"", "wrappedDek")
                 .doesNotContain(pair.getPrivateKey().toString(16));
     }
 
@@ -177,6 +184,68 @@ class WalletStorageTest {
         assertThat(storage.wrappedDekOf(raw)).isNotEqualTo(rawBefore);
         assertThat(storage.loadEvm(evm).getEcKeyPair().getPrivateKey()).isEqualTo(pair.getPrivateKey());
         assertThat(storage.loadRawKey(raw)).isEqualTo(secretKey);
+    }
+
+    @Test
+    @DisplayName("the AAD binds the keystore to its path and its type: a copied or relabelled file does not open")
+    void aadBindsPathAndType() throws Exception {
+        String raw = storage.storeRawKey(UUID.randomUUID(), new byte[32]);
+        String copy = UUID.randomUUID() + ".json";
+        blobStore.write(copy, blobStore.read(raw));
+        String relabelled = UUID.randomUUID() + ".json";
+        blobStore.write(relabelled, new String(blobStore.read(raw), StandardCharsets.UTF_8)
+                .replace("\"type\":\"raw\"", "\"type\":\"evm\"").getBytes(StandardCharsets.UTF_8));
+
+        assertThat(storage.loadRawKey(raw)).hasSize(32);
+        assertThatThrownBy(() -> storage.loadRawKey(copy)).isInstanceOf(WalletStorage.WalletStorageException.class);
+        assertThatThrownBy(() -> storage.loadEvm(relabelled)).isInstanceOf(WalletStorage.WalletStorageException.class);
+    }
+
+    @Test
+    @DisplayName("a format 2 keystore (no AAD) is still read, and the re-wrap job rewrites it as format 3")
+    void legacyFormat2IsReadAndUpgraded() throws Exception {
+        byte[] secret = new byte[64];
+        new SecureRandom().nextBytes(secret);
+        byte[] dek = new byte[32];
+        new SecureRandom().nextBytes(dek);
+        byte[] iv = new byte[12];
+        new SecureRandom().nextBytes(iv);
+        byte[] ciphertext = Aead.seal(AlgorithmId.AES_256_GCM, dek, iv, new byte[0], secret);
+        HexFormat hex = HexFormat.of();
+        String path = UUID.randomUUID() + ".json";
+        blobStore.write(path, ("{\"version\":\"2\",\"type\":\"raw\",\"wrappedDek\":\"" + hex.formatHex(kekProvider.wrap(dek))
+                + "\",\"iv\":\"" + hex.formatHex(iv) + "\",\"ciphertext\":\"" + hex.formatHex(ciphertext) + "\"}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        assertThat(storage.loadRawKey(path)).isEqualTo(secret);
+        assertThat(storage.needsFormatUpgrade(path)).isTrue();
+
+        storage.rewrapDek(path);
+
+        assertThat(storage.needsFormatUpgrade(path)).isFalse();
+        assertThat(new String(blobStore.read(path), StandardCharsets.UTF_8)).contains("\"version\":\"3\"");
+        assertThat(storage.loadRawKey(path)).isEqualTo(secret);
+    }
+
+    @Test
+    @DisplayName("the crypto policy chooses the cipher, the file records it, and a cipher the policy dropped is refused")
+    void policyChoosesTheCipher() throws Exception {
+        EnvelopeCipherFactory chacha = new EnvelopeCipherFactory() {
+            @Override public EnvelopeCipher forSecrets(KeyWrapper kek) { return new EnvelopeCipher(kek); }
+            @Override public AlgorithmId aead(CryptoPurpose purpose) { return AlgorithmId.CHACHA20_POLY1305; }
+            @Override public boolean accepts(CryptoPurpose purpose, AlgorithmId algorithm) { return true; }
+            @Override public EnvelopeCipher.Format writeFormat() { return EnvelopeCipher.Format.V2; }
+        };
+        WalletStorage chachaStorage = new WalletStorage(kekProvider, blobStore, chacha);
+        byte[] secret = new byte[32];
+        new SecureRandom().nextBytes(secret);
+        String path = chachaStorage.storeRawKey(UUID.randomUUID(), secret);
+
+        assertThat(new String(blobStore.read(path), StandardCharsets.UTF_8)).contains("\"aead\":\"chacha20-poly1305\"");
+        assertThat(chachaStorage.loadRawKey(path)).isEqualTo(secret);
+        // an AES-only deployment (the default) does not accept it
+        assertThatThrownBy(() -> storage.loadRawKey(path)).isInstanceOf(WalletStorage.WalletStorageException.class)
+                .hasMessageContaining("chacha20-poly1305");
     }
 
     @Test

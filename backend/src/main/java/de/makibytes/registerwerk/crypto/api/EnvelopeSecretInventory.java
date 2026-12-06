@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.shared;
+package de.makibytes.registerwerk.crypto.api;
 
 import java.util.Map;
 

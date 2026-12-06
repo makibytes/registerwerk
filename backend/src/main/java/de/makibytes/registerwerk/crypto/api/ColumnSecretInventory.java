@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.shared;
+package de.makibytes.registerwerk.crypto.api;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

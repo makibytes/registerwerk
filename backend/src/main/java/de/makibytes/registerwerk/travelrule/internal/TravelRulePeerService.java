@@ -1,9 +1,10 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.travelrule.events.TravelRuleControlEvent;
-import de.makibytes.registerwerk.wallet.api.KekProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -35,17 +36,17 @@ public class TravelRulePeerService {
 
     private final JdbcTemplate jdbc;
     private final EnvelopeCipher cipher;
-    private final String kid;
+    private final KeyWrapper kek;
     private final ApplicationEventPublisher events;
     private final TravelRuleProperties properties;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    TravelRulePeerService(JdbcTemplate jdbc, KekProvider kek, ApplicationEventPublisher events,
+    TravelRulePeerService(JdbcTemplate jdbc, EnvelopeCipherFactory envelopes, KeyWrapper kek, ApplicationEventPublisher events,
                           TravelRuleProperties properties, Clock clock) {
         this.jdbc = jdbc;
-        this.cipher = new EnvelopeCipher(kek);
-        this.kid = kek.name();
+        this.cipher = envelopes.forSecrets(kek);
+        this.kek = kek;
         this.events = events;
         this.properties = properties;
         this.clock = clock;
@@ -76,7 +77,7 @@ public class TravelRulePeerService {
                 key_kid = EXCLUDED.key_kid, legal_name = EXCLUDED.legal_name, lei = EXCLUDED.lei,
                 created_by = EXCLUDED.created_by, second_approver_id = EXCLUDED.second_approver_id, updated_at = now()
             RETURNING (xmax = 0)
-            """, Boolean.class, id, legalName, lei, cipher.encrypt(key, aad(id)), kid, actorId, approverId);
+            """, Boolean.class, id, legalName, lei, cipher.encrypt(key, aad(id)), kek.keyId(), actorId, approverId);
         boolean rotated = !Boolean.TRUE.equals(inserted);
         PeerView peer = view(id);
         events.publishEvent(new TravelRuleControlEvent(TravelRuleControlEvent.PEER_CREATED, "TravelRulePeer",

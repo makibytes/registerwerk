@@ -12,9 +12,11 @@ already exists. [Post-quantum cryptography](post-quantum.md) describes what is q
 describes the mechanism that lets the choice change.
 
 !!! warning "Status"
-    The module, the policy, composite signatures and the key registry exist and are tested, and the **audit trail
-    (rows, anchors and exports) signs and verifies through them**. Tokens, envelopes, digests and documents
-    still pick their own algorithms; moving them over is the remaining work of the programme. A frozen architecture test
+    The module, the policy, composite signatures and the key registry exist and are tested. The **audit trail
+    (rows, anchors and exports)** signs and verifies through them, **session, step-up and dual-control tokens** use a
+    key ring, and **secrets at rest** (envelopes and wallet keystores) go through the module's cipher and are
+    self-describing. Digests, message authentication codes and documents still pick their own algorithms; moving them
+    over is the remaining work of the programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
     appears. For a module that has not been moved, setting a policy value changes nothing.
 
@@ -163,6 +165,45 @@ policy: a token signed with an algorithm declared `BROKEN` (RS256, ES256, EdDSA,
 verification, which is the emergency switch for sign-in. The Chaincache token's HMAC algorithm is a setting
 (`CHAINCACHE_JWT_ALGORITHM`).
 
+## Secrets at rest
+
+Small secrets in database columns (TOTP seeds, webhook and Travel Rule keys, undelivered secure links) are sealed as an
+**envelope**: a random 256-bit data key per value encrypts it with an AEAD, and the platform key-encryption key (a KMS,
+an HSM, or the development env-var key) wraps that data key. The `secret-at-rest` purpose names the AEAD and the
+`wallet-keystore` purpose does the same for software wallet keystores.
+
+```properties
+# New secrets use ChaCha20-Poly1305; AES-256-GCM values stay readable (the default accept list keeps them).
+registerwerk.crypto.purposes.secret-at-rest.produce=chacha20-poly1305
+# Write the earlier format while a node that only reads enc:v1 is still in the fleet; the default is v2.
+registerwerk.crypto.envelope-write-format=v2
+```
+
+| Format | Stored form | What it says about itself |
+|---|---|---|
+| `enc:v1:` | `u16 wrappedDekLen \| wrappedDek \| iv \| ciphertext+tag` | nothing: AES-256-GCM is implied |
+| `enc:v2:` | `u16 aeadCode \| kekName \| kekVersion \| wrappedDek \| iv \| ciphertext+tag` | the AEAD (registry code), and the KEK provider and version that wrapped the data key |
+
+- The caller's **AAD** (the row's identity: user id, subscription id, peer id) is authenticated in both formats, so a
+  value cannot be moved onto another row. The header's cipher code is not authenticated separately: a changed code
+  makes decryption fail instead of switching ciphers.
+- **`enc:v1` stays readable for ever.** The KEK re-wrap job ([runbook](../operator/security/kek-rotation.md)) rewrites a
+  `v1` value as `v2` by re-framing it, without decrypting the secret, and the nightly job does so after an upgrade.
+- A `v2` value that names **another KEK provider** than the configured one is reported as `foreign:<provider>:<version>`
+  in the KEK status. It cannot be opened until that provider is configured again; moving data between providers is not
+  something the re-wrap job does.
+- A cipher declared `BROKEN` is refused for **new** values, but old values stay readable so they can be re-encrypted;
+  an `accept` list that leaves a cipher out makes its values unreadable, so re-encrypt first.
+- Software wallet **keystores** use their own file format, version 3: the AEAD, the KEK provider and version are
+  recorded, and the keystore's type and path are authenticated, so a keystore file cannot be copied to another wallet
+  or relabelled from `raw` to `evm`. Version 2 files (no AAD) are still read and are rewritten as version 3 by the
+  re-wrap job, the one place where a wallet key is decrypted and sealed again.
+- The key id kept next to a secret (`app_user.totp_secret_kid`, `travel_rule_peer.key_kid`) is now the provider's real
+  key id (`AWS_KMS:<key id>`, `ENV_VAR_KEK:v2`), not only the provider's name.
+- The Zama relayer's KEK follows the same scheme: HKDF-SHA-384 from the master key, a `RWK2` header with the cipher code
+  that is also the AAD. A value in the earlier relayer format is still read and a warning asks for it to be wrapped again
+  (`npm run wrap-operator-key`).
+
 ## Guardrail
 
 `CryptoPrimitivesArchTest` forbids creating `MessageDigest`, `Signature`, `Mac`, `Cipher`, `KeyPairGenerator`,
@@ -173,5 +214,7 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
 
 - It does not make the chains' signatures quantum-resistant. What a chain verifies is that chain's choice; see the
   [broken signature algorithm playbook](../operator/security/algorithm-break-playbook.md).
-- It does not change any existing artefact. Tokens and envelopes keep their formats until their module is
-  moved onto the module, and each move keeps the old format readable.
+- It does not change any existing artefact in place. Each module that moves onto the crypto module keeps its old
+  format readable and converts it only through an explicit job (the KEK re-wrap, a key rotation).
+- It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
+  before real secrets exist, or re-create the secrets after the switch.

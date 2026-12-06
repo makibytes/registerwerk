@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.webhook.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,14 +25,14 @@ class WebhookSecretCipherTest {
         }
     };
 
-    private final WebhookSecretCipher cipher = new WebhookSecretCipher(XOR_KEK);
+    private final WebhookSecretCipher cipher = new WebhookSecretCipher(EnvelopeCipherFactory.defaults(), XOR_KEK);
     private final UUID subscriptionId = UUID.randomUUID();
 
     @Test
-    @DisplayName("stored value is prefixed enc:v1:, contains no plaintext and round-trips")
+    @DisplayName("stored value is prefixed enc:v2:, contains no plaintext and round-trips")
     void roundTrip() {
         String stored = cipher.encrypt("my-secret-value", subscriptionId);
-        assertThat(stored).startsWith("enc:v1:").doesNotContain("my-secret-value");
+        assertThat(stored).startsWith("enc:v2:").doesNotContain("my-secret-value");
         assertThat(cipher.decrypt(stored, subscriptionId)).isEqualTo("my-secret-value");
     }
 
@@ -52,9 +53,9 @@ class WebhookSecretCipherTest {
     @DisplayName("tampered ciphertext fails authentication")
     void tamperedFails() {
         String stored = cipher.encrypt("s", subscriptionId);
-        byte[] raw = java.util.Base64.getDecoder().decode(stored.substring("enc:v1:".length()));
+        byte[] raw = java.util.Base64.getDecoder().decode(stored.substring("enc:v2:".length()));
         raw[raw.length - 1] ^= 0x01;
-        String tampered = "enc:v1:" + java.util.Base64.getEncoder().encodeToString(raw);
+        String tampered = "enc:v2:" + java.util.Base64.getEncoder().encodeToString(raw);
         assertThatThrownBy(() -> cipher.decrypt(tampered, subscriptionId)).isInstanceOf(IllegalStateException.class);
     }
 

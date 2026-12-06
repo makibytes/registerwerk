@@ -1,6 +1,6 @@
 package de.makibytes.registerwerk.wallet.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
@@ -50,7 +50,11 @@ class WalletKeystoreInventory implements EnvelopeSecretInventory {
         Optional<String> active = kek.activeVersion();
         for (OperatorWallet w : wallets.findAll()) {
             Optional<String> label = label(w);
-            if (label.isEmpty() || active.isEmpty() || active.get().equals(label.get())) {
+            if (label.isEmpty()) {
+                continue;
+            }
+            boolean staleKek = active.isPresent() && !active.get().equals(label.get());
+            if (!staleKek && !upgradeNeeded(w)) {
                 continue;
             }
             try {
@@ -62,6 +66,14 @@ class WalletKeystoreInventory implements EnvelopeSecretInventory {
             }
         }
         return new RewrapOutcome(rewrapped, failed);
+    }
+
+    private boolean upgradeNeeded(OperatorWallet w) {
+        try {
+            return storage.needsFormatUpgrade(w.getKeystorePath());
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Version label of the wallet's wrapped DEK; empty for wallets whose keys the application does not hold. */

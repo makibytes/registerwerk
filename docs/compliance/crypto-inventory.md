@@ -40,6 +40,7 @@ policy and capability tables and need a key source (HSM, KMS or a chain-specific
 | `hmac-sha512` | mac | symmetric | yes | yes | recommended |
 | `hmac-sha1` | mac | symmetric | yes | yes | accepted |
 | `aes-256-gcm` | aead | symmetric | yes | yes | recommended |
+| `chacha20-poly1305` | aead | symmetric | yes | yes | accepted |
 | `ml-kem-768` | kem | lattice | yes | yes | recommended |
 | `x25519-ml-kem-768` | kem | hybrid | yes | no | recommended |
 

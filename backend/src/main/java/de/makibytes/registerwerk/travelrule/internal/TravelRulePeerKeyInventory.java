@@ -1,9 +1,9 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
-import de.makibytes.registerwerk.shared.ColumnSecretInventory;
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
-import de.makibytes.registerwerk.shared.JdbcSecretColumn;
-import de.makibytes.registerwerk.wallet.api.KekProvider;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
+import de.makibytes.registerwerk.crypto.api.ColumnSecretInventory;
+import de.makibytes.registerwerk.crypto.api.JdbcSecretColumn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +13,8 @@ import java.util.List;
 @Component
 public class TravelRulePeerKeyInventory extends ColumnSecretInventory {
 
-    public TravelRulePeerKeyInventory(JdbcTemplate jdbc, KekProvider kek) {
-        super("TRAVEL_RULE_PEER_KEY", new EnvelopeCipher(kek), List.of(
-                new JdbcSecretColumn(jdbc, "travel_rule_peer", "vasp_id", "hmac_key_ciphertext", "key_kid", kek::name)), 200);
+    public TravelRulePeerKeyInventory(JdbcTemplate jdbc, EnvelopeCipherFactory envelopes, KeyWrapper kek) {
+        super("TRAVEL_RULE_PEER_KEY", envelopes.forSecrets(kek), List.of(
+                new JdbcSecretColumn(jdbc, "travel_rule_peer", "vasp_id", "hmac_key_ciphertext", "key_kid", kek::keyId)), 200);
     }
 }

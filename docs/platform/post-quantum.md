@@ -24,11 +24,11 @@ below. This is an engineering inventory, not a certification.
 |---|---|---|
 | Audit row, anchor and export signatures | **hybrid Ed25519 + ML-DSA-65** (FIPS 204), both must verify | post-quantum; hybrid so a flaw in either scheme alone is not enough ([audit log](audit-log.md)) |
 | Audit hash chain, anchor and export digests | SHA-384 | quantum-resistant |
-| Wallet keystores | AES-256-GCM envelope, random per-wallet data key | quantum-resistant |
+| Wallet keystores | AEAD envelope (AES-256-GCM by policy), random per-wallet data key; the cipher and KEK are recorded in the file ([crypto-agility](crypto-agility.md)) | quantum-resistant |
 | Wrapping of data keys: AWS KMS, GCP KMS | their symmetric keys (AES-256-GCM) | quantum-resistant |
 | Wrapping of data keys: Azure | AES-256 key wrap (`A256KW`) with a Managed HSM key; RSA-OAEP is not used | quantum-resistant; requires Azure Key Vault **Managed HSM** |
 | Wrapping with the development KEK | AES-256-GCM, key derived with HKDF-SHA-384 | quantum-resistant (development only) |
-| TOTP secrets, webhook secrets, Travel Rule keys | the same envelope encryption | quantum-resistant |
+| TOTP secrets, webhook secrets, Travel Rule keys | the same envelope encryption (`enc:v2`, self-describing; `enc:v1` still readable) | quantum-resistant |
 | Registerwerk's own tokens (session, step-up, dual control) | HS512, secret of at least 64 bytes | quantum-resistant |
 | Webhook and Travel Rule message authentication | HMAC-SHA256 with a shared key | quantum-resistant |
 

@@ -66,6 +66,9 @@ public enum AlgorithmId {
     // ── authenticated encryption ─────────────────────────────────────────────────────────────────────────────
     AES_256_GCM("aes-256-gcm", 0x3001, Kind.AEAD, Family.SYMMETRIC, "AES/GCM/NoPadding", null, 0,
             AlgorithmState.RECOMMENDED),
+    /** The second AEAD, so that a change of cipher is a configuration change and not a code change. */
+    CHACHA20_POLY1305("chacha20-poly1305", 0x3002, Kind.AEAD, Family.SYMMETRIC, "ChaCha20-Poly1305", null, 0,
+            AlgorithmState.ACCEPTED),
 
     // ── key encapsulation ────────────────────────────────────────────────────────────────────────────────────
     ML_KEM_768("ml-kem-768", 0x4001, Kind.KEM, Family.LATTICE, "ML-KEM-768", null, 0, AlgorithmState.RECOMMENDED),

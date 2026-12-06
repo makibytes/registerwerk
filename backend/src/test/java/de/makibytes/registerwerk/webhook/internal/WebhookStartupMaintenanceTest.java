@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.webhook.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.webhook.api.WebhookSubscription;
 import de.makibytes.registerwerk.webhook.api.WebhookSubscriptionRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +21,7 @@ import static org.mockito.Mockito.when;
 class WebhookStartupMaintenanceTest {
 
     private final WebhookSubscriptionRepository repo = mock(WebhookSubscriptionRepository.class);
-    private final WebhookSecretCipher cipher = new WebhookSecretCipher(WebhookSecretCipherTest.XOR_KEK);
+    private final WebhookSecretCipher cipher = new WebhookSecretCipher(EnvelopeCipherFactory.defaults(), WebhookSecretCipherTest.XOR_KEK);
     private final OutboundUrlPolicy policy = new OutboundUrlPolicy(new WebhookProperties(), false, host -> {
         try {
             return InetAddress.getAllByName(host);
@@ -51,10 +52,10 @@ class WebhookStartupMaintenanceTest {
         int[] first = maintenance.runOnce();
 
         assertThat(first).containsExactly(2, 1);
-        assertThat(good.getSecret()).startsWith("enc:v1:");
+        assertThat(good.getSecret()).startsWith("enc:v2:");
         assertThat(cipher.decrypt(good.getSecret(), good.getId())).isEqualTo("plain-1");
         assertThat(good.isEnabled()).isTrue();
-        assertThat(bad.getSecret()).startsWith("enc:v1:");
+        assertThat(bad.getSecret()).startsWith("enc:v2:");
         assertThat(bad.isEnabled()).isFalse();
         assertThat(bad.getDisabledReason()).isEqualTo("URL_POLICY");
 

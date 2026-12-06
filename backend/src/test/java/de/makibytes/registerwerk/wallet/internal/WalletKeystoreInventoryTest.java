@@ -1,6 +1,6 @@
 package de.makibytes.registerwerk.wallet.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory.RewrapOutcome;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory.RewrapOutcome;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
 import de.makibytes.registerwerk.wallet.api.WalletStorage;
@@ -61,5 +61,23 @@ class WalletKeystoreInventoryTest {
         assertThat(inv.rewrapStale(100)).isEqualTo(new RewrapOutcome(1, 1));
         verify(storage).rewrapDek("a.json");
         verify(storage, never()).rewrapDek("b.json");
+    }
+
+    @Test
+    @DisplayName("a keystore already on the active KEK version is still rewritten when its format is the old one")
+    void upgradesOldFormatOnTheActiveVersion() {
+        EnvVarKekProvider v2 = provider("v2", K2, Map.of());
+        byte[] onV2 = v2.wrap(new byte[32]);
+        OperatorWalletRepository repo = mock(OperatorWalletRepository.class);
+        when(repo.findAll()).thenReturn(List.of(wallet("old", "old.json"), wallet("new", "new.json")));
+        WalletStorage storage = mock(WalletStorage.class);
+        when(storage.wrappedDekOf("old.json")).thenReturn(onV2);
+        when(storage.wrappedDekOf("new.json")).thenReturn(onV2);
+        when(storage.needsFormatUpgrade("old.json")).thenReturn(true);
+        WalletKeystoreInventory inv = new WalletKeystoreInventory(repo, storage, v2);
+
+        assertThat(inv.rewrapStale(100)).isEqualTo(new RewrapOutcome(1, 0));
+        verify(storage).rewrapDek("old.json");
+        verify(storage, never()).rewrapDek("new.json");
     }
 }

@@ -40,8 +40,8 @@ export interface RelayerConfig {
    * `initialViewers`) on the confidential tokens the operator reconciles.
    *
    * It is only accepted envelope-encrypted: `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` +
-   * `RELAYER_KEK_MASTER_KEY` (AES-256-GCM, {@link createKekProvider}, the backend's `EnvVarKekProvider`
-   * scheme), unwrapped once at boot. Produce it offline with
+   * `RELAYER_KEK_MASTER_KEY` (AES-256-GCM under an HKDF-SHA-384 key, {@link createKekProvider}, the
+   * backend's `EnvVarKekProvider` scheme), unwrapped once at boot. Produce it offline with
    * `npm run wrap-operator-key -- <rawKeyHex>` when provisioning or rotating the key.
    */
   operatorDecryptPrivateKey?: HexAddress;
@@ -176,7 +176,15 @@ function resolveOperatorDecryptPrivateKey(
   const provider = createKekProvider(providerName, env);
   let unwrapped: Buffer;
   try {
-    unwrapped = provider.unwrap(Buffer.from(fromHex(wrapped)));
+    const wrappedBytes = Buffer.from(fromHex(wrapped));
+    unwrapped = provider.unwrap(wrappedBytes);
+    if (provider.isLegacy?.(wrappedBytes)) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        'OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED is in the earlier wrap format (SHA-256 key, no header). It still works; ' +
+        'wrap the key again with `npm run wrap-operator-key` to move it to the current format.'
+      );
+    }
   } catch (e) {
     throw new Error(
       'Failed to unwrap OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED — check RELAYER_KEK_MASTER_KEY matches the ' +

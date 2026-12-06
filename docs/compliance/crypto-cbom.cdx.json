@@ -372,6 +372,20 @@
     }
   }, {
     "type" : "cryptographic-asset",
+    "bom-ref" : "crypto/algorithm/chacha20-poly1305",
+    "name" : "chacha20-poly1305",
+    "description" : "default state accepted",
+    "cryptoProperties" : {
+      "assetType" : "algorithm",
+      "algorithmProperties" : {
+        "primitive" : "ae",
+        "parameterSetIdentifier" : "chacha20-poly1305",
+        "executionEnvironment" : "software-plain-ram",
+        "implementationPlatform" : "unknown"
+      }
+    }
+  }, {
+    "type" : "cryptographic-asset",
     "bom-ref" : "crypto/algorithm/ml-kem-768",
     "name" : "ml-kem-768",
     "description" : "default state recommended",

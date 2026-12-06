@@ -1,6 +1,6 @@
 package de.makibytes.registerwerk.wallet.web;
 
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory.RewrapOutcome;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory.RewrapOutcome;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import de.makibytes.registerwerk.stepup.api.StepUpAttributes;

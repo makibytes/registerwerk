@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.shared;
+package de.makibytes.registerwerk.crypto.api;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -25,7 +25,7 @@ public final class JdbcSecretColumn implements SecretColumn {
         this.jdbc = jdbc;
         this.kid = kid;
         this.pageSql = "SELECT " + keyColumn + "::text AS k, " + valueColumn + " AS v FROM " + table
-                + " WHERE " + valueColumn + " LIKE 'enc:v1:%' AND (?::text IS NULL OR " + keyColumn + "::text > ?)"
+                + " WHERE " + "(" + valueColumn + " LIKE 'enc:v1:%' OR " + valueColumn + " LIKE 'enc:v2:%') AND (?::text IS NULL OR " + keyColumn + "::text > ?)"
                 + " ORDER BY " + keyColumn + "::text LIMIT ?";
         this.updateSql = "UPDATE " + table + " SET " + valueColumn + " = ?"
                 + (kidColumn == null ? "" : ", " + kidColumn + " = ?")

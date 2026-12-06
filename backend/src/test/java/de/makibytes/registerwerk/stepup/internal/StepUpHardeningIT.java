@@ -197,7 +197,7 @@ class StepUpHardeningIT {
         assertThat(started.getStatusCode()).isEqualTo(HttpStatus.OK);
         String plain = started.getBody().secret();
         String stored = jdbc.queryForObject("SELECT totp_secret FROM app_user WHERE id = ?", String.class, user.getId());
-        assertThat(stored).startsWith("enc:v1:").doesNotContain(plain);
+        assertThat(stored).startsWith("enc:v2:").doesNotContain(plain);
         assertThat(jdbc.queryForObject("SELECT totp_secret_kid FROM app_user WHERE id = ?", String.class, user.getId()))
                 .isNotBlank();
 

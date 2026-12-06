@@ -31,11 +31,33 @@ public class CryptoProperties {
     /** Purpose id → settings. */
     private Map<String, Purpose> purposes = new LinkedHashMap<>();
 
+    /**
+     * Format of newly written secret envelopes: {@code v2} (self-describing, default) or {@code v1}. During a rolling
+     * upgrade from a build that only reads {@code enc:v1:}, run {@code v1} until every node has the new build, then
+     * switch to {@code v2}; the re-wrap job converts the stored values.
+     */
+    private String envelopeWriteFormat = "v2";
+
     public Map<String, String> getAlgorithmStates() { return algorithmStates; }
 
     public void setAlgorithmStates(Map<String, String> algorithmStates) { this.algorithmStates = algorithmStates; }
 
     public Map<String, Purpose> getPurposes() { return purposes; }
+
+    public String getEnvelopeWriteFormat() { return envelopeWriteFormat; }
+
+    public void setEnvelopeWriteFormat(String envelopeWriteFormat) { this.envelopeWriteFormat = envelopeWriteFormat; }
+
+    /** The configured format; anything but {@code v1} or {@code v2} is a configuration error. */
+    public de.makibytes.registerwerk.crypto.api.EnvelopeCipher.Format envelopeFormat() {
+        String wanted = envelopeWriteFormat == null ? "v2" : envelopeWriteFormat.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (wanted) {
+            case "v1" -> de.makibytes.registerwerk.crypto.api.EnvelopeCipher.Format.V1;
+            case "v2", "" -> de.makibytes.registerwerk.crypto.api.EnvelopeCipher.Format.V2;
+            default -> throw new IllegalStateException("registerwerk.crypto.envelope-write-format must be v1 or v2, not '"
+                    + envelopeWriteFormat + "'");
+        };
+    }
 
     public void setPurposes(Map<String, Purpose> purposes) { this.purposes = purposes; }
 

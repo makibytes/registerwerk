@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.stepup.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.auth.api.AppUser;
 import de.makibytes.registerwerk.auth.api.AppUserRepository;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
@@ -72,7 +73,7 @@ class StepUpTokenIssuerEnrollmentTest {
     void setUp() {
         RegisterwerkAuthProperties props = new RegisterwerkAuthProperties();
         props.setDevSecret("test-secret-".repeat(6)); // 72 bytes
-        issuer = new StepUpTokenIssuer(userRepository, new JwtMintingService(props), new TotpSecretStore(XOR_KEK),
+        issuer = new StepUpTokenIssuer(userRepository, new JwtMintingService(props), new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK),
                 state, passwordEncoder, new DualControlProperties(), events, false, txManager);
         lenient().when(userRepository.save(any(AppUser.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
@@ -90,7 +91,7 @@ class StepUpTokenIssuerEnrollmentTest {
 
     /** The cleartext secret of a user whose stored value is the envelope ciphertext. */
     private String plainSecretOf(AppUser user) {
-        return new TotpSecretStore(XOR_KEK).decrypt(userId, user.getTotpSecret());
+        return new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK).decrypt(userId, user.getTotpSecret());
     }
 
     @Test
@@ -114,7 +115,7 @@ class StepUpTokenIssuerEnrollmentTest {
 
         StepUpTokenIssuer.EnrollmentStart start = issuer.enroll(userId, "pw");
 
-        assertThat(user.getTotpSecret()).startsWith("enc:v1:").doesNotContain(start.secret());
+        assertThat(user.getTotpSecret()).startsWith("enc:v2:").doesNotContain(start.secret());
         assertThat(plainSecretOf(user)).isEqualTo(start.secret());
         assertThat(user.getTotpSecretKid()).isEqualTo("TEST-KEK");
     }
@@ -277,7 +278,7 @@ class StepUpTokenIssuerEnrollmentTest {
     void approvalToken_boundToTarget() {
         AppUser user = freshUser();
         String secret = StepUpTokenIssuer.generateBase32Secret();
-        user.setTotpSecret(new TotpSecretStore(XOR_KEK).encrypt(userId, secret));
+        user.setTotpSecret(new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK).encrypt(userId, secret));
         user.setTotpEnabled(true);
         user.setRoles(java.util.Set.of(de.makibytes.registerwerk.auth.api.AppUserRole.REGISTRY_ADMIN));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
@@ -299,7 +300,7 @@ class StepUpTokenIssuerEnrollmentTest {
 
     private AppUser enrolledAdmin(String secret) {
         AppUser user = freshUser();
-        user.setTotpSecret(new TotpSecretStore(XOR_KEK).encrypt(userId, secret));
+        user.setTotpSecret(new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK).encrypt(userId, secret));
         user.setTotpEnabled(true);
         user.setRoles(java.util.Set.of(de.makibytes.registerwerk.auth.api.AppUserRole.REGISTRY_ADMIN));
         return user;

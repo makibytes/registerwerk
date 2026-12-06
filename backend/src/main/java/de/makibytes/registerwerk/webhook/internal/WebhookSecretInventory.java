@@ -1,9 +1,9 @@
 package de.makibytes.registerwerk.webhook.internal;
 
-import de.makibytes.registerwerk.shared.ColumnSecretInventory;
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
-import de.makibytes.registerwerk.shared.JdbcSecretColumn;
-import de.makibytes.registerwerk.wallet.api.KekProvider;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
+import de.makibytes.registerwerk.crypto.api.ColumnSecretInventory;
+import de.makibytes.registerwerk.crypto.api.JdbcSecretColumn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +13,8 @@ import java.util.List;
 @Component
 public class WebhookSecretInventory extends ColumnSecretInventory {
 
-    public WebhookSecretInventory(JdbcTemplate jdbc, KekProvider kek) {
-        super("WEBHOOK_SECRET", new EnvelopeCipher(kek), List.of(
+    public WebhookSecretInventory(JdbcTemplate jdbc, EnvelopeCipherFactory envelopes, KeyWrapper kek) {
+        super("WEBHOOK_SECRET", envelopes.forSecrets(kek), List.of(
                 new JdbcSecretColumn(jdbc, "webhook_subscription", "id", "secret"),
                 new JdbcSecretColumn(jdbc, "webhook_subscription", "id", "secret_previous_enc")), 200);
     }
