@@ -44,6 +44,16 @@
 |---|---|---|---|
 | GET | `/api/v1/company/impersonation-sessions` | COMPANY_ADMIN |  |
 
+### CryptoAdminController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/crypto/keys/{kid}/activate` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/crypto/keys/{kid}/compromise` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
+| GET | `/api/v1/admin/crypto/policy` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+
 ### OperatorUserController
 
 | Method | Path | Roles | Step-up |
@@ -464,16 +474,6 @@
 | GET | `/api/v1/me/tax-certificates/{year}` | isAuthenticated() |  |
 
 ## crypto
-
-### CryptoAdminController
-
-| Method | Path | Roles | Step-up |
-|---|---|---|---|
-| GET | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
-| POST | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/admin/crypto/keys/{kid}/activate` | REGISTRY_ADMIN | S+4 |
-| POST | `/api/v1/admin/crypto/keys/{kid}/compromise` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
-| GET | `/api/v1/admin/crypto/policy` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 
 ### PublicCryptoKeyController
 

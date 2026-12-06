@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.crypto.web.dto;
+package de.makibytes.registerwerk.admin.web.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

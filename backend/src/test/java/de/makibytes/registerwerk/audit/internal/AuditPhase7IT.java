@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Phase 7 L1b: idempotent audit appends (7A-05) and persisted chain-verification verdict (7B-04). */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")

@@ -1,13 +1,13 @@
-package de.makibytes.registerwerk.crypto.web;
+package de.makibytes.registerwerk.admin.web;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
-import de.makibytes.registerwerk.crypto.internal.CryptoKeyService;
-import de.makibytes.registerwerk.crypto.web.dto.CompromiseCryptoKeyRequest;
-import de.makibytes.registerwerk.crypto.web.dto.CryptoKeyResponse;
-import de.makibytes.registerwerk.crypto.web.dto.CryptoPolicyResponse;
-import de.makibytes.registerwerk.crypto.web.dto.RegisterCryptoKeyRequest;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
+import de.makibytes.registerwerk.admin.web.dto.CompromiseCryptoKeyRequest;
+import de.makibytes.registerwerk.admin.web.dto.CryptoKeyResponse;
+import de.makibytes.registerwerk.admin.web.dto.CryptoPolicyResponse;
+import de.makibytes.registerwerk.admin.web.dto.RegisterCryptoKeyRequest;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import de.makibytes.registerwerk.stepup.api.StepUpAttributes;
@@ -36,10 +36,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1/admin/crypto")
 public class CryptoAdminController {
 
-    private final CryptoKeyService keys;
+    private final CryptoKeyAdmin keys;
     private final CryptoPolicy policy;
 
-    CryptoAdminController(CryptoKeyService keys, CryptoPolicy policy) {
+    CryptoAdminController(CryptoKeyAdmin keys, CryptoPolicy policy) {
         this.keys = keys;
         this.policy = policy;
     }
@@ -94,7 +94,7 @@ public class CryptoAdminController {
             @RequestBody @Valid CompromiseCryptoKeyRequest request,
             @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId,
             Authentication auth) {
-        return CryptoKeyResponse.from(keys.markCompromised(kid, request.reason(), SecurityUtils.extractUserId(auth),
+        return CryptoKeyResponse.from(keys.markCompromised(kid, request.reason(), request.replacementKid(), SecurityUtils.extractUserId(auth),
                 SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId));
     }
 }

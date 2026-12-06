@@ -57,7 +57,14 @@ class AuditCanonicalJsonTest {
     @Test
     @DisplayName("an unknown canon_version is an error, not a fallback")
     void unknownVersionRejected() {
-        assertThatThrownBy(() -> json.canonicalize(event(4))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> json.canonicalize(event(5))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("v4 is the v3 envelope with its own version number (only the signature format differs)")
+    void v4IsLabelledSeparately() {
+        assertThat(json.canonicalize(event(4))).contains("\"canonVersion\":4")
+                .isNotEqualTo(json.canonicalize(event(3)));
     }
 
     @Test

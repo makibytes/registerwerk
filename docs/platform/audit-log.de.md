@@ -66,8 +66,9 @@ berechneten Hash überein. Die Prüfung meldet die erste gebrochene Sequenznumme
 | 1 | Ereignistyp, Subjekt, Payload | SHA-256 | Ed25519 |
 | 2 | zusätzlich Akteur, Rolle, Ereigniszeit, Korrelation, Korrekturverweis und die Version | SHA-256 | Ed25519 |
 | 3 | wie Version 2 | SHA-384 | hybrid Ed25519 + ML-DSA-65 (beide müssen gültig sein) |
+| 4 | wie Version 3 | SHA-384 | `RWS2`-Verbund: ein Teil je Algorithmus, jeweils mit Schlüsselkennung; richtliniengesteuert |
 
-Neue Zeilen haben Version 3. Ältere Zeilen werden weiterhin mit ihren eigenen Algorithmen geprüft. Sobald
+Neue Zeilen haben Version 4. Ältere Zeilen werden weiterhin mit ihren eigenen Algorithmen geprüft. Sobald
 eine Zeile der Version 3 existiert, **darf keine ältere Zeile mehr folgen**. Ohne diese Regel könnte
 jemand, der allein Ed25519 fälschen kann (ein künftiger Quantencomputer), die Historie als „alte“ Zeilen
 neu schreiben. Deshalb müssen alle Backend-Instanzen gemeinsam aktualisiert werden: Eine alte Instanz, die
@@ -75,6 +76,9 @@ Zeilen der Version 2 neben neue schreibt, bricht die Prüfung.
 
 Eine hybride Signatur wird als `RWH1 ‖ Ed25519 (64 Bytes) ‖ ML-DSA-65 (3309 Bytes)` gespeichert, rund
 3,4 kB je Zeile.
+
+
+Eine Signatur der Version 4 ist ein `RWS2`-Container: Er nennt den Zweck sowie je Teil Algorithmus und **Schlüsselkennung**, sodass die Signierschlüssel mitten in der Kette ersetzt werden können, ohne ältere Zeilen zu brechen (siehe [Krypto-Agilität](crypto-agility.md#the-audit-trail-on-the-module)). Eine Zeile der Version 4 mit anderer Signatur ist ein Prüfbruch. Anker nutzen denselben Container.
 
 ### Signaturschlüssel { #signing-keys }
 

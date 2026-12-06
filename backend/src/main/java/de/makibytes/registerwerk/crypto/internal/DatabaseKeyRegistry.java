@@ -39,6 +39,8 @@ class DatabaseKeyRegistry implements KeyRegistry {
     private final List<SigningKeySource> sources;
     private final Cache<String, Optional<VerifyingKey>> verifying = Caffeine.newBuilder()
             .expireAfterWrite(TTL).maximumSize(2_000).build();
+    private final Cache<String, List<VerifyingKey>> all = Caffeine.newBuilder()
+            .expireAfterWrite(TTL).maximumSize(200).build();
     private final Cache<String, Optional<SigningKey>> signing = Caffeine.newBuilder()
             .expireAfterWrite(TTL).maximumSize(200).build();
 
@@ -64,6 +66,16 @@ class DatabaseKeyRegistry implements KeyRegistry {
                         .flatMap(this::verifier));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<VerifyingKey> verifyingKeys(CryptoPurpose purpose, AlgorithmId algorithm) {
+        return all.get(purpose.id() + "/" + algorithm.id(), ignored ->
+                repository.findAllByPurposeAndAlgorithmOrderByCreatedAtDesc(purpose.id(), algorithm.id()).stream()
+                        .filter(key -> key.getState().canVerify())
+                        .flatMap(key -> verifier(key).stream())
+                        .toList());
+    }
+
     SigningKey open(CryptoKey key) {
         SigningKeySource source = sources.stream().filter(s -> s.supports(key.getProvider())).findFirst()
                 .orElseThrow(() -> new IllegalStateException("No key source for provider " + key.getProvider()
@@ -87,5 +99,6 @@ class DatabaseKeyRegistry implements KeyRegistry {
     void evictAll() {
         verifying.invalidateAll();
         signing.invalidateAll();
+        all.invalidateAll();
     }
 }

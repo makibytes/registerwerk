@@ -64,10 +64,15 @@ graph LR
 | 1 | event type, subject, payload | SHA-256 | Ed25519 |
 | 2 | also actor, role, event time, correlation, reversal link and the version | SHA-256 | Ed25519 |
 | 3 | as version 2 | SHA-384 | hybrid Ed25519 + ML-DSA-65 (both must verify) |
+| 4 | as version 3 | SHA-384 | `RWS2` composite: one leg per algorithm, each naming its key; policy-driven |
 
-New rows are version 3. Older rows keep verifying with their own algorithms. Once a version 3 row exists, **no older row may follow it**. Without this rule, someone able to forge Ed25519 alone (a future quantum computer) could rewrite the history as "old" rows. All backend instances must therefore be upgraded together: an old instance writing version 2 rows next to new ones breaks verification.
+New rows are version 4. Older rows keep verifying with their own algorithms. Once a version 3 or later row exists, **no older row may follow it**. Without this rule, someone able to forge Ed25519 alone (a future quantum computer) could rewrite the history as "old" rows. All backend instances must therefore be upgraded together: an old instance writing version 2 rows next to new ones breaks verification.
 
-A hybrid signature is stored as `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, about 3.4 kB per row.
+A version 3 signature is stored as `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, about 3.4 kB per row. A version 4
+signature is an `RWS2` container: it names the purpose, and for each leg the algorithm and the **key id**, so the signing
+keys can be replaced in the middle of a chain without breaking older rows (see
+[Crypto-agility](crypto-agility.md#the-audit-trail-on-the-module)). A version 4 row whose signature is not RWS2 is a
+verification break: a signature cannot be re-labelled as an older format. Anchors use the same container.
 
 ### Signing keys
 
@@ -78,6 +83,10 @@ Set `registerwerk.audit.signing.provider`:
 | `AWS_KMS` | one `ECC_NIST_EDWARDS25519` and one `ML_DSA_65` key (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | production |
 | `GCP_KMS` | one `EC_SIGN_ED25519` and one `PQ_SIGN_ML_DSA_65` key version (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | production |
 | `ENV_VAR` | both derived from `…signing.seed` | development and tests only; refused in production mode |
+
+The configured provider's public keys are registered in the key registry at start-up (the first key becomes the active
+signing key; a different key waits for activation with step-up and a second approver). Replacing a key, marking it
+compromised and the effect on old rows are described under [Crypto-agility](crypto-agility.md#the-audit-trail-on-the-module).
 
 Azure Key Vault offers neither algorithm; an Azure deployment can use keys in AWS or GCP. Verification runs inside the backend against the public keys, without calling the KMS. See [Post-quantum cryptography](post-quantum.md).
 

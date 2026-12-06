@@ -3,6 +3,7 @@ package de.makibytes.registerwerk.crypto.internal;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.ContentDigest;
 import de.makibytes.registerwerk.crypto.api.CryptoKey;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
 import de.makibytes.registerwerk.crypto.api.CryptoKeyRepository;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import de.makibytes.registerwerk.crypto.api.DigestService;
@@ -14,6 +15,8 @@ import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -29,7 +32,7 @@ import java.util.regex.Pattern;
  * activated, retired when the next one is activated, and marked compromised if its private half may be known.
  */
 @Service
-public class CryptoKeyService {
+public class CryptoKeyService implements CryptoKeyAdmin {
 
     private static final Pattern KID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -47,11 +50,13 @@ public class CryptoKeyService {
         this.events = events;
     }
 
+    @Override
     @Transactional(readOnly = true)
     public List<CryptoKey> list() {
         return repository.findAllByOrderByCreatedAtDesc();
     }
 
+    @Override
     @Transactional
     public CryptoKey register(String kid, CryptoPurpose purpose, AlgorithmId algorithm, String provider,
                               String keyRef, byte[] publicKeySpki, UUID actorId, String actorRole) {
@@ -90,6 +95,7 @@ public class CryptoKeyService {
      * the registered public key must verify: a key that is unreachable, or is not the key it claims to be, never
      * becomes active. The previously active key for the purpose and algorithm becomes verify-only.
      */
+    @Override
     @Transactional
     public CryptoKey activate(String kid, UUID actorId, String actorRole, UUID approverId) {
         CryptoKey key = require(kid);
@@ -97,28 +103,29 @@ public class CryptoKeyService {
             throw new InvalidStateTransitionException("CryptoKey", key.getState().name(), KeyState.ACTIVE.name());
         }
         proveControl(key);
-        Map<String, Object> details = new LinkedHashMap<>();
-        repository.findByPurposeAndAlgorithmAndState(key.getPurposeId(), key.getAlgorithmId(), KeyState.ACTIVE)
-                .ifPresent(previous -> {
-                    previous.retire(Instant.now());
-                    repository.saveAndFlush(previous);
-                    details.put("replaced", previous.getKid());
-                    publish(previous, "RETIRED", actorId, actorRole, approverId, Map.of("replacedBy", kid));
-                });
+        CryptoKey previous = repository.findByPurposeAndAlgorithmAndState(
+                key.getPurposeId(), key.getAlgorithmId(), KeyState.ACTIVE).orElse(null);
+        if (previous != null) {
+            previous.retire(Instant.now());
+            repository.saveAndFlush(previous);
+        }
         key.activate(Instant.now());
         repository.saveAndFlush(key);
-        registry.evictAll();
+        evictWhenDone();
+        // Only now, with both states settled: the audit trail signs these events with the key that is active.
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (previous != null) {
+            details.put("replaced", previous.getKid());
+            publish(previous, "RETIRED", actorId, actorRole, approverId, Map.of("replacedBy", kid));
+        }
         publish(key, "ACTIVATED", actorId, actorRole, approverId, details);
         return key;
     }
 
-    /**
-     * Marks a key whose private half may be known to others. Its signatures still verify, but never count as evidence.
-     * If it was the active key, nothing signs for that purpose and algorithm until another key is activated: failing
-     * closed is deliberate.
-     */
+    @Override
     @Transactional
-    public CryptoKey markCompromised(String kid, String reason, UUID actorId, String actorRole, UUID approverId) {
+    public CryptoKey markCompromised(String kid, String reason, String replacementKid, UUID actorId, String actorRole,
+                                     UUID approverId) {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("A reason is required");
         }
@@ -127,12 +134,59 @@ public class CryptoKeyService {
             throw new InvalidStateTransitionException("CryptoKey", key.getState().name(), KeyState.COMPROMISED.name());
         }
         boolean wasActive = key.getState() == KeyState.ACTIVE;
+        boolean hasReplacement = replacementKid != null && !replacementKid.isBlank();
+        if (wasActive && !hasReplacement && key.purpose().auditTrailSignsWithIt()) {
+            throw new InvalidStateTransitionException("Key " + kid + " is the active " + key.purpose() + " key, which the "
+                    + "audit trail signs with: its compromise is itself an audit record. Register a replacement and "
+                    + "pass its id as replacementKid.");
+        }
+        if (hasReplacement && !wasActive) {
+            throw new IllegalArgumentException("replacementKid is for replacing the active key; " + kid + " is "
+                    + key.getState());
+        }
+        CryptoKey replacement = null;
+        if (hasReplacement) {
+            replacement = require(replacementKid.trim());
+            if (replacement.getState() != KeyState.PENDING
+                    || !replacement.getPurposeId().equals(key.getPurposeId())
+                    || !replacement.getAlgorithmId().equals(key.getAlgorithmId())) {
+                throw new InvalidStateTransitionException("The replacement must be a PENDING " + key.getAlgorithmId()
+                        + " key for " + key.getPurposeId() + "; " + replacement.getKid() + " is "
+                        + replacement.getState() + " " + replacement.getAlgorithmId() + " for " + replacement.getPurposeId());
+            }
+            proveControl(replacement);
+        }
         key.compromise(Instant.now(), reason.trim());
         repository.saveAndFlush(key);
-        registry.evictAll();
-        publish(key, "COMPROMISED", actorId, actorRole, approverId,
-                Map.of("reason", reason.trim(), "wasActive", wasActive));
+        if (replacement != null) {
+            replacement.activate(Instant.now());
+            repository.saveAndFlush(replacement);
+        }
+        evictWhenDone();
+        publish(key, "COMPROMISED", actorId, actorRole, approverId, replacement == null
+                ? Map.of("reason", reason.trim(), "wasActive", wasActive)
+                : Map.of("reason", reason.trim(), "wasActive", true, "replacedBy", replacement.getKid()));
+        if (replacement != null) {
+            publish(replacement, "ACTIVATED", actorId, actorRole, approverId, Map.of("replaced", kid));
+        }
         return key;
+    }
+
+    /**
+     * Drops the registry's cached lookups now, so what runs later in this transaction (the audit trail signing the
+     * lifecycle events) sees the new states, and again when the transaction ends. The second eviction matters: another
+     * thread may have cached the old committed state in between, and a rolled-back change must not stay cached.
+     */
+    private void evictWhenDone() {
+        registry.evictAll();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    registry.evictAll();
+                }
+            });
+        }
     }
 
     private void proveControl(CryptoKey key) {

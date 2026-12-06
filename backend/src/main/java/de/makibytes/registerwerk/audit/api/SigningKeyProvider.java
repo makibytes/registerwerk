@@ -35,6 +35,21 @@ public interface SigningKeyProvider {
         return false;
     }
 
+    /** Where the keys live: the crypto registry's provider name ({@code AWS_KMS}, {@code GCP_KMS}, {@code ENV}). */
+    default String custody() {
+        return "ENV";
+    }
+
+    /** Reference of the Ed25519 key (a KMS key id or version name); registered as the key's {@code key_ref}. */
+    default String ed25519KeyReference() {
+        return "env:ed25519";
+    }
+
+    /** Reference of the ML-DSA-65 key. */
+    default String mlDsa65KeyReference() {
+        return "env:ml-dsa-65";
+    }
+
     /** The hybrid signature of {@code data}: see {@code HybridSignature} for its encoding. */
     byte[] sign(byte[] data);
 

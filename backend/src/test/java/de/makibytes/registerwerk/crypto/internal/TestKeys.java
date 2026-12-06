@@ -107,5 +107,11 @@ final class TestKeys {
         public Optional<VerifyingKey> verifyingKey(CryptoPurpose purpose, String kid) {
             return Optional.ofNullable(byKid.get(kid)).map(Pair::verifying);
         }
+
+        @Override
+        public java.util.List<VerifyingKey> verifyingKeys(CryptoPurpose purpose, AlgorithmId algorithm) {
+            return byKid.values().stream().filter(p -> p.algorithm == algorithm && p.state.canVerify())
+                    .map(Pair::verifying).toList();
+        }
     }
 }

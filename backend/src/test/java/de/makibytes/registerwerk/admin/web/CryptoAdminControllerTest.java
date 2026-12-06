@@ -1,12 +1,12 @@
-package de.makibytes.registerwerk.crypto.web;
+package de.makibytes.registerwerk.admin.web;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoKey;
 import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
-import de.makibytes.registerwerk.crypto.internal.CryptoKeyService;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
+import de.makibytes.registerwerk.admin.web.dto.RegisterCryptoKeyRequest;
 import de.makibytes.registerwerk.crypto.web.dto.PublicCryptoKeyResponse;
-import de.makibytes.registerwerk.crypto.web.dto.RegisterCryptoKeyRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Crypto module - admin endpoints")
 class CryptoAdminControllerTest {
 
-    private final CryptoKeyService service = mock(CryptoKeyService.class);
+    private final CryptoKeyAdmin service = mock(CryptoKeyAdmin.class);
     private final UUID adminId = UUID.randomUUID();
     private final Authentication auth = new UsernamePasswordAuthenticationToken(adminId.toString(), "n/a", List.of());
 

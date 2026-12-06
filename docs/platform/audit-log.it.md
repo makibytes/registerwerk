@@ -65,8 +65,9 @@ all'hash ricalcolato. Il verificatore segnala il primo numero di sequenza interr
 | 1 | tipo di evento, soggetto, payload | SHA-256 | Ed25519 |
 | 2 | inoltre attore, ruolo, ora dell'evento, correlazione, collegamento di rettifica e versione | SHA-256 | Ed25519 |
 | 3 | come la versione 2 | SHA-384 | ibrida Ed25519 + ML-DSA-65 (entrambe devono essere valide) |
+| 4 | come la versione 3 | SHA-384 | contenitore `RWS2`: una parte per algoritmo, ciascuna con l'identificativo della chiave; guidato dalla policy |
 
-Le nuove righe sono di versione 3. Quelle precedenti continuano a essere verificate con i propri algoritmi.
+Le nuove righe sono di versione 4. Quelle precedenti continuano a essere verificate con i propri algoritmi.
 Quando esiste una riga di versione 3, **nessuna riga più vecchia può seguirla**. Senza questa regola,
 qualcuno in grado di falsificare il solo Ed25519 (un futuro computer quantistico) potrebbe riscrivere la
 storia come righe «vecchie». Tutte le istanze del backend vanno quindi aggiornate insieme: un'istanza vecchia
@@ -74,6 +75,9 @@ che scrive righe di versione 2 accanto a quelle nuove interrompe la verifica.
 
 Una firma ibrida è memorizzata come `RWH1 ‖ Ed25519 (64 byte) ‖ ML-DSA-65 (3309 byte)`, circa 3,4 kB per
 riga.
+
+
+Una firma di versione 4 è un contenitore `RWS2`: nomina lo scopo e, per ogni parte, l'algoritmo e l'**identificativo della chiave**, così le chiavi di firma possono essere sostituite a metà catena senza rompere le righe precedenti (vedi [Crypto-agilità](crypto-agility.md#the-audit-trail-on-the-module)). Una riga di versione 4 con una firma di altro formato è una rottura della verifica. Gli ancoraggi usano lo stesso contenitore.
 
 ### Chiavi di firma { #signing-keys }
 

@@ -3,6 +3,7 @@ package de.makibytes.registerwerk.audit.internal;
 import de.makibytes.registerwerk.audit.api.AuditAnchor;
 import de.makibytes.registerwerk.audit.api.AuditAnchorSink;
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -53,6 +54,7 @@ public class AuditChainVerificationService implements HealthIndicator {
     private final JdbcTemplate jdbc;
     private final AuditCanonicalJson canonicalJson;
     private final Optional<SigningKeyProvider> signingKeyProvider;
+    private final AuditSignatures signatures;
     private final Optional<AuditAnchorSink> anchorSink;
     private final org.springframework.context.ApplicationEventPublisher events;
 
@@ -84,7 +86,9 @@ public class AuditChainVerificationService implements HealthIndicator {
                                   Optional<SigningKeyProvider> signingKeyProvider, Optional<AuditAnchorSink> anchorSink,
                                   MeterRegistry meterRegistry,
                                   org.springframework.context.ApplicationEventPublisher events,
-                                  org.springframework.transaction.PlatformTransactionManager txManager) {
+                                  org.springframework.transaction.PlatformTransactionManager txManager,
+                                  AuditSignatures signatures) {
+        this.signatures = signatures;
         this.events = events;
         this.persistTx = new org.springframework.transaction.support.TransactionTemplate(txManager);
         this.persistTx.setPropagationBehavior(
@@ -373,9 +377,12 @@ public class AuditChainVerificationService implements HealthIndicator {
         if (!Arrays.equals(rows.get(0), hash)) {
             return new Break(seq, what + " hash differs from the row at sequence_no " + seq + " (history rewritten)");
         }
-        if (sig != null && signingKeyProvider.isPresent()
-                && !verifySignature(hash.length == SHA_384_LENGTH, AuditAnchorService.anchorDigest(seq, hash), sig)) {
-            return new Break(seq, what + " signature invalid at sequence_no " + seq);
+        if (sig != null && signingKeyProvider.isPresent()) {
+            String problem = signatures.problem(CryptoPurpose.AUDIT_ANCHOR, hash.length == SHA_384_LENGTH,
+                    AuditAnchorService.anchorDigest(seq, hash), sig);
+            if (problem != null) {
+                return new Break(seq, what + " signature invalid at sequence_no " + seq + ": " + problem);
+            }
         }
         return null;
     }
@@ -439,8 +446,15 @@ public class AuditChainVerificationService implements HealthIndicator {
                     if (mustBeSigned) {
                         return new Break(seq, "signed rows exist but no signing key provider is configured");
                     }
-                } else if (!verifySignature(hybrid, entryHash, e.getEntrySig())) {
-                    return new Break(seq, "entry_sig verification failed (tampered or wrong signing key)");
+                } else if (e.getCanonVersion() >= AuditEvent.RWS2_CANON_VERSION
+                        && !de.makibytes.registerwerk.crypto.api.CompositeSignature.looksLike(e.getEntrySig())) {
+                    return new Break(seq, "canon_version " + e.getCanonVersion()
+                            + " row carries a signature in a legacy format (downgraded signature)");
+                } else {
+                    String problem = signatures.problem(CryptoPurpose.AUDIT_ROW, hybrid, entryHash, e.getEntrySig());
+                    if (problem != null) {
+                        return new Break(seq, "entry_sig verification failed (tampered or wrong signing key): " + problem);
+                    }
                 }
             }
 
@@ -449,12 +463,6 @@ public class AuditChainVerificationService implements HealthIndicator {
             scan.lastSeq = seq;
         }
         return null;
-    }
-
-    /** A hybrid signature where the data was written as such; an Ed25519 one for older rows. */
-    private boolean verifySignature(boolean hybrid, byte[] data, byte[] signature) {
-        SigningKeyProvider provider = signingKeyProvider.orElseThrow();
-        return hybrid ? provider.verify(data, signature) : provider.verifyEd25519(data, signature);
     }
 
     /** {@code H(prevHash || canonical payload || sequence number)}: SHA-384 from the hybrid version on. */

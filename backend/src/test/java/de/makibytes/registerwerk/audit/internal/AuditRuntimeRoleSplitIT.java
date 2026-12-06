@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * the whole app context boots and appends/verifies the audit chain as the restricted role, and that the
  * V36 REVOKEs and the ownership boundary now bind it.
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @DisplayName("Runtime role split (T6-17)")

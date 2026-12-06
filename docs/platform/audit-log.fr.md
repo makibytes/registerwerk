@@ -65,8 +65,9 @@ recalculé. Le vérificateur signale le premier numéro de séquence rompu.
 | 1 | type d'événement, sujet, charge utile | SHA-256 | Ed25519 |
 | 2 | en plus acteur, rôle, heure de l'événement, corrélation, lien de correction et version | SHA-256 | Ed25519 |
 | 3 | comme la version 2 | SHA-384 | hybride Ed25519 + ML-DSA-65 (les deux doivent être valides) |
+| 4 | comme la version 3 | SHA-384 | conteneur `RWS2` : une partie par algorithme, chacune avec son identifiant de clé ; piloté par la politique |
 
-Les nouvelles lignes sont en version 3. Les anciennes continuent d'être vérifiées avec leurs propres
+Les nouvelles lignes sont en version 4. Les anciennes continuent d'être vérifiées avec leurs propres
 algorithmes. Dès qu'une ligne de version 3 existe, **aucune ligne plus ancienne ne peut la suivre**. Sans
 cette règle, quelqu'un capable de forger le seul Ed25519 (un futur ordinateur quantique) pourrait réécrire
 l'historique sous forme de lignes « anciennes ». Toutes les instances du backend doivent donc être mises à
@@ -75,6 +76,9 @@ vérification.
 
 Une signature hybride est stockée sous la forme `RWH1 ‖ Ed25519 (64 octets) ‖ ML-DSA-65 (3309 octets)`,
 soit environ 3,4 ko par ligne.
+
+
+Une signature de version 4 est un conteneur `RWS2` : il nomme la finalité et, pour chaque partie, l'algorithme et l'**identifiant de clé**, de sorte que les clés de signature peuvent être remplacées au milieu de la chaîne sans casser les lignes antérieures (voir [Crypto-agilité](crypto-agility.md#the-audit-trail-on-the-module)). Une ligne de version 4 dont la signature est d'un autre format est une rupture de vérification. Les ancrages utilisent le même conteneur.
 
 ### Clés de signature { #signing-keys }
 

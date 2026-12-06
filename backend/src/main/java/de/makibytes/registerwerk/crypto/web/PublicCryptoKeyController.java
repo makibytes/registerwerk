@@ -1,6 +1,6 @@
 package de.makibytes.registerwerk.crypto.web;
 
-import de.makibytes.registerwerk.crypto.internal.CryptoKeyService;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
 import de.makibytes.registerwerk.crypto.web.dto.PublicCryptoKeyResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,9 +16,9 @@ import java.util.List;
 @RequestMapping("/api/v1/public/crypto")
 public class PublicCryptoKeyController {
 
-    private final CryptoKeyService keys;
+    private final CryptoKeyAdmin keys;
 
-    PublicCryptoKeyController(CryptoKeyService keys) {
+    PublicCryptoKeyController(CryptoKeyAdmin keys) {
         this.keys = keys;
     }
 

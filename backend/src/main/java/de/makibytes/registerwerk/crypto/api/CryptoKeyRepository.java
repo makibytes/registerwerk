@@ -13,4 +13,6 @@ public interface CryptoKeyRepository extends JpaRepository<CryptoKey, UUID> {
     Optional<CryptoKey> findByPurposeAndAlgorithmAndState(String purpose, String algorithm, KeyState state);
 
     List<CryptoKey> findAllByOrderByCreatedAtDesc();
+
+    List<CryptoKey> findAllByPurposeAndAlgorithmOrderByCreatedAtDesc(String purpose, String algorithm);
 }

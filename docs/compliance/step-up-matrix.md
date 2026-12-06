@@ -30,6 +30,8 @@ Columns:
 | `DELETE /api/v1/admin/users/{userId}` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.delete` |
 | `DELETE /api/v1/admin/users/{userId}/entra/methods/{type}/{methodId}` | `ENTRA_AUTH_METHOD_DELETE` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserEntraController.deleteMethod` |
 | `PATCH /api/v1/admin/users/{userId}/roles` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.updateRoles` |
+| `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
+| `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
 | `POST /api/v1/admin/users` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.invite` |
 | `POST /api/v1/admin/users/{userId}/disable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.disableUser` |
 | `POST /api/v1/admin/users/{userId}/enable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.enableUser` |
@@ -124,13 +126,6 @@ Columns:
 | `POST /api/v1/corporate-actions/{corporateActionId}/mark-settled` | `CORPORATE_ACTION_MANUAL_SETTLEMENT` | 10 | yes | yes | REGISTRY_ADMIN | `CorporateActionAdminController.markSettled` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/override-attestation` | `CORPORATE_ACTION_ATTESTATION_OVERRIDE` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.overrideAttestation` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/reject-proposal` | `CORPORATE_ACTION_PROPOSAL_REVIEW` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.rejectProposal` |
-
-## crypto
-
-| Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
-|---|---|---|---|---|---|---|
-| `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
-| `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
 
 ## customer
 

@@ -97,7 +97,7 @@ class CryptoKeyLifecycleIT {
 
     private CryptoKey register(String kid, AlgorithmId algorithm, TestKeys.Pair pair) {
         String keyRef = "test/" + kid;
-        CryptoKey registered = keys.register(kid, CryptoPurpose.AUDIT_ROW, algorithm, "TEST", keyRef,
+        CryptoKey registered = keys.register(kid, CryptoPurpose.AUDIT_EXPORT, algorithm, "TEST", keyRef,
                 pair.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
         PRIVATE_KEYS.put(keyRef, pair);   // only once the registry took the key: a refused one must not replace a real one
         return registered;
@@ -111,7 +111,7 @@ class CryptoKeyLifecycleIT {
 
         assertThat(key.getState()).isEqualTo(KeyState.PENDING);
         assertThat(key.getFingerprint()).startsWith("sha256:").hasSize("sha256:".length() + 64);
-        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_ROW, DATA))
+        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA))
                 .isInstanceOf(CryptoException.class).hasMessageContaining("no active ed25519 key");
         assertThatThrownBy(() -> register("ed-2026-12", AlgorithmId.ED25519, new TestKeys.Pair("x", AlgorithmId.ED25519)))
                 .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("already registered");
@@ -125,7 +125,7 @@ class CryptoKeyLifecycleIT {
         TestKeys.Pair impostor = new TestKeys.Pair("impostor", AlgorithmId.ML_DSA_65);
         // The public key of `real` is registered, but the key reference opens `impostor`.
         PRIVATE_KEYS.put("test/mismatch", impostor);
-        keys.register("mldsa-mismatch", CryptoPurpose.AUDIT_ROW, AlgorithmId.ML_DSA_65, "TEST", "test/mismatch",
+        keys.register("mldsa-mismatch", CryptoPurpose.AUDIT_EXPORT, AlgorithmId.ML_DSA_65, "TEST", "test/mismatch",
                 real.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
 
         assertThatThrownBy(() -> keys.activate("mldsa-mismatch", ADMIN, "REGISTRY_ADMIN", APPROVER))
@@ -133,7 +133,7 @@ class CryptoKeyLifecycleIT {
         assertThat(keys.list()).filteredOn(k -> k.getKid().equals("mldsa-mismatch"))
                 .singleElement().extracting(CryptoKey::getState).isEqualTo(KeyState.PENDING);
 
-        keys.register("mldsa-unreachable", CryptoPurpose.AUDIT_ROW, AlgorithmId.ML_DSA_65, "TEST", "test/nowhere",
+        keys.register("mldsa-unreachable", CryptoPurpose.AUDIT_EXPORT, AlgorithmId.ML_DSA_65, "TEST", "test/nowhere",
                 real.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
         assertThatThrownBy(() -> keys.activate("mldsa-unreachable", ADMIN, "REGISTRY_ADMIN", APPROVER))
                 .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("cannot be opened");
@@ -147,46 +147,46 @@ class CryptoKeyLifecycleIT {
         register("mldsa-2026-12", AlgorithmId.ML_DSA_65, new TestKeys.Pair("mldsa-2026-12", AlgorithmId.ML_DSA_65));
         keys.activate("mldsa-2026-12", ADMIN, "REGISTRY_ADMIN", APPROVER);
 
-        byte[] signature = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+        byte[] signature = signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA);
 
         assertThat(CompositeSignature.decode(signature).legs()).extracting(CompositeSignature.Leg::kid)
                 .containsExactly("ed-2026-12", "mldsa-2026-12");
-        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, signature).outcome()).isEqualTo(Outcome.EVIDENCE);
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_EXPORT, DATA, signature).outcome()).isEqualTo(Outcome.EVIDENCE);
     }
 
     @Test
     @Order(4)
     @DisplayName("rotating a key in the middle: old signatures verify, new ones use the new key")
     void rotationKeepsOldEvidence() throws Exception {
-        byte[] before = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+        byte[] before = signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA);
 
         register("ed-2027-01", AlgorithmId.ED25519, new TestKeys.Pair("ed-2027-01", AlgorithmId.ED25519));
         keys.activate("ed-2027-01", ADMIN, "REGISTRY_ADMIN", APPROVER);
-        byte[] after = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+        byte[] after = signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA);
 
         assertThat(CompositeSignature.decode(after).legs().get(0).kid()).isEqualTo("ed-2027-01");
-        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, before).outcome()).isEqualTo(Outcome.EVIDENCE);
-        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, after).outcome()).isEqualTo(Outcome.EVIDENCE);
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_EXPORT, DATA, before).outcome()).isEqualTo(Outcome.EVIDENCE);
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_EXPORT, DATA, after).outcome()).isEqualTo(Outcome.EVIDENCE);
         assertThat(keys.list()).filteredOn(k -> k.getKid().equals("ed-2026-12"))
                 .singleElement().extracting(CryptoKey::getState).isEqualTo(KeyState.VERIFY_ONLY);
     }
 
     @Test
     @Order(5)
-    @DisplayName("a compromised active key stops signing (fail closed); what it signed no longer counts alone")
+    @DisplayName("a compromised active key (of a purpose the audit does not depend on) stops signing: fail closed")
     void compromiseFailsClosed() {
-        byte[] signed = signatures.sign(CryptoPurpose.AUDIT_ROW, DATA);
+        byte[] signed = signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA);
 
-        keys.markCompromised("mldsa-2026-12", "HSM firmware advisory", ADMIN, "REGISTRY_ADMIN", APPROVER);
+        keys.markCompromised("mldsa-2026-12", "HSM firmware advisory", null, ADMIN, "REGISTRY_ADMIN", APPROVER);
 
-        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_ROW, DATA))
+        assertThatThrownBy(() -> signatures.sign(CryptoPurpose.AUDIT_EXPORT, DATA))
                 .isInstanceOf(CryptoException.class).hasMessageContaining("no active ml-dsa-65 key");
-        assertThat(signatures.verify(CryptoPurpose.AUDIT_ROW, DATA, signed).outcome())
+        assertThat(signatures.verify(CryptoPurpose.AUDIT_EXPORT, DATA, signed).outcome())
                 .as("the Ed25519 leg alone is not a quantum-resistant leg, so the policy no longer accepts it")
                 .isEqualTo(Outcome.NOT_EVIDENCE);
-        assertThatThrownBy(() -> keys.markCompromised("mldsa-2026-12", "again", ADMIN, "REGISTRY_ADMIN", APPROVER))
+        assertThatThrownBy(() -> keys.markCompromised("mldsa-2026-12", "again", null, ADMIN, "REGISTRY_ADMIN", APPROVER))
                 .isInstanceOf(InvalidStateTransitionException.class);
-        assertThatThrownBy(() -> keys.markCompromised("ed-2027-01", " ", ADMIN, "REGISTRY_ADMIN", APPROVER))
+        assertThatThrownBy(() -> keys.markCompromised("ed-2027-01", " ", null, ADMIN, "REGISTRY_ADMIN", APPROVER))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("reason");
     }
 
@@ -225,13 +225,44 @@ class CryptoKeyLifecycleIT {
     }
 
     @Test
+    @Order(9)
+    @DisplayName("the active key the audit trail signs with cannot be compromised without a replacement")
+    void auditSigningKeyNeedsAReplacement() throws Exception {
+        TestKeys.Pair active = new TestKeys.Pair("row-active", AlgorithmId.ED25519);
+        TestKeys.Pair successor = new TestKeys.Pair("row-successor", AlgorithmId.ED25519);
+        PRIVATE_KEYS.put("test/row-active", active);
+        PRIVATE_KEYS.put("test/row-successor", successor);
+        keys.register("row-active", CryptoPurpose.AUDIT_ROW, AlgorithmId.ED25519, "TEST", "test/row-active",
+                active.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+        keys.activate("row-active", ADMIN, "REGISTRY_ADMIN", APPROVER);
+        keys.register("row-successor", CryptoPurpose.AUDIT_ROW, AlgorithmId.ED25519, "TEST", "test/row-successor",
+                successor.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+
+        assertThatThrownBy(() -> keys.markCompromised("row-active", "advisory", null, ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("replacementKid");
+        assertThatThrownBy(() -> keys.markCompromised("row-active", "advisory", "ed-2027-01", ADMIN, "REGISTRY_ADMIN", APPROVER))
+                .as("a replacement of another purpose is refused")
+                .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("PENDING");
+        assertThat(keys.list()).filteredOn(k -> k.getKid().equals("row-active"))
+                .singleElement().extracting(CryptoKey::getState).isEqualTo(KeyState.ACTIVE);
+
+        keys.markCompromised("row-active", "advisory", "row-successor", ADMIN, "REGISTRY_ADMIN", APPROVER);
+
+        assertThat(keys.list()).filteredOn(k -> k.getKid().startsWith("row-"))
+                .extracting(CryptoKey::getKid, CryptoKey::getState)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("row-active", KeyState.COMPROMISED),
+                        org.assertj.core.groups.Tuple.tuple("row-successor", KeyState.ACTIVE));
+    }
+
+    @Test
     @Order(8)
     @DisplayName("at most one active key per purpose and algorithm, enforced by the database")
     void oneActivePerPurposeAndAlgorithm() throws Exception {
         byte[] spki = new TestKeys.Pair("dup", AlgorithmId.ED25519).keys.getPublic().getEncoded();
         String insert = """
                 INSERT INTO crypto_key (kid, purpose, algorithm, provider, public_key, fingerprint, state)
-                VALUES (?, 'audit-export', 'ed25519', 'TEST', ?, 'sha256:00', ?)""";
+                VALUES (?, 'document-signature', 'ed25519', 'TEST', ?, 'sha256:00', ?)""";
 
         jdbc.update(insert, "export-active-1", spki, "ACTIVE");
         assertThatThrownBy(() -> jdbc.update(insert, "export-active-2", spki, "ACTIVE"))

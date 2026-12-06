@@ -12,11 +12,11 @@ already exists. [Post-quantum cryptography](post-quantum.md) describes what is q
 describes the mechanism that lets the choice change.
 
 !!! warning "Status"
-    The module, the policy, composite signatures and the key registry exist and are tested. **No other module uses
-    them yet**: the audit trail, tokens, envelopes, digests and documents still pick their own algorithms, and moving
-    them over is the next phase of the programme. A frozen architecture test lists the call sites that still create
-    cryptographic primitives themselves and fails the build if a new one appears. Until a module is moved, setting a
-    policy value changes nothing for it.
+    The module, the policy, composite signatures and the key registry exist and are tested, and the **audit trail
+    (rows and anchors) signs and verifies through them**. Audit *exports*, tokens, envelopes, digests and documents
+    still pick their own algorithms; moving them over is the remaining work of the programme. A frozen architecture test
+    lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
+    appears. For a module that has not been moved, setting a policy value changes nothing.
 
 ## Algorithms, states and the emergency switch
 
@@ -113,7 +113,9 @@ can be replaced without invalidating what it signed.
   `VERIFY_ONLY`.
 - **Mark compromised** (`POST /api/v1/admin/crypto/keys/{kid}/compromise`, step-up and a second approver, reason
   required): the key stops signing and its signatures stop counting. If it was the active key, **nothing signs for that
-  purpose and algorithm until another key is activated**. This fails closed on purpose.
+  purpose and algorithm until another key is activated**. This fails closed on purpose. The request can name a
+  `replacementKid` (a `PENDING` key of the same purpose and algorithm), which is activated in the same step. For the
+  audit row key it is mandatory: the record of the compromise is itself an audit row and needs a key to be signed with.
 - Rows are never deleted and the identity of a key cannot change: a database trigger refuses it, and the application's
   database login has no `DELETE` on the table. Every step is an audit event naming the second approver.
 - `GET /api/v1/public/crypto/keys` lists the public keys with their state, so an auditor can check evidence without
@@ -121,8 +123,32 @@ can be replaced without invalidating what it signed.
 - Verification uses the stored public key in-process, so a KMS or HSM outage never stops anyone from checking evidence.
   Key lookups are cached for 30 seconds: on another node, a key marked compromised can keep signing for up to that long.
 
-The private half is opened by a *key source* that a module contributes for a kind of custody (a PKCS#11 token, a cloud
-KMS). None ships in this phase; the registry and its lifecycle are what the tests exercise.
+The private half is opened by a *key source* that a module contributes for a kind of custody. The audit signing
+providers (environment seed, AWS KMS, GCP KMS) are key sources; a PKCS#11 token follows with the HSM backend.
+
+## The audit trail on the module
+
+- **Signatures.** Rows written from `canon_version` 4 carry an RWS2 signature: one leg per algorithm, each leg naming
+  the key that made it. The chain hash is the same SHA-384 chain as version 3; only the signature container differs.
+  Anchors are RWS2 too. Version 3 rows keep verifying, and the two can interleave in one chain.
+- **Rotation in the middle of a chain.** A new key makes new rows; the old key becomes `VERIFY_ONLY` and old rows keep
+  verifying against it, found by key id. Rows written before this change have no key id: they are checked against every
+  registered key of that algorithm that is not compromised, so a rotation after the upgrade does not break them.
+- **Start-up.** The configured provider's public keys are registered. The first key for a purpose and algorithm becomes
+  active without ceremony. A *different* key (a changed KMS key id, say) is registered `PENDING` and stays so until it is
+  activated with step-up and a second approver; signing fails closed until then, and the log names the key to activate.
+  The seed-derived development provider is the exception, because its keys change on every start.
+- **Downgrade.** A `canon_version` 4 row whose signature is not RWS2 is a break, so a stripped or re-labelled signature
+  cannot pass as an older format.
+- **Evidence.** A leg made with a key marked compromised, or with a `BROKEN` algorithm, still verifies but does not count.
+  A row needs at least one counting leg and, under the default policy, one counting quantum-resistant leg: a compromised
+  Ed25519 key degrades the rows it signed, and compromising the ML-DSA key too makes the rows signed only by these two
+  keys stop counting as evidence.
+- **Limits.** A key that was replaced *before* this change cannot be recovered from the database; rows signed with it
+  keep verifying only while its public key is registered, so register retired keys as `VERIFY_ONLY` when upgrading a
+  deployment that rotated provider keys. A key that was compromised makes every legacy row it signed without a key id
+  fail, because those rows cannot be told apart from rows signed by a still-trusted key. Audit exports (format 3) are
+  not on RWS2 yet.
 
 ## Guardrail
 
@@ -134,5 +160,5 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
 
 - It does not make the chains' signatures quantum-resistant. What a chain verifies is that chain's choice; see the
   [broken signature algorithm playbook](../operator/security/algorithm-break-playbook.md).
-- It does not change any existing artefact. Audit rows, tokens and envelopes keep their formats until their module is
+- It does not change any existing artefact. Tokens, envelopes and exports keep their formats until their module is
   moved onto the module, and each move keeps the old format readable.

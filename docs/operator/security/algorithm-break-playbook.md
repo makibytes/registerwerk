@@ -91,10 +91,12 @@ Act when any of these is credible, and do not wait for all of them:
 
 These are known gaps, not oversights in this page:
 
-- There is no switch that makes the backend refuse a broken algorithm; the algorithms are chosen in code.
+- The switch that makes the backend refuse a broken algorithm
+  (`registerwerk.crypto.algorithm-states.<id>=broken`) is honoured by the audit trail only; other modules still choose
+  their algorithms in code until they are moved onto the crypto module.
 - One operator key per chain holds the deployer, owner, agent, operator and claim-issuer roles at once.
-- Audit signatures carry no key identifier, so the audit signing keys cannot be rotated without breaking
-  verification of older rows.
+- Audit exports (format 3) do not carry key identifiers yet; rows and anchors do, so the audit signing keys can be
+  replaced without breaking verification of the chain (see [Crypto-agility](../../platform/crypto-agility.md)).
 - Holder wallets are the holders' own; the register can freeze and correct positions but cannot give a holder a
   new key.
 - The PDF signing algorithm is fixed (RSA with SHA-256).

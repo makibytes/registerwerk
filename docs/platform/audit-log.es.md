@@ -63,8 +63,9 @@ recalculado. El verificador informa del primer número de secuencia roto.
 | 1 | tipo de evento, sujeto, payload | SHA-256 | Ed25519 |
 | 2 | además actor, rol, hora del evento, correlación, enlace de corrección y la versión | SHA-256 | Ed25519 |
 | 3 | como la versión 2 | SHA-384 | híbrida Ed25519 + ML-DSA-65 (ambas deben verificarse) |
+| 4 | como la versión 3 | SHA-384 | contenedor `RWS2`: una parte por algoritmo, cada una con su identificador de clave; dirigido por política |
 
-Las filas nuevas son de la versión 3. Las antiguas se siguen verificando con sus propios algoritmos. Una vez
+Las filas nuevas son de la versión 4. Las antiguas se siguen verificando con sus propios algoritmos. Una vez
 que existe una fila de la versión 3, **ninguna fila más antigua puede seguirla**. Sin esta regla, alguien
 capaz de falsificar solo Ed25519 (un futuro ordenador cuántico) podría reescribir la historia como filas
 «antiguas». Por eso todas las instancias del backend deben actualizarse a la vez: una instancia antigua que
@@ -72,6 +73,9 @@ escriba filas de la versión 2 junto a las nuevas rompe la verificación.
 
 Una firma híbrida se guarda como `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, unos 3,4 kB por
 fila.
+
+
+Una firma de la versión 4 es un contenedor `RWS2`: nombra el propósito y, para cada parte, el algoritmo y el **identificador de clave**, de modo que las claves de firma pueden sustituirse en mitad de la cadena sin romper las filas anteriores (véase [Cripto-agilidad](crypto-agility.md#the-audit-trail-on-the-module)). Una fila de la versión 4 con otra firma es una rotura de verificación. Los anclajes usan el mismo contenedor.
 
 ### Claves de firma { #signing-keys }
 

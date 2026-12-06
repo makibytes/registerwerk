@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.crypto.web.dto;
+package de.makibytes.registerwerk.admin.web.dto;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.AlgorithmState;

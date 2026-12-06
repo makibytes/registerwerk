@@ -58,6 +58,14 @@ public enum CryptoPurpose {
      */
     public boolean postQuantumRequiredInProduction() { return postQuantumRequiredInProduction; }
 
+    /**
+     * True when the audit trail signs its own records with this purpose's key. Such a key cannot be compromised
+     * without a replacement: the record of the compromise would have nothing to be signed with.
+     */
+    public boolean auditTrailSignsWithIt() {
+        return this == AUDIT_ROW;
+    }
+
     public static java.util.Optional<CryptoPurpose> byId(String id) {
         String wanted = AlgorithmId.normalize(id);
         for (CryptoPurpose purpose : values()) {

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code registerwerk.audit.anchor-sink=s3}), the verifier reads the newest external anchor back and
  * accepts it, and a forged newer external anchor is reported as a break.
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
