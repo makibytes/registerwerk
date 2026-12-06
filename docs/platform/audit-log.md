@@ -190,18 +190,21 @@ The acknowledgement is `REGISTRY_ADMIN` only and needs step-up **and a second ap
 
 ### Signed exports and how to verify them
 
-A signed export ends with a trailer:
+A signed export (`exportFormat=registerwerk-audit-export/4`) ends with a trailer:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Both signatures are over the digest. The digest and the Ed25519 signature are repeated in the headers `X-Export-Digest-SHA-384` and `X-Export-Signature-Ed25519`; the ML-DSA-65 signature is too large for a response header. Verify offline with Node 24 or newer and the public keys fetched independently from `GET /api/v1/audit/signing-key`:
+The signature is an `RWS2` container over the digest, made for the `audit-export` purpose: by default one Ed25519 and one ML-DSA-65 leg, each naming the key that made it, and all legs must verify. The digest and the key ids (`X-Export-Signature-Keys`) are repeated in response headers; the signature itself is too large for a header. Verify offline with Node 24 or newer and the key list fetched independently from `GET /api/v1/public/crypto/keys`:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+The result is `VERIFIED`; `VERIFIED (degraded)` when a leg no longer counts (its key was marked compromised or you pass `--broken`) but the others carry the trust; or a failure with exit code 1: `NOT_EVIDENCE` (every leg verifies but too few counting legs remain, `--min-pq` sets how many quantum-resistant ones you require, default 1) or `INVALID`. Exports in format 3 and 2 keep verifying; the trailer of a format 4 export cannot be swapped for the older one, because the format line is part of the signed content.

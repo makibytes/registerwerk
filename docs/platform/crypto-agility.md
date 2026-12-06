@@ -13,7 +13,7 @@ describes the mechanism that lets the choice change.
 
 !!! warning "Status"
     The module, the policy, composite signatures and the key registry exist and are tested, and the **audit trail
-    (rows and anchors) signs and verifies through them**. Audit *exports*, tokens, envelopes, digests and documents
+    (rows, anchors and exports) signs and verifies through them**. Tokens, envelopes, digests and documents
     still pick their own algorithms; moving them over is the remaining work of the programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
     appears. For a module that has not been moved, setting a policy value changes nothing.
@@ -147,8 +147,12 @@ providers (environment seed, AWS KMS, GCP KMS) are key sources; a PKCS#11 token 
 - **Limits.** A key that was replaced *before* this change cannot be recovered from the database; rows signed with it
   keep verifying only while its public key is registered, so register retired keys as `VERIFY_ONLY` when upgrading a
   deployment that rotated provider keys. A key that was compromised makes every legacy row it signed without a key id
-  fail, because those rows cannot be told apart from rows signed by a still-trusted key. Audit exports (format 3) are
-  not on RWS2 yet.
+  fail, because those rows cannot be told apart from rows signed by a still-trusted key.
+- **Exports.** The signed export (`exportFormat=registerwerk-audit-export/4`) ends with one RWS2 signature under the
+  `audit-export` purpose, made through the same policy and keys. `scripts/verify-audit-export.mjs` checks it outside
+  Registerwerk against `GET /api/v1/public/crypto/keys` and applies the same evidence rules (`--broken` lets an auditor
+  treat an algorithm as broken before the operator does). A test pins the container and the signed message as golden
+  vectors in both implementations.
 
 ## Guardrail
 
@@ -160,5 +164,5 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
 
 - It does not make the chains' signatures quantum-resistant. What a chain verifies is that chain's choice; see the
   [broken signature algorithm playbook](../operator/security/algorithm-break-playbook.md).
-- It does not change any existing artefact. Tokens, envelopes and exports keep their formats until their module is
+- It does not change any existing artefact. Tokens and envelopes keep their formats until their module is
   moved onto the module, and each move keeps the old format readable.

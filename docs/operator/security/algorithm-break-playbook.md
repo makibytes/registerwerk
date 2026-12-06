@@ -95,8 +95,9 @@ These are known gaps, not oversights in this page:
   (`registerwerk.crypto.algorithm-states.<id>=broken`) is honoured by the audit trail only; other modules still choose
   their algorithms in code until they are moved onto the crypto module.
 - One operator key per chain holds the deployer, owner, agent, operator and claim-issuer roles at once.
-- Audit exports (format 3) do not carry key identifiers yet; rows and anchors do, so the audit signing keys can be
-  replaced without breaking verification of the chain (see [Crypto-agility](../../platform/crypto-agility.md)).
+- Audit signing keys can be replaced without breaking verification: rows, anchors and exports carry key identifiers
+  (see [Crypto-agility](../../platform/crypto-agility.md)). Exports made before format 4 do not, and are checked against
+  the key that signed them.
 - Holder wallets are the holders' own; the register can freeze and correct positions but cannot give a holder a
   new key.
 - The PDF signing algorithm is fixed (RSA with SHA-256).

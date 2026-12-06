@@ -204,21 +204,21 @@ Die Quittierung ist nur `REGISTRY_ADMIN` vorbehalten und erfordert Step-up **und
 
 ### Signierte Exporte und ihre Prüfung { #signed-exports-and-how-to-verify-them }
 
-Ein signierter Export endet mit einem Abschlussblock:
+Ein signierter Export (`exportFormat=registerwerk-audit-export/4`) endet mit einem Abschlussblock:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Beide Signaturen gelten für den Digest. Digest und Ed25519-Signatur stehen zusätzlich in den Headern
-`X-Export-Digest-SHA-384` und `X-Export-Signature-Ed25519`; die ML-DSA-65-Signatur ist für einen
-Antwort-Header zu groß. Prüfen Sie offline mit Node 24 oder neuer und den unabhängig über
-`GET /api/v1/audit/signing-key` bezogenen öffentlichen Schlüsseln:
+Die Signatur ist ein `RWS2`-Container über den Digest für den Zweck `audit-export`: standardmäßig je ein Ed25519- und ein ML-DSA-65-Teil, jeweils mit der Kennung des Schlüssels, der ihn erzeugt hat; alle Teile müssen gültig sein. Digest und Schlüsselkennungen (`X-Export-Signature-Keys`) stehen zusätzlich in Antwort-Headern; die Signatur selbst ist für einen Header zu groß. Prüfen Sie offline mit Node 24 oder neuer und der unabhängig über `GET /api/v1/public/crypto/keys` bezogenen Schlüsselliste:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+Das Ergebnis ist `VERIFIED`; `VERIFIED (degraded)`, wenn ein Teil nicht mehr zählt (sein Schlüssel wurde als kompromittiert markiert oder Sie übergeben `--broken`), die übrigen aber das Vertrauen tragen; oder ein Fehler mit Exit-Code 1: `NOT_EVIDENCE` (alle Teile sind gültig, aber es zählen zu wenige; `--min-pq` legt fest, wie viele quantenresistente Sie verlangen, Standard 1) oder `INVALID`. Exporte im Format 3 und 2 werden weiter geprüft; der Abschlussblock eines Exports im Format 4 lässt sich nicht gegen den älteren austauschen, weil die Formatzeile zum signierten Inhalt gehört.

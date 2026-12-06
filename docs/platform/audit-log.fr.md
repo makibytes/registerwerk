@@ -198,21 +198,21 @@ L'acquittement est réservé à `REGISTRY_ADMIN` et exige une authentification r
 
 ### Exports signés et leur vérification { #signed-exports-and-how-to-verify-them }
 
-Un export signé se termine par un bloc final :
+Un export signé (`exportFormat=registerwerk-audit-export/4`) se termine par un bloc final :
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Les deux signatures portent sur le condensé. Le condensé et la signature Ed25519 sont répétés dans les
-en-têtes `X-Export-Digest-SHA-384` et `X-Export-Signature-Ed25519` ; la signature ML-DSA-65 est trop
-volumineuse pour un en-tête de réponse. Vérifiez hors ligne avec Node 24 ou plus récent et les clés publiques
-obtenues indépendamment via `GET /api/v1/audit/signing-key` :
+La signature est un conteneur `RWS2` sur le condensé, établi pour la finalité `audit-export` : par défaut une partie Ed25519 et une partie ML-DSA-65, chacune avec l'identifiant de la clé qui l'a produite ; toutes doivent être valides. Le condensé et les identifiants de clé (`X-Export-Signature-Keys`) sont répétés dans des en-têtes de réponse ; la signature elle-même est trop volumineuse pour un en-tête. Vérifiez hors ligne avec Node 24 ou plus récent et la liste de clés obtenue indépendamment via `GET /api/v1/public/crypto/keys` :
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+Le résultat est `VERIFIED` ; `VERIFIED (degraded)` lorsqu'une partie ne compte plus (sa clé a été marquée compromise ou vous passez `--broken`) mais que les autres portent la confiance ; ou un échec avec le code de sortie 1 : `NOT_EVIDENCE` (toutes les parties sont valides mais trop peu comptent ; `--min-pq` fixe combien de parties résistantes au quantique vous exigez, 1 par défaut) ou `INVALID`. Les exports aux formats 3 et 2 restent vérifiables ; le bloc final d'un export au format 4 ne peut pas être remplacé par l'ancien, car la ligne de format fait partie du contenu signé.

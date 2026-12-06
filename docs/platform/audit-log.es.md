@@ -195,21 +195,21 @@ El reconocimiento es exclusivo de `REGISTRY_ADMIN` y exige autenticación reforz
 
 ### Exportaciones firmadas y cómo verificarlas { #signed-exports-and-how-to-verify-them }
 
-Una exportación firmada termina con un bloque final:
+Una exportación firmada (`exportFormat=registerwerk-audit-export/4`) termina con un bloque final:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Ambas firmas recaen sobre el digest. El digest y la firma Ed25519 se repiten en las cabeceras
-`X-Export-Digest-SHA-384` y `X-Export-Signature-Ed25519`; la firma ML-DSA-65 es demasiado grande para una
-cabecera de respuesta. Verifíquela sin conexión con Node 24 o posterior y las claves públicas obtenidas de
-forma independiente con `GET /api/v1/audit/signing-key`:
+La firma es un contenedor `RWS2` sobre el digest, hecho para el propósito `audit-export`: por defecto una parte Ed25519 y una ML-DSA-65, cada una con el identificador de la clave que la generó; todas deben verificarse. El digest y los identificadores de clave (`X-Export-Signature-Keys`) se repiten en cabeceras de respuesta; la firma en sí es demasiado grande para una cabecera. Verifíquela sin conexión con Node 24 o posterior y la lista de claves obtenida de forma independiente con `GET /api/v1/public/crypto/keys`:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+El resultado es `VERIFIED`; `VERIFIED (degraded)` cuando una parte ya no cuenta (su clave se marcó como comprometida o usted pasa `--broken`) pero las demás sostienen la confianza; o un fallo con código de salida 1: `NOT_EVIDENCE` (todas las partes verifican pero quedan pocas que cuenten; `--min-pq` fija cuántas resistentes a lo cuántico exige, por defecto 1) o `INVALID`. Las exportaciones de formato 3 y 2 siguen verificándose; el bloque final de una exportación de formato 4 no puede cambiarse por el antiguo, porque la línea de formato forma parte del contenido firmado.

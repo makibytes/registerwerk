@@ -59,6 +59,19 @@ class CompositeSignatureTest {
         assertThat(both).endsWith(data);
     }
 
+    /** Pinned in scripts/verify-audit-export.test.mjs too: the offline verifier rebuilds this message. */
+    private static final String GOLDEN_MESSAGE = "525753322d7369676e65642d6d6573736167650c61756469742d6578706f7274"
+            + "020001010278";
+
+    @Test
+    @DisplayName("the message every leg signs is the pinned golden vector")
+    void signedMessageGoldenVector() {
+        byte[] message = CompositeSignature.signedMessage(CryptoPurpose.AUDIT_EXPORT,
+                List.of(AlgorithmId.ED25519, AlgorithmId.ML_DSA_65), "x".getBytes());
+
+        assertThat(HexFormat.of().formatHex(message)).isEqualTo(GOLDEN_MESSAGE);
+    }
+
     @Test
     @DisplayName("malformed containers are refused with a reason, never half-read")
     void malformed() {

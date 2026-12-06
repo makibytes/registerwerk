@@ -28,6 +28,8 @@ class AuditSigningKeyBootstrapTest {
 
     private static final byte[] ED = {1, 1, 1};
     private static final byte[] ML = {2, 2, 2};
+    /** Every audit purpose gets both algorithms. */
+    private static final int KEYS = AuditSigningKeyBootstrap.PURPOSES.size() * 2;
 
     private final List<CryptoKey> registry = new ArrayList<>();
     private CryptoKeyAdmin keys;
@@ -64,12 +66,12 @@ class AuditSigningKeyBootstrapTest {
     void firstKeyBecomesActive() {
         bootstrap();
 
-        assertThat(registry).hasSize(4);
+        assertThat(registry).hasSize(KEYS);
         assertThat(registry).allSatisfy(k -> assertThat(k.getState().name()).isEqualTo("ACTIVE"));
-        assertThat(registry).extracting(CryptoKey::getKeyRef).containsExactlyInAnyOrder(
-                "env:ed25519", "env:ml-dsa-65", "env:ed25519", "env:ml-dsa-65");
-        assertThat(registry).extracting(CryptoKey::getPurposeId).containsOnly(
-                CryptoPurpose.AUDIT_ROW.id(), CryptoPurpose.AUDIT_ANCHOR.id());
+        assertThat(registry).extracting(CryptoKey::getKeyRef).containsOnly("env:ed25519", "env:ml-dsa-65");
+        assertThat(registry).extracting(CryptoKey::getPurposeId).containsExactlyInAnyOrderElementsOf(
+                AuditSigningKeyBootstrap.PURPOSES.stream().flatMap(p -> java.util.stream.Stream.of(p.id(), p.id())).toList());
+        assertThat(registry).extracting(CryptoKey::getPurposeId).contains(CryptoPurpose.AUDIT_EXPORT.id());
     }
 
     @Test
@@ -78,8 +80,8 @@ class AuditSigningKeyBootstrapTest {
         bootstrap();
         bootstrap();
 
-        assertThat(registry).hasSize(4);
-        verify(keys, times(4)).activate(any(), any(), eq("SYSTEM"), any());
+        assertThat(registry).hasSize(KEYS);
+        verify(keys, times(KEYS)).activate(any(), any(), eq("SYSTEM"), any());
     }
 
     @Test
@@ -92,10 +94,10 @@ class AuditSigningKeyBootstrapTest {
         bootstrap();
 
         List<CryptoKey> newEd = registry.stream().filter(k -> k.getKeyRef().equals("env:ed25519-new")).toList();
-        assertThat(newEd).hasSize(2);
+        assertThat(newEd).hasSize(AuditSigningKeyBootstrap.PURPOSES.size());
         assertThat(newEd).allSatisfy(k -> assertThat(k.getState().name()).isEqualTo("PENDING"));
         assertThat(registry.stream().filter(k -> k.getAlgorithmId().equals(AlgorithmId.ED25519.id())
-                && k.getState().name().equals("ACTIVE"))).hasSize(2);
+                && k.getState().name().equals("ACTIVE"))).hasSize(AuditSigningKeyBootstrap.PURPOSES.size());
     }
 
     @Test
@@ -107,7 +109,7 @@ class AuditSigningKeyBootstrapTest {
 
         bootstrap();
 
-        verify(keys, times(6)).activate(any(), any(), eq("SYSTEM"), any());
+        verify(keys, times(KEYS + AuditSigningKeyBootstrap.PURPOSES.size())).activate(any(), any(), eq("SYSTEM"), any());
     }
 
     @Test

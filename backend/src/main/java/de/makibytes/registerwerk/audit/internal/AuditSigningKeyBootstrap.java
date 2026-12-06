@@ -31,8 +31,9 @@ class AuditSigningKeyBootstrap implements SmartInitializingSingleton {
 
     private static final Logger log = LoggerFactory.getLogger(AuditSigningKeyBootstrap.class);
 
-    /** Row signatures and anchors are signed through the crypto module; exports follow when they move over. */
-    static final List<CryptoPurpose> PURPOSES = List.of(CryptoPurpose.AUDIT_ROW, CryptoPurpose.AUDIT_ANCHOR);
+    /** Rows, anchors and exports are all signed through the crypto module, each under its own purpose. */
+    static final List<CryptoPurpose> PURPOSES = List.of(
+            CryptoPurpose.AUDIT_ROW, CryptoPurpose.AUDIT_ANCHOR, CryptoPurpose.AUDIT_EXPORT);
 
     private final Optional<SigningKeyProvider> provider;
     private final CryptoKeyAdmin keys;
