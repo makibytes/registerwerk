@@ -154,6 +154,15 @@ providers (environment seed, AWS KMS, GCP KMS) are key sources; a PKCS#11 token 
   treat an algorithm as broken before the operator does). A test pins the container and the signed message as golden
   vectors in both implementations.
 
+## Tokens
+
+Registerwerk's own tokens (HS512) name their signing secret in a `kid` header and are verified against a key ring: the
+active `JWT_DEV_SECRET` plus verify-only `JWT_PREVIOUS_SECRETS`, so the secret can be replaced without logging anybody
+out ([runbook](../operator/security/token-key-rotation.md)). The bearer decoder consults the algorithm states of the
+policy: a token signed with an algorithm declared `BROKEN` (RS256, ES256, EdDSA, HS512) is refused before any
+verification, which is the emergency switch for sign-in. The Chaincache token's HMAC algorithm is a setting
+(`CHAINCACHE_JWT_ALGORITHM`).
+
 ## Guardrail
 
 `CryptoPrimitivesArchTest` forbids creating `MessageDigest`, `Signature`, `Mac`, `Cipher`, `KeyPairGenerator`,

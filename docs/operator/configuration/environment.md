@@ -26,6 +26,7 @@ All configuration is done via environment variables. Copy `.env.example` to `.en
 | `DEFAULT_ADMIN_EMAIL` | — | Email of the seeded admin user (built-in mode only) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Plaintext password hashed with BCrypt when the admin is created; used only if no `REGISTRY_ADMIN` exists, never re-applied to an existing account |
 | `JWT_DEV_SECRET` | built-in | HS512 signing key of Registerwerk's own tokens, at least 64 bytes; leave unset for local, override anywhere else |
+| `JWT_PREVIOUS_SECRETS` | — | Comma-separated old secrets that only verify while tokens they signed expire; see [token secret rotation](../security/token-key-rotation.md) |
 
 ### OAuth2 / OIDC (production)
 

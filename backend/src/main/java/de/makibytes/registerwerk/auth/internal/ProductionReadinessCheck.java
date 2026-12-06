@@ -237,6 +237,14 @@ class ProductionReadinessCheck {
             throw new IllegalStateException("JWT_DEV_SECRET must be at least " + MIN_JWT_SECRET_BYTES
                     + " bytes in production mode (it is the HS512 key for session, step-up and dual-control tokens).");
         }
+        for (String previous : authProps.getPreviousSecrets()) {
+            if (previous.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES
+                    || DEFAULT_DEV_SECRET.equals(previous)) {
+                throw new IllegalStateException("JWT_PREVIOUS_SECRETS contains a secret that is shorter than "
+                        + MIN_JWT_SECRET_BYTES + " bytes or the factory default; a verify-only secret is a signing "
+                        + "key for forged tokens until its entry is removed, so it must be as strong as the active one.");
+            }
+        }
         if (allOriginsLocal(env.getProperty("registerwerk.cors.allowed-origins", ""))) {
             throw new IllegalStateException("REGISTERWERK_CORS_ALLOWED_ORIGINS contains only localhost origins; set the "
                     + "real frontend origins in production mode.");

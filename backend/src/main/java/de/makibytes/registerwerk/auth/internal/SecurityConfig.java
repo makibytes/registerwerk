@@ -7,6 +7,10 @@ import java.util.stream.Collectors;
 
 import de.makibytes.registerwerk.auth.api.PrincipalResolver;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
+import de.makibytes.registerwerk.auth.api.TokenKeyRing;
+import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -55,6 +59,7 @@ public class SecurityConfig {
     @Bean("localJwtDecoder")
     public JwtDecoder localJwtDecoder(RegisterwerkAuthProperties props, Environment env) {
         String devSecret = props.getDevSecret();
+        TokenKeyRing ring = TokenKeyRing.from(props);
         boolean isDevProfile = List.of(env.getActiveProfiles()).contains("dev")
                 || List.of(env.getActiveProfiles()).contains("test");
         if (DEFAULT_DEV_SECRET.equals(devSecret) && !isDevProfile) {
@@ -63,7 +68,7 @@ public class SecurityConfig {
                 "before running in any non-dev environment — it signs operator session tokens and " +
                 "step-up tokens even when Entra sign-in is enabled.");
         }
-        return JwtDecoderFactory.local(devSecret, props.getAudience());
+        return JwtDecoderFactory.local(ring, props.getAudience());
     }
 
     /**
@@ -80,14 +85,18 @@ public class SecurityConfig {
     public JwtDecoder jwtDecoder(
             @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
             @Qualifier("localJwtDecoder") JwtDecoder localDecoder,
-            RegisterwerkAuthProperties props) {
+            RegisterwerkAuthProperties props,
+            CryptoPolicy cryptoPolicy,
+            ObjectProvider<MeterRegistry> meters) {
+        TokenKeyRing ring = TokenKeyRing.from(props);
         if (issuerUri != null && !issuerUri.isBlank()) {
             log.info("Configuring JWT decoder: OIDC issuer {} for RS*/ES* tokens, HS512 for locally minted tokens",
                     issuerUri);
-            return new DelegatingJwtDecoder(localDecoder, JwtDecoderFactory.issuerBacked(issuerUri, props));
+            return new DelegatingJwtDecoder(localDecoder, JwtDecoderFactory.issuerBacked(issuerUri, props),
+                    cryptoPolicy, ring, meters.getIfAvailable());
         }
         log.warn("JWT_ISSUER_URI not set — HS512 mode only. Ensure JWT_DEV_SECRET is a strong random value.");
-        return new DelegatingJwtDecoder(localDecoder, null);
+        return new DelegatingJwtDecoder(localDecoder, null, cryptoPolicy, ring, meters.getIfAvailable());
     }
 
     @Bean

@@ -254,6 +254,8 @@ registerwerk:
     # chaincache.auth.enabled: false). Deliberately a SEPARATE secret from JWT_DEV_SECRET — never
     # share a signing key across two products.
     jwt-secret: ${CHAINCACHE_JWT_SECRET:}
+    # HMAC algorithm of that token: HS256 (default), HS384 or HS512. Chaincache's decoder must expect the same one.
+    jwt-algorithm: ${CHAINCACHE_JWT_ALGORITHM:HS256}
     # Stable logical consumer group across pod recreation (see
     # blockchain.internal.ChaincacheDurableStreamManager). Chaincache fences this identity with a
     # database-backed lease, so one Registerwerk replica consumes while siblings remain warm
@@ -583,6 +585,9 @@ registerwerk:
     trusted-proxies: ${REGISTERWERK_AUTH_TRUSTED_PROXIES:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|127\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|0:0:0:0:0:0:0:1|::1}
     entra-enabled: ${ENTRA_ENABLED:false}
     dev-secret: ${JWT_DEV_SECRET:registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!}
+    # Secrets that used to sign tokens and now only verify (comma separated) while the tokens they signed expire;
+    # see docs/operator/security/token-key-rotation.md. Empty in normal operation.
+    previous-secrets: ${JWT_PREVIOUS_SECRETS:}
     token-ttl-seconds: 28800
     default-admin:
       email: ${DEFAULT_ADMIN_EMAIL:}

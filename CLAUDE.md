@@ -119,6 +119,7 @@ by default, so neither Zone.js nor an explicit `provideZonelessChangeDetection()
 | `ENTRA_ENABLED` | `false` | `false` → built-in login everywhere; `true` → Entra sign-in for customers (operators keep built-in login) |
 | `DEFAULT_ADMIN_EMAIL` / `_PASSWORD` | — | Seeds built-in admin `app_user` row |
 | `JWT_DEV_SECRET` | `registerwerk-dev-jwt-secret-…` | HS512 signing key of Registerwerk's tokens — at least 64 bytes |
+| `JWT_PREVIOUS_SECRETS` | blank | Old signing secrets (comma separated) that only verify while their tokens expire; tokens carry a `kid` (`auth.api.TokenKeyRing`), runbook `docs/operator/security/token-key-rotation.md` |
 | `JWT_ISSUER_URI` | blank | OIDC issuer URI; blank → local (HS512) mode |
 | `JWT_AUDIENCE` | blank | Expected `aud` of Entra tokens. Blank = any app in the tenant is accepted — required in production |
 | `ENTRA_TENANT_ID` / `_CLIENT_ID` / `_CLIENT_SECRET` | blank | API app registration + app-only Graph credential |

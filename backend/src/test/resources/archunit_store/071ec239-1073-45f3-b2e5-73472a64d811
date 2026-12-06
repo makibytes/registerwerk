@@ -9,7 +9,6 @@ Method <de.makibytes.registerwerk.audit.internal.HybridSigningKeyProvider.public
 Method <de.makibytes.registerwerk.audit.web.AuditController.sha384([B)> calls method <java.security.MessageDigest.getInstance(java.lang.String)> in (AuditController.java:247)
 Method <de.makibytes.registerwerk.auth.api.ImpersonationSession.hashHandoffCode(java.lang.String)> calls method <java.security.MessageDigest.getInstance(java.lang.String)> in (ImpersonationSession.java:82)
 Method <de.makibytes.registerwerk.auth.internal.AuthApiImpl.sha256Hex(java.lang.String)> calls method <java.security.MessageDigest.getInstance(java.lang.String)> in (AuthApiImpl.java:79)
-Method <de.makibytes.registerwerk.auth.internal.JwtDecoderFactory.local(java.lang.String, java.lang.String)> calls constructor <javax.crypto.spec.SecretKeySpec.<init>([B, java.lang.String)> in (JwtDecoderFactory.java:46)
 Method <de.makibytes.registerwerk.blockchain.internal.ChaincacheLifecycleEventProcessor.sha256(java.lang.String)> calls method <java.security.MessageDigest.getInstance(java.lang.String)> in (ChaincacheLifecycleEventProcessor.java:586)
 Method <de.makibytes.registerwerk.blockchain.internal.deploy.StarkPoseidonHash.generateArk()> calls method <java.security.MessageDigest.getInstance(java.lang.String)> in (StarkPoseidonHash.java:47)
 Method <de.makibytes.registerwerk.blockchain.internal.deploy.StarknetTokenService.hmacSha256([B, [B)> calls constructor <javax.crypto.spec.SecretKeySpec.<init>([B, java.lang.String)> in (StarknetTokenService.java:1123)

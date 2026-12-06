@@ -20,6 +20,11 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
     private boolean entraEnabled = false;
     @NotBlank(message = "registerwerk.auth.dev-secret must not be blank")
     private String devSecret = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
+    /**
+     * Secrets that used to sign Registerwerk's tokens and now only verify, while the tokens they signed expire
+     * ({@code JWT_PREVIOUS_SECRETS}, comma separated). See {@link TokenKeyRing}.
+     */
+    private java.util.List<String> previousSecrets = new java.util.ArrayList<>();
     @Positive(message = "registerwerk.auth.token-ttl-seconds must be greater than zero")
     private long tokenTtlSeconds = 28800L;
     /**
@@ -81,6 +86,13 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
 
     public String getDevSecret() { return devSecret; }
     public void setDevSecret(String devSecret) { this.devSecret = devSecret == null ? "" : devSecret.trim(); }
+
+    public java.util.List<String> getPreviousSecrets() { return previousSecrets; }
+    public void setPreviousSecrets(java.util.List<String> previousSecrets) {
+        this.previousSecrets = previousSecrets == null ? new java.util.ArrayList<>()
+                : previousSecrets.stream().filter(s -> s != null && !s.isBlank()).map(String::trim)
+                        .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+    }
 
     public long getTokenTtlSeconds() { return tokenTtlSeconds; }
     public void setTokenTtlSeconds(long tokenTtlSeconds) { this.tokenTtlSeconds = tokenTtlSeconds; }
