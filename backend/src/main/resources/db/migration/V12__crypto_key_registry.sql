@@ -52,4 +52,5 @@ CREATE TRIGGER trg_crypto_key_identity_is_immutable
     FOR EACH ROW EXECUTE FUNCTION crypto_key_identity_is_immutable();
 
 -- The application never removes a key: old evidence has to stay checkable.
+-- migration-safety: ack (a REVOKE on a table created in this migration; it removes a privilege, no data)
 REVOKE DELETE, TRUNCATE ON crypto_key FROM registerwerk_app;
