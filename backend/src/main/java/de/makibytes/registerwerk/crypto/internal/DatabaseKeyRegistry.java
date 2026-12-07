@@ -83,6 +83,23 @@ class DatabaseKeyRegistry implements KeyRegistry {
         return source.open(key.getKid(), key.algorithm(), key.getKeyRef());
     }
 
+    /**
+     * The public key the custody itself reports for a reference, where it can (a cloud KMS); empty where it cannot (a
+     * PKCS#11 token is asked through key generation instead). Refuses a reference that names a key of another algorithm.
+     */
+    Optional<byte[]> custodyPublicKey(String provider, AlgorithmId algorithm, String keyRef) {
+        Optional<SigningKeySource> source = sources.stream().filter(s -> s.supports(provider)).findFirst();
+        if (source.isEmpty() || !(source.get() instanceof CloudKmsKeySource kms)) {
+            return Optional.empty();
+        }
+        CloudKmsKeySource.Remote remote = kms.describe(keyRef);
+        if (remote.algorithm() != algorithm) {
+            throw new IllegalArgumentException(provider + " key " + keyRef + " is a " + remote.algorithm().id()
+                    + " key, not " + algorithm.id());
+        }
+        return Optional.of(remote.spki());
+    }
+
     boolean hasSource(String provider) {
         return sources.stream().anyMatch(s -> s.supports(provider));
     }

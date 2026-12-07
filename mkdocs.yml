@@ -809,6 +809,7 @@ nav:
       - HSM-backed wallets: operator/security/hsm-wallets.md
       - Cloud-KMS signer setup: operator/security/kms-signer.md
       - Post-quantum keys in a PKCS#11 token: operator/security/pkcs11-signing-keys.md
+      - Post-quantum keys in a cloud KMS: operator/security/kms-signing-keys.md
       - KEK rotation runbook: operator/security/kek-rotation.md
       - Token secret rotation: operator/security/token-key-rotation.md
       - Broken signature algorithm playbook: operator/security/algorithm-break-playbook.md

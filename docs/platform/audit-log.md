@@ -87,6 +87,9 @@ Set `registerwerk.audit.signing.provider`:
 The configured provider's public keys are registered in the key registry at start-up (the first key becomes the active
 signing key; a different key waits for activation with step-up and a second approver). Replacing a key, marking it
 compromised and the effect on old rows are described under [Crypto-agility](crypto-agility.md#the-audit-trail-on-the-module).
+The audit keys may also live in a [PKCS#11 token](../operator/security/pkcs11-signing-keys.md), or be any registered
+[AWS KMS or Cloud KMS key](../operator/security/kms-signing-keys.md) (for example an SLH-DSA key, once the policy for `audit-anchor` produces SLH-DSA): such keys
+are registered and activated through the key registry rather than configured here.
 
 Azure Key Vault offers neither algorithm; an Azure deployment can use keys in AWS or GCP. Verification runs inside the backend against the public keys, without calling the KMS. See [Post-quantum cryptography](post-quantum.md).
 

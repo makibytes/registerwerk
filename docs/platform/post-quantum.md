@@ -24,7 +24,7 @@ below. This is an engineering inventory, not a certification.
 |---|---|---|
 | Audit row, anchor and export signatures | **hybrid Ed25519 + ML-DSA-65** (FIPS 204), both must verify | post-quantum; hybrid so a flaw in either scheme alone is not enough ([audit log](audit-log.md)) |
 | Audit hash chain, anchor and export digests | SHA-384 | quantum-resistant |
-| Where those signing keys live | environment seed, AWS KMS, GCP KMS, or a PKCS#11 3.2 token (ML-DSA, SLH-DSA, Ed25519 made and used inside the token) | see [PKCS#11 signing keys](../operator/security/pkcs11-signing-keys.md) |
+| Where those signing keys live | environment seed, a PKCS#11 3.2 token, AWS KMS (ML-DSA) or Cloud KMS (ML-DSA, SLH-DSA), for any signature purpose | see [PKCS#11](../operator/security/pkcs11-signing-keys.md) and [KMS](../operator/security/kms-signing-keys.md) signing keys |
 | Wallet keystores | AEAD envelope (AES-256-GCM by policy), random per-wallet data key; the cipher and KEK are recorded in the file ([crypto-agility](crypto-agility.md)) | quantum-resistant |
 | Wrapping of data keys: AWS KMS, GCP KMS | their symmetric keys (AES-256-GCM) | quantum-resistant |
 | Wrapping of data keys: Azure | AES-256 key wrap (`A256KW`) with a Managed HSM key; RSA-OAEP is not used | quantum-resistant; requires Azure Key Vault **Managed HSM** |

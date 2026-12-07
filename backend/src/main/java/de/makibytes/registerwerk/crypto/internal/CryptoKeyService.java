@@ -70,6 +70,9 @@ public class CryptoKeyService implements CryptoKeyAdmin {
         if (provider == null || !provider.matches("[A-Z0-9_]{2,20}")) {
             throw new IllegalArgumentException("provider must be 2 to 20 upper-case letters, digits or underscores");
         }
+        if (publicKeySpki == null || publicKeySpki.length == 0) {
+            publicKeySpki = reportedPublicKey(provider, algorithm, keyRef);
+        }
         try {
             new SoftwareVerifyingKey("check", algorithm, KeyState.PENDING, publicKeySpki);
         } catch (GeneralSecurityException | RuntimeException e) {
@@ -88,6 +91,19 @@ public class CryptoKeyService implements CryptoKeyAdmin {
                 publicKeySpki, fingerprint.format(), actorId));
         publish(saved, "REGISTERED", actorId, actorRole, null, Map.of("provider", provider));
         return saved;
+    }
+
+    /** Asks the custody for the public key, which a cloud KMS can report; anything else needs it in the request. */
+    private byte[] reportedPublicKey(String provider, AlgorithmId algorithm, String keyRef) {
+        try {
+            return registry.custodyPublicKey(provider, algorithm, keyRef).orElseThrow(() -> new IllegalArgumentException(
+                    "publicKey is required: provider " + provider + " cannot report the public key itself"));
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("The public key of " + provider + " key " + keyRef + " cannot be read: "
+                    + e.getMessage(), e);
+        }
     }
 
     /**

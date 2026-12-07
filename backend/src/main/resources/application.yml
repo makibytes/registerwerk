@@ -390,6 +390,14 @@ registerwerk:
       library: ${REGISTERWERK_CRYPTO_PKCS11_LIBRARY:}
       token-label: ${REGISTERWERK_CRYPTO_PKCS11_TOKEN_LABEL:}
       pin: ${REGISTERWERK_CRYPTO_PKCS11_PIN:}
+    kms:
+      # Signing keys of the crypto module in a cloud KMS, for any signature purpose (provider AWS_KMS / GCP_KMS; key id or
+      # ARN / key version name as the reference). Credentials from the SDKs' default chains. Unlike the configured audit
+      # providers, these open every registered key of the provider, and take precedence over them.
+      aws:
+        enabled: ${REGISTERWERK_CRYPTO_KMS_AWS_ENABLED:false}
+      gcp:
+        enabled: ${REGISTERWERK_CRYPTO_KMS_GCP_ENABLED:false}
   contracts:
     # EwpgRepoMarketFactory per chain: lending market registration requires factory.isMarket(market)
     repo-market-factory:

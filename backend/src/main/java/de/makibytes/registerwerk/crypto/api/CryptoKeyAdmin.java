@@ -8,7 +8,11 @@ public interface CryptoKeyAdmin {
 
     List<CryptoKey> list();
 
-    /** Records a public key and where its private half lives; the key is PENDING until activated. */
+    /**
+     * Records a public key and where its private half lives; the key is PENDING until activated. With
+     * {@code publicKeySpki} null, the public key is read from the custody where the provider can report it (a cloud
+     * KMS); for any other provider it is required.
+     */
     CryptoKey register(String kid, CryptoPurpose purpose, AlgorithmId algorithm, String provider, String keyRef,
                        byte[] publicKeySpki, UUID actorId, String actorRole);
 

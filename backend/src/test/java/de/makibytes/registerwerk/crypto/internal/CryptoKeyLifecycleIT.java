@@ -50,6 +50,8 @@ class CryptoKeyLifecycleIT {
 
     /** Private keys, by key reference: what a PKCS#11 or KMS source would look up. */
     static final Map<String, TestKeys.Pair> PRIVATE_KEYS = new ConcurrentHashMap<>();
+    /** Keys of a cloud KMS, by reference: the KMS reports the public key itself. */
+    static final Map<String, TestKeys.Pair> KMS_KEYS = new ConcurrentHashMap<>();
 
     @TestConfiguration
     static class Sources {
@@ -72,6 +74,33 @@ class CryptoKeyLifecycleIT {
                         @Override public AlgorithmId algorithm() { return pair.algorithm; }
                         @Override public byte[] sign(byte[] message) { return pair.sign(message); }
                     };
+                }
+            };
+        }
+    }
+
+    @TestConfiguration
+    static class Kms {
+        @Bean
+        CloudKmsKeySource fakeKms() {
+            return new CloudKmsKeySource() {
+                @Override
+                String provider() {
+                    return "FAKE_KMS";
+                }
+
+                @Override
+                Remote fetch(String keyRef) {
+                    TestKeys.Pair pair = KMS_KEYS.get(keyRef);
+                    if (pair == null) {
+                        throw new CryptoException("NotFoundException: " + keyRef);
+                    }
+                    return new Remote(pair.algorithm, pair.keys.getPublic().getEncoded());
+                }
+
+                @Override
+                byte[] sign(String keyRef, Remote remote, byte[] message) {
+                    return KMS_KEYS.get(keyRef).sign(message);
                 }
             };
         }
@@ -268,5 +297,29 @@ class CryptoKeyLifecycleIT {
         assertThatThrownBy(() -> jdbc.update(insert, "export-active-2", spki, "ACTIVE"))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("uq_crypto_key_active");
         jdbc.update(insert, "export-retired", spki, "VERIFY_ONLY");   // history may hold any number of retired keys
+    }
+
+    @Test
+    @Order(10)
+    @DisplayName("a cloud-KMS key is registered by reference alone: the KMS reports the public key, activation proves it")
+    void kmsKeyByReference() throws Exception {
+        TestKeys.Pair pair = new TestKeys.Pair("kms-doc", AlgorithmId.ML_DSA_87);
+        KMS_KEYS.put("kms/doc-1", pair);
+
+        CryptoKey key = keys.register("kms-doc-1", CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ML_DSA_87, "FAKE_KMS",
+                "kms/doc-1", null, ADMIN, "REGISTRY_ADMIN");
+
+        assertThat(key.getPublicKey()).isEqualTo(pair.keys.getPublic().getEncoded());
+        assertThat(keys.activate("kms-doc-1", ADMIN, "REGISTRY_ADMIN", APPROVER).getState()).isEqualTo(KeyState.ACTIVE);
+        assertThatThrownBy(() -> keys.register(null, CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ML_DSA_65, "FAKE_KMS",
+                "kms/doc-1", null, ADMIN, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("is a ml-dsa-87 key, not ml-dsa-65");
+        assertThatThrownBy(() -> keys.register(null, CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ML_DSA_87, "FAKE_KMS",
+                "kms/missing", null, ADMIN, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cannot be read")
+                .hasMessageContaining("NotFoundException");
+        assertThatThrownBy(() -> keys.register(null, CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ED25519, "TEST",
+                "test/no-public-key", null, ADMIN, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("publicKey is required");
     }
 }

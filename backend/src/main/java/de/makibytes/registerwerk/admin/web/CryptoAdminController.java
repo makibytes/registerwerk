@@ -91,11 +91,13 @@ public class CryptoAdminController {
         CryptoPurpose purpose = CryptoPurpose.byId(request.purpose()).orElseThrow(() ->
                 new IllegalArgumentException("Unknown purpose '" + request.purpose() + "'"));
         AlgorithmId algorithm = AlgorithmId.parse(request.algorithm());
-        byte[] spki;
-        try {
-            spki = Base64.getDecoder().decode(request.publicKey().replaceAll("\\s", ""));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("publicKey must be base64", e);
+        byte[] spki = null;
+        if (request.publicKey() != null && !request.publicKey().isBlank()) {
+            try {
+                spki = Base64.getDecoder().decode(request.publicKey().replaceAll("\\s", ""));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("publicKey must be base64", e);
+            }
         }
         var saved = keys.register(request.kid(), purpose, algorithm, request.provider().trim().toUpperCase(),
                 request.keyRef(), spki, SecurityUtils.extractUserId(auth),

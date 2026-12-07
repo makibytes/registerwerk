@@ -131,7 +131,10 @@ The private half is opened by a *key source* that a module contributes for a kin
 providers (environment seed, AWS KMS, GCP KMS) are key sources, and so is a **PKCS#11 3.2 token** (provider `PKCS11`):
 ML-DSA-44/65/87, SLH-DSA-SHA2-128s/192s/256s, Ed25519 and ECDSA P-256/P-384, for any signature purpose. A key can be
 generated inside the token (`POST /api/v1/admin/crypto/keys/generate`, step-up) and is then registered `PENDING`; see
-[Post-quantum keys in a PKCS#11 token](../operator/security/pkcs11-signing-keys.md).
+[Post-quantum keys in a PKCS#11 token](../operator/security/pkcs11-signing-keys.md). **AWS KMS and Cloud KMS** keys
+(providers `AWS_KMS`, `GCP_KMS`: ML-DSA, SLH-DSA-SHA2-128s on Cloud KMS, Ed25519, ECDSA) serve any purpose too; they are
+created by infrastructure code and registered by reference, the backend reading the public key from the KMS; see
+[Post-quantum keys in a cloud KMS](../operator/security/kms-signing-keys.md).
 
 ## The audit trail on the module
 
