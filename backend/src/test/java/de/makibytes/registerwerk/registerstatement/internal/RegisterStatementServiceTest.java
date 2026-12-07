@@ -27,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -75,6 +76,23 @@ class RegisterStatementServiceTest {
                 jurisdictionConfig, emailPort, signingService, eventPublisher, finalityGate, "Test Registry", "DE");
     }
 
+    /** What JPA does on save: a new row gets its id. */
+    private static RegisterStatement saved(org.mockito.invocation.InvocationOnMock invocation) {
+        RegisterStatement statement = invocation.getArgument(0);
+        if (statement.getId() == null) {
+            ReflectionTestUtils.setField(statement, "id", UUID.randomUUID());
+        }
+        return statement;
+    }
+
+    private static String textOf(byte[] pdf) {
+        try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private AssetHolder holder(EntryType entryType, boolean consumer) {
         AssetHolder h = new AssetHolder();
         h.setId(UUID.randomUUID());
@@ -101,7 +119,7 @@ class RegisterStatementServiceTest {
         user.setEmail("investor@example.com");
         lenient().when(userRepository.findByLegalEntityIdOrderByFullNameAscEmailAsc(h.getInvestorId()))
                 .thenReturn(List.of(user));
-        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(RegisterStatementServiceTest::saved);
         stubDocumentProfile();
     }
 
@@ -274,6 +292,7 @@ class RegisterStatementServiceTest {
         String contentHash = sha256Hex(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         RegisterStatement failed = new RegisterStatement();
+        ReflectionTestUtils.setField(failed, "id", UUID.randomUUID());   // a stored row
         failed.setIssuedAt(issuedAt);
         failed.setHolderId(h.getId());
         failed.setAssetId(h.getAssetId());
@@ -291,7 +310,7 @@ class RegisterStatementServiceTest {
         when(holderRepository.findById(h.getId())).thenReturn(Optional.of(h));
         when(userRepository.findByLegalEntityIdOrderByFullNameAscEmailAsc(h.getInvestorId()))
                 .thenReturn(List.of(user));
-        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(RegisterStatementServiceTest::saved);
         when(emailPort.sendHtmlWithPdf(anyString(), anyString(), anyString(), any(), any(), anyString()))
                 .thenReturn(true);
         stubDocumentProfile();
@@ -322,7 +341,7 @@ class RegisterStatementServiceTest {
         when(entityRepository.findById(h.getInvestorId())).thenReturn(Optional.of(investor));
         when(userRepository.findByLegalEntityIdOrderByFullNameAscEmailAsc(h.getInvestorId()))
                 .thenReturn(List.of());
-        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(RegisterStatementServiceTest::saved);
         stubDocumentProfile();
 
         Optional<RegisterStatement> result =
@@ -344,7 +363,7 @@ class RegisterStatementServiceTest {
         when(entityRepository.findById(h.getInvestorId())).thenReturn(Optional.of(investorEntity));
         when(userRepository.findByLegalEntityIdOrderByFullNameAscEmailAsc(h.getInvestorId()))
                 .thenReturn(List.of(users));
-        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(statementRepository.save(any(RegisterStatement.class))).thenAnswer(RegisterStatementServiceTest::saved);
         stubDocumentProfile();
     }
 
@@ -416,7 +435,7 @@ class RegisterStatementServiceTest {
     }
 
     @Test
-    @DisplayName("renderForDownload logs an ON_DEMAND statement and dedupes same-day repeat downloads")
+    @DisplayName("renderForDownload logs an ON_DEMAND statement and dedupes same-day repeat downloads of the same content")
     void renderForDownloadLogsAndDedupesSameDay() {
         AssetHolder h = holder(EntryType.INDIVIDUAL, false);
         when(holderRepository.findById(h.getId())).thenReturn(Optional.of(h));
@@ -425,18 +444,57 @@ class RegisterStatementServiceTest {
 
         Optional<byte[]> first = newService().renderForDownload(h.getId());
         assertThat(first).isPresent();
-        verify(statementRepository, times(1)).save(any(RegisterStatement.class));
+        ArgumentCaptor<RegisterStatement> savedRow = ArgumentCaptor.forClass(RegisterStatement.class);
+        verify(statementRepository, times(1)).save(savedRow.capture());
+        RegisterStatement issuedToday = savedRow.getValue();
+        assertThat(textOf(first.get())).contains(issuedToday.getId().toString()).contains(issuedToday.getContentHash());
 
-        // Simulate the row saved by the first call now existing, issued "today".
-        RegisterStatement issuedToday = new RegisterStatement();
-        issuedToday.setTrigger(StatementTrigger.ON_DEMAND);
-        issuedToday.setIssuedAt(Instant.now());
+        // The row saved by the first call now exists, issued "today".
         when(statementRepository.findByHolderIdOrderByIssuedAtDesc(h.getId())).thenReturn(List.of(issuedToday));
 
         Optional<byte[]> second = newService().renderForDownload(h.getId());
         assertThat(second).isPresent();
-        // Still only ever saved once — the same-day repeat download is deduped, not re-logged.
+        // Still only ever saved once — the same-day repeat download is deduped, not re-logged, and prints that row.
         verify(statementRepository, times(1)).save(any(RegisterStatement.class));
+        assertThat(textOf(second.get())).contains(issuedToday.getId().toString());
+
+        // Changed register content the same day is a new disclosure: a new row with its own number.
+        h.setNominalAmount(new BigDecimal("250"));
+        Optional<byte[]> third = newService().renderForDownload(h.getId());
+        verify(statementRepository, times(2)).save(any(RegisterStatement.class));
+        assertThat(textOf(third.orElseThrow())).doesNotContain(issuedToday.getId().toString());
+    }
+
+    @Test
+    @DisplayName("an issued statement prints its number, content digest and signature; the register confirms exactly that pair")
+    void printedVerificationMatchesTheRegister() {
+        AssetHolder h = holder(EntryType.INDIVIDUAL, true);
+        when(holderRepository.findById(h.getId())).thenReturn(Optional.of(h));
+        wireSupportingData(h);
+        when(signingService.isConfigured()).thenReturn(true);
+        when(signingService.claim()).thenReturn("PAdES-B-T, ECDSA P-384");
+        when(signingService.signPdf(any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
+        when(emailPort.sendHtmlWithPdf(anyString(), anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+
+        RegisterStatement statement = newService().issueForHolder(h.getId(), StatementTrigger.ANNUAL).orElseThrow();
+
+        ArgumentCaptor<byte[]> pdf = ArgumentCaptor.forClass(byte[].class);
+        verify(emailPort).sendHtmlWithPdf(anyString(), anyString(), anyString(), any(), pdf.capture(), anyString());
+        String text = textOf(pdf.getValue());
+        assertThat(text).contains("Prüfnummer").contains(statement.getId().toString())
+                .contains(statement.getContentHash()).contains("PAdES-B-T, ECDSA P-384")
+                .contains("/api/v1/public/register-statements/");
+
+        when(statementRepository.findById(statement.getId())).thenReturn(Optional.of(statement));
+        String hex = statement.getContentHash().substring(2);
+        RegisterStatementService service = newService();
+        assertThat(service.verify(statement.getId(), statement.getContentHash())).contains(statement);
+        assertThat(service.verify(statement.getId(), hex.toUpperCase())).as("bare, any case").contains(statement);
+        assertThat(service.verify(statement.getId(), "sha256:" + hex)).contains(statement);
+        assertThat(service.verify(statement.getId(), "0x" + "0".repeat(64))).isEmpty();
+        assertThat(service.verify(statement.getId(), "not a digest")).isEmpty();
+        assertThat(service.verify(UUID.randomUUID(), statement.getContentHash())).isEmpty();
+        assertThat(service.verify(null, statement.getContentHash())).isEmpty();
     }
 
     @Test

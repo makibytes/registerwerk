@@ -634,4 +634,22 @@ class AuthApiIT {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
+
+    @Test
+    @DisplayName("statement verification is public: no token, the same no-match answer for anything unknown, 400 on a bad number")
+    void statementVerificationIsPublic() {
+        String digest = "0x" + "ab".repeat(32);
+        ResponseEntity<String> unknown = restTemplate.getForEntity(
+                "/api/v1/public/register-statements/" + UUID.randomUUID() + "/verification?digest=" + digest, String.class);
+        assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(unknown.getBody()).contains("\"match\":false");
+
+        ResponseEntity<String> garbage = restTemplate.getForEntity(
+                "/api/v1/public/register-statements/" + UUID.randomUUID() + "/verification?digest=not-a-digest", String.class);
+        assertThat(garbage.getBody()).contains("\"match\":false");
+
+        ResponseEntity<String> badNumber = restTemplate.getForEntity(
+                "/api/v1/public/register-statements/not-a-uuid/verification?digest=" + digest, String.class);
+        assertThat(badNumber.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }

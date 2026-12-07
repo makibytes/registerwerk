@@ -40,11 +40,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -165,14 +167,52 @@ public class RegisterStatementService {
         return List.copyOf(byIdentity.values());
     }
 
+    /**
+     * Renders (and signs) the statement a saved {@code statement} row records: the PDF prints the row's id and content
+     * digest, so anyone holding it can check it against the register ({@link #verify}).
+     */
     private byte[] renderStatement(Asset asset, AssetHolder holder, LegalEntity investor,
-                                   StatementTrigger trigger, LocalDate issuedDate, DocumentContext ctx) {
+                                   StatementTrigger trigger, LocalDate issuedDate, DocumentContext ctx,
+                                   RegisterStatement statement) {
+        boolean signed = signingService.isConfigured();
+        RegisterStatementPdfRenderer.Verification verification = new RegisterStatementPdfRenderer.Verification(
+                Objects.requireNonNull(statement.getId(), "a statement is saved before it is rendered"),
+                statement.getContentHash(), signed ? signingService.claim() : null);
         byte[] unsigned = RegisterStatementPdfRenderer.render(
                 asset, holder, investor, ctx.issuer(), ctx.blocks(), ctx.bondTerms(), ctx.termSheet(),
-                trigger, ctx.profile(), registryName, registryCountry, issuedDate);
-        return signingService.isConfigured()
+                trigger, ctx.profile(), registryName, registryCountry, issuedDate, verification);
+        return signed
                 ? signingService.signPdf(unsigned, "Registerauszug — " + holder.getHolderReference())
                 : unsigned;
+    }
+
+    /**
+     * The public check of a printed statement: the register issued a statement with this id and exactly this content
+     * digest. Both come from the document; the id is random, so the check cannot be used to guess register content.
+     */
+    @Transactional(readOnly = true)
+    public Optional<RegisterStatement> verify(UUID statementId, String contentDigest) {
+        String digest = normaliseDigest(contentDigest);
+        if (statementId == null || digest == null) {
+            return Optional.empty();
+        }
+        return statementRepository.findById(statementId)
+                .filter(s -> s.getContentHash() != null && MessageDigest.isEqual(
+                        s.getContentHash().getBytes(StandardCharsets.US_ASCII), digest.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    /** {@code 0x<hex>}, {@code sha256:<hex>} or bare hex (64 digits, any case) as stored: {@code 0x} + lower-case hex. */
+    static String normaliseDigest(String digest) {
+        if (digest == null) {
+            return null;
+        }
+        String hex = digest.trim().toLowerCase(java.util.Locale.ROOT);
+        if (hex.startsWith("0x")) {
+            hex = hex.substring(2);
+        } else if (hex.startsWith("sha256:")) {
+            hex = hex.substring("sha256:".length());
+        }
+        return hex.matches("[0-9a-f]{64}") ? "0x" + hex : null;
     }
 
     /**
@@ -181,8 +221,9 @@ public class RegisterStatementService {
      * nominee entries — never the same document). Unlike {@link #issueForHolder}, both
      * entry types are eligible: the document rendered simply differs by type. Each
      * download is logged as an ON_DEMAND issuance (so the register can later show what
-     * was disclosed and when), but same-day repeat downloads are deduped rather than
-     * spamming the register with identical rows.
+     * was disclosed and when), but a same-day repeat download of the same content reuses
+     * that day's row (and prints its id) rather than spamming the register with identical
+     * rows; changed content is a new row.
      */
     @Transactional
     public Optional<byte[]> renderForDownload(UUID holderId) {
@@ -202,13 +243,17 @@ public class RegisterStatementService {
         Instant issuedAt = Instant.now();
         LocalDate issuedDate = issuedAt.atZone(ZoneOffset.UTC).toLocalDate();
         DocumentContext ctx = buildContext(asset, holder);
-        byte[] pdf = renderStatement(asset, holder, investor, StatementTrigger.ON_DEMAND, issuedDate, ctx);
+        String contentHash = sha256Hex(
+                contentKey(asset, holder, investor, StatementTrigger.ON_DEMAND, registryName, issuedDate, ctx));
 
-        boolean alreadyIssuedToday = statementRepository.findByHolderIdOrderByIssuedAtDesc(holderId).stream()
+        RegisterStatement statement = statementRepository.findByHolderIdOrderByIssuedAtDesc(holderId).stream()
                 .filter(s -> s.getTrigger() == StatementTrigger.ON_DEMAND)
-                .anyMatch(s -> s.getIssuedAt().atZone(ZoneOffset.UTC).toLocalDate().equals(issuedDate));
-        if (!alreadyIssuedToday) {
-            RegisterStatement statement = new RegisterStatement();
+                .filter(s -> s.getIssuedAt().atZone(ZoneOffset.UTC).toLocalDate().equals(issuedDate))
+                .filter(s -> contentHash.equals(s.getContentHash()))
+                .findFirst().orElse(null);
+        boolean fresh = statement == null;
+        if (fresh) {
+            statement = new RegisterStatement();
             statement.setHolderId(holder.getId());
             statement.setAssetId(holder.getAssetId());
             statement.setInvestorId(holder.getInvestorId());
@@ -217,8 +262,7 @@ public class RegisterStatementService {
             statement.setWalletAddress(holder.getWalletAddress());
             statement.setHolderReference(holder.getHolderReference());
             statement.setIssuedAt(issuedAt);
-            statement.setContentHash(sha256Hex(
-                    contentKey(asset, holder, investor, StatementTrigger.ON_DEMAND, registryName, issuedDate, ctx)));
+            statement.setContentHash(contentHash);
             statement.setDeliveryStatus(DeliveryStatus.DELIVERED);
             statement.setDeliveryChannel("DOWNLOAD");
             statement.setDeliveredAt(issuedAt);
@@ -226,7 +270,9 @@ public class RegisterStatementService {
 
             holder.setLastStatementAt(issuedAt);
             holderRepository.save(holder);
-
+        }
+        byte[] pdf = renderStatement(asset, holder, investor, StatementTrigger.ON_DEMAND, issuedDate, ctx, statement);
+        if (fresh) {
             eventPublisher.publishEvent(new RegisterStatementIssuedEvent(
                     statement.getId(), holder.getId(), holder.getAssetId(), holder.getInvestorId(), StatementTrigger.ON_DEMAND));
         }
@@ -283,7 +329,6 @@ public class RegisterStatementService {
         Instant issuedAt = Instant.now();
         LocalDate issuedDate = issuedAt.atZone(ZoneOffset.UTC).toLocalDate();
         DocumentContext ctx = buildContext(asset, holder);
-        byte[] pdf = renderStatement(asset, holder, investor, trigger, issuedDate, ctx);
 
         RegisterStatement statement = new RegisterStatement();
         statement.setHolderId(holder.getId());
@@ -301,6 +346,8 @@ public class RegisterStatementService {
         statement.setContentHash(sha256Hex(contentKey(asset, holder, investor, trigger, registryName, issuedDate, ctx)));
         statement.setDeliveryStatus(DeliveryStatus.PENDING);
         statement = statementRepository.save(statement);
+        // Rendered after the row exists: the PDF prints its id and digest. A failure here rolls the row back.
+        byte[] pdf = renderStatement(asset, holder, investor, trigger, issuedDate, ctx, statement);
 
         // Update the holder's annual-statement clock regardless of delivery outcome:
         // the obligation is to issue, and the record now exists.
@@ -410,7 +457,7 @@ public class RegisterStatementService {
                         statement.getId());
                 continue;
             }
-            byte[] pdf = renderStatement(asset, holder, investor, statement.getTrigger(), issuedDate, ctx);
+            byte[] pdf = renderStatement(asset, holder, investor, statement.getTrigger(), issuedDate, ctx, statement);
             deliver(statement, asset, investor, pdf);
         }
     }

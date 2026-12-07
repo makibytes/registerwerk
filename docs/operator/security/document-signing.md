@@ -145,6 +145,34 @@ the TSA's algorithm or certificate nears its end, the holder of the PDF can add 
 tool can). Registerwerk does not keep the PDFs it issues, so it cannot renew them itself; it keeps the register, which
 is the record a statement is checked against.
 
+## Checking a statement against the register
+
+A register statement (Registerauszug, or the holding confirmation of a collective entry) also carries, in its
+footer, what is needed to check it **without its signature**:
+
+- the **verification number** (*Prüfnummer*): the id of the statement's row in the register, random;
+- the **content digest** (*Inhalts-Prüfsumme*): the SHA-256 digest the register recorded over the content the
+  statement discloses (asset, holder, nominal amount, wallet, restrictions, issue date and occasion).
+
+Anyone holding the statement can ask the register:
+
+```bash
+curl "https://<register-host>/api/v1/public/register-statements/<Prüfnummer>/verification?digest=<Prüfsumme>"
+# {"match":true,"issuedOn":"2026-12-08","trigger":"ANNUAL"}
+```
+
+`match` is `true` only if the register issued a statement with exactly this number and this digest. An unknown
+number, another digest or a malformed digest all get `{"match":false}`, so the endpoint says nothing about a statement
+to someone who does not already hold it, and since the number is random it cannot be used to guess register content.
+No sign-in is needed (`/api/v1/public/**`; behind Kong it is rate-limited).
+
+This check does not depend on any signature algorithm, so it still works if the signature's algorithm is broken (see
+the [broken signature algorithm playbook](algorithm-break-playbook.md)); it does depend on reaching the register over
+TLS. A same-day repeat download of unchanged content prints the same number; changed content gets a new one.
+
+Register extracts, tax certificates, position statements and corporate-action confirmations carry only the signature
+for now.
+
 ## Start-up and monitoring
 
 At start-up the backend signs a test message with the configured key and checks it against the certificate. It also

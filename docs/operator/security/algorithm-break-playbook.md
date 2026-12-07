@@ -39,7 +39,7 @@ Act when any of these is credible, and do not wait for all of them:
 | Operator EVM, Solana, Stellar and Starknet signing keys | secp256k1, Ed25519, STARK curve | **Do not hold.** The public key is on chain once the account has sent a transaction |
 | Gas-sponsorship vouchers | secp256k1 | **Do not hold.** Anyone who can forge the voucher key can spend sponsorship budget |
 | Claim signatures (ERC-3643 / ONCHAINID) | secp256k1 | **Do not hold.** Forged KYC or AML claims would pass the identity registry |
-| Register statements and extracts (PDF) | ECDSA P-384 (or P-256, RSA), optionally with an RFC 3161 timestamp | **Do not hold.** A timestamp shows the document existed before the break; verify a disputed statement against the register, not against its signature |
+| Register statements and extracts (PDF) | ECDSA P-384 (or P-256, RSA), optionally with an RFC 3161 timestamp | **Do not hold.** A timestamp shows the document existed before the break; check a disputed statement against the register (its printed verification number and content digest, [public check](document-signing.md#checking-a-statement-against-the-register)), not against its signature |
 | Customer sign-in with Entra | RS256 | Depends on Microsoft |
 | TLS certificates, container image signatures | RSA / ECDSA | Depends on the CAs, Sigstore and your edge |
 
