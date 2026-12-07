@@ -106,7 +106,7 @@ can be replaced without invalidating what it signed.
 
 | State | Signs | Verifies | Counts as evidence |
 |---|---|---|---|
-| `PENDING` | no | no | - |
+| `PENDING` | no (only its own proofs: the activation challenge and a certificate request) | no | - |
 | `ACTIVE` | yes (one per purpose and algorithm) | yes | yes |
 | `VERIFY_ONLY` | no | yes | yes |
 | `COMPROMISED` | no | yes | **no** |
@@ -122,6 +122,11 @@ can be replaced without invalidating what it signed.
   purpose and algorithm until another key is activated**. This fails closed on purpose. The request can name a
   `replacementKid` (a `PENDING` key of the same purpose and algorithm), which is activated in the same step. For the
   audit row key it is mandatory: the record of the compromise is itself an audit row and needs a key to be signed with.
+- **Certificate** (`POST /api/v1/admin/crypto/keys/{kid}/csr`, step-up; then `POST .../{kid}/certificate`, step-up
+  and a second approver): a key whose signatures name an X.509 certificate (the register PDFs) gets a certificate
+  signing request signed in its custody, and the chain the CA issues is attached after checks (it names this key, each
+  certificate is issued by the next, valid now). A renewed certificate replaces the old one; the certificate is not
+  part of the key's identity. See [signed register documents](../operator/security/document-signing.md).
 - Rows are never deleted and the identity of a key cannot change: a database trigger refuses it, and the application's
   database login has no `DELETE` on the table. Every step is an audit event naming the second approver.
 - `GET /api/v1/public/crypto/keys` lists the public keys with their state, so an auditor can check evidence without

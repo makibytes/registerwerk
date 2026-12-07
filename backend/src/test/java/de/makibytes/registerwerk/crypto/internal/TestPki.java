@@ -106,12 +106,17 @@ final class TestPki {
                 new KeyUsage(KeyUsage.digitalSignature), KeyPurposeId.id_kp_timeStamping);
     }
 
-    /** A CRL of the root; {@code revoked} are listed as key-compromised. */
+    /** A current CRL of the root; {@code revoked} are listed as key-compromised. */
     X509CRL crl(X509Certificate... revoked) throws Exception {
         Instant now = Instant.now();
-        X509v2CRLBuilder builder = new X509v2CRLBuilder(new X500Name(root.getSubjectX500Principal().getName()),
-                Date.from(now.minus(Duration.ofMinutes(5))));
-        builder.setNextUpdate(Date.from(now.plus(Duration.ofDays(7))));
+        return crl(now.minus(Duration.ofMinutes(5)), now.plus(Duration.ofDays(7)), revoked);
+    }
+
+    X509CRL crl(Instant thisUpdate, Instant nextUpdate, X509Certificate... revoked) throws Exception {
+        Instant now = Instant.now();
+        X509v2CRLBuilder builder = new X509v2CRLBuilder(X500Name.getInstance(root.getSubjectX500Principal().getEncoded()),
+                Date.from(thisUpdate));
+        builder.setNextUpdate(Date.from(nextUpdate));
         for (X509Certificate certificate : revoked) {
             builder.addCRLEntry(certificate.getSerialNumber(), Date.from(now.minus(Duration.ofMinutes(1))),
                     CRLReason.keyCompromise);

@@ -15,7 +15,8 @@ import java.util.UUID;
 
 /**
  * One key of the registry. Identity ({@code kid}, purpose, algorithm, public key, where the private key lives) is
- * fixed at registration, and a database trigger enforces it; only {@link #getState()} moves.
+ * fixed at registration, and a database trigger enforces it; only {@link #getState()} moves, and the certificate a CA
+ * issued for the key can be attached and renewed.
  */
 @Entity
 @Table(name = "crypto_key")
@@ -74,6 +75,13 @@ public class CryptoKey {
     @Column(name = "compromise_reason", length = 500)
     private String compromiseReason;
 
+    /** X.509 certificate chain for the public key, PEM, leaf first; for purposes whose signatures name a certificate. */
+    @Column(name = "certificate_chain", columnDefinition = "text")
+    private String certificateChain;
+
+    @Column(name = "certificate_set_at")
+    private Instant certificateSetAt;
+
     @Version
     private long version;
 
@@ -131,6 +139,19 @@ public class CryptoKey {
     public Instant getCompromisedAt() { return compromisedAt; }
 
     public String getCompromiseReason() { return compromiseReason; }
+
+    public String getCertificateChain() { return certificateChain; }
+
+    public Instant getCertificateSetAt() { return certificateSetAt; }
+
+    /** Stores the (checked) certificate chain of a PENDING or ACTIVE key; a renewed certificate replaces the old one. */
+    public void attachCertificate(String pemChain, Instant at) {
+        if (state != KeyState.PENDING && state != KeyState.ACTIVE) {
+            throw new IllegalStateException("Key " + kid + " is " + state + "; only a PENDING or ACTIVE key takes a certificate");
+        }
+        certificateChain = pemChain;
+        certificateSetAt = at;
+    }
 
     public void activate(Instant at) {
         if (state != KeyState.PENDING) {

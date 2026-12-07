@@ -9,12 +9,12 @@ import java.util.Base64;
 public record CryptoKeyResponse(String kid, String purpose, String algorithm, String provider, String keyRef,
                                 String publicKey, String fingerprint, String state, Instant createdAt,
                                 Instant activatedAt, Instant verifyOnlyAt, Instant compromisedAt,
-                                String compromiseReason) {
+                                String compromiseReason, String certificateChain, Instant certificateSetAt) {
 
     public static CryptoKeyResponse from(CryptoKey key) {
         return new CryptoKeyResponse(key.getKid(), key.getPurposeId(), key.getAlgorithmId(), key.getProvider(),
                 key.getKeyRef(), Base64.getEncoder().encodeToString(key.getPublicKey()), key.getFingerprint(),
                 key.getState().name(), key.getCreatedAt(), key.getActivatedAt(), key.getVerifyOnlyAt(),
-                key.getCompromisedAt(), key.getCompromiseReason());
+                key.getCompromisedAt(), key.getCompromiseReason(), key.getCertificateChain(), key.getCertificateSetAt());
     }
 }

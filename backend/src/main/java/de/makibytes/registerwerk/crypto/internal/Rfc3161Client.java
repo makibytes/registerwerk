@@ -70,6 +70,10 @@ final class Rfc3161Client {
         this.http = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
+    List<X509Certificate> trust() {
+        return trust;
+    }
+
     URI url() {
         return url;
     }

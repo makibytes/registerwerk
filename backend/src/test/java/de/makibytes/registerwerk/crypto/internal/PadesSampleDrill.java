@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.crypto.internal;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyRepository;
 import de.makibytes.registerwerk.crypto.api.KeyRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -28,7 +29,8 @@ import static org.mockito.Mockito.mock;
 
 /**
  * Writes signed sample PDFs for an independent validator (EU DSS, {@code scripts/pades-validation-drill.sh}): each
- * algorithm at PAdES-B-B and -B-T, and one document changed after signing. Only runs when
+ * algorithm at PAdES-B-B and -B-T, B-LT and B-LTA with the revocation lists in the file (the validator trusts only the
+ * root there and fetches nothing), and one document changed after signing. Only runs when
  * {@code registerwerk.pades.samples} names the output directory. (Ed25519 is not among them: DSS's default rules do
  * not authorise EdDSA for signature creation, which is why the signer refuses it.)
  */
@@ -78,8 +80,7 @@ class PadesSampleDrill {
                     if (timestamp) {
                         properties.setTsaUrl(tsa.url());
                     }
-                    PadesDocumentSigner signer = new PadesDocumentSigner(properties, mock(KeyRegistry.class),
-                            new ConfiguredCryptoPolicy(new CryptoProperties()), new MockEnvironment(), new SimpleMeterRegistry());
+                    PadesDocumentSigner signer = signer(properties);
                     String name = algorithm.id() + (timestamp ? "-t" : "-b") + ".pdf";
                     byte[] pdf = signer.signPdf(document(), "Registerauszug");
                     Files.write(out.resolve(name), pdf);
@@ -91,11 +92,39 @@ class PadesSampleDrill {
                 }
             }
         }
+        // B-LT and B-LTA: certificates that name their CRL; the validator trusts only the root and must find the rest
+        // (certificates and the CRL) in the file, since the test CA is gone by then.
+        TestPki longTermPki = new TestPki(null);
+        try (TestTsa tsa = new TestTsa(longTermPki, true)) {
+            for (AlgorithmId algorithm : List.of(AlgorithmId.ECDSA_P384, AlgorithmId.RSA_PKCS1_SHA256)) {
+                TestPki.Issued issued = longTermPki.signer(algorithm);
+                tsa.crl = longTermPki.crl().getEncoded();
+                Path keystore = longTermPki.pkcs12(issued, Files.createTempFile("docsig", ".p12"), "changeit");
+                for (String level : List.of("B-T", "B-LT", "B-LTA")) {
+                    DocumentSigningProperties properties = new DocumentSigningProperties();
+                    properties.setKeystorePath(keystore.toString());
+                    properties.setKeystorePassword("changeit");
+                    properties.setKeyAlias("docsig");
+                    properties.setTsaUrl(tsa.url());
+                    properties.setLevel(level);
+                    String name = algorithm.id() + "-" + level.substring(2).toLowerCase() + "-root-trust.pdf";
+                    Files.write(out.resolve(name), signer(properties).signPdf(document(), "Registerauszug"));
+                    TestPki.pem(out.resolve(name + ".trusted.pem"), longTermPki.root);
+                    // Control: without the revocation data in the file, the same CA cannot be validated offline.
+                    expected.put(name, level.equals("B-T") ? "INDETERMINATE" : "PAdES_BASELINE_" + level.substring(2));
+                }
+            }
+        }
         TestPki.pem(out.resolve("trusted.pem"), trusted.toArray(X509Certificate[]::new));
         StringBuilder properties = new StringBuilder();
         expected.forEach((file, level) -> properties.append(file).append('=').append(level).append('\n'));
         Files.writeString(out.resolve("expected.properties"), properties);
-        assertThat(expected).hasSize(7);
+        assertThat(expected).hasSize(13);
+    }
+
+    private static PadesDocumentSigner signer(DocumentSigningProperties properties) {
+        return new PadesDocumentSigner(properties, mock(KeyRegistry.class), mock(CryptoKeyRepository.class),
+                new ConfiguredCryptoPolicy(new CryptoProperties()), new MockEnvironment(), new SimpleMeterRegistry());
     }
 
     /** The same document with one letter of the signed text changed: same length, same structure, wrong digest. */

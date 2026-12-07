@@ -1,11 +1,17 @@
 package de.makibytes.registerwerk.crypto.internal;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CryptoKey;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyRepository;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import de.makibytes.registerwerk.crypto.api.KeyRegistry;
 import de.makibytes.registerwerk.crypto.api.SigningKey;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSDictionary;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.PDSignature;
@@ -58,6 +64,7 @@ class PadesDocumentSignerTest {
     Path dir;
 
     private final KeyRegistry registry = mock(KeyRegistry.class);
+    private final CryptoKeyRepository keys = mock(CryptoKeyRepository.class);
 
     static byte[] blankPdf() throws Exception {
         try (PDDocument document = new PDDocument()) {
@@ -69,7 +76,7 @@ class PadesDocumentSignerTest {
     }
 
     private PadesDocumentSigner signer(DocumentSigningProperties properties, CryptoProperties crypto, boolean production) {
-        return new PadesDocumentSigner(properties, registry, new ConfiguredCryptoPolicy(crypto),
+        return new PadesDocumentSigner(properties, registry, keys, new ConfiguredCryptoPolicy(crypto),
                 new MockEnvironment().withProperty("REGISTERWERK_PRODUCTION_MODE", String.valueOf(production)),
                 new SimpleMeterRegistry());
     }
@@ -90,9 +97,11 @@ class PadesDocumentSignerTest {
     record Extracted(PDSignature dictionary, CMSSignedData cms, SignerInformation signer, long length) {
     }
 
+    /** The document's (first) CAdES signature; a B-LTA file has a document timestamp after it. */
     static Extracted extract(byte[] pdf) throws Exception {
         try (PDDocument document = Loader.loadPDF(pdf)) {
-            PDSignature dictionary = document.getLastSignatureDictionary();
+            PDSignature dictionary = document.getSignatureDictionaries().stream()
+                    .filter(s -> "ETSI.CAdES.detached".equals(s.getSubFilter())).findFirst().orElseThrow();
             // The /Contents string is zero-padded to its reserved size; a validator reads the first ASN.1 object.
             ContentInfo contentInfo;
             try (ASN1InputStream in = new ASN1InputStream(dictionary.getContents(pdf))) {
@@ -182,18 +191,33 @@ class PadesDocumentSignerTest {
         }
     }
 
+    private CryptoKey registryRow(TestPki.Issued issued, X509Certificate... chain) {
+        CryptoKey row = new CryptoKey("doc-key", CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ECDSA_P384, "PKCS11",
+                "pkcs11:object=doc", issued.keys().getPublic().getEncoded(), "sha256:00", null);
+        if (chain.length > 0) {
+            row.attachCertificate(Certificates.pem(List.of(chain)), Instant.now());
+        }
+        return row;
+    }
+
     @Test
-    @DisplayName("key in the registry: the chain is configured, the active key signs; a key of another certificate never does")
+    @DisplayName("key in the registry: its attached certificate names the signer; a key of another certificate never signs")
     void registryKey() throws Exception {
         TestPki pki = new TestPki(null);
         TestPki.Issued issued = pki.signer(AlgorithmId.ECDSA_P384);
         DocumentSigningProperties properties = new DocumentSigningProperties();
-        properties.setCertificateChain(TestPki.pem(dir.resolve("chain.pem"), issued.certificate(), pki.root).toString());
         when(registry.activeSigningKey(eq(CryptoPurpose.DOCUMENT_SIGNATURE), eq(AlgorithmId.ECDSA_P384)))
                 .thenReturn(Optional.of(key(issued.keys().getPrivate())));
+        when(keys.findByKid("doc-key")).thenReturn(Optional.of(registryRow(issued)));
         PadesDocumentSigner signer = signer(properties);
 
+        assertThat(signer.usable()).singleElement().asString().contains("doc-key has no certificate");
+        assertThatThrownBy(() -> signer.check(true)).hasMessageContaining("has no certificate");
+
+        when(keys.findByKid("doc-key")).thenReturn(Optional.of(registryRow(issued, issued.certificate(), pki.root)));
         assertThat(signer.isConfigured()).isTrue();
+        assertThat(signer.current()).get().extracting(PadesDocumentSigner.Material::custody).asString()
+                .contains("key doc-key (PKCS11)");
         assertThatCode(() -> signer.check(true)).doesNotThrowAnyException();
         Extracted extracted = extract(signer.signPdf(blankPdf(), "Registerauszug"));
         assertThat(extracted.signer().verify(new JcaSimpleSignerInfoVerifierBuilder().build(issued.certificate()))).isTrue();
@@ -205,7 +229,17 @@ class PadesDocumentSignerTest {
 
         when(registry.activeSigningKey(any(), any())).thenReturn(Optional.empty());
         assertThat(signer.isConfigured()).isFalse();
-        assertThat(signer.usable()).singleElement().asString().contains("no ACTIVE document-signature ecdsa-p384 key");
+        assertThat(signer.usable()).singleElement().asString().contains("ACTIVE document-signature ecdsa-p384 key");
+
+        // The policy decides which registry key signs: with RSA produced, the P-384 key is not used.
+        CryptoProperties rsa = new CryptoProperties();
+        CryptoProperties.Purpose purpose = new CryptoProperties.Purpose();
+        purpose.setProduce("rsa-pkcs1-sha256");
+        rsa.getPurposes().put("document-signature", purpose);
+        when(registry.activeSigningKey(eq(CryptoPurpose.DOCUMENT_SIGNATURE), eq(AlgorithmId.ECDSA_P384)))
+                .thenReturn(Optional.of(key(issued.keys().getPrivate())));
+        assertThat(signer(properties, rsa, false).usable()).singleElement().asString()
+                .contains("ACTIVE document-signature rsa-pkcs1-sha256 key");
     }
 
     private static SigningKey key(PrivateKey key) {
@@ -274,10 +308,6 @@ class PadesDocumentSignerTest {
         none.setAllowUnsigned(true);
         assertThatCode(() -> signer(none, new CryptoProperties(), true).check(true)).doesNotThrowAnyException();
 
-        TestPki pki = new TestPki(null);
-        DocumentSigningProperties both = keystore(pki, pki.signer(AlgorithmId.ECDSA_P256));
-        both.setCertificateChain(TestPki.pem(dir.resolve("x.pem"), pki.root).toString());
-        assertThatThrownBy(() -> signer(both, new CryptoProperties(), true).check(true)).hasMessageContaining("not both");
         DocumentSigningProperties missing = new DocumentSigningProperties();
         missing.setKeystorePath(dir.resolve("missing.p12").toString());
         assertThatThrownBy(() -> signer(missing, new CryptoProperties(), true).check(true)).hasMessageContaining("cannot be read");
@@ -298,5 +328,136 @@ class PadesDocumentSignerTest {
         X509Certificate rsa1024 = pki.issue("CN=weak", TestPki.rsa(1024), Instant.now(),
                 Instant.now().plus(Duration.ofDays(1)), new KeyUsage(KeyUsage.digitalSignature), null).certificate();
         assertThatThrownBy(() -> PadesDocumentSigner.algorithmOf(rsa1024)).hasMessageContaining("1024-bit");
+    }
+
+    // ── B-LT and B-LTA ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** A PKI whose certificates name the CRL the test TSA's server publishes, and a signer issued under it. */
+    private record LongTerm(TestPki pki, TestTsa tsa, TestPki.Issued issued) implements AutoCloseable {
+        static LongTerm start() throws Exception {
+            TestPki pki = new TestPki(null);
+            TestTsa tsa = new TestTsa(pki, true);
+            TestPki.Issued issued = pki.signer(AlgorithmId.ECDSA_P384);
+            tsa.crl = pki.crl().getEncoded();
+            return new LongTerm(pki, tsa, issued);
+        }
+
+        @Override
+        public void close() {
+            tsa.close();
+        }
+    }
+
+    private DocumentSigningProperties longTerm(LongTerm setup, String level) throws Exception {
+        DocumentSigningProperties properties = keystore(setup.pki(), setup.issued());
+        properties.setTsaUrl(setup.tsa().url());
+        properties.setLevel(level);
+        return properties;
+    }
+
+    private static COSDictionary dss(PDDocument document) {
+        return document.getDocumentCatalog().getCOSObject().getCOSDictionary(COSName.getPDFName("DSS"));
+    }
+
+    private static byte[] bytes(COSArray array, int index) throws Exception {
+        try (var in = ((COSStream) array.getObject(index)).createInputStream()) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test
+    @DisplayName("B-LT: a document security store after the signature, with every certificate and the checked CRL")
+    void padesBaselineLt() throws Exception {
+        try (LongTerm setup = LongTerm.start()) {
+            PadesDocumentSigner signer = signer(longTerm(setup, "B-LT"));
+            byte[] pdf = signer.signPdf(blankPdf(), "Registerauszug");
+
+            assertThat(signer.claim()).isEqualTo("PAdES-B-LT, ECDSA P-384");
+            try (PDDocument document = Loader.loadPDF(pdf)) {
+                COSDictionary dss = dss(document);
+                assertThat(dss).as("/DSS in the catalog").isNotNull();
+                COSArray certs = dss.getCOSArray(COSName.getPDFName("Certs"));
+                COSArray crls = dss.getCOSArray(COSName.getPDFName("CRLs"));
+                assertThat(certs.size()).as("signer, root, TSA").isEqualTo(3);
+                assertThat(crls.size()).as("one CRL serves the signer and the TSA").isEqualTo(1);
+                assertThat(bytes(crls, 0)).isEqualTo(setup.tsa().crl);
+            }
+            Extracted extracted = extract(pdf);
+            assertThat(extracted.signer().verify(new JcaSimpleSignerInfoVerifierBuilder().build(setup.issued().certificate())))
+                    .isTrue();
+            int[] range = extracted.dictionary().getByteRange();
+            assertThat((long) range[2] + range[3]).as("the DSS is an incremental update after the signature")
+                    .isLessThan(pdf.length);
+            assertThat(extracted.signer().getUnsignedAttributes().get(PKCSObjectIdentifiers.id_aa_signatureTimeStampToken))
+                    .isNotNull();
+            assertThat(setup.tsa().crlRequests.get()).as("fetched once, then reused").isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("B-LTA: a document timestamp (ETSI.RFC3161) over the whole file, DSS included")
+    void padesBaselineLta() throws Exception {
+        try (LongTerm setup = LongTerm.start()) {
+            PadesDocumentSigner signer = signer(longTerm(setup, "b-lta"));
+            byte[] pdf = signer.signPdf(blankPdf(), "Registerauszug");
+
+            assertThat(signer.claim()).isEqualTo("PAdES-B-LTA, ECDSA P-384");
+            try (PDDocument document = Loader.loadPDF(pdf)) {
+                assertThat(document.getSignatureDictionaries()).hasSize(2);
+                assertThat(dss(document)).isNotNull();
+                PDSignature stamp = document.getLastSignatureDictionary();
+                assertThat(stamp.getCOSObject().getNameAsString(COSName.TYPE)).isEqualTo("DocTimeStamp");
+                assertThat(stamp.getSubFilter()).isEqualTo("ETSI.RFC3161");
+                int[] range = stamp.getByteRange();
+                assertThat((long) range[2] + range[3]).as("covers the whole file").isEqualTo(pdf.length);
+                TimeStampToken token = new TimeStampToken(PadesDocumentSigner.cmsOf(stamp.getContents(pdf)));
+                assertThat(token.getTimeStampInfo().getMessageImprintDigest())
+                        .isEqualTo(MessageDigest.getInstance("SHA-256").digest(stamp.getSignedContent(pdf)));
+                token.validate(new JcaSimpleSignerInfoVerifierBuilder().build(setup.tsa().tsa.certificate()));
+            }
+            assertThat(extract(pdf).signer().verify(new JcaSimpleSignerInfoVerifierBuilder()
+                    .build(setup.issued().certificate()))).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("B-LT refuses a revoked signer, an unreachable CRL and a certificate without one; start-up checks the CRLs")
+    void longTermRefusals() throws Exception {
+        try (LongTerm setup = LongTerm.start()) {
+            PadesDocumentSigner signer = signer(longTerm(setup, "B-LT"));
+
+            setup.tsa().crl = setup.pki().crl(setup.issued().certificate()).getEncoded();
+            assertThatThrownBy(() -> signer.signPdf(blankPdf(), "x")).hasMessageContaining("is revoked");
+
+            setup.tsa().crl = null;
+            PadesDocumentSigner fresh = signer(longTerm(setup, "B-LT"));
+            assertThatThrownBy(() -> fresh.signPdf(blankPdf(), "x")).hasMessageContaining("No usable revocation list")
+                    .hasMessageContaining("HTTP 404");
+            assertThatThrownBy(() -> fresh.check(true)).hasMessageContaining("No usable revocation list");
+        }
+        TestPki pki = new TestPki(null);
+        TestPki.Issued withoutCrl = pki.signer(AlgorithmId.ECDSA_P384);
+        try (TestTsa tsa = new TestTsa(pki, true)) {
+            tsa.crl = pki.crl().getEncoded();
+            DocumentSigningProperties properties = keystore(pki, withoutCrl);
+            properties.setTsaUrl(tsa.url());
+            properties.setLevel("B-LT");
+            assertThatThrownBy(() -> signer(properties).signPdf(blankPdf(), "x"))
+                    .hasMessageContaining("names no HTTP CRL distribution point");
+        }
+    }
+
+    @Test
+    @DisplayName("levels: blank follows the TSA, B-T and above need one, a typo stops start-up")
+    void levels() {
+        assertThat(PadesDocumentSigner.Level.of("", false)).isEqualTo(PadesDocumentSigner.Level.B_B);
+        assertThat(PadesDocumentSigner.Level.of(" ", true)).isEqualTo(PadesDocumentSigner.Level.B_T);
+        assertThat(PadesDocumentSigner.Level.of("PAdES-B-LT", true)).isEqualTo(PadesDocumentSigner.Level.B_LT);
+        assertThat(PadesDocumentSigner.Level.of("b-b", true)).isEqualTo(PadesDocumentSigner.Level.B_B);
+        assertThatThrownBy(() -> PadesDocumentSigner.Level.of("B-LTA", false)).hasMessageContaining("tsa-url");
+        assertThatThrownBy(() -> PadesDocumentSigner.Level.of("B-X", true)).hasMessageContaining("B-B, B-T, B-LT or B-LTA");
+        DocumentSigningProperties properties = new DocumentSigningProperties();
+        properties.setLevel("B-T");
+        assertThatThrownBy(() -> signer(properties)).hasMessageContaining("needs a timestamp authority");
     }
 }

@@ -9,9 +9,8 @@ import java.time.Duration;
  * Where the document-signing certificate and key come from ({@code registerwerk.docsig}), and the timestamp authority.
  *
  * <p>Two ways to provide the key: a PKCS#12 file holding key and certificate chain ({@code keystore-path}, the private
- * key in the backend's memory), or a certificate chain alone ({@code certificate-chain}, PEM, leaf first) whose key is
- * the active {@code document-signature} key of the crypto key registry, so it can live in a PKCS#11 token or a cloud
- * KMS. Setting both is refused.
+ * key in the backend's memory), or, without a keystore, the active {@code document-signature} key of the crypto key
+ * registry with the certificate attached to it, so the key can live in a PKCS#11 token or a cloud KMS.
  */
 @Component
 @ConfigurationProperties(prefix = "registerwerk.docsig")
@@ -21,8 +20,6 @@ public class DocumentSigningProperties {
     private String keystorePassword = "";
     private String keyAlias = "";
     private String keyPassword = "";
-    /** PEM certificate chain, leaf first, of a key held in the crypto key registry. */
-    private String certificateChain = "";
     /** Production may render unsigned documents only with this acknowledgement. */
     private boolean allowUnsigned;
     /** RFC 3161 timestamp authority; when set every signature carries a signature timestamp (PAdES-B-T). */
@@ -34,6 +31,13 @@ public class DocumentSigningProperties {
     private String tsaTrust = "";
     /** Bytes reserved in the PDF for the CMS signature (certificates and timestamp token included). */
     private int signatureSize = 32_768;
+    /**
+     * PAdES baseline level: B-B, B-T, B-LT or B-LTA. Blank: B-T with a TSA, B-B without one. B-T and above need a TSA;
+     * B-LT adds the certificates and revocation lists to the PDF, B-LTA then a document timestamp over everything.
+     */
+    private String level = "";
+    /** How long a fetched revocation list is reused at most (never past its next update). */
+    private Duration crlMaxAge = Duration.ofHours(1);
 
     public String getKeystorePath() { return keystorePath; }
     public void setKeystorePath(String keystorePath) { this.keystorePath = keystorePath; }
@@ -43,8 +47,6 @@ public class DocumentSigningProperties {
     public void setKeyAlias(String keyAlias) { this.keyAlias = keyAlias; }
     public String getKeyPassword() { return keyPassword; }
     public void setKeyPassword(String keyPassword) { this.keyPassword = keyPassword; }
-    public String getCertificateChain() { return certificateChain; }
-    public void setCertificateChain(String certificateChain) { this.certificateChain = certificateChain; }
     public boolean isAllowUnsigned() { return allowUnsigned; }
     public void setAllowUnsigned(boolean allowUnsigned) { this.allowUnsigned = allowUnsigned; }
     public String getTsaUrl() { return tsaUrl; }
@@ -57,4 +59,9 @@ public class DocumentSigningProperties {
     public void setTsaTrust(String tsaTrust) { this.tsaTrust = tsaTrust; }
     public int getSignatureSize() { return signatureSize; }
     public void setSignatureSize(int signatureSize) { this.signatureSize = signatureSize; }
+
+    public String getLevel() { return level; }
+    public void setLevel(String level) { this.level = level; }
+    public Duration getCrlMaxAge() { return crlMaxAge; }
+    public void setCrlMaxAge(Duration crlMaxAge) { this.crlMaxAge = crlMaxAge; }
 }

@@ -32,4 +32,19 @@ public interface CryptoKeyAdmin {
      */
     CryptoKey markCompromised(String kid, String reason, String replacementKid, UUID actorId, String actorRole,
                               UUID approverId);
+
+    /**
+     * A PKCS#10 certificate signing request (PEM) for the key's public key under {@code subject} (an X.500 name),
+     * signed by the key's private half, for the CA that is to certify it. The key must be PENDING or ACTIVE; a PENDING
+     * key signs nothing but its own proofs (this request and the activation challenge).
+     */
+    String certificateRequest(String kid, String subject, UUID actorId, String actorRole);
+
+    /**
+     * Attaches the certificate chain (PEM, leaf first) a CA issued for the key, after checking that the leaf names the
+     * key's public key, that each certificate is issued by the next and that the leaf is valid now (for
+     * {@link CryptoPurpose#DOCUMENT_SIGNATURE} also that it fits PDF signatures). A renewed certificate replaces the
+     * previous one.
+     */
+    CryptoKey attachCertificate(String kid, String pemChain, UUID actorId, String actorRole, UUID approverId);
 }

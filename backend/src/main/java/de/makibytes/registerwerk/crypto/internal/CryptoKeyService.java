@@ -12,6 +12,12 @@ import de.makibytes.registerwerk.crypto.api.SigningKey;
 import de.makibytes.registerwerk.crypto.events.CryptoKeyChangedEvent;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder;
+import org.bouncycastle.pkcs.PKCS10CertificationRequest;
+import org.bouncycastle.pkcs.PKCS10CertificationRequestBuilder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +25,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.GeneralSecurityException;
+import java.security.Provider;
 import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +44,7 @@ public class CryptoKeyService implements CryptoKeyAdmin {
 
     static final Pattern KID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Provider BC = new BouncyCastleProvider();
 
     private final CryptoKeyRepository repository;
     private final DatabaseKeyRegistry registry;
@@ -188,6 +197,102 @@ public class CryptoKeyService implements CryptoKeyAdmin {
         return key;
     }
 
+    @Override
+    @Transactional
+    public String certificateRequest(String kid, String subject, UUID actorId, String actorRole) {
+        CryptoKey key = require(kid);
+        if (key.getState() != KeyState.PENDING && key.getState() != KeyState.ACTIVE) {
+            throw new InvalidStateTransitionException("Key " + kid + " is " + key.getState()
+                    + "; only a PENDING or ACTIVE key can ask for a certificate");
+        }
+        X500Name name;
+        try {
+            name = new X500Name(subject == null ? "" : subject.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("subject must be an X.500 name, for example "
+                    + "'CN=Register Statements,O=Example Registrar AG,C=DE'", e);
+        }
+        if (name.getRDNs().length == 0) {
+            throw new IllegalArgumentException("subject must not be empty");
+        }
+        SigningKey signer = openForProof(key);
+        SubjectPublicKeyInfo publicKey = SubjectPublicKeyInfo.getInstance(key.getPublicKey());
+        PKCS10CertificationRequest request = new PKCS10CertificationRequestBuilder(name, publicKey)
+                .build(Certificates.contentSigner(key.algorithm(), signer));
+        try {
+            if (!request.isSignatureValid(new JcaContentVerifierProviderBuilder().setProvider(BC).build(publicKey))) {
+                throw new InvalidStateTransitionException("Key " + kid + " signed a certificate request that its "
+                        + "registered public key does not verify");
+            }
+        } catch (InvalidStateTransitionException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new InvalidStateTransitionException("The certificate request of key " + kid + " cannot be checked: "
+                    + e.getMessage());
+        }
+        publish(key, "CERTIFICATE_REQUESTED", actorId, actorRole, null, Map.of("subject", name.toString()));
+        try {
+            return Certificates.pem("CERTIFICATE REQUEST", request.getEncoded());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("The certificate request cannot be encoded", e);
+        }
+    }
+
+    @Override
+    @Transactional
+    public CryptoKey attachCertificate(String kid, String pemChain, UUID actorId, String actorRole, UUID approverId) {
+        CryptoKey key = require(kid);
+        if (key.getState() != KeyState.PENDING && key.getState() != KeyState.ACTIVE) {
+            throw new InvalidStateTransitionException("Key " + kid + " is " + key.getState()
+                    + "; only a PENDING or ACTIVE key takes a certificate");
+        }
+        List<X509Certificate> chain = Certificates.parse(pemChain);
+        X509Certificate leaf = chain.getFirst();
+        if (!CloudKmsKeySource.samePublicKey(leaf.getPublicKey().getEncoded(), key.getPublicKey())) {
+            throw new IllegalArgumentException("The first certificate (" + Certificates.subject(leaf) + ") is for another "
+                    + "key than " + kid);
+        }
+        Certificates.checkChain(chain);
+        try {
+            leaf.checkValidity();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalArgumentException("The certificate " + Certificates.subject(leaf) + " is not valid now ("
+                    + e.getMessage() + ")", e);
+        }
+        if (key.purpose() == CryptoPurpose.DOCUMENT_SIGNATURE) {
+            AlgorithmId implied;
+            try {
+                implied = PadesDocumentSigner.algorithmOf(leaf);
+            } catch (IllegalStateException e) {
+                throw new IllegalArgumentException(e.getMessage(), e);
+            }
+            if (implied != key.algorithm()) {
+                throw new IllegalArgumentException("The certificate's key makes " + implied.id() + " signatures; key "
+                        + kid + " is registered as " + key.algorithm().id());
+            }
+            String usage = PadesDocumentSigner.usageProblem(leaf);
+            if (usage != null) {
+                throw new IllegalArgumentException(usage);
+            }
+        }
+        key.attachCertificate(Certificates.pem(chain), Instant.now());
+        repository.saveAndFlush(key);
+        Map<String, Object> details = new LinkedHashMap<>();
+        try {
+            details.put("certificateFingerprint", digests.digest(CryptoPurpose.CONTENT_DIGEST, leaf.getEncoded()).format());
+        } catch (GeneralSecurityException e) {
+            throw new IllegalArgumentException("The certificate cannot be encoded", e);
+        }
+        details.put("subject", Certificates.subject(leaf));
+        details.put("issuer", leaf.getIssuerX500Principal().getName());
+        details.put("serial", Certificates.serial(leaf));
+        details.put("notBefore", leaf.getNotBefore().toInstant().toString());
+        details.put("notAfter", leaf.getNotAfter().toInstant().toString());
+        details.put("chainLength", chain.size());
+        publish(key, "CERTIFICATE_ATTACHED", actorId, actorRole, approverId, details);
+        return key;
+    }
+
     /**
      * Drops the registry's cached lookups now, so what runs later in this transaction (the audit trail signing the
      * lifecycle events) sees the new states, and again when the transaction ends. The second eviction matters: another
@@ -205,9 +310,8 @@ public class CryptoKeyService implements CryptoKeyAdmin {
         }
     }
 
-    private void proveControl(CryptoKey key) {
-        byte[] challenge = new byte[32];
-        RANDOM.nextBytes(challenge);
+    /** Opens the private half of a key that is not (yet) the active one, for proofs of control. */
+    private SigningKey openForProof(CryptoKey key) {
         SigningKey signer;
         try {
             signer = registry.open(key);
@@ -218,6 +322,13 @@ public class CryptoKeyService implements CryptoKeyAdmin {
             throw new InvalidStateTransitionException("Key " + key.getKid() + " opens as " + signer.algorithm()
                     + ", registered as " + key.algorithm());
         }
+        return signer;
+    }
+
+    private void proveControl(CryptoKey key) {
+        byte[] challenge = new byte[32];
+        RANDOM.nextBytes(challenge);
+        SigningKey signer = openForProof(key);
         try {
             byte[] signature = signer.sign(challenge);
             boolean matches = new SoftwareVerifyingKey(key.getKid(), key.algorithm(), KeyState.ACTIVE, key.getPublicKey())

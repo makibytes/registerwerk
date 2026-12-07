@@ -5,12 +5,18 @@ import de.makibytes.registerwerk.crypto.api.CompositeSignature;
 import de.makibytes.registerwerk.crypto.api.CryptoException;
 import de.makibytes.registerwerk.crypto.api.CryptoKey;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import de.makibytes.registerwerk.crypto.api.KeyState;
 import de.makibytes.registerwerk.crypto.api.SignatureService;
 import de.makibytes.registerwerk.crypto.api.SignatureService.Outcome;
 import de.makibytes.registerwerk.crypto.api.SigningKey;
 import de.makibytes.registerwerk.crypto.api.SigningKeySource;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.KeyUsage;
+import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder;
+import org.bouncycastle.pkcs.PKCS10CertificationRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -30,6 +36,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.security.KeyPair;
+import java.security.cert.X509Certificate;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -119,6 +131,7 @@ class CryptoKeyLifecycleIT {
     @Autowired CryptoKeyService keys;
     @Autowired SignatureService signatures;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DocumentSigner documents;
 
     private static final UUID ADMIN = UUID.randomUUID();
     private static final UUID APPROVER = UUID.randomUUID();
@@ -321,5 +334,58 @@ class CryptoKeyLifecycleIT {
         assertThatThrownBy(() -> keys.register(null, CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ED25519, "TEST",
                 "test/no-public-key", null, ADMIN, "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("publicKey is required");
+    }
+
+    @Test
+    @Order(11)
+    @DisplayName("a document key in custody: CSR signed by the key, certificate checked and attached, PDFs signed with it")
+    void documentKeyWithCertificate() throws Exception {
+        TestKeys.Pair pair = new TestKeys.Pair("doc-p384", AlgorithmId.ECDSA_P384);
+        keys.register("doc-p384", CryptoPurpose.DOCUMENT_SIGNATURE, AlgorithmId.ECDSA_P384, "TEST", "test/doc-p384",
+                pair.keys.getPublic().getEncoded(), ADMIN, "REGISTRY_ADMIN");
+        PRIVATE_KEYS.put("test/doc-p384", pair);
+        assertThat(documents.isConfigured()).isFalse();
+
+        String subject = "CN=Register Statements,O=Example Registrar AG,C=DE";
+        String pem = keys.certificateRequest("doc-p384", subject, ADMIN, "REGISTRY_ADMIN");
+        PKCS10CertificationRequest csr = new PKCS10CertificationRequest(Base64.getMimeDecoder().decode(
+                pem.replace("-----BEGIN CERTIFICATE REQUEST-----", "").replace("-----END CERTIFICATE REQUEST-----", "")));
+        assertThat(csr.getSubject()).isEqualTo(new X500Name(subject));
+        assertThat(csr.getSubjectPublicKeyInfo().getEncoded()).isEqualTo(pair.keys.getPublic().getEncoded());
+        assertThat(csr.isSignatureValid(new JcaContentVerifierProviderBuilder().build(csr.getSubjectPublicKeyInfo()))).isTrue();
+
+        // The CA certifies the public key of the request.
+        TestPki pki = new TestPki(null);
+        X509Certificate certificate = pki.issue(subject, new KeyPair(pair.keys.getPublic(), null),
+                Instant.now().minus(Duration.ofDays(1)), Instant.now().plus(Duration.ofDays(365)),
+                new KeyUsage(KeyUsage.digitalSignature | KeyUsage.nonRepudiation), null).certificate();
+        X509Certificate otherKey = pki.signer(AlgorithmId.ECDSA_P384).certificate();
+        X509Certificate otherRoot = new TestPki(null).root;   // same name, other key
+        assertThatThrownBy(() -> keys.attachCertificate("doc-p384", Certificates.pem(List.of(otherKey, pki.root)),
+                ADMIN, "REGISTRY_ADMIN", APPROVER)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("for another key");
+        assertThatThrownBy(() -> keys.attachCertificate("doc-p384", Certificates.pem(List.of(certificate, otherRoot)),
+                ADMIN, "REGISTRY_ADMIN", APPROVER)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is not signed by the key of");
+
+        CryptoKey attached = keys.attachCertificate("doc-p384", Certificates.pem(List.of(certificate, pki.root)),
+                ADMIN, "REGISTRY_ADMIN", APPROVER);
+        assertThat(attached.getCertificateChain()).contains("BEGIN CERTIFICATE");
+        assertThat(documents.isConfigured()).as("a PENDING key signs no document").isFalse();
+
+        keys.activate("doc-p384", ADMIN, "REGISTRY_ADMIN", APPROVER);
+        assertThat(documents.isConfigured()).isTrue();
+        assertThat(documents.claim()).isEqualTo("PAdES-B-B, ECDSA P-384");
+        assertThat(documents.signerDescription()).contains("Register Statements");
+        PadesDocumentSignerTest.Extracted extracted = PadesDocumentSignerTest.extract(
+                documents.signPdf(PadesDocumentSignerTest.blankPdf(), "Registerauszug"));
+        assertThat(extracted.signer().verify(new JcaSimpleSignerInfoVerifierBuilder().build(certificate))).isTrue();
+
+        String audit = jdbc.queryForObject("SELECT payload::text FROM audit_event "
+                + "WHERE event_type = 'CRYPTO_KEY_CERTIFICATE_ATTACHED'", String.class);
+        assertThat(audit).contains("doc-p384").contains("Register Statements").contains("certificateFingerprint")
+                .contains(APPROVER.toString()).doesNotContain("BEGIN CERTIFICATE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event "
+                + "WHERE event_type = 'CRYPTO_KEY_CERTIFICATE_REQUESTED'", Integer.class)).isEqualTo(1);
     }
 }

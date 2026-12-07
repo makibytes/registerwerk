@@ -31,6 +31,7 @@ final class TestTsa implements AutoCloseable {
 
     final TestPki.Issued tsa;
     final AtomicInteger requests = new AtomicInteger();
+    final AtomicInteger crlRequests = new AtomicInteger();
     volatile Mode mode = Mode.OK;
     volatile byte[] crl;
     private final HttpServer server;
@@ -83,6 +84,7 @@ final class TestTsa implements AutoCloseable {
             }
         });
         server.createContext("/crl", exchange -> {
+            crlRequests.incrementAndGet();
             try (exchange) {
                 byte[] body = crl;
                 if (body == null) {
