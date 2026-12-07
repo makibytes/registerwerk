@@ -16,9 +16,11 @@ describes the mechanism that lets the choice change.
     (rows, anchors and exports)** signs and verifies through them, **session, step-up and dual-control tokens** use a
     key ring, and **secrets at rest** (envelopes and wallet keystores) go through the module's cipher and are
     self-describing. No module creates a message digest itself any more: lookup keys and stored digests go through one
-    helper, and Travel Rule peer signatures name their scheme and rotate with an overlap. Webhook and token MACs and
-    documents still pick their own algorithms, and the stored digests are not tagged yet; moving them over is the
-    remaining work of the programme. A frozen architecture test
+    helper, and Travel Rule peer signatures name their scheme and rotate with an overlap. **Register PDFs** are signed
+    by the module's PAdES signer under the `document-signature` policy, with the key in a file, an HSM or a KMS
+    ([signed register documents](../operator/security/document-signing.md)). Webhook and token MACs still pick their
+    own algorithms, and the stored digests are not tagged yet; moving them over is the remaining work of the
+    programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
     appears. For a module that has not been moved, setting a policy value changes nothing.
 

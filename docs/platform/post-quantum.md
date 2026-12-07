@@ -78,7 +78,7 @@ These stay classical until the platform that defines them changes.
 | Confidential tokens | Zama's FHE is lattice-based; its key management signs with ECDSA | the Zama protocol |
 | Customer sign-in | RS256 tokens | Microsoft Entra ID or your identity provider |
 | Authenticator codes (TOTP) | HMAC-SHA1 (the hash is recorded per enrolment) with a random secret | authenticator apps (RFC 6238); a keyed hash, not broken by Shor's algorithm |
-| Register extracts and statements (PDF signatures) | SHA-256 with RSA | PDF readers and eIDAS do not yet accept ML-DSA in CMS signatures |
+| Register extracts and statements (PDF signatures) | ECDSA P-384 by default (P-256, RSA ≥ 3072 accepted), PAdES-B-B or with an RFC 3161 timestamp B-T; see [signed register documents](../operator/security/document-signing.md) | PDF readers and eIDAS do not yet accept ML-DSA in CMS signatures |
 | Chaincache API tokens | HS256 | the Chaincache service, which validates them |
 | TLS to third parties | classical key exchange unless they support ML-KEM | the third party and JDK 25 |
 

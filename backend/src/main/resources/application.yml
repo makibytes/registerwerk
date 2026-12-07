@@ -568,6 +568,20 @@ registerwerk:
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
       region: ${S3_REGION:eu-central-1}
+  docsig:
+    # PAdES signatures on register PDFs (crypto module, PadesDocumentSigner). Either a PKCS#12 file (key in the backend's
+    # memory) or a PEM certificate chain whose key is the ACTIVE document-signature key of the crypto key registry
+    # (PKCS#11 token or cloud KMS). Algorithm from the certificate: ECDSA P-384 (default policy), P-256 or RSA (>= 3072
+    # bits in production). A TSA URL adds an RFC 3161 signature timestamp (PAdES-B-T).
+    keystore-path: ${REGISTERWERK_DOCSIG_KEYSTORE_PATH:}
+    keystore-password: ${REGISTERWERK_DOCSIG_KEYSTORE_PASSWORD:}
+    key-alias: ${REGISTERWERK_DOCSIG_KEY_ALIAS:}
+    key-password: ${REGISTERWERK_DOCSIG_KEY_PASSWORD:}
+    certificate-chain: ${REGISTERWERK_DOCSIG_CERTIFICATE_CHAIN:}
+    allow-unsigned: ${REGISTERWERK_DOCSIG_ALLOW_UNSIGNED:false}
+    tsa-url: ${REGISTERWERK_DOCSIG_TSA_URL:}
+    tsa-digest: ${REGISTERWERK_DOCSIG_TSA_DIGEST:sha256}
+    tsa-trust: ${REGISTERWERK_DOCSIG_TSA_TRUST:}
   onboarding:
     token-ttl-hours: 48
     user-action-ttl-hours: 48

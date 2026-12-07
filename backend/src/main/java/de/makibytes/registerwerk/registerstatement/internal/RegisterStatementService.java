@@ -31,7 +31,7 @@ import de.makibytes.registerwerk.registerstatement.api.RegisterStatementReposito
 import de.makibytes.registerwerk.registerstatement.api.StatementTrigger;
 import de.makibytes.registerwerk.registerstatement.events.RegisterStatementDeliveryFailedEvent;
 import de.makibytes.registerwerk.registerstatement.events.RegisterStatementIssuedEvent;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -84,7 +84,7 @@ public class RegisterStatementService {
     private final AssetDocumentRepository documentRepository;
     private final JurisdictionRequirementConfig jurisdictionConfig;
     private final EmailPort emailService;
-    private final DocumentSigningService signingService;
+    private final DocumentSigner signingService;
     private final ApplicationEventPublisher eventPublisher;
     private final FinalityGate finalityGate;
     private final String registryName;
@@ -101,7 +101,7 @@ public class RegisterStatementService {
             AssetDocumentRepository documentRepository,
             JurisdictionRequirementConfig jurisdictionConfig,
             EmailPort emailService,
-            DocumentSigningService signingService,
+            DocumentSigner signingService,
             ApplicationEventPublisher eventPublisher,
             FinalityGate finalityGate,
             @Value("${registerwerk.registry.name:Registerwerk eWpG-Registry}") String registryName,

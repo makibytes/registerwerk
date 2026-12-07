@@ -54,7 +54,7 @@ A suite lists the algorithms that together protect one artefact; for signatures 
 | `audit-row` | signature | `ed25519` + `ml-dsa-65` | - | 1 | yes |
 | `audit-anchor` | signature | `ed25519` + `ml-dsa-65` | - | 1 | yes |
 | `audit-export` | signature | `ed25519` + `ml-dsa-65` | - | 1 | yes |
-| `document-signature` | signature | `rsa-pkcs1-sha256` | - | 0 | no |
+| `document-signature` | signature | `ecdsa-p384` | `ecdsa-p256`, `rsa-pkcs1-sha256` | 0 | no |
 | `claim-signature` | signature | `ecdsa-secp256k1` | - | 0 | no |
 | `session-token` | mac | `hmac-sha512` | - | - | no |
 | `step-up-token` | mac | `hmac-sha512` | - | - | no |

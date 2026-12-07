@@ -187,7 +187,7 @@ Everything below keeps its conservative interim until the responsible person dec
 
 | Id | Question | Interim in the code | Change at |
 |---|---|---|---|
-| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a signing keystore | `registerwerk.docsig.allow-unsigned` |
+| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a usable signing key ([signed register documents](../operator/security/document-signing.md)) | `registerwerk.docsig.allow-unsigned` |
 | T7-02 | Holder-to-holder entity name visibility | Off: issuers see their holders, holders see only their own counterparties | Code |
 | T7-03 (kept) | Unrotated bootstrap password: outage or login restriction | Boot refusal only while the seeded account is the sole administrator; otherwise a login restriction and alert | [Production mode](../operator/security/production-mode.md) |
 | T7-06 | DORA early-warning lead times and recipients | Gauge of seconds to the next deadline and a warning alert below one hour | `monitoring/alerts/registerwerk.yml` |

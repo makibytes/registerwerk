@@ -35,7 +35,8 @@ class CryptoPolicyTest {
                 .containsExactly(AlgorithmId.ED25519, AlgorithmId.ML_DSA_65);
         assertThat(policy.purpose(CryptoPurpose.SESSION_TOKEN).produce()).containsExactly(AlgorithmId.HMAC_SHA512);
         assertThat(policy.purpose(CryptoPurpose.AUDIT_HASH).produce()).containsExactly(AlgorithmId.SHA_384);
-        assertThat(policy.purpose(CryptoPurpose.DOCUMENT_SIGNATURE).produce()).containsExactly(AlgorithmId.RSA_PKCS1_SHA256);
+        assertThat(policy.purpose(CryptoPurpose.DOCUMENT_SIGNATURE).produce()).containsExactly(AlgorithmId.ECDSA_P384);
+        assertThat(policy.purpose(CryptoPurpose.DOCUMENT_SIGNATURE).accepts(List.of(AlgorithmId.RSA_PKCS1_SHA256))).isTrue();
         assertThat(policy.overriddenStates()).isEmpty();
         assertThat(CryptoPolicyValidator.validate(policy, true)).isEmpty();
     }

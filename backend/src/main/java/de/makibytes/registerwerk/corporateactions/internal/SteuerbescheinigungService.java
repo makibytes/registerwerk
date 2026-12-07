@@ -12,7 +12,7 @@ import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.finality.api.GatedOperation;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.Money;
 import de.makibytes.registerwerk.shared.RegisterClock;
@@ -67,7 +67,7 @@ public class SteuerbescheinigungService {
     private final CorporateActionRepository corporateActionRepository;
     private final AssetRepository assetRepository;
     private final LegalEntityRepository entityRepository;
-    private final DocumentSigningService signingService;
+    private final DocumentSigner signingService;
     private final FinalityGate finalityGate;
     private final RegisterClock registerClock;
     private final String operatorName;
@@ -77,7 +77,7 @@ public class SteuerbescheinigungService {
                                 CorporateActionRepository corporateActionRepository,
                                 AssetRepository assetRepository,
                                 LegalEntityRepository entityRepository,
-                                DocumentSigningService signingService,
+                                DocumentSigner signingService,
                                 FinalityGate finalityGate,
                                 RegisterClock registerClock,
                                 @Value("${registerwerk.operator.name:}") String operatorName,
@@ -293,7 +293,7 @@ public class SteuerbescheinigungService {
 
                 // Footer
                 String signatureClaim = signingService.isConfigured()
-                        ? "Dieses Dokument wird digital signiert (PAdES-B-B, CMS/PKCS#7)."
+                        ? "Dieses Dokument wird digital signiert (" + signingService.claim() + ")."
                         : "Dieses Dokument ist NICHT digital signiert (kein Signaturzertifikat konfiguriert).";
                 PdfHelper.writeText(content, margin, margin + 20, fontRegular, 7,
                     "Diese Ertragsübersicht wurde maschinell erstellt. Sie ist keine Steuerbescheinigung und " +

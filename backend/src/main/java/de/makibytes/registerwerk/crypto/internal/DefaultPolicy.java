@@ -21,7 +21,10 @@ final class DefaultPolicy {
             sig(AUDIT_ROW, List.of(ED25519, ML_DSA_65), 1),
             sig(AUDIT_ANCHOR, List.of(ED25519, ML_DSA_65), 1),
             sig(AUDIT_EXPORT, List.of(ED25519, ML_DSA_65), 1),
-            sig(DOCUMENT_SIGNATURE, List.of(RSA_PKCS1_SHA256), 0),
+            // PDF signatures: the algorithm follows the certificate's key. Not Ed25519 (EU validation rules do not
+            // authorise EdDSA for signature creation) and not ML-DSA (PDF readers do not accept it yet).
+            Map.entry(DOCUMENT_SIGNATURE, new PurposePolicy(DOCUMENT_SIGNATURE, List.of(ECDSA_P384),
+                    List.of(List.of(ECDSA_P384), List.of(ECDSA_P256), List.of(RSA_PKCS1_SHA256)), 0)),
             sig(CLAIM_SIGNATURE, List.of(ECDSA_SECP256K1), 0),
             single(SESSION_TOKEN, HMAC_SHA512),
             single(STEP_UP_TOKEN, HMAC_SHA512),

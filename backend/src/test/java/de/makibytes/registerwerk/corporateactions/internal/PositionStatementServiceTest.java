@@ -6,7 +6,7 @@ import de.makibytes.registerwerk.customer.api.LegalEntity;
 import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -34,7 +34,7 @@ class PositionStatementServiceTest {
     @Mock private AssetHolderRepository holderRepository;
     @Mock private AssetRepository assetRepository;
     @Mock private LegalEntityRepository entityRepository;
-    @Mock private DocumentSigningService signingService;
+    @Mock private DocumentSigner signingService;
     @org.mockito.Spy private de.makibytes.registerwerk.shared.RegisterClock registerClock =
             new de.makibytes.registerwerk.shared.RegisterClock(java.time.Clock.systemDefaultZone(), java.time.ZoneId.systemDefault());
 

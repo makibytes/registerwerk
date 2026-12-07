@@ -20,7 +20,7 @@ import de.makibytes.registerwerk.registerstatement.api.RegisterStatement;
 import de.makibytes.registerwerk.registerstatement.api.RegisterStatementRepository;
 import de.makibytes.registerwerk.registerstatement.api.StatementTrigger;
 import de.makibytes.registerwerk.registerstatement.events.RegisterStatementIssuedEvent;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,7 +64,7 @@ class RegisterStatementServiceTest {
     private final AssetDocumentRepository documentRepository = mock(AssetDocumentRepository.class);
     private final JurisdictionRequirementConfig jurisdictionConfig = mock(JurisdictionRequirementConfig.class);
     private final EmailPort emailPort = mock(EmailPort.class);
-    private final DocumentSigningService signingService = mock(DocumentSigningService.class);
+    private final DocumentSigner signingService = mock(DocumentSigner.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final de.makibytes.registerwerk.finality.api.FinalityGate finalityGate =
             mock(de.makibytes.registerwerk.finality.api.FinalityGate.class);

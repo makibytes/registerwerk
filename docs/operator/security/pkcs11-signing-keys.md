@@ -101,7 +101,7 @@ signs there, and verifies the signature locally against the public key; it also 
 function-list position the binding uses with the token's own header, signs from eight threads at once, and checks the
 refusals (wrong key type, wrong parameter set, missing key, other token). Nothing is installed on the machine that runs
 it, and the image is removed afterwards. CI runs it when the crypto module changes, and weekly
-(`.github/workflows/pkcs11-drill.yml`).
+(`.github/workflows/crypto-drills.yml`).
 
 The drill shows that the binding speaks PKCS#11 3.2 correctly; it is not a certification of any HSM. Run it, or the
 equivalent checks above, against the vendor's module before relying on a production token.
