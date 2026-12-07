@@ -381,6 +381,15 @@ registerwerk:
       provider-config: ${REGISTERWERK_HSM_PROVIDER_CONFIG:}
       pin: ${REGISTERWERK_HSM_PIN:}
       signature-algorithm: ${REGISTERWERK_HSM_SIGNATURE_ALGORITHM:}
+  crypto:
+    pkcs11:
+      # Signing keys of the crypto module (audit trail, exports, any signature purpose) inside a PKCS#11 3.2 token:
+      # ML-DSA-44/65/87, SLH-DSA-SHA2-128s/192s/256s, Ed25519, ECDSA P-256/P-384. Independent of the wallet's SunPKCS11
+      # signer above; both may load the same module. Vendor mechanism numbers: registerwerk.crypto.pkcs11.mechanisms.*.
+      enabled: ${REGISTERWERK_CRYPTO_PKCS11_ENABLED:false}
+      library: ${REGISTERWERK_CRYPTO_PKCS11_LIBRARY:}
+      token-label: ${REGISTERWERK_CRYPTO_PKCS11_TOKEN_LABEL:}
+      pin: ${REGISTERWERK_CRYPTO_PKCS11_PIN:}
   contracts:
     # EwpgRepoMarketFactory per chain: lending market registration requires factory.isMarket(market)
     repo-market-factory:

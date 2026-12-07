@@ -128,7 +128,10 @@ can be replaced without invalidating what it signed.
   Key lookups are cached for 30 seconds: on another node, a key marked compromised can keep signing for up to that long.
 
 The private half is opened by a *key source* that a module contributes for a kind of custody. The audit signing
-providers (environment seed, AWS KMS, GCP KMS) are key sources; a PKCS#11 token follows with the HSM backend.
+providers (environment seed, AWS KMS, GCP KMS) are key sources, and so is a **PKCS#11 3.2 token** (provider `PKCS11`):
+ML-DSA-44/65/87, SLH-DSA-SHA2-128s/192s/256s, Ed25519 and ECDSA P-256/P-384, for any signature purpose. A key can be
+generated inside the token (`POST /api/v1/admin/crypto/keys/generate`, step-up) and is then registered `PENDING`; see
+[Post-quantum keys in a PKCS#11 token](../operator/security/pkcs11-signing-keys.md).
 
 ## The audit trail on the module
 

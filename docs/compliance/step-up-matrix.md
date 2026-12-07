@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-178 annotated routes, 140 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+179 annotated routes, 141 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -32,6 +32,7 @@ Columns:
 | `PATCH /api/v1/admin/users/{userId}/roles` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.updateRoles` |
 | `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
 | `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
+| `POST /api/v1/admin/crypto/keys/generate` | `CRYPTO_KEY_GENERATE` | 10 | no | n/a | REGISTRY_ADMIN | `CryptoAdminController.generate` |
 | `POST /api/v1/admin/users` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.invite` |
 | `POST /api/v1/admin/users/{userId}/disable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.disableUser` |
 | `POST /api/v1/admin/users/{userId}/enable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.enableUser` |

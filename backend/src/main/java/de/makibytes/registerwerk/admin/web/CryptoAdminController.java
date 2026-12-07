@@ -4,6 +4,8 @@ import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
+import de.makibytes.registerwerk.crypto.api.CryptoKeyGeneration;
+import de.makibytes.registerwerk.admin.web.dto.GenerateCryptoKeyRequest;
 import de.makibytes.registerwerk.admin.web.dto.CompromiseCryptoKeyRequest;
 import de.makibytes.registerwerk.admin.web.dto.CryptoKeyResponse;
 import de.makibytes.registerwerk.admin.web.dto.CryptoPolicyResponse;
@@ -38,10 +40,36 @@ public class CryptoAdminController {
 
     private final CryptoKeyAdmin keys;
     private final CryptoPolicy policy;
+    private final CryptoKeyGeneration generation;
 
-    CryptoAdminController(CryptoKeyAdmin keys, CryptoPolicy policy) {
+    CryptoAdminController(CryptoKeyAdmin keys, CryptoPolicy policy, CryptoKeyGeneration generation) {
         this.keys = keys;
         this.policy = policy;
+        this.generation = generation;
+    }
+
+    /** A custody that can make keys (for example the PKCS#11 token): the algorithms it implements, as it reports them. */
+    @GetMapping("/custody/{provider}")
+    @PreAuthorize("hasAnyRole('REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT')")
+    public CryptoKeyGeneration.CustodyStatus custody(@PathVariable String provider) {
+        return generation.status(provider);
+    }
+
+    /**
+     * Makes a key pair inside a custody and registers it PENDING. The private half never leaves the custody; activating
+     * the key is the separate, dual-controlled step.
+     */
+    @PostMapping("/keys/generate")
+    @PreAuthorize("hasRole('REGISTRY_ADMIN')")
+    @RequiresStepUp(reason = "CRYPTO_KEY_GENERATE")
+    public ResponseEntity<CryptoKeyResponse> generate(@RequestBody @Valid GenerateCryptoKeyRequest request,
+                                                      Authentication auth) {
+        CryptoPurpose purpose = CryptoPurpose.byId(request.purpose()).orElseThrow(() ->
+                new IllegalArgumentException("Unknown purpose '" + request.purpose() + "'"));
+        AlgorithmId algorithm = AlgorithmId.parse(request.algorithm());
+        var saved = generation.generate(request.kid(), purpose, algorithm, request.provider(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.status(HttpStatus.CREATED).body(CryptoKeyResponse.from(saved));
     }
 
     @GetMapping("/policy")

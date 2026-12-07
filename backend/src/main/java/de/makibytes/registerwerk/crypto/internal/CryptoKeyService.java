@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 @Service
 public class CryptoKeyService implements CryptoKeyAdmin {
 
-    private static final Pattern KID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
+    static final Pattern KID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final CryptoKeyRepository repository;

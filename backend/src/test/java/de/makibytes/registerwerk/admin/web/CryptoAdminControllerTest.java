@@ -32,7 +32,8 @@ class CryptoAdminControllerTest {
     private final Authentication auth = new UsernamePasswordAuthenticationToken(adminId.toString(), "n/a", List.of());
 
     /** The controller's constructor is package-private; this test lives in its package. */
-    private final CryptoAdminController controller = new CryptoAdminController(service, mock(CryptoPolicy.class));
+    private final CryptoAdminController controller = new CryptoAdminController(service, mock(CryptoPolicy.class),
+            mock(de.makibytes.registerwerk.crypto.api.CryptoKeyGeneration.class));
 
     @Test
     @DisplayName("registering decodes the key, upper-cases the provider and records the acting admin")
