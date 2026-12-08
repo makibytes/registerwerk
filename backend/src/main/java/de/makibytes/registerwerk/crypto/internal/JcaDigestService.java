@@ -48,6 +48,14 @@ class JcaDigestService implements DigestService {
     }
 
     @Override
+    public byte[] hashWith(AlgorithmId algorithm, byte[] data) {
+        if (algorithm.kind() != AlgorithmId.Kind.DIGEST) {
+            throw new CryptoException(algorithm + " is not a digest algorithm");
+        }
+        return compute(algorithm, data);
+    }
+
+    @Override
     public Hasher hasher(CryptoPurpose purpose) {
         AlgorithmId algorithm = algorithm(purpose);
         metrics.used(purpose, algorithm, "digest");

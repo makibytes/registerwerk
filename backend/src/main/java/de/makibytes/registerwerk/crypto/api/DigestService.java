@@ -9,6 +9,14 @@ public interface DigestService {
     /** Raw digest bytes with the purpose's algorithm, for callers that embed the bytes themselves (hash chains). */
     byte[] hash(CryptoPurpose purpose, byte[] data);
 
+    /**
+     * Hashes with a named algorithm, whatever its state: for recomputing a digest made earlier. The caller decides,
+     * through {@link CryptoPolicy#state}, what a digest in a weakened algorithm is still worth.
+     *
+     * @throws CryptoException for an algorithm that is not a digest or has no implementation
+     */
+    byte[] hashWith(AlgorithmId algorithm, byte[] data);
+
     /** The algorithm new digests of this purpose use. */
     AlgorithmId algorithm(CryptoPurpose purpose);
 

@@ -962,6 +962,13 @@ registerwerk:
       aws-kms:
         ed25519-key-id: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID:}
         ml-dsa-key-id: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID:}
+    # Evidence renewal (RFC 4998 style): every anchor, the previous renewal and the chain tip hashed into a tree whose
+    # root is signed with the current audit-anchor algorithms and timestamped by the TSA of registerwerk.docsig.tsa-url
+    # (when set). Checked daily at 00:25; renews when the last renewal is older than the interval and as soon as the
+    # policy signs anchors or hashes with other algorithms. Needs a signing provider; renews only a chain that verifies.
+    evidence-renewal:
+      enabled: ${REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_ENABLED:true}
+      interval: ${REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_INTERVAL:P30D}
     # External anchor store (T6-17). NOOP (default) keeps the daily signed tip anchor only in
     # audit_chain_anchor. s3 = immutable object in an S3-compatible bucket created WITH Object Lock
     # (AWS S3, MinIO, ...): <prefix><yyyy-MM-dd>.json with COMPLIANCE|GOVERNANCE retention. Blank

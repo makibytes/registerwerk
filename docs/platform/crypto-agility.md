@@ -157,7 +157,8 @@ created by infrastructure code and registered by reference, the backend reading 
   The seed-derived development provider is the exception, because its keys change on every start.
 - **Downgrade.** A `canon_version` 4 row whose signature is not RWS2 is a break, so a stripped or re-labelled signature
   cannot pass as an older format.
-- **Evidence.** A leg made with a key marked compromised, or with a `BROKEN` algorithm, still verifies but does not count.
+- **Evidence.** A leg made with a key marked compromised, or with a `BROKEN` algorithm, still verifies but does not count
+  (also in the older formats: an Ed25519-only or RWH1 signature whose algorithms are all `BROKEN` does not count).
   A row needs at least one counting leg and, under the default policy, one counting quantum-resistant leg: a compromised
   Ed25519 key degrades the rows it signed, and compromising the ML-DSA key too makes the rows signed only by these two
   keys stop counting as evidence.
@@ -165,6 +166,10 @@ created by infrastructure code and registered by reference, the backend reading 
   keep verifying only while its public key is registered, so register retired keys as `VERIFY_ONLY` when upgrading a
   deployment that rotated provider keys. A key that was compromised makes every legacy row it signed without a key id
   fail, because those rows cannot be told apart from rows signed by a still-trusted key.
+- **Evidence renewal.** A periodic renewal signs a hash tree over every anchor, the previous renewal and the chain tip
+  with the algorithms the policy produces now, timestamped by the TSA, and runs at once when the anchor or hash policy
+  changes. Signatures that verify but no longer count stay evidence where a renewal made before covers them; see
+  [Evidence renewal](audit-log.md#evidence-renewal).
 - **Exports.** The signed export (`exportFormat=registerwerk-audit-export/4`) ends with one RWS2 signature under the
   `audit-export` purpose, made through the same policy and keys. `scripts/verify-audit-export.mjs` checks it outside
   Registerwerk against `GET /api/v1/public/crypto/keys` and applies the same evidence rules (`--broken` lets an auditor

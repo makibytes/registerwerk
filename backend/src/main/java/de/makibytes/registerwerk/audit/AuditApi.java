@@ -47,6 +47,15 @@ public interface AuditApi {
     /** Runs a full hash-chain verification scan now and returns the result. */
     ChainVerificationView verifyChainNow();
 
+    /** The evidence renewals of the audit trail with what each is worth now, newest first. */
+    java.util.List<de.makibytes.registerwerk.audit.api.EvidenceRenewalView> evidenceRenewals();
+
+    /**
+     * Verifies the chain and renews its evidence now (refused, IllegalStateException, for a chain that does not
+     * verify, an empty chain, or without an audit signing key provider).
+     */
+    de.makibytes.registerwerk.audit.api.EvidenceRenewalView renewEvidenceNow();
+
     /** Acknowledges a broken chain verification (caller enforces dual control). */
     void acknowledgeChainVerification(UUID verificationId, UUID actorId, String role, String note);
 }

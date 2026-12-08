@@ -1,10 +1,13 @@
 package de.makibytes.registerwerk.crypto.internal;
 
 import de.makibytes.registerwerk.crypto.api.CryptoException;
+import de.makibytes.registerwerk.crypto.api.TimestampService;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cms.CMSException;
+import org.bouncycastle.cms.CMSSignedData;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.tsp.TSPException;
@@ -100,7 +103,7 @@ final class Rfc3161Client {
             X509CertificateHolder tsa = signerCertificate(token);
             token.validate(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(tsa));
             if (!trust.isEmpty()) {
-                requirePath(tsa, token);
+                requirePath(tsa, token, trust);
             }
             return token.getEncoded();
         } catch (TSPException | IOException | GeneralSecurityException | org.bouncycastle.operator.OperatorCreationException e) {
@@ -148,8 +151,54 @@ final class Rfc3161Client {
         return matches.iterator().next();
     }
 
+    /**
+     * Checks a stored token against {@code data}: the imprint (SHA-256, -384 or -512, as the token names it), the TSA's
+     * signature by the certificate in the token (valid for timestamping at the token's time) and, with trust anchors, a
+     * path to one of them.
+     */
+    static TimestampService.Check check(byte[] data, byte[] encoded, List<X509Certificate> trust) {
+        TimeStampToken token;
+        try {
+            token = new TimeStampToken(new CMSSignedData(encoded));
+        } catch (CMSException | TSPException | IOException | RuntimeException e) {
+            return new TimestampService.Check(null, null, "not a timestamp token: " + e.getMessage());
+        }
+        java.time.Instant time = token.getTimeStampInfo().getGenTime().toInstant();
+        String authority;
+        X509CertificateHolder tsa;
+        try {
+            tsa = signerCertificate(token);
+            authority = tsa.getSubject().toString();
+        } catch (CryptoException e) {
+            return new TimestampService.Check(time, null, e.getMessage());
+        }
+        ASN1ObjectIdentifier oid = token.getTimeStampInfo().getMessageImprintAlgOID();
+        String digest = oid.equals(NISTObjectIdentifiers.id_sha256) ? "SHA-256"
+                : oid.equals(NISTObjectIdentifiers.id_sha384) ? "SHA-384"
+                : oid.equals(NISTObjectIdentifiers.id_sha512) ? "SHA-512" : null;
+        if (digest == null) {
+            return new TimestampService.Check(time, authority, "the token's imprint uses " + oid
+                    + ", not SHA-256, SHA-384 or SHA-512");
+        }
+        try {
+            if (!MessageDigest.isEqual(MessageDigest.getInstance(digest).digest(data),
+                    token.getTimeStampInfo().getMessageImprintDigest())) {
+                return new TimestampService.Check(time, authority, "the token is about other data (message imprint differs)");
+            }
+            token.validate(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(tsa));
+            if (!trust.isEmpty()) {
+                requirePath(tsa, token, trust);
+            }
+        } catch (TSPException | GeneralSecurityException | org.bouncycastle.operator.OperatorCreationException
+                 | CryptoException e) {
+            return new TimestampService.Check(time, authority, "the TSA signature does not hold: " + e.getMessage());
+        }
+        return new TimestampService.Check(time, authority, null);
+    }
+
     @SuppressWarnings("unchecked")
-    private void requirePath(X509CertificateHolder tsa, TimeStampToken token) throws GeneralSecurityException {
+    private static void requirePath(X509CertificateHolder tsa, TimeStampToken token, List<X509Certificate> trust)
+            throws GeneralSecurityException {
         JcaX509CertificateConverter converter = new JcaX509CertificateConverter();
         List<X509Certificate> pool = new ArrayList<>();
         for (X509CertificateHolder holder : (Collection<X509CertificateHolder>) token.getCertificates().getMatches(null)) {

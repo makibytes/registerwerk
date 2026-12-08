@@ -20,6 +20,8 @@ import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * The registry the signature service uses: public keys and states from {@code crypto_key}, private keys through the
@@ -28,6 +30,9 @@ import java.util.Optional;
  * <p>Lookups are cached for {@link #TTL}; changes made through {@link CryptoKeyService} evict immediately on this node,
  * so on another node a key marked compromised can sign for up to the TTL longer. Verification keys are held locally, so a
  * KMS or HSM outage never stops anyone from checking evidence.
+ *
+ * <p>A lookup that started before an eviction may have read the old state; its result is returned to its caller but
+ * not kept in the cache (generation check), so after a key change no later lookup on this node sees the old key.
  */
 @Component
 class DatabaseKeyRegistry implements KeyRegistry {
@@ -44,15 +49,36 @@ class DatabaseKeyRegistry implements KeyRegistry {
     private final Cache<String, Optional<SigningKey>> signing = Caffeine.newBuilder()
             .expireAfterWrite(TTL).maximumSize(200).build();
 
+    /** Advanced by every eviction; a load only stays cached when no eviction happened while it ran. */
+    private final AtomicLong generation = new AtomicLong();
+
     DatabaseKeyRegistry(CryptoKeyRepository repository, List<SigningKeySource> sources) {
         this.repository = repository;
         this.sources = sources;
     }
 
+    private <V> V cached(Cache<String, V> cache, String key, Supplier<V> loader) {
+        V hit = cache.getIfPresent(key);
+        if (hit != null) {
+            return hit;
+        }
+        long before = generation.get();
+        V loaded = loader.get();
+        if (generation.get() == before) {
+            cache.put(key, loaded);
+            // An eviction between the check and the put: evictAll() advances the generation before it clears, so
+            // either the clear removed this entry or this re-check sees the new generation.
+            if (generation.get() != before) {
+                cache.invalidate(key);
+            }
+        }
+        return loaded;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Optional<SigningKey> activeSigningKey(CryptoPurpose purpose, AlgorithmId algorithm) {
-        return signing.get(purpose.id() + "/" + algorithm.id(), ignored ->
+        return cached(signing, purpose.id() + "/" + algorithm.id(), () ->
                 repository.findByPurposeAndAlgorithmAndState(purpose.id(), algorithm.id(), KeyState.ACTIVE)
                         .map(this::open));
     }
@@ -60,7 +86,7 @@ class DatabaseKeyRegistry implements KeyRegistry {
     @Override
     @Transactional(readOnly = true)
     public Optional<VerifyingKey> verifyingKey(CryptoPurpose purpose, String kid) {
-        return verifying.get(purpose.id() + "/" + kid, ignored ->
+        return cached(verifying, purpose.id() + "/" + kid, () ->
                 repository.findByKid(kid)
                         .filter(key -> key.getPurposeId().equals(purpose.id()))
                         .flatMap(this::verifier));
@@ -69,7 +95,7 @@ class DatabaseKeyRegistry implements KeyRegistry {
     @Override
     @Transactional(readOnly = true)
     public List<VerifyingKey> verifyingKeys(CryptoPurpose purpose, AlgorithmId algorithm) {
-        return all.get(purpose.id() + "/" + algorithm.id(), ignored ->
+        return cached(all, purpose.id() + "/" + algorithm.id(), () ->
                 repository.findAllByPurposeAndAlgorithmOrderByCreatedAtDesc(purpose.id(), algorithm.id()).stream()
                         .filter(key -> key.getState().canVerify())
                         .flatMap(key -> verifier(key).stream())
@@ -114,6 +140,7 @@ class DatabaseKeyRegistry implements KeyRegistry {
     }
 
     void evictAll() {
+        generation.incrementAndGet();
         verifying.invalidateAll();
         signing.invalidateAll();
         all.invalidateAll();

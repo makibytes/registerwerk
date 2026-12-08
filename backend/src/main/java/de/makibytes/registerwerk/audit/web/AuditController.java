@@ -283,4 +283,23 @@ public class AuditController {
     public ResponseEntity<ChainVerificationView> verifyChain() {
         return ResponseEntity.ok(auditApi.verifyChainNow());
     }
+
+    /**
+     * The evidence renewals of the audit trail, newest first, with the signed statement, signature and timestamp of
+     * each, so an auditor can archive and check them outside Registerwerk.
+     */
+    @GetMapping("/evidence-renewals")
+    public ResponseEntity<java.util.List<de.makibytes.registerwerk.audit.api.EvidenceRenewalView>> evidenceRenewals() {
+        return ResponseEntity.ok(auditApi.evidenceRenewals());
+    }
+
+    /**
+     * Verifies the chain and renews its evidence now, for example right before an algorithm is declared broken
+     * (renewals also run on their own: monthly, and when the policy moves to other algorithms).
+     */
+    @PostMapping("/evidence-renewals")
+    @PreAuthorize("hasRole('REGISTRY_ADMIN')")
+    public ResponseEntity<de.makibytes.registerwerk.audit.api.EvidenceRenewalView> renewEvidence() {
+        return ResponseEntity.ok(auditApi.renewEvidenceNow());
+    }
 }

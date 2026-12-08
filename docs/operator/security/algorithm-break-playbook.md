@@ -33,7 +33,7 @@ Act when any of these is credible, and do not wait for all of them:
 
 | Control | Algorithm | After a break of ECC-256 / RSA-2048 |
 |---|---|---|
-| Audit trail (rows, anchors, exports) | Ed25519 **and** ML-DSA-65; both must verify | Holds while ML-DSA-65 holds. Ed25519 alone no longer vouches for anything |
+| Audit trail (rows, anchors, exports) | Ed25519 **and** ML-DSA-65; both must verify | Holds while ML-DSA-65 holds. Ed25519 alone no longer vouches for anything; what an [evidence renewal](../../platform/audit-log.md#evidence-renewal) made before covers stays evidence |
 | Registerwerk's own tokens, TOTP, webhook and Travel Rule MACs | HS512, HMAC | Hold. The secrets must never have been exposed |
 | Wallet keystores, TOTP secrets and webhook secrets at rest | AES-256-GCM under a KMS or HSM key | Hold |
 | Operator EVM, Solana, Stellar and Starknet signing keys | secp256k1, Ed25519, STARK curve | **Do not hold.** The public key is on chain once the account has sent a transaction |
@@ -62,6 +62,12 @@ Act when any of these is credible, and do not wait for all of them:
 
 ## Next days: take the keys out of the path
 
+- **Renew the audit evidence, then declare the algorithm broken.** `POST /api/v1/audit/evidence-renewals`
+  (`REGISTRY_ADMIN`) verifies the chain and signs a tree over every anchor and the chain tip with the current
+  algorithms, timestamped by the TSA. Then set `registerwerk.crypto.algorithm-states.<id>=broken`: signatures the
+  renewal covers keep counting, and the next renewal follows the new policy on its own. In the other order, rows that
+  rely on the broken algorithm alone (rows from before the hybrid signatures) stop counting, the chain no longer
+  verifies, and a chain that does not verify is not renewed. See [evidence renewal](../../platform/audit-log.md#evidence-renewal).
 - **Move operator keys.** Generate a new wallet (`POST /api/v1/admin/wallets/generate`) or attach an HSM or KMS
   key (`POST /api/v1/admin/wallets/attach-hsm`, `POST /api/v1/admin/wallets/attach-kms`), and make it the chain
   default (`PUT /api/v1/admin/wallet-defaults/{chainId}`). A new key of the **same** broken algorithm only helps
@@ -84,9 +90,9 @@ Act when any of these is credible, and do not wait for all of them:
   An account is signed in by this switch only when its provider is `LOCAL` and it has a password; the others need an
   operator to give them local credentials (company user management, password reset) while Entra is still
   trustworthy, so do this as preparation, not in the middle of an incident.
-- **Documents.** Keep issuing statements, but state that the PDF signature is not evidence by itself. The register
-  stores a content hash per statement, computed from the register content at issuance; the operator can check a
-  disputed statement against the current register.
+- **Documents.** Keep issuing statements, but state that the PDF signature is not evidence by itself. Every register
+  statement prints its verification number and content digest, and anyone holding it can
+  [check it against the register](document-signing.md#checking-a-statement-against-the-register).
 - **KMS and HSM keys.** Rotate key-encryption keys per [KEK rotation](kek-rotation.md) if key material may have
   been exposed; this does not depend on the broken algorithms.
 

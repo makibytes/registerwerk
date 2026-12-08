@@ -113,6 +113,37 @@ Even the database superuser cannot modify records without first disabling this t
 
 Every night `AuditAnchorService` signs the chain tip, `H(sequence_no ‖ entry_hash)` with the hash function of the anchored row, and stores it in the immutable table `audit_chain_anchor`. With `registerwerk.audit.anchor-sink=s3` the anchor is also written to an S3 bucket with Object Lock, so an attacker with database access cannot rewrite the anchor history. The verifier checks every anchor against the chain, so removing rows after an anchor was taken is detected.
 
+
+## Evidence renewal
+
+Signatures do not stay trustworthy forever: an algorithm can be broken, a key can leak. An evidence renewal (in the
+manner of an RFC 4998 evidence record) keeps the older evidence standing:
+
+- `AuditEvidenceRenewalService` hashes **every anchor, the previous renewal and the chain tip** into a Merkle tree
+  (RFC 6962 layout, hash from the `audit-hash` policy), signs its root under the `audit-anchor` policy (RWS2, the
+  algorithms the policy produces *now*) and, with a timestamp authority (`registerwerk.docsig.tsa-url`), has the
+  statement and signature timestamped (RFC 3161). The record goes to the immutable table `audit_evidence_renewal`.
+- It runs from the daily check at 00:25 when the last renewal is older than
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), and **at once** when the policy signs anchors with another
+  suite or hashes with another algorithm than the last renewal did. `POST /api/v1/audit/evidence-renewals`
+  (`REGISTRY_ADMIN`) renews on demand; `GET /api/v1/audit/evidence-renewals` lists the renewals with their signed
+  statement, signature and timestamp, so an auditor can archive them and check the token with
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- A renewal is made only for a chain that verifies, so it never vouches for something that did not hold, and it needs a
+  signing provider.
+- **Verification.** Every renewal's tree is recomputed from the anchors, the chain row at its tip and the renewal
+  before it; a rewritten anchor or renewal, or a timestamp about other data, is a break. The newest renewal whose own
+  signature still counts *carries* the chain up to its tip: a row or anchor signature there that verifies but no longer
+  counts (its algorithm declared `BROKEN`, its key marked compromised after the renewal) is still evidence. Everything
+  after that tip has to count by itself.
+- **Order matters.** Renew *before* declaring an algorithm broken
+  ([playbook](../operator/security/algorithm-break-playbook.md)); a renewal made after a key leaked binds whatever the
+  holder of the key may already have written.
+- **Limits.** A renewal re-signs and re-timestamps; it does not re-hash the rows. The chain's own hash (SHA-384, SHA-256
+  for rows before the hybrid version) stays the binding of every row to the tip, so a weakened chain hash would need a
+  renewal over the rows themselves. Renewals are not published to the S3 anchor bucket; the timestamp is their proof
+  from outside, and the listing is what to archive.
+
 ---
 
 ## Event types
