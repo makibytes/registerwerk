@@ -4,6 +4,7 @@ pragma solidity ^0.8.27;
 import "forge-std/Test.sol";
 import "@onchain-id/solidity/contracts/ClaimIssuer.sol";
 import "../../script/DeployClaimIssuer.s.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 
 /// @notice The per-chain ClaimIssuer deployed by `DeployClaimIssuer`: by default the MANAGEMENT key is
 ///         the registry signer that broadcasts the deployment (the backend signs claims AND revokes
@@ -38,6 +39,10 @@ contract DeployClaimIssuerTest is Test {
         ClaimIssuer issuer = script.run();
         assertTrue(issuer.keyHasPurpose(registryKeyHash, 1), "registry signer must be the manager by default");
         assertTrue(issuer.keyHasPurpose(registryKeyHash, 3), "and may sign claims");
+        // Deployed without a proxy, so not even the manager can swap the code.
+        vm.prank(registrySigner);
+        vm.expectRevert(UUPSUpgradeable.UUPSUnauthorizedCallContext.selector);
+        issuer.upgradeToAndCall(address(0xBEEF), "");
 
         // 2. The revoke path: a claim signed by the registry signer is valid, and the registry signer
         //    (as manager) can revoke it by signature — which makes it invalid.
