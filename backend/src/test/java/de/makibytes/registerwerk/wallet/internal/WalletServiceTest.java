@@ -53,6 +53,7 @@ class WalletServiceTest {
     @Mock private de.makibytes.registerwerk.wallet.api.StarknetAccountKeys starknetKeys;
     @Mock private de.makibytes.registerwerk.wallet.api.CantonParties cantonParties;
     @Mock private de.makibytes.registerwerk.chain.api.ChainConfigRepository chainConfigRepository;
+    @Mock private WalletKeyService walletKeys;
 
     private WalletService service;
 
@@ -62,7 +63,7 @@ class WalletServiceTest {
     void setUp() {
         service = new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository);
+                cantonParties, chainConfigRepository, walletKeys);
         lenient().when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(inv -> {
             OperatorWallet w = inv.getArgument(0);
             if (w.getId() == null) {
@@ -98,6 +99,26 @@ class WalletServiceTest {
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().actorId()).isEqualTo(actorId);
         assertThat(captor.getValue().actorRole()).isEqualTo("REGISTRY_ADMIN");
+    }
+
+    @Test
+    @DisplayName("generate(EVM) records the wallet's primary key with the 64-byte public key; Solana and Stellar record 32")
+    void generate_recordsThePrimaryKeyWithItsPublicKey() {
+        when(walletRepository.findByName(any())).thenReturn(Optional.empty());
+        when(walletStorage.storeEvm(any(), any())).thenReturn("evm.json");
+        when(walletStorage.storeRawKey(any(), any())).thenReturn("raw.bin");
+
+        OperatorWallet evm = service.generate("evm", WalletType.EVM, actorId, "REGISTRY_ADMIN");
+        OperatorWallet solana = service.generate("sol", WalletType.SOLANA, actorId, "REGISTRY_ADMIN");
+        OperatorWallet stellar = service.generate("xlm", WalletType.STELLAR, actorId, "REGISTRY_ADMIN");
+
+        ArgumentCaptor<byte[]> publicKey = ArgumentCaptor.forClass(byte[].class);
+        verify(walletKeys).recordPrimary(org.mockito.ArgumentMatchers.eq(evm), publicKey.capture());
+        assertThat(publicKey.getValue()).hasSize(64);
+        verify(walletKeys).recordPrimary(org.mockito.ArgumentMatchers.eq(solana), publicKey.capture());
+        assertThat(publicKey.getValue()).hasSize(32);
+        verify(walletKeys).recordPrimary(org.mockito.ArgumentMatchers.eq(stellar), publicKey.capture());
+        assertThat(publicKey.getValue()).hasSize(32);
     }
 
     @Test
@@ -407,7 +428,7 @@ class WalletServiceTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         return new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository);
+                cantonParties, chainConfigRepository, walletKeys);
     }
 
     @Test

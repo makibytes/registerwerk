@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.lending.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.lending.api.LendingMarket;
 import de.makibytes.registerwerk.lending.api.LendingMarketRepository;
@@ -53,7 +54,7 @@ class LendingAutoPauseTest {
         when(gate.isReleased()).thenReturn(true);
         when(marketService.requireMarket(market.getId())).thenReturn(market);
         when(marketService.resolveChainIdentifier(market.getChainConfigId())).thenReturn("ETHEREUM_SEPOLIA");
-        when(durable.submit(any(), anyString(), any(), any())).thenReturn("0xtx");
+        when(durable.submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(), any())).thenReturn("0xtx");
     }
 
     @Test
@@ -64,7 +65,7 @@ class LendingAutoPauseTest {
         assertThat(service.pauseBorrowingBySystem(market.getId(), "COLLATERAL_ASSET_SUSPENDED")).contains("0xtx");
         assertThat(service.pauseBorrowingBySystem(market.getId(), "COLLATERAL_ASSET_SUSPENDED")).isEmpty();
 
-        verify(durable, times(1)).submit(eq(market.getChainConfigId()), eq(market.getMarketAddress()), any(), any());
+        verify(durable, times(1)).submit(eq(market.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq(market.getMarketAddress()), any(), any());
         ArgumentCaptor<LendingOperatorActionEvent> event = ArgumentCaptor.forClass(LendingOperatorActionEvent.class);
         verify(events).publishEvent(event.capture());
         assertThat(event.getValue().eventType()).isEqualTo("LENDING_BORROW_PAUSE_SUBMITTED");
@@ -88,7 +89,7 @@ class LendingAutoPauseTest {
         when(gate.isReleased()).thenReturn(false);
         assertThat(service.pauseBorrowingBySystem(market.getId(), "COLLATERAL_ASSET_SUSPENDED")).isEmpty();
 
-        verify(durable, never()).submit(any(), anyString(), any(), any());
+        verify(durable, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(), any());
     }
 
     @Test
@@ -96,6 +97,6 @@ class LendingAutoPauseTest {
     void retiredMarketIsSkipped() {
         market.setStatus(LendingMarketStatus.RETIRED);
         assertThat(service.pauseBorrowingBySystem(market.getId(), "COLLATERAL_ASSET_SUSPENDED")).isEmpty();
-        verify(durable, never()).submit(any(), anyString(), any(), any());
+        verify(durable, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(), any());
     }
 }

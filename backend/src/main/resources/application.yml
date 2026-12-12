@@ -358,6 +358,10 @@ registerwerk:
     storage-backend: ${REGISTERWERK_WALLET_STORAGE_BACKEND:FILESYSTEM}
     # P4C-5: soft-deleted wallets keep their encrypted key material this long before WalletPurgeJob destroys it.
     retention-days: ${REGISTERWERK_WALLET_RETENTION_DAYS:90}
+    # Whether the deployer, token owner and token agent of a chain may be different wallets. The deployed
+    # contracts bind the three to one registry address, so keep false unless the chain's contracts were
+    # deployed with the roles apart (docs/operator/security/wallet-keys-and-roles.md).
+    registry-roles-may-differ: ${REGISTERWERK_WALLET_REGISTRY_ROLES_MAY_DIFFER:false}
     kek-provider: ${REGISTERWERK_WALLET_KEK_PROVIDER:}
     # T7-05: where EVM signing keys live. Blank/software = today's behaviour (software keystores and the
     # PKCS#11 HSM below); kms = non-exportable keys in a cloud KMS (stateless, any replica count), which

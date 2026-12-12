@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.ContractAddressConfig;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -51,7 +53,7 @@ class ConfidentialErc3643ServiceTest {
         lenient().when(contractAddressConfig.requireConfidentialFactory(any())).thenReturn("0x" + "aa".repeat(20));
         lenient().when(contractAddressConfig.requireConfidentialIdentityRegistry(any())).thenReturn("0x" + "cc".repeat(20));
         lenient().when(blockchainClientRegistry.getEvmClient(any())).thenReturn(web3j);
-        lenient().when(evmContractService.signer(any(ChainDescriptor.class))).thenReturn(evmSigner);
+        lenient().when(evmContractService.signer(any(ChainDescriptor.class), eq(WalletRole.DEPLOYER))).thenReturn(evmSigner);
         when(contractAddressConfig.confidentialInitialViewers(any())).thenReturn(List.of());
 
         ConfidentialErc3643Service service = new ConfidentialErc3643Service(

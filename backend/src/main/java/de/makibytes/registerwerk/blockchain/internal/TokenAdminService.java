@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
@@ -393,7 +394,7 @@ public class TokenAdminService implements TokenAdminPort {
         }
         requireNotBlocked(from);
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -442,7 +443,7 @@ public class TokenAdminService implements TokenAdminPort {
         requireNotBlocked(toAddress);
         destinationGate.require(dep.getAssetId(), toAddress, "confidentialMint");
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -576,7 +577,7 @@ public class TokenAdminService implements TokenAdminPort {
         destinationGate.require(dep.getAssetId(), to, "confidentialForcedTransfer");
         travelRuleGate.enforceOutbound(travelRuleContext(dep, asset, from, to, amount));
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -825,7 +826,7 @@ public class TokenAdminService implements TokenAdminPort {
     private UUID submitAdmin(AssetDeployment dep, AssetLookupPort.AssetInfo asset, Function fn, String methodName,
                               Map<String, Object> params, UUID actorId, String actorRole) {
         String txHash = durableTransactions.submit(
-                requireChainConfigId(dep), dep.getContractAddress(), fn, params);
+                requireChainConfigId(dep), WalletRole.TOKEN_AGENT, dep.getContractAddress(), fn, params);
         return recordAdmin(dep, asset.id(), txHash, methodName, params, actorId, actorRole);
     }
 

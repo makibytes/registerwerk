@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmSubmissionPort;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.shared.AfterCommit;
@@ -21,10 +22,10 @@ class DurableEvmTransactionGatewayImpl implements DurableEvmTransactionGateway {
 
     @Override
     @Transactional
-    public String submit(UUID chainConfigId, String contractAddress,
+    public String submit(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params) {
         DurableEvmSubmissionPort.PreparedSubmission prepared =
-                submissions.prepare(chainConfigId, contractAddress, function, params);
+                submissions.prepare(chainConfigId, role, contractAddress, function, params);
         AfterCommit.run(() -> {
             try {
                 submissions.dispatch(prepared.id());

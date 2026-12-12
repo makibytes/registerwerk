@@ -109,7 +109,7 @@ class SolanaTokenAdminServiceTest {
                 .isInstanceOf(ChainQuarantinedException.class);
 
         verify(clients, never()).getSolanaClientByIdentifier(any());
-        verify(wallets, never()).solanaAccountForChain(any());
+        verify(wallets, never()).solanaAccountForChain(any(), any());
         verify(chains, never()).findById(any());
     }
 
@@ -269,7 +269,7 @@ class SolanaTokenAdminServiceTest {
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         RpcClient client = mock(RpcClient.class, RETURNS_DEEP_STUBS);
         when(clients.getSolanaClientByIdentifier("SOLANA_DEVNET")).thenReturn(client);
-        when(wallets.solanaAccountForChain(any())).thenReturn(new Account());
+        when(wallets.solanaAccountForChain(any(), any())).thenReturn(new Account());
         when(client.getApi().getAccountInfo(any(PublicKey.class), anyMap()))
                 .thenAnswer(call -> accounts.get(call.<PublicKey>getArgument(0).toBase58()));
         return client;

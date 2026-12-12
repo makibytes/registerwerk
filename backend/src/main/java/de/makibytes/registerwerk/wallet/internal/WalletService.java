@@ -59,6 +59,7 @@ public class WalletService implements WalletManagement {
     private final StarknetAccountKeys      starknetKeys;
     private final CantonParties            cantonParties;
     private final ChainConfigRepository    chainConfigRepository;
+    private final WalletKeyService         walletKeys;
 
     public WalletService(
             OperatorWalletRepository walletRepository,
@@ -71,7 +72,9 @@ public class WalletService implements WalletManagement {
             WalletUsagePort usagePort,
             StarknetAccountKeys starknetKeys,
             CantonParties cantonParties,
-            ChainConfigRepository chainConfigRepository) {
+            ChainConfigRepository chainConfigRepository,
+            WalletKeyService walletKeys) {
+        this.walletKeys         = walletKeys;
         this.cantonParties      = cantonParties;
         this.chainConfigRepository = chainConfigRepository;
         this.starknetKeys       = starknetKeys;
@@ -110,10 +113,12 @@ public class WalletService implements WalletManagement {
         UUID id = UUID.randomUUID();
         String address;
         String relativePath;
+        byte[] publicKey = null;
 
         if (type == WalletType.EVM) {
             ECKeyPair pair = generateEcKeyPair();
             address = Keys.toChecksumAddress(Keys.getAddress(pair));
+            publicKey = evmPublicKey(pair);
             relativePath = walletStorage.storeEvm(id, pair);
         } else if (type == WalletType.STARKNET) {
             StarknetAccountKeys.Key key = starknetKeys.generate();
@@ -122,16 +127,19 @@ public class WalletService implements WalletManagement {
         } else if (type == WalletType.STELLAR) {
             byte[] seed = new byte[32];
             new java.security.SecureRandom().nextBytes(seed);
-            address = KeyPair.fromSecretSeed(seed).getAccountId();
+            KeyPair pair = KeyPair.fromSecretSeed(seed);
+            address = pair.getAccountId();
+            publicKey = pair.getPublicKey();
             relativePath = walletStorage.storeRawKey(id, seed);
         } else {
             requireSolana(type);
             Account account = new Account();
             address = account.getPublicKey().toBase58();
+            publicKey = account.getPublicKey().toByteArray();
             relativePath = walletStorage.storeRawKey(id, account.getSecretKey());
         }
 
-        OperatorWallet wallet = persist(id, name, type, address, relativePath);
+        OperatorWallet wallet = persist(id, name, type, address, relativePath, publicKey);
         defaultService.bootstrapDefaultIfFirstWalletEver(wallet);
 
         eventPublisher.publishEvent(new WalletGeneratedEvent(wallet.getId(), actorId, actorRole));
@@ -146,11 +154,13 @@ public class WalletService implements WalletManagement {
         UUID id = UUID.randomUUID();
         String address;
         String relativePath;
+        byte[] publicKey = null;
 
         if (type == WalletType.EVM) {
             String hex = privateKeyHex.startsWith("0x") ? privateKeyHex.substring(2) : privateKeyHex;
             ECKeyPair pair = ECKeyPair.create(new java.math.BigInteger(hex, 16));
             address = Keys.toChecksumAddress(Keys.getAddress(pair));
+            publicKey = evmPublicKey(pair);
             relativePath = walletStorage.importEvmRaw(id, privateKeyHex);
         } else if (type == WalletType.STARKNET) {
             StarknetAccountKeys.Key key = starknetKeys.fromPrivateKey(privateKeyHex);
@@ -158,7 +168,9 @@ public class WalletService implements WalletManagement {
             relativePath = walletStorage.storeRawKey(id, key.privateKey());
         } else if (type == WalletType.STELLAR) {
             byte[] seed = stellarSeed(privateKeyHex);
-            address = KeyPair.fromSecretSeed(seed).getAccountId();
+            KeyPair pair = KeyPair.fromSecretSeed(seed);
+            address = pair.getAccountId();
+            publicKey = pair.getPublicKey();
             relativePath = walletStorage.storeRawKey(id, seed);
         } else {
             requireSolana(type);
@@ -166,10 +178,11 @@ public class WalletService implements WalletManagement {
             byte[] keyBytes = java.util.HexFormat.of().parseHex(hex);
             Account account = new Account(keyBytes);
             address = account.getPublicKey().toBase58();
+            publicKey = account.getPublicKey().toByteArray();
             relativePath = walletStorage.storeRawKey(id, keyBytes);
         }
 
-        OperatorWallet wallet = persist(id, name, type, address, relativePath);
+        OperatorWallet wallet = persist(id, name, type, address, relativePath, publicKey);
         defaultService.bootstrapDefaultIfFirstWalletEver(wallet);
 
         eventPublisher.publishEvent(new WalletImportedRawEvent(wallet.getId(), actorId, actorRole));
@@ -191,7 +204,8 @@ public class WalletService implements WalletManagement {
         Credentials credentials = walletStorage.loadEvm(relativePath);
         String address = credentials.getAddress();
 
-        OperatorWallet wallet = persist(id, name, WalletType.EVM, address, relativePath);
+        OperatorWallet wallet = persist(id, name, WalletType.EVM, address, relativePath,
+                evmPublicKey(credentials.getEcKeyPair()));
         defaultService.bootstrapDefaultIfFirstWalletEver(wallet);
 
         eventPublisher.publishEvent(new WalletImportedKeystoreEvent(wallet.getId(), actorId, actorRole));
@@ -221,6 +235,7 @@ public class WalletService implements WalletManagement {
         wallet.setKeyReference(keyAlias);
         wallet.setCreatedBy(actorId);
         OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.recordPrimary(saved, null);
         defaultService.bootstrapDefaultIfFirstWalletEver(saved);
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         return saved;
@@ -255,6 +270,7 @@ public class WalletService implements WalletManagement {
         wallet.setKeyReference(keyReference.trim());
         wallet.setCreatedBy(actorId);
         OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.recordPrimary(saved, null);
         defaultService.bootstrapDefaultIfFirstWalletEver(saved);
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         log.info("Attached KMS key as wallet '{}': address={}", name, saved.getAddress());
@@ -286,6 +302,7 @@ public class WalletService implements WalletManagement {
         wallet.setKeyReference(chain.getIdentifier());
         wallet.setCreatedBy(actorId);
         OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.recordPrimary(saved, null);
         defaultService.bootstrapDefaultIfFirstWalletEver(saved);
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         log.info("Registered Canton party {} as wallet '{}' on {}", party, name, chain.getIdentifier());
@@ -511,13 +528,20 @@ public class WalletService implements WalletManagement {
     }
 
     private OperatorWallet persist(UUID id, String name, WalletType type,
-                                   String address, String keystorePath) {
+                                   String address, String keystorePath, byte[] publicKey) {
         OperatorWallet w = new OperatorWallet();
         w.setName(name);
         w.setType(type);
         w.setAddress(address);
         w.setKeystorePath(keystorePath);
-        return walletRepository.save(w);
+        OperatorWallet saved = walletRepository.save(w);
+        walletKeys.recordPrimary(saved, publicKey);
+        return saved;
+    }
+
+    /** A secp256k1 public key as the 64 bytes (x then y) Ethereum hashes into an address. */
+    private static byte[] evmPublicKey(ECKeyPair pair) {
+        return org.web3j.utils.Numeric.toBytesPadded(pair.getPublicKey(), 64);
     }
 
     private static ECKeyPair generateEcKeyPair() {

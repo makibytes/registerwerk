@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
 import de.makibytes.registerwerk.blockchain.internal.deploy.SplExtensionSet;
@@ -327,7 +328,7 @@ public class SolanaTokenAdminService {
                     .orElseThrow(() -> new IllegalStateException(
                             "Enabled Solana chain config not found: " + chainConfigId));
             return operation.apply(new Session(clientRegistry.getSolanaClientByIdentifier(chain.getIdentifier()),
-                    walletSigner.solanaAccountForChain(chain.getId())));
+                    walletSigner.solanaAccountForChain(chain.getId(), WalletRole.TOKEN_AGENT)));
         });
     }
 

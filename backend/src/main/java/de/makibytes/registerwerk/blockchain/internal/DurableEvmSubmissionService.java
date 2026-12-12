@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -54,7 +55,7 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
     /** Persists signed bytes and their deterministic hash before any broadcast is possible. */
     @Transactional
     @Override
-    public PreparedSubmission prepare(UUID chainConfigId, String contractAddress,
+    public PreparedSubmission prepare(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params) {
         // P4B-7: the same HTTP request replayed with the same Idempotency-Key (after a timeout, a 5xx
         // whose cached response was released, or once the cached response expired) must map to the
@@ -69,7 +70,7 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
         ChainConfig chain = chainConfigRepository.findById(chainConfigId)
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chain.getIdentifier());
-        EvmSigner signer = evmContractService.signer(chainConfigId);
+        EvmSigner signer = evmContractService.signer(chainConfigId, role);
         EvmContractService.PreparedRawTransaction prepared = evmContractService.prepareDurable(
                 chainConfigId, web3j, signer, contractAddress, function);
 

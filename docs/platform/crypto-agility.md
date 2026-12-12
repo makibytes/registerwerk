@@ -18,7 +18,9 @@ describes the mechanism that lets the choice change.
     self-describing. No module creates a message digest itself any more: lookup keys and stored digests go through one
     helper, and Travel Rule peer signatures name their scheme and rotate with an overlap. **Register PDFs** are signed
     by the module's PAdES signer under the `document-signature` policy, with the key in a file, an HSM or a KMS
-    ([signed register documents](../operator/security/document-signing.md)). Webhook and token MACs still pick their
+    ([signed register documents](../operator/security/document-signing.md)). **Operator wallets** hold roles per chain
+    and a list of keys ([wallet keys and roles](../operator/security/wallet-keys-and-roles.md)), but still sign with
+    their primary key only. Webhook and token MACs still pick their
     own algorithms, and the stored digests are not tagged yet; moving them over is the remaining work of the
     programme. A frozen architecture test
     lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
@@ -276,6 +278,29 @@ terms and payment-rail attestations are still bare SHA-256 and go through `Hashe
 reference, the operator portal sends the payout digest back to confirm a settlement, and the customer portal shows the
 repo terms hash), so it is listed as open work below rather than done silently.
 
+## Operator wallets: keys and roles
+
+On-chain authority used to be one key per chain: the same address deployed the contracts, owned the tokens, acted as
+their agent, signed ONCHAINID claims and operated the ecosystem registries. A forged key was therefore a forged
+everything on that chain. The wallet module now separates three things (details and API in
+[wallet keys and roles](../operator/security/wallet-keys-and-roles.md)):
+
+- **Roles.** A chain has one default wallet per role (`DEPLOYER`, `TOKEN_ADMIN`, `TOKEN_AGENT`, `CLAIM_ISSUER`,
+  `ECOSYSTEM_OPERATOR`, `PAYMASTER_VOUCHER`, `GAS_PAYER`), and every signing call asks for the role it needs. A role
+  nobody holds fails closed instead of borrowing another role's key. The claim, ecosystem and voucher roles can move to
+  other wallets today; the deployer, owner and agent move together because the deployed contracts bind them to one
+  registry address.
+- **Keys.** A wallet has a list of keys, each named by an algorithm id of the registry, with its custody and a state.
+  The primary key mirrors the wallet's own custody; recovery and co-signer keys (an ML-DSA key in a KMS, a cold
+  recovery key) can be recorded beside it, with step-up and a second approver. The algorithm state from the policy is
+  shown on every key, so a key whose algorithm is `deprecated` or `broken` is visible per wallet.
+- **Account model.** `EOA`, `SMART_ACCOUNT_4337` and the native accounts of the other chains. Only the native ones
+  are created today.
+
+Recorded recovery and co-signer keys take no part in signing yet: that needs the chain's account model to verify them
+(ERC-4337 smart accounts with a multi-signer validator on EVM chains, Solana's announced recovery keys), which is open
+work below.
+
 ## Guardrail
 
 `CryptoPrimitivesArchTest` forbids creating `MessageDigest`, `Signature`, `Mac`, `Cipher`, `KeyPairGenerator`,
@@ -292,5 +317,8 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
   only code that calls `DigestService`, and no stored document or statement hash does.
 - It does not give Entra-only accounts a local second factor ahead of time: the customer accounts that can sign in
   after the switch to the built-in login are the ones that already have a local password (the playbook has the query).
+- It does not sign with any key but a wallet's primary key. Recovery and co-signer keys are recorded, listed and
+  retired, and the contracts still see one address per role; the Solana, Stellar and Starknet signers still read their
+  key from the wallet module instead of asking an opaque signer.
 - It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
   before real secrets exist, or re-create the secrets after the switch.

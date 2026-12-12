@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.chain.api.Chain;
@@ -67,7 +68,7 @@ class Erc4626AdminServiceTest {
     void strikeNavSubmitsTxAndRecordsHistoryButDoesNotTouchAssetVaultStateUntilConfirmed() {
         when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(navStrikeRepository.findByAssetIdOrderByEffectiveAtDesc(assetId)).thenReturn(List.of());
-        when(evmTransactions.submit(eq(deployment.getChainConfigId()),
+        when(evmTransactions.submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), any(Function.class), any()))
                 .thenReturn("0xstriketx");
         when(txService.record(eq("0xstriketx"), any(), any(), any(), any(), any(), any(), any()))
@@ -92,7 +93,7 @@ class Erc4626AdminServiceTest {
     void setDepositCapUpsertsStateAndTracksPendingValueButDoesNotApplyUntilConfirmed() {
         when(deploymentRepository.findByIdForUpdate(deploymentId)).thenReturn(Optional.of(deployment));
         when(vaultStateRepository.findByAssetIdForUpdate(assetId)).thenReturn(Optional.empty());
-        when(evmTransactions.submit(eq(deployment.getChainConfigId()),
+        when(evmTransactions.submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), any(Function.class), any()))
                 .thenReturn("0xcaptx");
         when(txService.record(eq("0xcaptx"), any(), any(), any(), any(), any(), any(), any()))
@@ -123,7 +124,7 @@ class Erc4626AdminServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already pending");
 
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -139,6 +140,6 @@ class Erc4626AdminServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("incomplete");
 
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 }

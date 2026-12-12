@@ -13,6 +13,7 @@ import org.web3j.abi.datatypes.Utf8String;
 import org.web3j.protocol.core.Response;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.chain.api.ChainDescriptor;
@@ -141,22 +142,30 @@ public class EvmContractService {
 
     // ── Credential helpers ────────────────────────────────────────────────────
 
-    /** Returns credentials for the default wallet of the given chain config. */
-    public EvmSigner signer(UUID chainConfigId) {
-        return walletSigner.evmSignerForChain(chainConfigId);
+    /** Returns credentials for the wallet that holds {@code role} on the given chain config. */
+    public EvmSigner signer(UUID chainConfigId, WalletRole role) {
+        return walletSigner.evmSignerForChain(chainConfigId, role);
     }
 
-    /** Returns credentials for the default wallet of the given chain descriptor. */
-    public EvmSigner signer(ChainDescriptor descriptor) {
-        return signer(chainConfigId(descriptor));
+    /** Returns credentials for the wallet that holds {@code role} on the given chain descriptor. */
+    public EvmSigner signer(ChainDescriptor descriptor, WalletRole role) {
+        return signer(chainConfigId(descriptor), role);
     }
 
     /**
-     * Returns credentials from any configured EVM default wallet.
+     * Returns the credentials of {@code role} from any EVM chain that has a wallet for it.
      * Used for chain-agnostic operations and as a fallback.
      */
-    public EvmSigner signer() {
-        return walletSigner.evmSignerForAnyEvm();
+    public EvmSigner signer(WalletRole role) {
+        return walletSigner.evmSignerForAnyEvm(role);
+    }
+
+    /**
+     * The signer on the chain whose address is {@code address}: for work that continues what that sender already
+     * did, such as replacing a stuck transaction.
+     */
+    public EvmSigner signerForAddress(UUID chainConfigId, String address) {
+        return walletSigner.evmSignerForAddress(chainConfigId, address);
     }
 
     // ── Client helpers ────────────────────────────────────────────────────────
@@ -507,8 +516,8 @@ public class EvmContractService {
     }
 
     /**
-     * Pre-flight: runs {@code function} as an {@code eth_call} from the chain's default signer
-     * (the account a subsequent {@code submit} would send from) and reports whether it would
+     * Pre-flight: runs {@code function} as an {@code eth_call} from the chain's token agent
+     * (the account a subsequent {@code submit} of a token operation would send from) and reports whether it would
      * revert. Only a UX/pre-check aid — the on-chain execution stays authoritative.
      *
      * @return the revert reason (the RPC error message, which carries the contract's
@@ -518,7 +527,7 @@ public class EvmContractService {
     public Optional<String> simulateRevert(UUID chainConfigId, String contractAddress, Function function) {
         try {
             Web3j web3j = evmClient(chainConfigId);
-            String from = signer(chainConfigId).address();
+            String from = signer(chainConfigId, WalletRole.TOKEN_AGENT).address();
             EthCall result = web3j.ethCall(
                     Transaction.createEthCallTransaction(from, contractAddress, FunctionEncoder.encode(function)),
                     DefaultBlockParameterName.LATEST).send();

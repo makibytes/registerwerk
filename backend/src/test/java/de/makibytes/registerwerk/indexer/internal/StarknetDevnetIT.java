@@ -57,6 +57,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -168,8 +169,8 @@ class StarknetDevnetIT {
         when(chains.findById(chainId)).thenReturn(Optional.of(chain));
         when(chains.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STARKNET)).thenReturn(List.of(chain));
         WalletSigner wallets = mock(WalletSigner.class);
-        when(wallets.starknetPrivateKeyForChain(chainId)).thenReturn(operator.privateKey());
-        when(wallets.chainAddressForWallet(chainId)).thenReturn(operator.accountAddress());
+        when(wallets.starknetPrivateKeyForChain(eq(chainId), any())).thenReturn(operator.privateKey());
+        when(wallets.chainAddressForWallet(eq(chainId), any())).thenReturn(operator.accountAddress());
         ChainSubmissionExecutor direct = new ChainSubmissionExecutor() {
             @Override
             public <T> T execute(UUID chainConfigId, Supplier<T> submission) {

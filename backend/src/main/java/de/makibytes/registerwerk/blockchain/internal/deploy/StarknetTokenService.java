@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.RegisterUnits;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -253,8 +254,8 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
-            String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId(), WalletRole.DEPLOYER);
+            String accountAddress = walletSigner.chainAddressForWallet(chain.getId(), WalletRole.DEPLOYER);
 
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
@@ -295,8 +296,8 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
-            String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId(), WalletRole.DEPLOYER);
+            String accountAddress = walletSigner.chainAddressForWallet(chain.getId(), WalletRole.DEPLOYER);
 
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
@@ -336,8 +337,8 @@ public class StarknetTokenService {
         return submitOnChain(network, chain -> {
             String rpcUrl = chain.getRpcUrl();
 
-            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId());
-            String accountAddress = walletSigner.chainAddressForWallet(chain.getId());
+            byte[] privateKeyBytes = walletSigner.starknetPrivateKeyForChain(chain.getId(), WalletRole.TOKEN_AGENT);
+            String accountAddress = walletSigner.chainAddressForWallet(chain.getId(), WalletRole.TOKEN_AGENT);
             BigInteger privKey = new BigInteger(1, privateKeyBytes);
             BigInteger senderFelt = parseHexFelt(accountAddress);
 
@@ -402,7 +403,7 @@ public class StarknetTokenService {
 
     public AccountStatus accountStatus(UUID chainConfigId) {
         ChainConfig chain = requireStarknetChain(chainConfigId);
-        String address = walletSigner.chainAddressForWallet(chainConfigId);
+        String address = walletSigner.chainAddressForWallet(chainConfigId, WalletRole.DEPLOYER);
         return new AccountStatus(address, isDeployed(chain.getRpcUrl(), address));
     }
 
@@ -417,9 +418,9 @@ public class StarknetTokenService {
         BigInteger classHash = requireClassHash(accountClassHash, "operator account",
                 "registerwerk.chains.starknet.account-class-hash");
         return CompletableFuture.supplyAsync(() -> submissions.execute(chain.getId(), () -> {
-            BigInteger privKey = new BigInteger(1, walletSigner.starknetPrivateKeyForChain(chain.getId()));
+            BigInteger privKey = new BigInteger(1, walletSigner.starknetPrivateKeyForChain(chain.getId(), WalletRole.DEPLOYER));
             BigInteger publicKey = publicKey(privKey);
-            String address = walletSigner.chainAddressForWallet(chain.getId());
+            String address = walletSigner.chainAddressForWallet(chain.getId(), WalletRole.DEPLOYER);
             BigInteger addressFelt = accountAddress(publicKey, classHash);
             if (!addressFelt.equals(parseHexFelt(address))) {
                 throw new IllegalStateException("The wallet address " + address + " is not the address of this "

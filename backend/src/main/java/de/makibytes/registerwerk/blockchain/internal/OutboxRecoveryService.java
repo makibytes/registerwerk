@@ -212,11 +212,13 @@ public class OutboxRecoveryService {
                     "Could not read the chain state needed to replace the payload: " + e.getMessage());
         }
 
-        EvmSigner signer = evmContractService.signer(row.getChainConfigId());
-        if (!signer.address().equalsIgnoreCase(row.getSenderAddress())) {
+        EvmSigner signer;
+        try {
+            signer = evmContractService.signerForAddress(row.getChainConfigId(), row.getSenderAddress());
+        } catch (IllegalStateException e) {
             throw new IllegalStateException("The payload was signed by " + row.getSenderAddress()
-                    + " but the chain's default signer is now " + signer.address()
-                    + "; restore that wallet as default before replacing the payload");
+                    + " but no wallet that holds a role on this chain has that address now"
+                    + "; restore that wallet as the default of its role before replacing the payload");
         }
         EvmContractService.PreparedRawTransaction prepared = evmContractService.resign(
                 row.getChainConfigId(), web3j, signer, row.getSignedPayload(), kind,

@@ -144,7 +144,7 @@ Everything below keeps its conservative interim until the responsible person dec
 | T4-04 | May the registry issue or force-transfer to a non-onboarded address | No; the destination must be an active, KYC-approved, screened holder | `DESTINATION_GATE_ENABLED` is demo only; otherwise policy |
 | T4-05 | Manual compliance claim for a non-approved entity | Refused in production | Policy (`CLAIMS_ALLOW_UNAPPROVED_IN_NONPROD` is non-production only) |
 | T4-06 | Which actions need a case reference; authoritative legal-order register | Approver id persisted everywhere; `legalBasis` mandatory on forced operations | Policy |
-| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure | [KEK rotation](../operator/security/kek-rotation.md) |
+| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure; the claim, ecosystem and voucher roles can have their own wallets, the deployer, owner and agent stay one address because the contracts bind them | [KEK rotation](../operator/security/kek-rotation.md) |
 | T4-08 | Finality level at which an eWpG entry is effective; may chaincache finality count | Finality parameters from `chain_config` only; second-source receipt check | Chain configuration |
 
 ### Markets, cash leg and financing

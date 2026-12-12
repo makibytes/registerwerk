@@ -10,17 +10,21 @@ import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefaultRepository;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Manages the {@code wallet_chain_default} table: which wallet is the active signer per chain.
+ * Manages the {@code wallet_chain_default} table: which wallet holds each role on a chain.
  */
 @Service
 @Transactional
@@ -34,6 +38,7 @@ public class WalletDefaultService {
     private final ApplicationEventPublisher eventPublisher;
     private final WalletSigner                 walletSigner;
     private final CantonParties                cantonParties;
+    private final WalletProperties             properties;
 
     public WalletDefaultService(
             WalletChainDefaultRepository defaultRepository,
@@ -41,13 +46,15 @@ public class WalletDefaultService {
             ChainConfigRepository chainConfigRepository,
             ApplicationEventPublisher eventPublisher,
             WalletSigner walletSigner,
-            CantonParties cantonParties) {
+            CantonParties cantonParties,
+            WalletProperties properties) {
         this.cantonParties         = cantonParties;
         this.defaultRepository     = defaultRepository;
         this.walletRepository      = walletRepository;
         this.chainConfigRepository = chainConfigRepository;
         this.eventPublisher        = eventPublisher;
         this.walletSigner          = walletSigner;
+        this.properties            = properties;
     }
 
     @Transactional(readOnly = true)
@@ -56,12 +63,19 @@ public class WalletDefaultService {
     }
 
     /**
-     * Sets {@code walletId} as the default signer for {@code chainConfigId}.
+     * Sets {@code walletId} as the default of {@code role} on {@code chainConfigId}; without a role, as the default
+     * of every role the chain has apart from the voucher signer (what "this wallet signs for the chain" meant when
+     * one key held them all).
      *
-     * <p>Validates that the wallet type signs on the chain's type ({@code WalletType.forChain}).
+     * <p>Validates that the wallet type signs on the chain's type ({@code WalletType.forChain}) and that the role
+     * exists on the chain. Unless {@code registerwerk.wallet.registry-roles-may-differ} is on, the deployer, the token
+     * owner and the token agent move together: the deployed contracts bind them to one registry address.
+     *
+     * @return the defaults that now point at the wallet, one per role set
      */
-    public WalletChainDefault setDefault(
-            UUID chainConfigId, UUID walletId, UUID actorId, String actorRole, UUID dualControlApproverId) {
+    public List<WalletChainDefault> setDefault(
+            UUID chainConfigId, UUID walletId, WalletRole role, UUID actorId, String actorRole,
+            UUID dualControlApproverId) {
         ChainConfig chain = chainConfigRepository.findById(chainConfigId)
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
         OperatorWallet wallet = walletRepository.findById(walletId)
@@ -80,28 +94,51 @@ public class WalletDefaultService {
                     + "' does not host the party of wallet '" + wallet.getName() + "'");
         }
 
-        UUID previousWalletId = defaultRepository.findByChainConfigId(chainConfigId)
-                .map(d -> d.getWallet().getId()).orElse(null);
+        List<WalletRole> roles = rolesToSet(chain, role);
 
-        WalletChainDefault record = defaultRepository.findByChainConfigId(chainConfigId)
-                .orElseGet(() -> {
-                    WalletChainDefault d = new WalletChainDefault();
-                    d.setChain(chain);
-                    return d;
-                });
-        record.setWallet(wallet);
-        WalletChainDefault saved = defaultRepository.save(record);
-
-        // Evict old wallet from signer cache so next call reloads from the new default
-        if (previousWalletId != null && !previousWalletId.equals(walletId)) {
-            walletSigner.evict(previousWalletId);
+        List<WalletChainDefault> saved = new ArrayList<>();
+        Set<UUID> previousWallets = new LinkedHashSet<>();
+        for (WalletRole each : roles) {
+            WalletChainDefault record = defaultRepository.findByChainConfigIdAndRole(chainConfigId, each)
+                    .orElseGet(() -> {
+                        WalletChainDefault d = new WalletChainDefault();
+                        d.setChain(chain);
+                        d.setRole(each);
+                        return d;
+                    });
+            if (record.getWallet() != null) {
+                previousWallets.add(record.getWallet().getId());
+            }
+            record.setWallet(wallet);
+            record.setUpdatedBy(actorId);
+            saved.add(defaultRepository.save(record));
         }
 
-        eventPublisher.publishEvent(
-                new WalletDefaultChangedEvent(walletId, actorId, actorRole, chainConfigId, dualControlApproverId));
-        log.info("Set default wallet for chain '{}' → '{}' ({})",
-                chain.getIdentifier(), wallet.getName(), walletId);
+        // Evict old wallets from the signer cache so the next call reloads from the new default
+        previousWallets.stream().filter(id -> !id.equals(walletId)).forEach(walletSigner::evict);
+
+        eventPublisher.publishEvent(new WalletDefaultChangedEvent(
+                walletId, actorId, actorRole, chainConfigId, roles, dualControlApproverId));
+        log.info("Set default wallet for chain '{}' roles {} → '{}' ({})",
+                chain.getIdentifier(), roles, wallet.getName(), walletId);
         return saved;
+    }
+
+    private List<WalletRole> rolesToSet(ChainConfig chain, WalletRole role) {
+        if (role == null) {
+            return WalletRole.authorityRolesOn(chain.getChainType());
+        }
+        if (!role.appliesTo(chain.getChainType())) {
+            throw new IllegalArgumentException("Role " + role + " does not exist on " + chain.getChainType()
+                    + " chain '" + chain.getIdentifier() + "'");
+        }
+        if (WalletRole.REGISTRY_BOUND.contains(role) && !properties.isRegistryRolesMayDiffer()) {
+            throw new IllegalArgumentException(WalletRole.REGISTRY_BOUND + " are bound to one registry address by the "
+                    + "deployed contracts, so one wallet must hold all three on chain '" + chain.getIdentifier()
+                    + "'. Set the wallet without a role, or enable registerwerk.wallet.registry-roles-may-differ "
+                    + "for contracts deployed with the roles apart.");
+        }
+        return List.of(role);
     }
 
     /**
@@ -121,8 +158,8 @@ public class WalletDefaultService {
     }
 
     /**
-     * Promotes {@code wallet} as the default for all chains of its type that have no default set
-     * yet. Only reachable through {@link #bootstrapDefaultIfFirstWalletEver}.
+     * Promotes {@code wallet} as the default of every role, on all chains of its type that have no default for
+     * that role yet. Only reachable through {@link #bootstrapDefaultIfFirstWalletEver}.
      */
     void autoPromoteIfFirstOfType(OperatorWallet wallet) {
         ChainConfig.ChainType targetType = wallet.getType().primaryChainType();
@@ -134,20 +171,24 @@ public class WalletDefaultService {
                     && !chain.getIdentifier().equals(wallet.getKeyReference())) {
                 continue;
             }
-            if (defaultRepository.findByChainConfigId(chain.getId()).isEmpty()) {
-                WalletChainDefault d = new WalletChainDefault();
-                d.setChainConfigId(chain.getId());
-                d.setWallet(wallet);
-                defaultRepository.save(d);
-                log.info("Bootstrap: promoted wallet '{}' as default for chain '{}'",
-                        wallet.getName(), chain.getIdentifier());
+            for (WalletRole role : WalletRole.authorityRolesOn(chain.getChainType())) {
+                if (defaultRepository.findByChainConfigIdAndRole(chain.getId(), role).isEmpty()) {
+                    WalletChainDefault d = new WalletChainDefault();
+                    d.setChain(chain);
+                    d.setRole(role);
+                    d.setWallet(wallet);
+                    defaultRepository.save(d);
+                    log.info("Bootstrap: promoted wallet '{}' as {} default for chain '{}'",
+                            wallet.getName(), role, chain.getIdentifier());
+                }
             }
         }
     }
 
     @Transactional(readOnly = true)
     public List<UUID> findDefaultChainIds(UUID walletId) {
-        return defaultRepository.findByWallet_Id(walletId).stream().map(WalletChainDefault::getChainConfigId).toList();
+        return defaultRepository.findByWallet_Id(walletId).stream()
+                .map(WalletChainDefault::getChainConfigId).distinct().toList();
     }
 
     /**

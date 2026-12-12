@@ -9,7 +9,11 @@ import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import de.makibytes.registerwerk.stepup.api.StepUpAttributes;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.AlgorithmState;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
+import de.makibytes.registerwerk.wallet.api.WalletKey;
+import de.makibytes.registerwerk.wallet.internal.WalletKeyService;
 import de.makibytes.registerwerk.wallet.web.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -37,12 +41,14 @@ public class WalletController {
     private final WalletService        walletService;
     private final WalletDefaultService defaultService;
     private final WalletBalancePort balanceService;
+    private final WalletKeyService  keyService;
 
     public WalletController(WalletService walletService, WalletDefaultService defaultService,
-                            WalletBalancePort balanceService) {
+                            WalletBalancePort balanceService, WalletKeyService keyService) {
         this.walletService  = walletService;
         this.defaultService = defaultService;
         this.balanceService = balanceService;
+        this.keyService     = keyService;
     }
 
     @GetMapping
@@ -50,14 +56,54 @@ public class WalletController {
         List<OperatorWallet> wallets = walletService.listAll();
         List<WalletChainDefault> allDefaults = defaultService.listAll();
 
-        List<WalletResponse> response = wallets.stream().map(w -> toResponse(w, allDefaults)).toList();
+        Map<UUID, List<WalletKey>> keys = keyService.byWallet(wallets.stream().map(OperatorWallet::getId).toList());
+        List<WalletResponse> response = wallets.stream()
+                .map(w -> toResponse(w, allDefaults, keys.getOrDefault(w.getId(), List.of())))
+                .toList();
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<WalletResponse> get(@PathVariable UUID id) {
         OperatorWallet w = walletService.getById(id);
-        return ResponseEntity.ok(toResponse(w, defaultService.listAll()));
+        return ResponseEntity.ok(toResponse(w, defaultService.listAll(), keyService.list(id)));
+    }
+
+    @GetMapping("/{id}/keys")
+    public ResponseEntity<List<WalletKeyResponse>> keys(@PathVariable UUID id) {
+        return ResponseEntity.ok(keyService.list(id).stream().map(this::toKeyResponse).toList());
+    }
+
+    /**
+     * Records a recovery or cosigner key beside the wallet's primary key: its algorithm, custody and, for a key
+     * held elsewhere, its public key. It does not sign; a chain's account model starts using it later. Adding a key
+     * to an account changes who may be able to act for it, so it is guarded like the other wallet changes.
+     */
+    @PostMapping("/{id}/keys")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_KEY_REGISTER")
+    public ResponseEntity<WalletKeyResponse> registerKey(
+            @PathVariable UUID id,
+            @RequestBody @Valid WalletKeyRegisterRequest req,
+            Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        WalletKey saved = keyService.register(id, req.keyType(), parseEnum(WalletKey.Custody.class, req.custodyType()),
+                req.keyRef(), req.publicKey(), parseEnum(WalletKey.Role.class, req.role()),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toKeyResponse(saved));
+    }
+
+    /** Takes a recorded key out of service, as retired or, with {@code compromised}, as compromised. */
+    @PostMapping("/{id}/keys/{keyId}/retire")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_KEY_RETIRE")
+    public ResponseEntity<WalletKeyResponse> retireKey(
+            @PathVariable UUID id,
+            @PathVariable UUID keyId,
+            @RequestBody @Valid WalletKeyRetireRequest req,
+            Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        WalletKey saved = keyService.retire(id, keyId, req.compromised(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.ok(toKeyResponse(saved));
     }
 
     @GetMapping("/{id}/balances")
@@ -235,14 +281,45 @@ public class WalletController {
 
     // ── Helper ────────────────────────────────────────────────────────────────
 
-    private static WalletResponse toResponse(OperatorWallet w, List<WalletChainDefault> allDefaults) {
-        List<UUID> defaultForChains = allDefaults.stream()
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String value) {
+        try {
+            return Enum.valueOf(type, value.strip().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("'" + value + "' is not one of "
+                    + java.util.Arrays.toString(type.getEnumConstants()));
+        }
+    }
+
+    private WalletKeyResponse toKeyResponse(WalletKey k) {
+        AlgorithmId algorithm = k.algorithm();
+        AlgorithmState state = keyService.stateOf(k);
+        return new WalletKeyResponse(
+                k.getId(), k.getKeyType(),
+                algorithm == null ? null : algorithm.family().name(),
+                algorithm != null && algorithm.quantumResistant(),
+                state == null ? null : state.name(),
+                k.getCustody().name(), k.getKeyRef(),
+                k.getPublicKey() == null ? null : java.util.HexFormat.of().formatHex(k.getPublicKey()),
+                k.getRole().name(), k.getState().name(), k.getCreatedAt(), k.getRetiredAt());
+    }
+
+    private WalletResponse toResponse(OperatorWallet w, List<WalletChainDefault> allDefaults) {
+        return toResponse(w, allDefaults, keyService.list(w.getId()));
+    }
+
+    private WalletResponse toResponse(OperatorWallet w, List<WalletChainDefault> allDefaults, List<WalletKey> keys) {
+        List<WalletChainDefault> mine = allDefaults.stream()
                 .filter(d -> d.getWallet().getId().equals(w.getId()))
-                .map(WalletChainDefault::getChainConfigId)
+                .toList();
+        List<UUID> defaultForChains = mine.stream().map(WalletChainDefault::getChainConfigId).distinct()
                 .collect(Collectors.toList());
+        List<WalletRoleAssignmentResponse> roles = mine.stream()
+                .map(d -> new WalletRoleAssignmentResponse(d.getChainConfigId(), d.getRole().name()))
+                .toList();
         return new WalletResponse(
-                w.getId(), w.getName(), w.getType().name(), w.getAddress(),
+                w.getId(), w.getName(), w.getType().name(), w.getAccountModel().name(), w.getAddress(),
                 w.getCustodyType().name(), w.getKeyReference(),
-                defaultForChains, w.getCreatedAt(), w.getUpdatedAt());
+                defaultForChains, roles, keys.stream().map(this::toKeyResponse).toList(),
+                w.getCreatedAt(), w.getUpdatedAt());
     }
 }

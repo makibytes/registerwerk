@@ -70,7 +70,8 @@ Act when any of these is credible, and do not wait for all of them:
   verifies, and a chain that does not verify is not renewed. See [evidence renewal](../../platform/audit-log.md#evidence-renewal).
 - **Move operator keys.** Generate a new wallet (`POST /api/v1/admin/wallets/generate`) or attach an HSM or KMS
   key (`POST /api/v1/admin/wallets/attach-hsm`, `POST /api/v1/admin/wallets/attach-kms`), and make it the chain
-  default (`PUT /api/v1/admin/wallet-defaults/{chainId}`). A new key of the **same** broken algorithm only helps
+  default (`PUT /api/v1/admin/wallet-defaults/{chainId}`, per role since [wallet keys and roles](wallet-keys-and-roles.md):
+  the claim, ecosystem and voucher keys can move on their own). A new key of the **same** broken algorithm only helps
   if the old key cannot yet be forged; it does not help on a chain whose only scheme is the broken one.
 - **Hand over contract roles** with the contracts' own functions from the old key (token owner, agent,
   `OPERATOR_ROLE`, ONCHAINID management keys). The backend does not wrap these today. If the old key is already

@@ -59,6 +59,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -159,7 +160,7 @@ class StellarQuickstartIT {
         when(chains.findById(chainId)).thenReturn(Optional.of(chain));
         when(chains.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STELLAR)).thenReturn(List.of(chain));
         WalletSigner wallets = mock(WalletSigner.class);
-        when(wallets.stellarSeedForChain(chainId))
+        when(wallets.stellarSeedForChain(eq(chainId), any()))
                 .thenAnswer(call -> StrKey.decodeEd25519SecretSeed(registry.getSecretSeed()));
         AssetLookupPort assets = mock(AssetLookupPort.class);
         when(assets.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(assetId,

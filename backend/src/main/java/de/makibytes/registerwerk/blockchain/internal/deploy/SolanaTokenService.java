@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
 import de.makibytes.registerwerk.blockchain.api.SolanaProperties;
@@ -141,7 +142,7 @@ public class SolanaTokenService {
                 assetId, network, programId.toBase58(), preset);
         return submitOnChain(network, chainConfig -> {
             RpcClient client = blockchainClientRegistry.getSolanaClientByIdentifier(chainConfig.getIdentifier());
-            Account payer = walletSigner.solanaAccountForChain(chainConfig.getId());
+            Account payer = walletSigner.solanaAccountForChain(chainConfig.getId(), WalletRole.DEPLOYER);
             if (ownerAddress != null && !ownerAddress.isBlank()
                     && !ownerAddress.equals(payer.getPublicKey().toBase58())) {
                 throw new IllegalStateException("The Solana mint authority must be the registry wallet "

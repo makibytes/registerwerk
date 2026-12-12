@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.blockchain.events.TokenAdminActionEvent;
@@ -91,7 +92,7 @@ class Erc3525AdminServiceTest {
         when(deploymentRepository.findById(DEPLOYMENT_ID)).thenReturn(Optional.of(dep));
         AssetSlot slot = new AssetSlot();
         when(slotRepository.findByAssetIdAndSlotId(ASSET_ID, SLOT_ID)).thenReturn(Optional.of(slot));
-        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq("0xdeployed"),
+        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq("0xdeployed"),
                 any(Function.class), any()))
                 .thenReturn("0xtxhash");
         UUID expectedTxId = UUID.randomUUID();
@@ -128,7 +129,7 @@ class Erc3525AdminServiceTest {
         UUID result = service.pauseSlot(DEPLOYMENT_ID, SLOT_ID, ACTOR_ID, "REGISTRY_ADMIN");
 
         assertThat(result).isEqualTo(expectedTxId);
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
         verify(eventPublisher).publishEvent(any(TokenAdminActionEvent.class));
     }
 
@@ -142,7 +143,7 @@ class Erc3525AdminServiceTest {
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("setSlotSupplyCap")
                 .hasMessageContaining("Starknet");
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -199,7 +200,7 @@ class Erc3525AdminServiceTest {
         verify(txService).record(eq("0xfz"), eq("freezeAddress"), any(), any(), anyString(), anyString(), any(), any());
         verify(txService).record(eq("0xufz"), eq("unfreezeAddress"), any(), any(), anyString(), anyString(), any(), any());
         verify(eventPublisher, org.mockito.Mockito.times(4)).publishEvent(any(TokenAdminActionEvent.class));
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -207,13 +208,13 @@ class Erc3525AdminServiceTest {
     void freezeAddress_evm_submits() {
         AssetDeployment dep = deployment(Chain.ETHEREUM);
         when(deploymentRepository.findById(DEPLOYMENT_ID)).thenReturn(Optional.of(dep));
-        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq("0xdeployed"), any(Function.class), any()))
+        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq("0xdeployed"), any(Function.class), any()))
                 .thenReturn("0xtx");
 
         service.freezeAddress(DEPLOYMENT_ID, EVM_HOLDER, "sanctions", ACTOR_ID, "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(any(), any(), fn.capture(), any());
+        verify(evmTransactions).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), fn.capture(), any());
         assertThat(fn.getValue().getName()).isEqualTo("freezeAddress");
         verify(starknetErc3525AdminService, never()).freezeAddress(any(), any(), any());
     }
@@ -228,7 +229,7 @@ class Erc3525AdminServiceTest {
         assertThatThrownBy(() -> service.unfreezeAddress(DEPLOYMENT_ID, EVM_HOLDER, ACTOR_ID, "REGISTRY_ADMIN"))
                 .isInstanceOf(ComplianceGateException.class)
                 .hasMessageContaining("Sperrvermerk");
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -236,7 +237,7 @@ class Erc3525AdminServiceTest {
     void unfreezeAfterBlockLift_submitsAsSystem() {
         AssetDeployment dep = deployment(Chain.ETHEREUM);
         when(deploymentRepository.findById(DEPLOYMENT_ID)).thenReturn(Optional.of(dep));
-        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq("0xdeployed"), any(Function.class), any()))
+        when(evmTransactions.submit(eq(dep.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq("0xdeployed"), any(Function.class), any()))
                 .thenReturn("0xtx");
         UUID tracked = UUID.randomUUID();
         when(txService.record(eq("0xtx"), eq("unfreezeAddress"), eq(DEPLOYMENT_ID), eq(ASSET_ID),
@@ -246,7 +247,7 @@ class Erc3525AdminServiceTest {
 
         assertThat(txId).isEqualTo(tracked);
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(any(), any(), fn.capture(), any());
+        verify(evmTransactions).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), fn.capture(), any());
         assertThat(fn.getValue().getName()).isEqualTo("unfreezeAddress");
         ArgumentCaptor<TokenAdminActionEvent> event = ArgumentCaptor.forClass(TokenAdminActionEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
@@ -263,7 +264,7 @@ class Erc3525AdminServiceTest {
 
         assertThatThrownBy(() -> service.unfreezeAfterBlockLift(DEPLOYMENT_ID, STARK_HOLDER))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -288,7 +289,7 @@ class Erc3525AdminServiceTest {
 
         assertThatThrownBy(() -> service.freezeAddress(DEPLOYMENT_ID, STARK_HOLDER, "x", ACTOR_ID, "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(evmTransactions, never()).submit(any(), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -309,6 +310,6 @@ class Erc3525AdminServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.forceBurnValue(
                         DEPLOYMENT_ID, BigInteger.ONE, BigInteger.TEN, "basis", ACTOR_ID, "REGISTRY_ADMIN"))
                 .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class);
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 }

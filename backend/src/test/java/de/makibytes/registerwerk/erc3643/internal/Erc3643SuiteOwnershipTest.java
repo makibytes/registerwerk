@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService;
@@ -129,7 +130,7 @@ class Erc3643SuiteOwnershipTest {
         when(blockchainClientRegistry.getEvmClient(any(ChainDescriptor.class))).thenReturn(web3j);
         signer = mock(EvmSigner.class);
         when(signer.address()).thenReturn(SIGNER);
-        when(evmContractService.signer(any(ChainDescriptor.class))).thenReturn(signer);
+        when(evmContractService.signer(any(ChainDescriptor.class), eq(WalletRole.TOKEN_ADMIN))).thenReturn(signer);
         when(evmContractService.call(eq(web3j), anyString(), any(Function.class))).thenAnswer(inv -> {
             Function fn = inv.getArgument(2);
             if (!fn.getName().equals("owner")) {

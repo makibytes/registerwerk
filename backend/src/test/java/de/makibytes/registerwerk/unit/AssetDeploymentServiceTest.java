@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentService;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentCompletionWriter;
@@ -139,7 +140,7 @@ class AssetDeploymentServiceTest {
                     config.setSupportsAmsterdam(config.getChainType() == ChainConfig.ChainType.EVM);
                     return List.of(config);
                 });
-        lenient().when(walletSigner.chainAddressForWallet(any())).thenReturn("configured-owner");
+        lenient().when(walletSigner.chainAddressForWallet(any(), any())).thenReturn("configured-owner");
         assetDeploymentService = new AssetDeploymentService(
                 assetDeploymentRepository, assetRepository, eventPublisher, tokenDeploymentPort,
                 erc3643DeploymentPort, blockchainClientRegistry, evmContractService, completionWriter,
@@ -177,7 +178,7 @@ class AssetDeploymentServiceTest {
                 assetId, Chain.ETHEREUM, Network.TESTNET, UUID.randomUUID());
 
         assertThat(deployment.getChainConfigId()).isNotNull();
-        verify(walletSigner).chainAddressForWallet(deployment.getChainConfigId());
+        verify(walletSigner).chainAddressForWallet(deployment.getChainConfigId(), WalletRole.TOKEN_ADMIN);
         verify(tokenDeploymentPort, never()).deploy(any(), any(), any(), any(), any());
 
         TransactionSynchronizationManager.getSynchronizations()

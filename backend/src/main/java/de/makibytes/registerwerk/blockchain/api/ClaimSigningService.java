@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
 import org.springframework.stereotype.Service;
@@ -100,8 +101,8 @@ public class ClaimSigningService {
     public SignedClaim signClaim(java.util.UUID chainConfigId, String issuerContract,
                                  String identityAddress, long topic, Instant expiresAt) {
         EvmSigner signer = chainConfigId != null
-                ? walletSigner.evmSignerForChain(chainConfigId)
-                : walletSigner.evmSignerForAnyEvm();
+                ? walletSigner.evmSignerForChain(chainConfigId, WalletRole.CLAIM_ISSUER)
+                : walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER);
         String issuer = issuerContract != null ? issuerContract : signer.address();
 
         long expiry = expiresAt != null ? expiresAt.getEpochSecond() : 0L;

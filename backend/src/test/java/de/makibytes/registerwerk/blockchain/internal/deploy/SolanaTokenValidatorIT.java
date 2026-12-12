@@ -255,7 +255,7 @@ class SolanaTokenValidatorIT {
             BlockchainClientRegistry clients = mock(BlockchainClientRegistry.class);
             when(clients.getSolanaClientByIdentifier(anyString())).thenReturn(client);
             WalletSigner wallets = mock(WalletSigner.class);
-            when(wallets.solanaAccountForChain(any())).thenReturn(REGISTRY);
+            when(wallets.solanaAccountForChain(any(), any())).thenReturn(REGISTRY);
             AssetLookupPort assets = mock(AssetLookupPort.class);
             when(assets.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(assetId,
                     "Validator Bond", "DE000A0000001", standard, "SOLANA", "TESTNET", null, null, "ISSUED")));

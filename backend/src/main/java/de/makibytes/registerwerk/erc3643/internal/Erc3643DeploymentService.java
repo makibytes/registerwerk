@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 import de.makibytes.registerwerk.erc3643.events.Erc3643SuiteDeployedEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -184,7 +185,7 @@ public class Erc3643DeploymentService {
 
             String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig);
             Web3j web3j = clientRegistry.getEvmClientByIdentifier(chainConfig.getIdentifier());
-            EvmSigner signer = evmContractService.signer(chainConfig.getId());
+            EvmSigner signer = evmContractService.signer(chainConfig.getId(), WalletRole.DEPLOYER);
             if (ownerAddress == null || !EvmUtils.normalizeAddress(ownerAddress)
                     .equals(EvmUtils.normalizeAddress(signer.address()))) {
                 throw new IllegalStateException(
@@ -257,7 +258,7 @@ public class Erc3643DeploymentService {
                 new ChainDescriptor(deployment.getChain(), deployment.getNetwork()));
         String factoryAddress = contractAddressConfig.requireTrexFactory(chainConfig);
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chainConfig.getIdentifier());
-        EvmSigner signer = evmContractService.signer(chainConfig.getId());
+        EvmSigner signer = evmContractService.signer(chainConfig.getId(), WalletRole.DEPLOYER);
         UUID assetId = deployment.getAssetId();
         AdoptedSuite adopted = adoptExistingSuite(web3j, signer, factoryAddress, suiteSalt(assetId),
                 EvmUtils.uuidToBytes32(assetId), assetId, deploymentId, deployment.getDeployedByTx())
@@ -522,7 +523,7 @@ public class Erc3643DeploymentService {
                 "onchainIdentityId", onchainIdentityId.toString(),
                 "claimTopic", String.valueOf(claimTopic));
         String txHash = evmTransactions.submit(identity.getChainConfigId(),
-                identityAddress, fn, txParams);
+                WalletRole.CLAIM_ISSUER, identityAddress, fn, txParams);
         blockchainTransactionService.record(txHash, fn.getName(), null, null,
                 parseChain(chainConfig.getIdentifier()), chainConfig.getNetworkType().name(),
                 identityAddress, txParams);
@@ -553,7 +554,7 @@ public class Erc3643DeploymentService {
      * would revert when the configured ClaimIssuer is not managed by this chain's registry signer.
      */
     private void requireSignerIsClaimKey(UUID chainConfigId, ChainConfig chainConfig, String claimIssuer) {
-        String signerAddress = evmContractService.signer(chainConfigId).address();
+        String signerAddress = evmContractService.signer(chainConfigId, WalletRole.CLAIM_ISSUER).address();
         byte[] keyHash = org.web3j.crypto.Hash.sha3(
                 leftPad20ToBytes32(hexToBytes(signerAddress.replace("0x", "").toLowerCase())));
         Function keyHasPurpose = new Function("keyHasPurpose",
@@ -602,7 +603,7 @@ public class Erc3643DeploymentService {
         // under (the ClaimIssuer contract); the signer is only a fallback for legacy rows without one.
         String issuer = claim.getIssuerAddress();
         if (issuer == null || !org.web3j.crypto.WalletUtils.isValidAddress(issuer)) {
-            issuer = evmContractService.signer(identity.getChainConfigId()).address();
+            issuer = evmContractService.signer(identity.getChainConfigId(), WalletRole.CLAIM_ISSUER).address();
         }
         byte[] claimId = org.web3j.crypto.Hash.sha3(encodeClaimId(issuer, claim.getTopic()));
 
@@ -617,7 +618,7 @@ public class Erc3643DeploymentService {
         );
         Map<String, Object> txParams = Map.of("onchainClaimId", onchainClaimId.toString());
         String txHash = evmTransactions.submit(identity.getChainConfigId(),
-                identityAddress, fn, txParams);
+                WalletRole.CLAIM_ISSUER, identityAddress, fn, txParams);
         blockchainTransactionService.record(txHash, fn.getName(), null, null,
                 parseChain(chainConfig.getIdentifier()), chainConfig.getNetworkType().name(),
                 identityAddress, txParams);
@@ -703,7 +704,7 @@ public class Erc3643DeploymentService {
                 List.of(new DynamicBytes(sigBytes)), Collections.emptyList());
         Map<String, Object> txParams = Map.of("onchainClaimId", onchainClaimId.toString(),
                 "issuer", issuer);
-        String txHash = evmTransactions.submit(identity.getChainConfigId(), issuer, fn, txParams);
+        String txHash = evmTransactions.submit(identity.getChainConfigId(), WalletRole.CLAIM_ISSUER, issuer, fn, txParams);
         blockchainTransactionService.record(txHash, fn.getName(), null, null,
                 parseChain(chainConfig.getIdentifier()), chainConfig.getNetworkType().name(),
                 issuer, txParams);

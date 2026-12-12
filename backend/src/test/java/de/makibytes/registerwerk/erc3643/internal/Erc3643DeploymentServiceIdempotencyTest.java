@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService;
@@ -119,7 +120,7 @@ class Erc3643DeploymentServiceIdempotencyTest {
         org.mockito.Mockito.lenient().when(contractAddressConfig.requireTrexFactory(chainConfig)).thenReturn(FACTORY);
         org.mockito.Mockito.lenient().when(contractAddressConfig.requireClaimIssuer(chainConfig)).thenReturn(OTHER);
         org.mockito.Mockito.lenient().when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_SEPOLIA")).thenReturn(web3j);
-        org.mockito.Mockito.lenient().when(evmContractService.signer(chainConfigId)).thenReturn(signer);
+        org.mockito.Mockito.lenient().when(evmContractService.signer(chainConfigId, WalletRole.DEPLOYER)).thenReturn(signer);
         org.mockito.Mockito.lenient().when(signer.address()).thenReturn(SIGNER);
         org.mockito.Mockito.lenient().when(assetLookupPort.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(
                 assetId, "Green Bond", null, TokenStandard.ERC3643, null, null, null, null, "APPROVED")));

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.lending.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.lending.api.LendingMarket;
 import de.makibytes.registerwerk.lending.api.LendingMarketRepository;
@@ -109,14 +110,14 @@ class LendingReconciliationServiceTest {
         LendingReconciliationTask task = new LendingReconciliationTask();
         org.springframework.test.util.ReflectionTestUtils.setField(task, "id", UUID.randomUUID());
         when(taskRepository.findFirstByMarketIdAndStatusIn(eq(market.getId()), any())).thenReturn(Optional.of(task));
-        when(gateway.submit(eq(chainConfigId), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xtx");
+        when(gateway.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xtx");
         String ref = "0x" + "11".repeat(32);
 
         var result = service.reconcileCollateral(market.getId(), BORROWER, BigInteger.valueOf(10), ref,
                 "Court order 12 O 3/26", UUID.randomUUID());
 
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(gateway).submit(eq(chainConfigId), eq(MARKET), fn.capture(), anyMap());
+        verify(gateway).submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(MARKET), fn.capture(), anyMap());
         assertThat(fn.getValue().getName()).isEqualTo("reconcileCollateral");
         assertThat(fn.getValue().getInputParameters()).hasSize(3);
         assertThat(result.getStatus()).isEqualTo(LendingReconciliationTask.Status.SUBMITTED);
@@ -134,19 +135,19 @@ class LendingReconciliationServiceTest {
         when(taskRepository.findFirstByMarketIdAndStatusIn(eq(market.getId()), any())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.reconcileCollateral(market.getId(), BORROWER, BigInteger.ONE,
                 "0x" + "11".repeat(32), "basis", null)).isInstanceOf(IllegalStateException.class);
-        verify(gateway, never()).submit(any(), any(), any(), anyMap());
+        verify(gateway, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), anyMap());
     }
 
     @Test
     @DisplayName("setBorrowPaused goes through the outbox")
     void pauseSubmitsThroughOutbox() {
-        when(gateway.submit(eq(chainConfigId), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xpause");
+        when(gateway.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xpause");
 
         String tx = service.setBorrowPaused(market.getId(), true, "forced transfer", UUID.randomUUID());
 
         assertThat(tx).isEqualTo("0xpause");
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(gateway).submit(eq(chainConfigId), eq(MARKET), fn.capture(), any(Map.class));
+        verify(gateway).submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(MARKET), fn.capture(), any(Map.class));
         assertThat(fn.getValue().getName()).isEqualTo("setBorrowPaused");
     }
 
@@ -168,14 +169,14 @@ class LendingReconciliationServiceTest {
         when(onchainReader.borrowPaused("ETHEREUM_SEPOLIA", alreadyPaused.getMarketAddress())).thenReturn(true);
         when(onchainReader.borrowPaused("ETHEREUM_SEPOLIA", unreadable.getMarketAddress()))
                 .thenThrow(new IllegalStateException("rpc down"));
-        when(gateway.submit(eq(chainConfigId), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xpause");
+        when(gateway.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(MARKET), any(Function.class), anyMap())).thenReturn("0xpause");
 
         var results = service.enforceLegacyBorrowPause(actor);
 
         assertThat(results).extracting(LendingReconciliationService.PauseEnforcement::outcome)
                 .containsExactly("SUBMITTED", "ALREADY_PAUSED", "NOT_CHECKED");
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(gateway, org.mockito.Mockito.times(1)).submit(any(), any(), fn.capture(), anyMap());
+        verify(gateway, org.mockito.Mockito.times(1)).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), fn.capture(), anyMap());
         assertThat(fn.getValue().getName()).isEqualTo("setBorrowPaused");
         assertThat(fn.getValue().getInputParameters().get(0).getValue()).isEqualTo(true);
     }

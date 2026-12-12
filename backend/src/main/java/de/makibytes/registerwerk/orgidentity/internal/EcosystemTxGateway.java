@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.orgidentity.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.ContractAddressConfig;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -77,6 +78,6 @@ class EcosystemTxGateway {
     }
 
     private String submit(ChainConfig chain, String contractAddress, Function fn, Map<String, Object> params) {
-        return durableTransactions.submit(chain.getId(), contractAddress, fn, params);
+        return durableTransactions.submit(chain.getId(), WalletRole.ECOSYSTEM_OPERATOR, contractAddress, fn, params);
     }
 }

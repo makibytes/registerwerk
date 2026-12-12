@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import org.web3j.abi.datatypes.Function;
 
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.UUID;
  */
 public interface DurableEvmTransactionGateway {
 
-    String submit(UUID chainConfigId, String contractAddress,
+    /** Signs with the wallet that holds {@code role} on the chain. */
+    String submit(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params);
 }

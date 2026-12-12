@@ -17,11 +17,15 @@ import de.makibytes.registerwerk.wallet.internal.Pkcs11HsmService;
 import de.makibytes.registerwerk.wallet.internal.KmsSignerService;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Provides signing credentials for the active default wallet of each chain.
+ * Provides signing credentials for the wallet that holds a {@link WalletRole} on a chain.
+ *
+ * <p>Every caller names the role it needs (deployer, token agent, claim issuer, ...), so the chain's wallets can be
+ * set per role and a role that has none fails closed instead of borrowing another role's key.
  *
  * <p>Credentials are cached per wallet ID to avoid re-decrypting keystore files
  * on every transaction. The cache is invalidated by {@link #evict(UUID)} whenever
@@ -59,12 +63,18 @@ public class WalletSigner {
     // ── EVM ───────────────────────────────────────────────────────────────────
 
     /**
-     * Returns the signing credentials for the default EVM wallet of the given chain.
+     * Returns the signing credentials of the EVM wallet that holds {@code role} on the given chain.
      *
-     * @throws IllegalStateException if no default wallet is set for this chain
+     * @throws IllegalStateException if no wallet holds the role on this chain
      */
-    public EvmSigner evmSignerForChain(UUID chainConfigId) {
-        return evmSigner(resolveWalletId(chainConfigId), false);
+    public EvmSigner evmSignerForChain(UUID chainConfigId, WalletRole role) {
+        return evmSigner(resolveWalletId(chainConfigId, role), false);
+    }
+
+    /** The signer of {@code role} on the chain, or empty when no wallet holds the role there. */
+    public Optional<EvmSigner> evmSignerForChainIfSet(UUID chainConfigId, WalletRole role) {
+        return defaultRepository.findByChainConfigIdAndRole(chainConfigId, role)
+                .map(d -> evmSigner(d.getWallet().getId(), false));
     }
 
     /**
@@ -77,6 +87,22 @@ public class WalletSigner {
      */
     public EvmSigner evmSignerForWallet(UUID walletId) {
         return evmSigner(walletId, true);
+    }
+
+    /**
+     * The signer on the chain whose address is {@code address}, whichever role it holds. For work that continues
+     * what an address already did, such as replacing a transaction that is stuck in the mempool: it must be signed
+     * by the sender, not by whoever holds a role now.
+     *
+     * @throws IllegalStateException if no wallet that holds a role on the chain has that address
+     */
+    public EvmSigner evmSignerForAddress(UUID chainConfigId, String address) {
+        return defaultRepository.findByChainConfigId(chainConfigId).stream()
+                .filter(d -> d.getWallet().getAddress().equalsIgnoreCase(address))
+                .findFirst()
+                .map(d -> evmSigner(d.getWallet().getId(), false))
+                .orElseThrow(() -> new IllegalStateException("No wallet that holds a role on chain " + chainConfigId
+                        + " has the address " + address));
     }
 
     private EvmSigner evmSigner(UUID walletId, boolean requireEvmType) {
@@ -98,28 +124,28 @@ public class WalletSigner {
     }
 
     /**
-     * Returns signing credentials from any configured EVM default wallet.
+     * Returns the signer of {@code role} on any EVM chain that has one.
      * Used for chain-agnostic operations (e.g. ERC-3643 claim signing).
      *
-     * @throws IllegalStateException if no EVM wallet defaults are configured
+     * @throws IllegalStateException if no EVM chain has a wallet for the role
      */
-    public EvmSigner evmSignerForAnyEvm() {
-        List<WalletChainDefault> defaults = defaultRepository.findAllEvmDefaults();
+    public EvmSigner evmSignerForAnyEvm(WalletRole role) {
+        List<WalletChainDefault> defaults = defaultRepository.findEvmDefaults(role);
         if (defaults.isEmpty()) {
             throw new IllegalStateException(
-                    "No EVM wallet default is configured. Please add a wallet and set it as default " +
-                    "for at least one EVM chain via the Operator Portal → Wallets.");
+                    "No EVM wallet holds the " + role + " role on any chain. Please add a wallet and set it as "
+                    + "default for at least one EVM chain via the Operator Portal → Wallets.");
         }
-        return evmSignerForChain(defaults.get(0).getChainConfigId());
+        return evmSigner(defaults.get(0).getWallet().getId(), false);
     }
 
     // ── Solana ────────────────────────────────────────────────────────────────
 
     /**
-     * Returns the Solana {@link Account} for the default wallet of the given chain.
+     * Returns the Solana {@link Account} of the wallet that holds {@code role} on the given chain.
      */
-    public Account solanaAccountForChain(UUID chainConfigId) {
-        UUID walletId = resolveWalletId(chainConfigId);
+    public Account solanaAccountForChain(UUID chainConfigId, WalletRole role) {
+        UUID walletId = resolveWalletId(chainConfigId, role);
         return solanaCache.computeIfAbsent(walletId, id -> {
             OperatorWallet wallet = loadWallet(id);
             log.debug("Loading Solana account for wallet '{}' ({})", wallet.getName(), id);
@@ -130,11 +156,11 @@ public class WalletSigner {
 
     // ── Canton ────────────────────────────────────────────────────────────────
 
-    /** The party of the chain's default wallet, which must be a Canton wallet. */
-    public String cantonPartyForChain(UUID chainConfigId) {
-        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+    /** The party of the wallet that holds {@code role} on the chain, which must be a Canton wallet. */
+    public String cantonPartyForChain(UUID chainConfigId, WalletRole role) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
         if (wallet.getType() != OperatorWallet.WalletType.CANTON) {
-            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
                     + wallet.getType() + " wallet, not a CANTON party. Set a Canton wallet as the default.");
         }
         return wallet.getAddress();
@@ -146,23 +172,23 @@ public class WalletSigner {
      * The STARK-curve private key (32 bytes) of the chain's default wallet, which must be a Starknet wallet:
      * another key type's bytes must never be used as a Starknet signing key.
      */
-    public byte[] starknetPrivateKeyForChain(UUID chainConfigId) {
-        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+    public byte[] starknetPrivateKeyForChain(UUID chainConfigId, WalletRole role) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
         if (wallet.getType() != OperatorWallet.WalletType.STARKNET) {
-            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
                     + wallet.getType() + " wallet, not a STARKNET wallet. Set a Starknet wallet as the default.");
         }
-        return rawPrivateKeyBytesForChain(chainConfigId);
+        return rawPrivateKeyBytesForChain(chainConfigId, role);
     }
 
     /**
-     * Returns the raw private key bytes of the chain's default wallet (Starknet and Stellar signing).
+     * Returns the raw private key bytes of the wallet that holds {@code role} on the chain (Starknet and Stellar signing).
      * Decrypted from the AES-256-GCM keystore (same format as Solana wallets).
      *
      * <p>For Starknet this is the STARK curve scalar; for Stellar the Ed25519 seed.
      */
-    public byte[] rawPrivateKeyBytesForChain(UUID chainConfigId) {
-        UUID walletId = resolveWalletId(chainConfigId);
+    public byte[] rawPrivateKeyBytesForChain(UUID chainConfigId, WalletRole role) {
+        UUID walletId = resolveWalletId(chainConfigId, role);
         return rawBytesCache.computeIfAbsent(walletId, id -> {
             OperatorWallet wallet = loadWallet(id);
             log.debug("Loading raw private key for wallet '{}' ({})", wallet.getName(), id);
@@ -175,19 +201,19 @@ public class WalletSigner {
      * For Starknet: hex account address (0x-prefixed felt252).
      * For Stellar: StrKey G-address (base32 + CRC16 checksum).
      */
-    public String chainAddressForWallet(UUID chainConfigId) {
-        UUID walletId = resolveWalletId(chainConfigId);
+    public String chainAddressForWallet(UUID chainConfigId, WalletRole role) {
+        UUID walletId = resolveWalletId(chainConfigId, role);
         return addressCache.computeIfAbsent(walletId, id -> loadWallet(id).getAddress());
     }
 
     /** The Ed25519 seed (a copy the caller may wipe) of the chain's default wallet, which must be a Stellar wallet. */
-    public byte[] stellarSeedForChain(UUID chainConfigId) {
-        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId));
+    public byte[] stellarSeedForChain(UUID chainConfigId, WalletRole role) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
         if (wallet.getType() != OperatorWallet.WalletType.STELLAR) {
-            throw new IllegalStateException("The default wallet of chain " + chainConfigId + " is a "
+            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
                     + wallet.getType() + " wallet, not a STELLAR wallet. Set a Stellar wallet as the default.");
         }
-        return rawPrivateKeyBytesForChain(chainConfigId).clone();
+        return rawPrivateKeyBytesForChain(chainConfigId, role).clone();
     }
 
     // ── Cache management ──────────────────────────────────────────────────────
@@ -203,11 +229,11 @@ public class WalletSigner {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private UUID resolveWalletId(UUID chainConfigId) {
-        return defaultRepository.findByChainConfigId(chainConfigId)
+    private UUID resolveWalletId(UUID chainConfigId, WalletRole role) {
+        return defaultRepository.findByChainConfigIdAndRole(chainConfigId, role)
                 .map(d -> d.getWallet().getId())
                 .orElseThrow(() -> new IllegalStateException(
-                        "No default wallet is configured for chain " + chainConfigId +
+                        "No wallet holds the " + role + " role on chain " + chainConfigId +
                         ". Please set a default wallet via the Operator Portal → Wallets."));
     }
 

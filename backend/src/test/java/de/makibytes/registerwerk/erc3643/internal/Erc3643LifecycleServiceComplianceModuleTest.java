@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
@@ -116,7 +117,7 @@ class Erc3643LifecycleServiceComplianceModuleTest {
         org.mockito.Mockito.lenient().when(blockchainClientRegistry.getEvmClient(any(ChainDescriptor.class))).thenReturn(web3j);
         EvmSigner signer = mock(EvmSigner.class);
         org.mockito.Mockito.lenient().when(signer.address()).thenReturn(SIGNER);
-        org.mockito.Mockito.lenient().when(evmContractService.signer(any(ChainDescriptor.class))).thenReturn(signer);
+        org.mockito.Mockito.lenient().when(evmContractService.signer(any(ChainDescriptor.class), eq(WalletRole.TOKEN_ADMIN))).thenReturn(signer);
 
         org.mockito.Mockito.lenient().when(evmContractService.call(eq(web3j), anyString(), any(Function.class))).thenAnswer(inv -> {
             Function fn = inv.getArgument(2);

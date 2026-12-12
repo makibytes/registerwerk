@@ -806,6 +806,7 @@ nav:
     - Security operations:
       - Production mode and release gates: operator/security/production-mode.md
       - Approval queue (four eyes): operator/security/approval-queue.md
+      - Wallet keys and roles: operator/security/wallet-keys-and-roles.md
       - HSM-backed wallets: operator/security/hsm-wallets.md
       - Cloud-KMS signer setup: operator/security/kms-signer.md
       - Post-quantum keys in a PKCS#11 token: operator/security/pkcs11-signing-keys.md

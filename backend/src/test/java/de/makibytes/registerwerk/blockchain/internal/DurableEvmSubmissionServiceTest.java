@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -60,7 +61,7 @@ class DurableEvmSubmissionServiceTest {
         ChainConfig chain = chain();
         when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(chain));
         when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_TESTNET")).thenReturn(web3j);
-        when(evmContractService.signer(chainId)).thenReturn(signer);
+        when(evmContractService.signer(chainId, WalletRole.TOKEN_AGENT)).thenReturn(signer);
         when(evmContractService.prepareDurable(eq(chainId), eq(web3j), eq(signer), any(), any()))
                 .thenReturn(new EvmContractService.PreparedRawTransaction(
                         txHash, "0x010203", 11155111L,
@@ -71,7 +72,7 @@ class DurableEvmSubmissionServiceTest {
             return row;
         });
 
-        var prepared = service.prepare(chainId, "0x" + "ef".repeat(20),
+        var prepared = service.prepare(chainId, WalletRole.TOKEN_AGENT, "0x" + "ef".repeat(20),
                 new Function("pause", List.of(), List.of()), Map.of("reason", "incident"));
 
         assertThat(prepared.id()).isEqualTo(submissionId);
@@ -89,7 +90,7 @@ class DurableEvmSubmissionServiceTest {
         ChainConfig chain = chain();
         when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(chain));
         when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_TESTNET")).thenReturn(web3j);
-        when(evmContractService.signer(chainId)).thenReturn(signer);
+        when(evmContractService.signer(chainId, WalletRole.TOKEN_AGENT)).thenReturn(signer);
         when(evmContractService.prepareDurable(eq(chainId), eq(web3j), eq(signer), any(), any()))
                 .thenReturn(new EvmContractService.PreparedRawTransaction(
                         txHash, "0x010203", 11155111L, "0x" + "cd".repeat(20), BigInteger.valueOf(7)));
@@ -101,7 +102,7 @@ class DurableEvmSubmissionServiceTest {
         });
 
         withRequestKey("USER", "u1", "mint-key-0001", () ->
-                service.prepare(chainId, "0x" + "ef".repeat(20), new Function("mint", List.of(), List.of()), Map.of()));
+                service.prepare(chainId, WalletRole.TOKEN_AGENT, "0x" + "ef".repeat(20), new Function("mint", List.of(), List.of()), Map.of()));
 
         org.mockito.ArgumentCaptor<EvmSignedSubmission> saved = org.mockito.ArgumentCaptor.forClass(EvmSignedSubmission.class);
         verify(repository).saveAndFlush(saved.capture());
@@ -115,7 +116,7 @@ class DurableEvmSubmissionServiceTest {
         when(repository.findByIdempotencyKey("USER:u1:mint-key-0001#0")).thenReturn(Optional.of(existing));
 
         var prepared = withRequestKey("USER", "u1", "mint-key-0001", () ->
-                service.prepare(chainId, "0x" + "ef".repeat(20), new Function("mint", List.of(), List.of()), Map.of()));
+                service.prepare(chainId, WalletRole.TOKEN_AGENT, "0x" + "ef".repeat(20), new Function("mint", List.of(), List.of()), Map.of()));
 
         assertThat(prepared.id()).isEqualTo(submissionId);
         assertThat(prepared.txHash()).isEqualTo(txHash);

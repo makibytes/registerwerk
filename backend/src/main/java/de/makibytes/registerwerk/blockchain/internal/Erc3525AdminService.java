@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetCouponPayment;
 import de.makibytes.registerwerk.deployment.api.AssetCouponPaymentRepository;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
@@ -496,7 +497,7 @@ public class Erc3525AdminService implements de.makibytes.registerwerk.blockchain
             throw new IllegalStateException("Confirmed EVM deployment is missing chainConfigId: " + dep.getId());
         }
         String txHash = durableTransactions.submit(
-                dep.getChainConfigId(), dep.getContractAddress(), fn, params);
+                dep.getChainConfigId(), WalletRole.TOKEN_AGENT, dep.getContractAddress(), fn, params);
 
         eventPublisher.publishEvent(new TokenAdminActionEvent(dep.getId(), methodName, actorId, actorRole, params));
 
