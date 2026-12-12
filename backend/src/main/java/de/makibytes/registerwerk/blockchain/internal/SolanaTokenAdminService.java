@@ -1,8 +1,10 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.ChainSigner;
 import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
+import de.makibytes.registerwerk.blockchain.internal.deploy.SolanaSigning;
 import de.makibytes.registerwerk.blockchain.internal.deploy.SplExtensionSet;
 import de.makibytes.registerwerk.blockchain.internal.deploy.Token2022;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
@@ -20,7 +22,6 @@ import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.travelrule.api.TravelRuleGate;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.p2p.solanaj.utils.Base58;
-import org.p2p.solanaj.core.Account;
 import org.p2p.solanaj.core.PublicKey;
 import org.p2p.solanaj.core.Transaction;
 import org.p2p.solanaj.core.TransactionInstruction;
@@ -104,7 +105,11 @@ public class SolanaTokenAdminService {
     private record Target(AssetDeployment deployment, AssetLookupPort.AssetInfo asset, PublicKey mint,
                           PublicKey program, SplExtensionSet preset) {}
 
-    private record Session(RpcClient client, Account registry) {}
+    private record Session(RpcClient client, ChainSigner signer) {
+        PublicKey registry() {
+            return SolanaSigning.address(signer);
+        }
+    }
 
     // ── Issuance ──────────────────────────────────────────────────────────────
 
@@ -139,7 +144,7 @@ public class SolanaTokenAdminService {
                 }
             });
             return send(session, issuanceInstructions(target.program(), target.mint(),
-                    session.registry().getPublicKey(), owner, existing.isPresent(),
+                    session.registry(), owner, existing.isPresent(),
                     target.preset().hasRegistryControls(), amount));
         });
     }
@@ -203,7 +208,7 @@ public class SolanaTokenAdminService {
             travelRuleGate.enforceOutbound(new TravelRuleGate.TransferContext(
                     target.deployment().getAssetId(), source.owner(), destination.owner(), new BigDecimal(amount),
                     EvmUtils.tokenSymbol(target.asset().name()), target.mint().toBase58()));
-            PublicKey registry = session.registry().getPublicKey();
+            PublicKey registry = session.registry();
             return send(session, whileThawed(target, registry, List.of(source, destination),
                     Token2022.transferChecked(target.program(), key(fromTokenAccount), target.mint(),
                             key(toTokenAccount), registry, amount, DECIMALS)));
@@ -218,7 +223,7 @@ public class SolanaTokenAdminService {
         log.info("SPL forced burn: deployment={} account={} amount={}", deploymentId, tokenAccount, amount);
         return onChain(target, session -> {
             TokenAccountState account = readTokenAccount(session, target, tokenAccount);
-            PublicKey registry = session.registry().getPublicKey();
+            PublicKey registry = session.registry();
             return send(session, whileThawed(target, registry, List.of(account),
                     Token2022.burnChecked(target.program(), key(tokenAccount), target.mint(), registry,
                             amount, DECIMALS)));
@@ -232,7 +237,7 @@ public class SolanaTokenAdminService {
         return onChain(target, session -> {
             readTokenAccount(session, target, tokenAccount);
             return send(session, List.of(Token2022.freezeAccount(target.program(), key(tokenAccount),
-                    target.mint(), session.registry().getPublicKey())));
+                    target.mint(), session.registry())));
         });
     }
 
@@ -249,7 +254,7 @@ public class SolanaTokenAdminService {
             // No manual release under an active Sperrvermerk, as for EVM unfreeze (T3-16).
             requireNotBlocked(screenedOwner);
             return send(session, List.of(Token2022.thawAccount(target.program(), key(tokenAccount),
-                    target.mint(), session.registry().getPublicKey())));
+                    target.mint(), session.registry())));
         });
     }
 
@@ -263,14 +268,14 @@ public class SolanaTokenAdminService {
         Target target = requireTarget(deploymentId);
         requireRegistryControls(target);
         return onChain(target, session -> send(session,
-                List.of(Token2022.pause(target.mint(), session.registry().getPublicKey()))));
+                List.of(Token2022.pause(target.mint(), session.registry()))));
     }
 
     public String resume(UUID deploymentId) {
         Target target = requireTarget(deploymentId);
         requireRegistryControls(target);
         return onChain(target, session -> send(session,
-                List.of(Token2022.resume(target.mint(), session.registry().getPublicKey()))));
+                List.of(Token2022.resume(target.mint(), session.registry()))));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -328,7 +333,7 @@ public class SolanaTokenAdminService {
                     .orElseThrow(() -> new IllegalStateException(
                             "Enabled Solana chain config not found: " + chainConfigId));
             return operation.apply(new Session(clientRegistry.getSolanaClientByIdentifier(chain.getIdentifier()),
-                    walletSigner.solanaAccountForChain(chain.getId(), WalletRole.TOKEN_AGENT)));
+                    walletSigner.solanaSignerForChain(chain.getId(), WalletRole.TOKEN_AGENT)));
         });
     }
 
@@ -398,8 +403,7 @@ public class SolanaTokenAdminService {
             Transaction transaction = new Transaction();
             instructions.forEach(transaction::addInstruction);
             String blockhash = session.client().getApi().getLatestBlockhash().getValue().getBlockhash();
-            return session.client().getApi()
-                    .sendTransaction(transaction, List.of(session.registry()), blockhash);
+            return SolanaSigning.send(session.client().getApi(), transaction, session.signer(), List.of(), blockhash);
         } catch (RpcException e) {
             throw new IllegalStateException("Solana admin transaction failed: " + e.getMessage(), e);
         }

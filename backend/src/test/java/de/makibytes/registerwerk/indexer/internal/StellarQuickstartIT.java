@@ -16,6 +16,7 @@ import de.makibytes.registerwerk.indexer.api.IndexerStateRepository;
 import de.makibytes.registerwerk.indexer.api.TokenTransfer;
 import de.makibytes.registerwerk.indexer.api.TokenTransferRepository;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
+import de.makibytes.registerwerk.wallet.internal.SoftwareEd25519Signer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -160,8 +161,8 @@ class StellarQuickstartIT {
         when(chains.findById(chainId)).thenReturn(Optional.of(chain));
         when(chains.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STELLAR)).thenReturn(List.of(chain));
         WalletSigner wallets = mock(WalletSigner.class);
-        when(wallets.stellarSeedForChain(eq(chainId), any()))
-                .thenAnswer(call -> StrKey.decodeEd25519SecretSeed(registry.getSecretSeed()));
+        when(wallets.stellarSignerForChain(eq(chainId), any()))
+                .thenAnswer(call -> new SoftwareEd25519Signer(StrKey.decodeEd25519SecretSeed(registry.getSecretSeed())));
         AssetLookupPort assets = mock(AssetLookupPort.class);
         when(assets.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(assetId,
                 "Stellar Bond 2030", "DE000A0000001", TokenStandard.SOROBAN_RWA, "STELLAR", "TESTNET", null, null,

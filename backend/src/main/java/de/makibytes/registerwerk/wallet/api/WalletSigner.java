@@ -7,7 +7,6 @@ import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefaultRepository;
 import de.makibytes.registerwerk.wallet.api.WalletStorage;
-import org.p2p.solanaj.core.Account;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -15,6 +14,11 @@ import de.makibytes.registerwerk.wallet.internal.SoftwareEvmSigner;
 import de.makibytes.registerwerk.wallet.internal.Pkcs11EvmSigner;
 import de.makibytes.registerwerk.wallet.internal.Pkcs11HsmService;
 import de.makibytes.registerwerk.wallet.internal.KmsSignerService;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CustodyKeys;
+import de.makibytes.registerwerk.wallet.internal.CustodyEd25519Signer;
+import de.makibytes.registerwerk.wallet.internal.SoftwareEd25519Signer;
+import de.makibytes.registerwerk.wallet.internal.SoftwareStarkSigner;
 
 import java.util.List;
 import java.util.Optional;
@@ -41,10 +45,11 @@ public class WalletSigner {
     private final WalletStorage walletStorage;
     private final Pkcs11HsmService pkcs11HsmService;
     private final KmsSignerService kmsSignerService;
+    private final StarknetAccountKeys starknetCurve;
+    private final CustodyKeys custodyKeys;
 
     private final ConcurrentHashMap<UUID, EvmSigner>      evmCache      = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, Account>        solanaCache   = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, byte[]>         rawBytesCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, ChainSigner>   chainCache    = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, String>         addressCache  = new ConcurrentHashMap<>();
 
     public WalletSigner(
@@ -52,12 +57,16 @@ public class WalletSigner {
             OperatorWalletRepository walletRepository,
             WalletStorage walletStorage,
             Pkcs11HsmService pkcs11HsmService,
-            KmsSignerService kmsSignerService) {
+            KmsSignerService kmsSignerService,
+            StarknetAccountKeys starknetCurve,
+            CustodyKeys custodyKeys) {
         this.defaultRepository = defaultRepository;
         this.walletRepository  = walletRepository;
         this.walletStorage     = walletStorage;
         this.pkcs11HsmService  = pkcs11HsmService;
         this.kmsSignerService  = kmsSignerService;
+        this.starknetCurve     = starknetCurve;
+        this.custodyKeys       = custodyKeys;
     }
 
     // ── EVM ───────────────────────────────────────────────────────────────────
@@ -139,19 +148,67 @@ public class WalletSigner {
         return evmSigner(defaults.get(0).getWallet().getId(), false);
     }
 
-    // ── Solana ────────────────────────────────────────────────────────────────
+    // ── Solana, Stellar and Starknet ──────────────────────────────────────────
+
+    /** The signer of the Solana wallet that holds {@code role} on the chain (Ed25519). */
+    public ChainSigner solanaSignerForChain(UUID chainConfigId, WalletRole role) {
+        return chainSigner(chainConfigId, role, OperatorWallet.WalletType.SOLANA);
+    }
+
+    /** The signer of the Stellar wallet that holds {@code role} on the chain (Ed25519). */
+    public ChainSigner stellarSignerForChain(UUID chainConfigId, WalletRole role) {
+        return chainSigner(chainConfigId, role, OperatorWallet.WalletType.STELLAR);
+    }
+
+    /** The signer of the Starknet wallet that holds {@code role} on the chain (STARK-curve ECDSA). */
+    public ChainSigner starknetSignerForChain(UUID chainConfigId, WalletRole role) {
+        return chainSigner(chainConfigId, role, OperatorWallet.WalletType.STARKNET);
+    }
 
     /**
-     * Returns the Solana {@link Account} of the wallet that holds {@code role} on the given chain.
+     * The signer of the wallet that holds {@code role}, which must be a wallet of the {@code expected} type: another
+     * key type's bytes must never be used as a signing key. The key is decrypted once and kept per wallet; callers
+     * only ever see the signing operation.
      */
-    public Account solanaAccountForChain(UUID chainConfigId, WalletRole role) {
-        UUID walletId = resolveWalletId(chainConfigId, role);
-        return solanaCache.computeIfAbsent(walletId, id -> {
-            OperatorWallet wallet = loadWallet(id);
-            log.debug("Loading Solana account for wallet '{}' ({})", wallet.getName(), id);
-            byte[] secretKey = walletStorage.loadRawKey(wallet.getKeystorePath());
-            return new Account(secretKey);
+    private ChainSigner chainSigner(UUID chainConfigId, WalletRole role, OperatorWallet.WalletType expected) {
+        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
+        if (wallet.getType() != expected) {
+            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
+                    + wallet.getType() + " wallet, not a " + expected + " wallet. Set a " + expected
+                    + " wallet as the default.");
+        }
+        return chainCache.computeIfAbsent(wallet.getId(), id -> {
+            if (expected != OperatorWallet.WalletType.STARKNET
+                    && wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
+                return custodyEd25519(wallet);
+            }
+            if (wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
+                throw new IllegalStateException("The " + expected + " wallet '" + wallet.getName() + "' has "
+                        + wallet.getCustodyType() + " custody, which is not available for " + expected + " keys");
+            }
+            log.debug("Loading {} signer for wallet '{}' ({})", expected, wallet.getName(), id);
+            byte[] keystoreBytes = walletStorage.loadRawKey(wallet.getKeystorePath());
+            try {
+                return expected == OperatorWallet.WalletType.STARKNET
+                        ? new SoftwareStarkSigner(keystoreBytes, starknetCurve)
+                        : new SoftwareEd25519Signer(keystoreBytes);
+            } finally {
+                java.util.Arrays.fill(keystoreBytes, (byte) 0);
+            }
         });
+    }
+
+    /** An Ed25519 wallet whose key lives in a PKCS#11 token or a cloud KMS; its public key is in its address. */
+    private ChainSigner custodyEd25519(OperatorWallet wallet) {
+        byte[] publicKey = wallet.getType() == OperatorWallet.WalletType.SOLANA
+                ? new org.p2p.solanaj.core.PublicKey(wallet.getAddress()).toByteArray()
+                : org.stellar.sdk.KeyPair.fromAccountId(wallet.getAddress()).getPublicKey();
+        String provider = wallet.getCustodyType() == OperatorWallet.CustodyType.PKCS11
+                ? CustodyKeys.PKCS11 : CustodyKeys.kmsProviderOf(wallet.getKeyReference());
+        log.debug("Opening {} Ed25519 key for wallet '{}'", provider, wallet.getName());
+        return new CustodyEd25519Signer(
+                custodyKeys.open(provider, AlgorithmId.ED25519, wallet.getKeyReference()), publicKey,
+                wallet.getCustodyType());
     }
 
     // ── Canton ────────────────────────────────────────────────────────────────
@@ -166,36 +223,6 @@ public class WalletSigner {
         return wallet.getAddress();
     }
 
-    // ── Starknet / Stellar (raw-bytes, same AES-GCM envelope as Solana) ──────
-
-    /**
-     * The STARK-curve private key (32 bytes) of the chain's default wallet, which must be a Starknet wallet:
-     * another key type's bytes must never be used as a Starknet signing key.
-     */
-    public byte[] starknetPrivateKeyForChain(UUID chainConfigId, WalletRole role) {
-        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
-        if (wallet.getType() != OperatorWallet.WalletType.STARKNET) {
-            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
-                    + wallet.getType() + " wallet, not a STARKNET wallet. Set a Starknet wallet as the default.");
-        }
-        return rawPrivateKeyBytesForChain(chainConfigId, role);
-    }
-
-    /**
-     * Returns the raw private key bytes of the wallet that holds {@code role} on the chain (Starknet and Stellar signing).
-     * Decrypted from the AES-256-GCM keystore (same format as Solana wallets).
-     *
-     * <p>For Starknet this is the STARK curve scalar; for Stellar the Ed25519 seed.
-     */
-    public byte[] rawPrivateKeyBytesForChain(UUID chainConfigId, WalletRole role) {
-        UUID walletId = resolveWalletId(chainConfigId, role);
-        return rawBytesCache.computeIfAbsent(walletId, id -> {
-            OperatorWallet wallet = loadWallet(id);
-            log.debug("Loading raw private key for wallet '{}' ({})", wallet.getName(), id);
-            return walletStorage.loadRawKey(wallet.getKeystorePath());
-        });
-    }
-
     /**
      * Returns the on-chain address stored in the wallet metadata.
      * For Starknet: hex account address (0x-prefixed felt252).
@@ -206,23 +233,12 @@ public class WalletSigner {
         return addressCache.computeIfAbsent(walletId, id -> loadWallet(id).getAddress());
     }
 
-    /** The Ed25519 seed (a copy the caller may wipe) of the chain's default wallet, which must be a Stellar wallet. */
-    public byte[] stellarSeedForChain(UUID chainConfigId, WalletRole role) {
-        OperatorWallet wallet = loadWallet(resolveWalletId(chainConfigId, role));
-        if (wallet.getType() != OperatorWallet.WalletType.STELLAR) {
-            throw new IllegalStateException("The " + role + " wallet of chain " + chainConfigId + " is a "
-                    + wallet.getType() + " wallet, not a STELLAR wallet. Set a Stellar wallet as the default.");
-        }
-        return rawPrivateKeyBytesForChain(chainConfigId, role).clone();
-    }
-
     // ── Cache management ──────────────────────────────────────────────────────
 
     /** Removes cached credentials for the given wallet, forcing a reload on next use. */
     public void evict(UUID walletId) {
         evmCache.remove(walletId);
-        solanaCache.remove(walletId);
-        rawBytesCache.remove(walletId);
+        chainCache.remove(walletId);
         addressCache.remove(walletId);
         log.debug("Evicted cached credentials for wallet {}", walletId);
     }

@@ -26,7 +26,8 @@ class WalletSignerRoleTest {
     private final OperatorWalletRepository wallets = mock(OperatorWalletRepository.class);
     private final KmsSignerService kms = mock(KmsSignerService.class);
     private final WalletSigner signer =
-            new WalletSigner(defaults, wallets, mock(WalletStorage.class), mock(Pkcs11HsmService.class), kms);
+            new WalletSigner(defaults, wallets, mock(WalletStorage.class), mock(Pkcs11HsmService.class), kms, mock(StarknetAccountKeys.class),
+            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class));
 
     private final UUID chain = UUID.randomUUID();
 

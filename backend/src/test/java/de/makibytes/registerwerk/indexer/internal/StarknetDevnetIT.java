@@ -20,6 +20,7 @@ import de.makibytes.registerwerk.indexer.api.TokenTransfer;
 import de.makibytes.registerwerk.indexer.api.TokenTransferRepository;
 import de.makibytes.registerwerk.wallet.api.StarknetAccountKeys;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
+import de.makibytes.registerwerk.wallet.internal.SoftwareStarkSigner;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterAll;
@@ -169,7 +170,8 @@ class StarknetDevnetIT {
         when(chains.findById(chainId)).thenReturn(Optional.of(chain));
         when(chains.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STARKNET)).thenReturn(List.of(chain));
         WalletSigner wallets = mock(WalletSigner.class);
-        when(wallets.starknetPrivateKeyForChain(eq(chainId), any())).thenReturn(operator.privateKey());
+        when(wallets.starknetSignerForChain(eq(chainId), any()))
+                .thenReturn(new SoftwareStarkSigner(operator.privateKey(), new StarknetAccountKeysImpl("")));
         when(wallets.chainAddressForWallet(eq(chainId), any())).thenReturn(operator.accountAddress());
         ChainSubmissionExecutor direct = new ChainSubmissionExecutor() {
             @Override

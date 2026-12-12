@@ -24,6 +24,7 @@ import de.makibytes.registerwerk.shared.ComplianceGateException;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.travelrule.api.TravelRuleGate;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
+import de.makibytes.registerwerk.wallet.internal.SoftwareEd25519Signer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.p2p.solanaj.core.Account;
@@ -109,7 +110,7 @@ class SolanaTokenAdminServiceTest {
                 .isInstanceOf(ChainQuarantinedException.class);
 
         verify(clients, never()).getSolanaClientByIdentifier(any());
-        verify(wallets, never()).solanaAccountForChain(any(), any());
+        verify(wallets, never()).solanaSignerForChain(any(), any());
         verify(chains, never()).findById(any());
     }
 
@@ -269,7 +270,8 @@ class SolanaTokenAdminServiceTest {
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         RpcClient client = mock(RpcClient.class, RETURNS_DEEP_STUBS);
         when(clients.getSolanaClientByIdentifier("SOLANA_DEVNET")).thenReturn(client);
-        when(wallets.solanaAccountForChain(any(), any())).thenReturn(new Account());
+        when(wallets.solanaSignerForChain(any(), any()))
+                .thenReturn(new SoftwareEd25519Signer(new Account().getSecretKey()));
         when(client.getApi().getAccountInfo(any(PublicKey.class), anyMap()))
                 .thenAnswer(call -> accounts.get(call.<PublicKey>getArgument(0).toBase58()));
         return client;
@@ -293,7 +295,7 @@ class SolanaTokenAdminServiceTest {
 
         assertThatThrownBy(() -> service.mintToHolder(deploymentId, holder.toBase58(), BigInteger.ONE))
                 .isInstanceOf(ComplianceGateException.class).hasMessageContaining("is frozen");
-        verify(client.getApi(), never()).sendTransaction(any(), anyList(), anyString());
+        verify(client.getApi(), never()).sendRawTransaction(anyString(), any());
     }
 
     @Test
@@ -306,7 +308,7 @@ class SolanaTokenAdminServiceTest {
 
         assertThatThrownBy(() -> service.mintToHolder(deploymentId, tokenAccountAddress.toBase58(), BigInteger.ONE))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("is not a wallet");
-        verify(client.getApi(), never()).sendTransaction(any(), anyList(), anyString());
+        verify(client.getApi(), never()).sendRawTransaction(anyString(), any());
     }
 
     @Test

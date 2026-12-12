@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-183 annotated routes, 145 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+184 annotated routes, 146 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -300,6 +300,7 @@ Columns:
 | `POST /api/v1/admin/wallets/{id}/restore` | `WALLET_RESTORE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.restore` |
 | `POST /api/v1/admin/wallets/{id}/rotate-kek` | `WALLET_KEK_ROTATION` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.rotateKek` |
 | `POST /api/v1/admin/wallets/attach-hsm` | `WALLET_ATTACH_HSM` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachHsm` |
+| `POST /api/v1/admin/wallets/attach-key` | `WALLET_ATTACH_KEY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachKey` |
 | `POST /api/v1/admin/wallets/attach-kms` | `WALLET_ATTACH_KMS` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachKms` |
 | `POST /api/v1/admin/wallets/canton-party` | `WALLET_CANTON_PARTY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.registerCantonParty` |
 | `POST /api/v1/admin/wallets/generate` | `WALLET_GENERATE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.generate` |

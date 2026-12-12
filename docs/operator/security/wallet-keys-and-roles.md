@@ -9,10 +9,11 @@ custody and purpose, and it holds **roles** on the chains it signs for. The thre
 signature algorithm then costs the roles that used it, not everything the operator can do on a chain.
 
 !!! note "What exists today"
-    Every wallet is still created with one key of the scheme its chain uses (secp256k1 on EVM chains, Ed25519 on
-    Solana and Stellar, the STARK curve on Starknet), and that key signs. Further keys can be *recorded* beside it, but
-    take no part in signing until a chain's account model uses them (smart accounts, recovery keys). The roles are in
-    use today.
+    Every wallet is created with one key of the scheme its chain uses (secp256k1 on EVM chains, Ed25519 on Solana and
+    Stellar, the STARK curve on Starknet), and that key signs. Further keys can be *recorded* beside it, but take no
+    part in signing until a chain's account model uses them (smart accounts, recovery keys). The roles are in use
+    today. No service outside the wallet module sees a private key: they ask the wallet module to sign (see
+    [Signers](#signers)).
 
 ## Account model
 
@@ -49,6 +50,32 @@ key material (`WALLET_KEY_REGISTERED`, `WALLET_KEY_RETIRED`):
   algorithm the policy declares `BROKEN`, a non-signature algorithm and software custody are refused.
 - `POST /api/v1/admin/wallets/{id}/keys/{keyId}/retire` (reason `WALLET_KEY_RETIRE`) with `{"compromised": true|false}`.
   The primary key is never retired this way: hand its roles to another wallet and delete the wallet.
+
+## Signers
+
+Every service that sends a transaction asks the wallet module for the signer of a role on a chain and hands it what the
+chain defines as the signed bytes: the serialised message of a Solana transaction, the hash of a Stellar or a Starknet
+transaction, the digest of an EVM transaction. It gets the signature back. How the key is kept is the signer's concern:
+
+| Wallet type | Algorithm | Software keystore | PKCS#11 token | Cloud KMS |
+|---|---|---|---|---|
+| EVM | `ecdsa-secp256k1` | yes | yes (`attach-hsm`) | GCP (`attach-kms`) |
+| Solana, Stellar | `ed25519` | yes | yes (`attach-key`) | GCP and AWS (`attach-key`) |
+| Starknet | `stark-ecdsa` | yes | no | no |
+| Canton | the participant's | | | participant |
+
+No HSM or KMS implements the STARK curve, so a Starknet key stays in an encrypted keystore. Ed25519 keys in a token or a
+KMS go through the crypto module's custodies (`registerwerk.crypto.pkcs11.*`, `registerwerk.crypto.kms.gcp.enabled`,
+`registerwerk.crypto.kms.aws.enabled`; see [PKCS#11 keys](pkcs11-signing-keys.md) and [cloud KMS keys](kms-signing-keys.md)),
+which are separate from the EVM signer's HSM and KMS settings.
+
+`POST /api/v1/admin/wallets/attach-key` (step-up and a second approver, reason `WALLET_ATTACH_KEY`) registers an existing
+Ed25519 key as a Solana or Stellar wallet with `name`, `type` (`SOLANA` or `STELLAR`), `custodyType` (`PKCS11` or `KMS`),
+`keyReference` and, for a token, `publicKey` (32 bytes, hex). A cloud KMS reports its public key itself, and a supplied
+one must match. The key reference is a PKCS#11 URI, a Cloud KMS key version
+(`projects/…/cryptoKeyVersions/N`) or an AWS KMS key id or ARN. The address is derived from the public key, one challenge
+signature proves that the key signs for it, and only the reference is stored. The wallet can then take roles like any
+other.
 
 ## Roles
 

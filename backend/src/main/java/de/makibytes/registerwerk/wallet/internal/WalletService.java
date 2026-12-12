@@ -12,6 +12,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CustodyKeys;
+import de.makibytes.registerwerk.crypto.api.SigningKey;
 import de.makibytes.registerwerk.wallet.api.CantonParties;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet.WalletType;
@@ -60,6 +63,7 @@ public class WalletService implements WalletManagement {
     private final CantonParties            cantonParties;
     private final ChainConfigRepository    chainConfigRepository;
     private final WalletKeyService         walletKeys;
+    private final CustodyKeys              custodyKeys;
 
     public WalletService(
             OperatorWalletRepository walletRepository,
@@ -73,7 +77,9 @@ public class WalletService implements WalletManagement {
             StarknetAccountKeys starknetKeys,
             CantonParties cantonParties,
             ChainConfigRepository chainConfigRepository,
-            WalletKeyService walletKeys) {
+            WalletKeyService walletKeys,
+            CustodyKeys custodyKeys) {
+        this.custodyKeys        = custodyKeys;
         this.walletKeys         = walletKeys;
         this.cantonParties      = cantonParties;
         this.chainConfigRepository = chainConfigRepository;
@@ -275,6 +281,91 @@ public class WalletService implements WalletManagement {
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         log.info("Attached KMS key as wallet '{}': address={}", name, saved.getAddress());
         return saved;
+    }
+
+    /**
+     * Registers an existing non-exportable Ed25519 key of a PKCS#11 token or a cloud KMS as a Solana or Stellar wallet.
+     * The address is derived from the public key (reported by a cloud KMS, supplied for a PKCS#11 token, where a
+     * supplied key and a reported one must agree), and one challenge signature proves the key signs for it before the
+     * wallet can become a chain default. Only the reference is stored.
+     */
+    @Override
+    public OperatorWallet attachKey(String name, WalletType type, OperatorWallet.CustodyType custody,
+                                    String keyReference, String publicKeyHex, UUID actorId, String actorRole) {
+        requireUniqueName(name);
+        if (type != WalletType.SOLANA && type != WalletType.STELLAR) {
+            throw new IllegalArgumentException("Only Solana and Stellar wallets keep an Ed25519 key in an HSM or KMS; "
+                    + "EVM keys are attached with attach-hsm or attach-kms, and Starknet's STARK curve is "
+                    + "implemented by no HSM or KMS");
+        }
+        if (custody != OperatorWallet.CustodyType.PKCS11 && custody != OperatorWallet.CustodyType.KMS) {
+            throw new IllegalArgumentException("The custody of an attached key is PKCS11 or KMS, not " + custody);
+        }
+        String reference = keyReference == null ? "" : keyReference.trim();
+        if (reference.isEmpty()) {
+            throw new IllegalArgumentException("A key reference is required");
+        }
+        String provider = custody == OperatorWallet.CustodyType.PKCS11
+                ? CustodyKeys.PKCS11 : CustodyKeys.kmsProviderOf(reference);
+        if (!custodyKeys.available(provider)) {
+            throw new IllegalStateException(provider + " custody is not configured for this instance (see the "
+                    + "crypto module's key custody settings)");
+        }
+        byte[] publicKey = ed25519PublicKey(
+                custodyKeys.publicKey(provider, AlgorithmId.ED25519, reference).orElse(null), publicKeyHex);
+
+        SigningKey key = custodyKeys.open(provider, AlgorithmId.ED25519, reference);
+        byte[] challenge = ("registerwerk-wallet-enrollment:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] signature = key.sign(challenge);
+        if (signature.length != 64 || !new org.p2p.solanaj.utils.TweetNaclFast.Signature(publicKey, new byte[64])
+                .detached_verify(challenge, signature)) {
+            throw new IllegalArgumentException("The key " + reference + " did not sign for the public key given: it "
+                    + "is not the key of that public key");
+        }
+
+        OperatorWallet wallet = new OperatorWallet();
+        wallet.setName(name);
+        wallet.setType(type);
+        wallet.setAddress(type == WalletType.SOLANA
+                ? new org.p2p.solanaj.core.PublicKey(publicKey).toBase58()
+                : KeyPair.fromPublicKey(publicKey).getAccountId());
+        wallet.setCustodyType(custody);
+        wallet.setKeyReference(reference);
+        wallet.setCreatedBy(actorId);
+        OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.recordPrimary(saved, publicKey);
+        defaultService.bootstrapDefaultIfFirstWalletEver(saved);
+        eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
+        log.info("Attached {} Ed25519 key as {} wallet '{}': address={}", custody, type, name, saved.getAddress());
+        return saved;
+    }
+
+    /** The raw 32-byte key: from the custody's SubjectPublicKeyInfo when it reports one, else from the request. */
+    private static byte[] ed25519PublicKey(byte[] reportedSpki, String suppliedHex) {
+        byte[] reported = null;
+        if (reportedSpki != null) {
+            reported = org.bouncycastle.asn1.x509.SubjectPublicKeyInfo.getInstance(reportedSpki)
+                    .getPublicKeyData().getBytes();
+        }
+        byte[] supplied = null;
+        if (suppliedHex != null && !suppliedHex.isBlank()) {
+            try {
+                supplied = java.util.HexFormat.of().parseHex(suppliedHex.trim().replaceFirst("^0[xX]", ""));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("The public key is 32 bytes in hexadecimal");
+            }
+        }
+        if (reported == null && supplied == null) {
+            throw new IllegalArgumentException("The public key (32 bytes, hexadecimal) is required: this custody "
+                    + "cannot report it");
+        }
+        byte[] publicKey = reported != null ? reported : supplied;
+        if (publicKey.length != 32 || (supplied != null && !java.util.Arrays.equals(publicKey, supplied))) {
+            throw new IllegalArgumentException(publicKey.length != 32
+                    ? "An Ed25519 public key is 32 bytes, not " + publicKey.length
+                    : "The public key given is not the public key the custody reports for that key");
+        }
+        return publicKey;
     }
 
     // ── Canton ────────────────────────────────────────────────────────────────

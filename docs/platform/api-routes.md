@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-632 routes in 111 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+633 routes in 111 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -1239,6 +1239,7 @@
 | POST | `/api/v1/admin/wallets/{id}/restore` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/{id}/rotate-kek` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/admin/wallets/attach-hsm` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/attach-key` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/attach-kms` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/canton-party` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/generate` | REGISTRY_ADMIN | S+4 |

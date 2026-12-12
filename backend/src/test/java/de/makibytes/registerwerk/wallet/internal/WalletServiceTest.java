@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.stellar.sdk.KeyPair;
 import org.web3j.crypto.Credentials;
 import org.web3j.crypto.Keys;
 
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -54,6 +56,7 @@ class WalletServiceTest {
     @Mock private de.makibytes.registerwerk.wallet.api.CantonParties cantonParties;
     @Mock private de.makibytes.registerwerk.chain.api.ChainConfigRepository chainConfigRepository;
     @Mock private WalletKeyService walletKeys;
+    @Mock private de.makibytes.registerwerk.crypto.api.CustodyKeys custodyKeys;
 
     private WalletService service;
 
@@ -63,7 +66,7 @@ class WalletServiceTest {
     void setUp() {
         service = new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository, walletKeys);
+                cantonParties, chainConfigRepository, walletKeys, custodyKeys);
         lenient().when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(inv -> {
             OperatorWallet w = inv.getArgument(0);
             if (w.getId() == null) {
@@ -360,6 +363,106 @@ class WalletServiceTest {
 
     // ── KMS custody (T7-05) ───────────────────────────────────────────────────
 
+    // ── attachKey (Ed25519 in an HSM or KMS) ──────────────────────────────────
+
+    private static final String GCP_KEY =
+            "projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1";
+
+    /** A custody key backed by a real Ed25519 pair, so the enrolment challenge is genuinely signed and verified. */
+    private org.p2p.solanaj.core.Account stubEd25519Custody(String provider, String ref, boolean reportsPublicKey)
+            throws java.io.IOException {
+        org.p2p.solanaj.core.Account account = new org.p2p.solanaj.core.Account();
+        when(walletRepository.findByName(any())).thenReturn(Optional.empty());
+        when(custodyKeys.available(provider)).thenReturn(true);
+        byte[] spki = new org.bouncycastle.asn1.x509.SubjectPublicKeyInfo(
+                new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
+                        org.bouncycastle.asn1.edec.EdECObjectIdentifiers.id_Ed25519),
+                account.getPublicKey().toByteArray()).getEncoded();
+        when(custodyKeys.publicKey(provider, de.makibytes.registerwerk.crypto.api.AlgorithmId.ED25519, ref))
+                .thenReturn(reportsPublicKey ? Optional.of(spki) : Optional.empty());
+        de.makibytes.registerwerk.crypto.api.SigningKey key = new de.makibytes.registerwerk.crypto.api.SigningKey() {
+            @Override public String kid() { return ref; }
+            @Override public de.makibytes.registerwerk.crypto.api.AlgorithmId algorithm() {
+                return de.makibytes.registerwerk.crypto.api.AlgorithmId.ED25519;
+            }
+            @Override public byte[] sign(byte[] message) {
+                return new org.p2p.solanaj.utils.TweetNaclFast.Signature(new byte[0], account.getSecretKey())
+                        .detached(message);
+            }
+        };
+        when(custodyKeys.open(provider, de.makibytes.registerwerk.crypto.api.AlgorithmId.ED25519, ref)).thenReturn(key);
+        return account;
+    }
+
+    @Test
+    @DisplayName("attachKey takes the public key from a cloud KMS, derives the Solana address and records the key")
+    void attachKey_kmsSolana() throws Exception {
+        org.p2p.solanaj.core.Account account = stubEd25519Custody("GCP_KMS", GCP_KEY, true);
+
+        OperatorWallet w = service.attachKey("sol-kms", WalletType.SOLANA, OperatorWallet.CustodyType.KMS, " " + GCP_KEY + " ",
+                null, actorId, "REGISTRY_ADMIN");
+
+        assertThat(w.getType()).isEqualTo(WalletType.SOLANA);
+        assertThat(w.getCustodyType()).isEqualTo(OperatorWallet.CustodyType.KMS);
+        assertThat(w.getKeyReference()).isEqualTo(GCP_KEY);
+        assertThat(w.getKeystorePath()).isNull();
+        assertThat(w.getAddress()).isEqualTo(account.getPublicKey().toBase58());
+        ArgumentCaptor<byte[]> publicKey = ArgumentCaptor.forClass(byte[].class);
+        verify(walletKeys).recordPrimary(org.mockito.ArgumentMatchers.eq(w), publicKey.capture());
+        assertThat(publicKey.getValue()).isEqualTo(account.getPublicKey().toByteArray());
+        verify(defaultService).bootstrapDefaultIfFirstWalletEver(w);
+        verifyNoInteractions(walletStorage);
+    }
+
+    @Test
+    @DisplayName("attachKey for a PKCS#11 token needs the public key, and derives the Stellar address from it")
+    void attachKey_pkcs11Stellar() throws Exception {
+        String ref = "pkcs11:token=registerwerk;object=stellar";
+        org.p2p.solanaj.core.Account account = stubEd25519Custody("PKCS11", ref, false);
+
+        assertThatThrownBy(() -> service.attachKey("xlm-hsm", WalletType.STELLAR, OperatorWallet.CustodyType.PKCS11,
+                ref, null, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cannot report it");
+
+        OperatorWallet w = service.attachKey("xlm-hsm", WalletType.STELLAR, OperatorWallet.CustodyType.PKCS11, ref,
+                "0x" + java.util.HexFormat.of().formatHex(account.getPublicKey().toByteArray()),
+                actorId, "REGISTRY_ADMIN");
+
+        assertThat(w.getAddress()).isEqualTo(KeyPair.fromPublicKey(account.getPublicKey().toByteArray()).getAccountId());
+        assertThat(w.getCustodyType()).isEqualTo(OperatorWallet.CustodyType.PKCS11);
+    }
+
+    @Test
+    @DisplayName("attachKey refuses a public key that is not the key's, so a wallet can never name an address it cannot sign for")
+    void attachKey_refusesAForeignPublicKey() throws Exception {
+        String ref = "pkcs11:token=registerwerk;object=other";
+        stubEd25519Custody("PKCS11", ref, false);
+        String someoneElse = java.util.HexFormat.of().formatHex(new org.p2p.solanaj.core.Account().getPublicKey().toByteArray());
+
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.SOLANA, OperatorWallet.CustodyType.PKCS11, ref,
+                someoneElse, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("did not sign for the public key");
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("attachKey refuses EVM and Starknet wallets, software custody, and a custody that is not configured")
+    void attachKey_refusals() {
+        lenient().when(walletRepository.findByName(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.EVM, OperatorWallet.CustodyType.KMS, GCP_KEY,
+                null, actorId, "A")).hasMessageContaining("attach-hsm or attach-kms");
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.STARKNET, OperatorWallet.CustodyType.KMS, GCP_KEY,
+                null, actorId, "A")).hasMessageContaining("STARK curve");
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.SOLANA, OperatorWallet.CustodyType.SOFTWARE, GCP_KEY,
+                null, actorId, "A")).hasMessageContaining("PKCS11 or KMS");
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.SOLANA, OperatorWallet.CustodyType.KMS, " ",
+                null, actorId, "A")).hasMessageContaining("key reference");
+        assertThatThrownBy(() -> service.attachKey("w", WalletType.SOLANA, OperatorWallet.CustodyType.KMS, GCP_KEY,
+                null, actorId, "A")).isInstanceOf(IllegalStateException.class).hasMessageContaining("GCP_KMS custody is not configured");
+        verify(walletRepository, never()).save(any());
+    }
+
     // ── Canton parties ────────────────────────────────────────────────────────
 
     private static final String PARTY = "Registry::1220" + "ab".repeat(32);
@@ -428,7 +531,7 @@ class WalletServiceTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         return new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository, walletKeys);
+                cantonParties, chainConfigRepository, walletKeys, custodyKeys);
     }
 
     @Test

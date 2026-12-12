@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.ChainSigner;
 import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
@@ -142,11 +143,11 @@ public class SolanaTokenService {
                 assetId, network, programId.toBase58(), preset);
         return submitOnChain(network, chainConfig -> {
             RpcClient client = blockchainClientRegistry.getSolanaClientByIdentifier(chainConfig.getIdentifier());
-            Account payer = walletSigner.solanaAccountForChain(chainConfig.getId(), WalletRole.DEPLOYER);
-            if (ownerAddress != null && !ownerAddress.isBlank()
-                    && !ownerAddress.equals(payer.getPublicKey().toBase58())) {
+            ChainSigner payer = walletSigner.solanaSignerForChain(chainConfig.getId(), WalletRole.DEPLOYER);
+            PublicKey payerKey = SolanaSigning.address(payer);
+            if (ownerAddress != null && !ownerAddress.isBlank() && !ownerAddress.equals(payerKey.toBase58())) {
                 throw new IllegalStateException("The Solana mint authority must be the registry wallet "
-                        + payer.getPublicKey().toBase58() + ", not " + ownerAddress);
+                        + payerKey.toBase58() + ", not " + ownerAddress);
             }
             Account mint = new Account();
             try {
@@ -155,11 +156,10 @@ public class SolanaTokenService {
                 long lamports = client.getApi().getMinimumBalanceForRentExemption(rentLength);
 
                 Transaction transaction = new Transaction();
-                mintInstructions(assetId, payer.getPublicKey(), mint.getPublicKey(), programId, preset,
+                mintInstructions(assetId, payerKey, mint.getPublicKey(), programId, preset,
                         metadata, auditorKey, lamports).forEach(transaction::addInstruction);
                 String blockhash = client.getApi().getLatestBlockhash().getValue().getBlockhash();
-                String signature = client.getApi()
-                        .sendTransaction(transaction, List.of(payer, mint), blockhash);
+                String signature = SolanaSigning.send(client.getApi(), transaction, payer, List.of(mint), blockhash);
                 log.info("Solana mint created: assetId={} preset={} mint={} signature={}",
                         assetId, preset, mint.getPublicKey().toBase58(), signature);
                 return new TokenDeploymentResult(signature, mint.getPublicKey().toBase58());

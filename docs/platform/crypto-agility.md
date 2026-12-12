@@ -297,6 +297,11 @@ everything on that chain. The wallet module now separates three things (details 
 - **Account model.** `EOA`, `SMART_ACCOUNT_4337` and the native accounts of the other chains. Only the native ones
   are created today.
 
+Services sign through an opaque signer (`ChainSigner`): they hand over what the chain defines as the signed bytes and get
+the signature back, and no code outside the wallet module can read a Solana, Stellar or Starknet key any more. Ed25519
+keys may be kept in a PKCS#11 token or a cloud KMS (`attach-key`), which is what lets the Solana and Stellar operator
+keys leave the application's memory.
+
 Recorded recovery and co-signer keys take no part in signing yet: that needs the chain's account model to verify them
 (ERC-4337 smart accounts with a multi-signer validator on EVM chains, Solana's announced recovery keys), which is open
 work below.
@@ -318,7 +323,7 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
 - It does not give Entra-only accounts a local second factor ahead of time: the customer accounts that can sign in
   after the switch to the built-in login are the ones that already have a local password (the playbook has the query).
 - It does not sign with any key but a wallet's primary key. Recovery and co-signer keys are recorded, listed and
-  retired, and the contracts still see one address per role; the Solana, Stellar and Starknet signers still read their
-  key from the wallet module instead of asking an opaque signer.
+  retired, and the contracts still see one address per role.
+- It does not take Starknet keys out of the keystore: no HSM or KMS implements the STARK curve.
 - It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
   before real secrets exist, or re-create the secrets after the switch.

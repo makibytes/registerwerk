@@ -13,4 +13,12 @@ public interface WalletManagement {
      */
     OperatorWallet attachKms(String name, String keyReference, String expectedAddress,
                              UUID actorId, String actorRole);
+
+    /**
+     * Registers an existing non-exportable Ed25519 key of a PKCS#11 token or a cloud KMS as a Solana or Stellar
+     * wallet. The address is derived from the public key, which a cloud KMS reports itself; for a PKCS#11 token
+     * {@code publicKeyHex} (32 bytes) is required. A challenge signature proves the key signs for that public key.
+     */
+    OperatorWallet attachKey(String name, OperatorWallet.WalletType type, OperatorWallet.CustodyType custody,
+                             String keyReference, String publicKeyHex, UUID actorId, String actorRole);
 }

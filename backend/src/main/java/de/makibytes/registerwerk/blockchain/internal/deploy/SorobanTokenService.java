@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.ChainSigner;
 import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
 import de.makibytes.registerwerk.blockchain.api.NativeTransactionOutcome;
@@ -37,7 +38,6 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +97,12 @@ public class SorobanTokenService {
     /** {@code txHash} is the last transaction: its success implies the whole deployment. */
     public record SorobanDeployment(String txHash, String contractAddress) {}
 
-    private record Session(SorobanServer server, org.stellar.sdk.Network passphrase, KeyPair registry) {}
+    private record Session(SorobanServer server, org.stellar.sdk.Network passphrase, ChainSigner signer) {
+        /** The account's public identity: it holds no secret, the signer signs. */
+        KeyPair registry() {
+            return StellarSigning.account(signer);
+        }
+    }
 
     private record Submitted(String txHash, SCVal result) {}
 
@@ -252,7 +257,7 @@ public class SorobanTokenService {
                         + " stroops, above the configured ceiling of " + maxFeeStroops
                         + " (registerwerk.chains.stellar.max-fee-stroops); nothing was sent.");
             }
-            prepared.sign(session.registry());
+            StellarSigning.sign(prepared, session.signer());
             SendTransactionResponse sent = session.server().sendTransaction(prepared);
             if (sent.getStatus() != SendTransactionResponse.SendTransactionStatus.PENDING) {
                 throw new IllegalStateException("Stellar did not accept the transaction: " + sent.getStatus()
@@ -305,14 +310,12 @@ public class SorobanTokenService {
 
     private Session session(ChainConfig chain, WalletRole role) {
         SorobanServer server = server(chain.getRpcUrl());
-        byte[] seed = walletSigner.stellarSeedForChain(chain.getId(), role);
         try {
-            return new Session(server, passphraseOf(server, chain), KeyPair.fromSecretSeed(seed));
+            return new Session(server, passphraseOf(server, chain),
+                    walletSigner.stellarSignerForChain(chain.getId(), role));
         } catch (IOException e) {
             throw new IllegalStateException("Could not reach Stellar RPC of chain " + chain.getIdentifier()
                     + ": " + e.getMessage(), e);
-        } finally {
-            Arrays.fill(seed, (byte) 0);
         }
     }
 

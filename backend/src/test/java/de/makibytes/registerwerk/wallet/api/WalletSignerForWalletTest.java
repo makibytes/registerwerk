@@ -28,7 +28,8 @@ class WalletSignerForWalletTest {
     private final OperatorWalletRepository wallets = mock(OperatorWalletRepository.class);
     private final WalletStorage storage = mock(WalletStorage.class);
     private final KmsSignerService kms = mock(KmsSignerService.class);
-    private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class), kms);
+    private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class), kms, mock(StarknetAccountKeys.class),
+            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class));
 
     private OperatorWallet wallet(UUID id, OperatorWallet.WalletType type, OperatorWallet.CustodyType custody) {
         OperatorWallet wallet = mock(OperatorWallet.class);

@@ -152,6 +152,18 @@ public class WalletController {
                 .body(toResponse(wallet, defaultService.listAll()));
     }
 
+    @PostMapping("/attach-key")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_ATTACH_KEY")
+    public ResponseEntity<WalletResponse> attachKey(
+            @RequestBody @Valid WalletAttachKeyRequest req, Authentication auth) {
+        OperatorWallet wallet = walletService.attachKey(
+                req.name(), OperatorWallet.WalletType.valueOf(req.type()),
+                OperatorWallet.CustodyType.valueOf(req.custodyType()), req.keyReference(), req.publicKey(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(toResponse(wallet, defaultService.listAll()));
+    }
+
     /** Registers a Canton party (new or existing) as a wallet; the participant holds its keys. */
     @RequiresIdempotencyKey
     @PostMapping("/canton-party")
