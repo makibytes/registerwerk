@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, type MockedObject, vi } from "vitest";
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { EMPTY } from 'rxjs';
+import { CryptoStatusService } from '../../core/api/crypto-status.service';
 import { ShellComponent } from './shell.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApprovalBadgeService } from '../../core/services/approval-badge.service';
@@ -23,6 +25,7 @@ describe('ShellComponent', () => {
             imports: [ShellComponent],
             providers: [
                 provideRouter([]),
+                { provide: CryptoStatusService, useValue: { status$: EMPTY, refresh: vi.fn() } },
                 { provide: AuthService, useValue: authServiceSpy },
                 { provide: ApprovalBadgeService, useValue: { pendingCount: signal(0), start: vi.fn(), stop: vi.fn() } },
             ],

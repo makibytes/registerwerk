@@ -20,7 +20,8 @@ const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please'
 const supportEmail = process.env.SUPPORT_SMOKE_EMAIL ?? 'dual-control.admin@registerwerk-demo.internal';
 const supportPassword = process.env.SUPPORT_SMOKE_PASSWORD ?? 'demo1234!';
 const supportTotpSecret = process.env.SUPPORT_SMOKE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' — default: everything
+const approverEmail = process.env.APPROVER_SMOKE_EMAIL ?? 'compliance.officer@registerwerk-demo.internal';
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -31,6 +32,18 @@ function totp(secret, now = Date.now()) {
   const h = createHmac('sha1', key).update(counter).digest();
   const o = h[19] & 15;
   return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1_000_000).padStart(6, '0');
+}
+
+// An authenticator code is accepted once per 30 s step, and at most one step ahead of the server's clock.
+const usedTotpSteps = new Map();
+async function unusedTotp(account, secret) {
+  // The first use skips the current step, so that a run started shortly after another one does not replay its code.
+  const now = Math.floor(Date.now() / 30_000);
+  const step = Math.max(now, (usedTotpSteps.get(account) ?? now) + 1);
+  const wait = (step - 1) * 30_000 - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 500));
+  usedTotpSteps.set(account, step);
+  return totp(secret, step * 30_000);
 }
 
 await mkdir(screenshotDir, { recursive: true });
@@ -311,6 +324,7 @@ async function verifyImpersonation() {
     await page.screenshot({ path: `${screenshotDir}/support-wrong-code.png`, fullPage: true });
 
     // The real code starts the session. A code is single-use per 30 s step, so use the next step's.
+    usedTotpSteps.set(supportEmail, Math.floor(Date.now() / 30_000) + 1);
     await page.getByLabel('Authenticator code').fill(totp(supportTotpSecret, Date.now() + 30_000));
     await page.getByRole('button', { name: 'Start session' }).click();
     await page.waitForURL('**/dashboard', { timeout: 30_000 });
@@ -444,13 +458,191 @@ async function verifyWallets() {
   }
 }
 
+/**
+ * A second approver's single-use token for one request, from the approver's own session (their own cookie jar, so
+ * the signed-in operator page stays who it is).
+ */
+async function approverToken(action, target, targetBody) {
+  const context = await browser.newContext();
+  try {
+    const post = async (path, data) => {
+      const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value;
+      const response = await context.request.post(new URL(path, operatorUrl).href,
+        { data, headers: xsrf ? { 'X-XSRF-TOKEN': xsrf } : {} });
+      assert.ok(response.ok(), `approver ${path} returned HTTP ${response.status()}: ${await response.text()}`);
+      return response.json();
+    };
+    // The public read that hands a browser its XSRF token.
+    await context.request.get(new URL('/api/v1/public/auth/config', operatorUrl).href);
+    await post('/api/v1/public/auth/login', { email: approverEmail, password: supportPassword });
+    const code = await unusedTotp(approverEmail, supportTotpSecret);
+    return (await post('/api/v1/auth/step-up', { code, method: 'TOTP', action, target, targetBody })).stepUpToken;
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The chain capability page and the emergency switch, against the real backend. Signed in as the demo's
+ * TOTP-enrolled second admin, it changes one capability note under step-up and puts it back. What it checks about
+ * the emergency switch follows the backend: with nothing declared broken neither portal may show a banner; with an
+ * algorithm declared BROKEN (start the backend with it to exercise this) both must, and a break-glass window is
+ * opened under dual control and closed again.
+ */
+async function verifyChainCrypto() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dialog = page.locator('mat-dialog-container');
+  const confirmStepUp = async () => {
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  let status;
+  try {
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Second admin');
+    await waitForDashboard(page, 'Second admin', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    const statusResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/crypto/status'));
+    await visit(page, operatorUrl, '/chain-crypto', 'Chain capabilities');
+    status = await (await statusResponse).json();
+    const table = page.getByRole('table', { name: 'Chain capabilities' });
+    await table.waitFor({ state: 'visible' });
+    assert.match(await table.innerText(), /Externally owned account[\s\S]*ecdsa-secp256k1/, 'EVM chains list their EOA');
+    await assertVisualFoundation(page, 'operator /chain-crypto');
+    await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto.png`, fullPage: true });
+
+    // A pair nothing can sign yet cannot be activated; its note can be changed under step-up.
+    const planned = table.locator('tr', { hasText: 'ml-dsa' }).first();
+    assert.match(await planned.innerText(), /No adapter/, 'A post-quantum pair has no adapter yet');
+    const editButton = planned.getByRole('button', { name: /^Edit / });
+    let originalNote;
+    for (const change of ['Browser check', null]) {
+      await editButton.click();
+      await dialog.getByLabel('Note').waitFor({ state: 'visible' });
+      originalNote ??= await dialog.getByLabel('Note').inputValue();
+      const note = change ?? originalNote;
+      await dialog.getByRole('combobox', { name: 'Status' }).click();
+      assert.equal(await page.getByRole('option', { name: 'Active' }).getAttribute('aria-disabled'), 'true',
+        'A pair without an adapter must not be activatable');
+      await page.keyboard.press('Escape');
+      await dialog.getByLabel('Note').fill(note);
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await confirmStepUp();
+      await page.getByText('Capability saved').first().waitFor({ state: 'visible' });
+      await eventually(async () => (await planned.innerText()).includes('Browser check') === (change !== null),
+        `The saved note "${note}" must show in the table`);
+    }
+    assert.ok((await planned.innerText()).includes(originalNote), 'The original note must be back');
+
+    const banner = page.locator('rw-crypto-alarm-banner [role="alert"]');
+    if (status.level === 'BROKEN') {
+      await banner.waitFor({ state: 'visible' });
+      assert.match(await banner.innerText(), /Signature algorithm declared broken/, 'The operator banner must say why');
+      await assertVisualFoundation(page, 'operator emergency banner');
+      await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-broken.png`, fullPage: true });
+
+      const algorithm = status.brokenAlgorithms[0];
+      await page.getByRole('button', { name: /Open break-glass window/ }).click();
+      const combobox = dialog.getByRole('combobox', { name: 'Algorithm' });
+      if (status.brokenAlgorithms.length > 1) {
+        await combobox.click();
+        await page.getByRole('option', { name: algorithm }).click();
+      }
+      await dialog.getByLabel('Reason').fill('Browser check: pause tokens');
+      await dialog.getByLabel('Minutes').fill('5');
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      const grant = { algorithm, reason: 'Browser check: pause tokens', minutes: 5 };
+      const token = await approverToken('CRYPTO_ALGORITHM_OVERRIDE',
+        'POST /api/v1/admin/crypto/algorithm-overrides', grant);
+      await dialog.getByText('Manual fallback', { exact: false }).click();
+      await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+      await confirmStepUp();
+      await page.getByText('Break-glass window opened').first().waitFor({ state: 'visible' });
+      const windows = page.getByRole('table', { name: 'Break-glass windows' });
+      await eventually(async () => /Browser check[\s\S]*Open/.test(await windows.innerText()), 'The window is listed as open');
+      await eventually(async () => (await banner.innerText()).includes('Break-glass window open until'),
+        'The banner must announce the open window');
+      await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-break-glass.png`, fullPage: true });
+      await windows.getByRole('button', { name: 'Close window' }).first().click();
+      await confirmStepUp();
+      await page.getByText('Break-glass window closed').first().waitFor({ state: 'visible' });
+      await eventually(async () => !(await banner.innerText()).includes('Break-glass window open until'),
+        'The banner must drop the closed window');
+    } else {
+      assert.equal(await banner.count(), 0, 'No banner while nothing is declared broken');
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(page, operatorUrl, '/chain-crypto', 'Chain capabilities');
+    await page.getByRole('table', { name: 'Chain capabilities' }).waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /chain-crypto (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-mobile.png`, fullPage: true });
+
+    assert.deepEqual(failures, [], `Chain crypto runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/chain-crypto-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+  await verifyCustomerEmergencyBanner(status);
+}
+
+/** The customer portal shows the banner exactly when something is declared broken, without the staff details. */
+async function verifyCustomerEmergencyBanner(operatorStatus) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const failures = [];
+  try {
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(customerEmail);
+    await page.locator('#password').fill(customerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Customer');
+    await waitForDashboard(page, 'Customer', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+    const statusResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/crypto/status'));
+    await visit(page, customerUrl, '/positions', 'Positions');
+    const status = await (await statusResponse).json();
+    assert.equal(status.level, operatorStatus.level, 'Both portals must report the same level');
+    assert.deepEqual([status.blockedChains, status.breakGlass], [[], []], 'Customers get no staff details');
+    const banner = page.locator('rw-crypto-alarm-banner [role="alert"]');
+    if (status.level === 'BROKEN') {
+      await banner.waitFor({ state: 'visible' });
+      assert.match(await banner.innerText(), /Ask your registry operator/, 'The customer banner must say what to do');
+      await assertVisualFoundation(page, 'customer emergency banner');
+      await page.screenshot({ path: `${screenshotDir}/customer-emergency-banner.png`, fullPage: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await banner.waitFor({ state: 'visible' });
+      await page.screenshot({ path: `${screenshotDir}/customer-emergency-banner-mobile.png`, fullPage: true });
+    } else {
+      assert.equal(await banner.count(), 0, 'No banner while nothing is declared broken');
+    }
+    assert.deepEqual(failures, [], `Customer banner runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/customer-banner-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
   if (!only || only === 'operator') await verifyOperator();
   if (!only || only === 'impersonation') await verifyImpersonation();
   if (!only || only === 'wallets') await verifyWallets();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets'}). Screenshots: ${screenshotDir}`);
+  if (!only || only === 'chain-crypto') await verifyChainCrypto();
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

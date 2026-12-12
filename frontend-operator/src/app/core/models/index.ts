@@ -1672,3 +1672,64 @@ export function custodyLabel(type: OperatorWallet['custodyType']): string {
 export function isExportableCustody(type: OperatorWallet['custodyType']): boolean {
   return type === 'SOFTWARE';
 }
+
+export type CapabilityStatus = 'ACTIVE' | 'PLANNED' | 'POSSIBLE' | 'DISABLED';
+
+/** One account model with one signature scheme on one chain (`GET /api/v1/admin/chain-capabilities`). */
+export interface ChainCapability {
+  id: string;
+  chainConfigId: string;
+  chainIdentifier: string;
+  chainDisplayName: string;
+  chainType: string;
+  accountModel: AccountModel;
+  scheme: string;
+  quantumResistant: boolean;
+  status: CapabilityStatus;
+  schemeState: AlgorithmState | null;
+  /** Whether the backend has an adapter that can sign this pair; only then may it be ACTIVE. */
+  implemented: boolean;
+  /** The scheme is declared BROKEN and no break-glass window is open. */
+  blocked: boolean;
+  /** The scheme is declared BROKEN and a break-glass window is open. */
+  overridden: boolean;
+  accountClassHash: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+/** The whole editable state: what is not sent is cleared. */
+export interface ChainCapabilityUpdate {
+  status: CapabilityStatus;
+  accountClassHash: string | null;
+  note: string | null;
+}
+
+export interface AlgorithmOverride {
+  id: string;
+  algorithm: string;
+  reason: string;
+  grantedBy: string;
+  approvedBy: string | null;
+  grantedAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  open: boolean;
+}
+
+export interface AlgorithmOverrideGrant {
+  algorithm: string;
+  reason: string;
+  minutes: number;
+}
+
+export function accountModelLabel(model: AccountModel): string {
+  switch (model) {
+    case 'EOA': return 'Externally owned account';
+    case 'SMART_ACCOUNT_4337': return 'Smart account (ERC-4337)';
+    case 'STARKNET_ACCOUNT': return 'Starknet account contract';
+    case 'SOLANA_ACCOUNT': return 'Solana account';
+    case 'STELLAR_ACCOUNT': return 'Stellar account';
+    case 'CANTON_PARTY': return 'Canton party';
+  }
+}

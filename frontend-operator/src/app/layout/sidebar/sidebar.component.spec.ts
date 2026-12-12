@@ -90,6 +90,7 @@ describe('SidebarComponent', () => {
               'Indexers',
               'Entity Tasks',
               'Support Tickets',
+              'Chain Crypto',
               'Audit Log',
             ]);
         expect(sections.find(section => section.label === 'Registry')?.items.map(item => item.label))

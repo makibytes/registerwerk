@@ -195,6 +195,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'chain-crypto',
+        canActivate: [roleGuard],
+        data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+        loadComponent: () =>
+          import('./features/chain-crypto/chain-crypto.component').then(
+            (m) => m.ChainCryptoComponent
+          ),
+      },
+      {
         path: 'wallets',
         canActivate: [roleGuard],
         data: { roles: ['REGISTRY_ADMIN'] },

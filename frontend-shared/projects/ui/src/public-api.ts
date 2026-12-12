@@ -16,6 +16,8 @@ export * from './lib/page-header/page-header.component';
 export * from './lib/endpoint-manager/endpoint-form-dialog.component';
 export * from './lib/qr-code/qr-code.component';
 export * from './lib/approval-queue/approval-queue';
+export * from './lib/crypto-status/crypto-status';
+export * from './lib/crypto-status/crypto-alarm-banner.component';
 export * from './lib/decimal';
 export * from './lib/kyc-rejection';
 export * from './lib/blob-error.util';
