@@ -15,7 +15,10 @@ import de.makibytes.registerwerk.wallet.internal.Pkcs11EvmSigner;
 import de.makibytes.registerwerk.wallet.internal.Pkcs11HsmService;
 import de.makibytes.registerwerk.wallet.internal.KmsSignerService;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.AlgorithmUseGate;
 import de.makibytes.registerwerk.crypto.api.CustodyKeys;
+import de.makibytes.registerwerk.wallet.internal.GuardedChainSigner;
+import de.makibytes.registerwerk.wallet.internal.GuardedEvmSigner;
 import de.makibytes.registerwerk.wallet.internal.CustodyEd25519Signer;
 import de.makibytes.registerwerk.wallet.internal.SoftwareEd25519Signer;
 import de.makibytes.registerwerk.wallet.internal.SoftwareStarkSigner;
@@ -47,6 +50,7 @@ public class WalletSigner {
     private final KmsSignerService kmsSignerService;
     private final StarknetAccountKeys starknetCurve;
     private final CustodyKeys custodyKeys;
+    private final AlgorithmUseGate gate;
 
     private final ConcurrentHashMap<UUID, EvmSigner>      evmCache      = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ChainSigner>   chainCache    = new ConcurrentHashMap<>();
@@ -59,7 +63,8 @@ public class WalletSigner {
             Pkcs11HsmService pkcs11HsmService,
             KmsSignerService kmsSignerService,
             StarknetAccountKeys starknetCurve,
-            CustodyKeys custodyKeys) {
+            CustodyKeys custodyKeys,
+            AlgorithmUseGate gate) {
         this.defaultRepository = defaultRepository;
         this.walletRepository  = walletRepository;
         this.walletStorage     = walletStorage;
@@ -67,6 +72,7 @@ public class WalletSigner {
         this.kmsSignerService  = kmsSignerService;
         this.starknetCurve     = starknetCurve;
         this.custodyKeys       = custodyKeys;
+        this.gate              = gate;
     }
 
     // ── EVM ───────────────────────────────────────────────────────────────────
@@ -114,22 +120,29 @@ public class WalletSigner {
                         + " has the address " + address));
     }
 
+    /**
+     * Every signer handed out passes through the emergency switch ({@link AlgorithmUseGate}): while the wallet's
+     * algorithm is declared BROKEN it refuses to sign, unless a break-glass window is open.
+     */
     private EvmSigner evmSigner(UUID walletId, boolean requireEvmType) {
-        return evmCache.computeIfAbsent(walletId, id -> {
-            OperatorWallet wallet = loadWallet(id);
-            if (requireEvmType && wallet.getType() != OperatorWallet.WalletType.EVM) {
-                throw new IllegalStateException("Wallet " + id + " is a " + wallet.getType()
-                        + " wallet, not an EVM wallet; it cannot sign for an EVM purpose.");
-            }
-            log.debug("Loading {} EVM signer for wallet '{}' ({})", wallet.getCustodyType(), wallet.getName(), id);
-            if (wallet.getCustodyType() == OperatorWallet.CustodyType.PKCS11) {
-                return new Pkcs11EvmSigner(pkcs11HsmService, wallet.getKeyReference(), wallet.getAddress());
-            }
-            if (wallet.getCustodyType() == OperatorWallet.CustodyType.KMS) {
-                return kmsSignerService.signerFor(wallet.getKeyReference(), wallet.getAddress());
-            }
-            return new SoftwareEvmSigner(walletStorage.loadEvm(wallet.getKeystorePath()));
-        });
+        return evmCache.computeIfAbsent(walletId,
+                id -> new GuardedEvmSigner(openEvmSigner(id, requireEvmType), gate));
+    }
+
+    private EvmSigner openEvmSigner(UUID id, boolean requireEvmType) {
+        OperatorWallet wallet = loadWallet(id);
+        if (requireEvmType && wallet.getType() != OperatorWallet.WalletType.EVM) {
+            throw new IllegalStateException("Wallet " + id + " is a " + wallet.getType()
+                    + " wallet, not an EVM wallet; it cannot sign for an EVM purpose.");
+        }
+        log.debug("Loading {} EVM signer for wallet '{}' ({})", wallet.getCustodyType(), wallet.getName(), id);
+        if (wallet.getCustodyType() == OperatorWallet.CustodyType.PKCS11) {
+            return new Pkcs11EvmSigner(pkcs11HsmService, wallet.getKeyReference(), wallet.getAddress());
+        }
+        if (wallet.getCustodyType() == OperatorWallet.CustodyType.KMS) {
+            return kmsSignerService.signerFor(wallet.getKeyReference(), wallet.getAddress());
+        }
+        return new SoftwareEvmSigner(walletStorage.loadEvm(wallet.getKeystorePath()));
     }
 
     /**
@@ -177,25 +190,28 @@ public class WalletSigner {
                     + wallet.getType() + " wallet, not a " + expected + " wallet. Set a " + expected
                     + " wallet as the default.");
         }
-        return chainCache.computeIfAbsent(wallet.getId(), id -> {
-            if (expected != OperatorWallet.WalletType.STARKNET
-                    && wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
-                return custodyEd25519(wallet);
-            }
-            if (wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
-                throw new IllegalStateException("The " + expected + " wallet '" + wallet.getName() + "' has "
-                        + wallet.getCustodyType() + " custody, which is not available for " + expected + " keys");
-            }
-            log.debug("Loading {} signer for wallet '{}' ({})", expected, wallet.getName(), id);
-            byte[] keystoreBytes = walletStorage.loadRawKey(wallet.getKeystorePath());
-            try {
-                return expected == OperatorWallet.WalletType.STARKNET
-                        ? new SoftwareStarkSigner(keystoreBytes, starknetCurve)
-                        : new SoftwareEd25519Signer(keystoreBytes);
-            } finally {
-                java.util.Arrays.fill(keystoreBytes, (byte) 0);
-            }
-        });
+        return chainCache.computeIfAbsent(wallet.getId(),
+                id -> new GuardedChainSigner(openChainSigner(wallet, expected), gate));
+    }
+
+    private ChainSigner openChainSigner(OperatorWallet wallet, OperatorWallet.WalletType expected) {
+        if (expected != OperatorWallet.WalletType.STARKNET
+                && wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
+            return custodyEd25519(wallet);
+        }
+        if (wallet.getCustodyType() != OperatorWallet.CustodyType.SOFTWARE) {
+            throw new IllegalStateException("The " + expected + " wallet '" + wallet.getName() + "' has "
+                    + wallet.getCustodyType() + " custody, which is not available for " + expected + " keys");
+        }
+        log.debug("Loading {} signer for wallet '{}' ({})", expected, wallet.getName(), wallet.getId());
+        byte[] keystoreBytes = walletStorage.loadRawKey(wallet.getKeystorePath());
+        try {
+            return expected == OperatorWallet.WalletType.STARKNET
+                    ? new SoftwareStarkSigner(keystoreBytes, starknetCurve)
+                    : new SoftwareEd25519Signer(keystoreBytes);
+        } finally {
+            java.util.Arrays.fill(keystoreBytes, (byte) 0);
+        }
     }
 
     /** An Ed25519 wallet whose key lives in a PKCS#11 token or a cloud KMS; its public key is in its address. */

@@ -46,6 +46,8 @@ class WalletDefaultServiceTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private WalletSigner walletSigner;
     @Mock private de.makibytes.registerwerk.wallet.api.CantonParties cantonParties;
+    @Mock private de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities capabilities;
+    @Mock private de.makibytes.registerwerk.wallet.api.WalletKeyRepository keyRepository;
 
     private WalletDefaultService service;
     private final WalletProperties properties = new WalletProperties();
@@ -55,7 +57,7 @@ class WalletDefaultServiceTest {
     @BeforeEach
     void setUp() {
         service = new WalletDefaultService(defaultRepository, walletRepository, chainConfigRepository,
-                eventPublisher, walletSigner, cantonParties, properties);
+                eventPublisher, walletSigner, cantonParties, properties, capabilities, keyRepository);
         lenient().when(defaultRepository.save(any(WalletChainDefault.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(defaultRepository.findByChainConfigIdAndRole(any(), any())).thenReturn(Optional.empty());
     }
@@ -343,5 +345,63 @@ class WalletDefaultServiceTest {
             assertThat(d.getChainConfig()).isSameAs(evm);
             assertThat(d.getChainConfigId()).isEqualTo(chainId);
         });
+    }
+
+    private static de.makibytes.registerwerk.wallet.api.WalletKey primaryKey(String keyType) {
+        var key = org.mockito.Mockito.mock(de.makibytes.registerwerk.wallet.api.WalletKey.class);
+        when(key.getKeyType()).thenReturn(keyType);
+        return key;
+    }
+
+    @Test
+    @DisplayName("setDefault asks the capability registry about the wallet's account model and primary key algorithm")
+    void setDefault_consultsTheCapabilityRegistry() {
+        UUID chainId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(chain(chainId, ChainConfig.ChainType.EVM)));
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(wallet(walletId, WalletType.EVM)));
+        var key = primaryKey("ecdsa-secp256k1");
+        when(keyRepository.findByWalletIdAndRoleAndState(walletId,
+                de.makibytes.registerwerk.wallet.api.WalletKey.Role.PRIMARY,
+                de.makibytes.registerwerk.wallet.api.WalletKey.State.ACTIVE))
+                .thenReturn(Optional.of(key));
+
+        service.setDefault(chainId, walletId, null, actorId, "REGISTRY_ADMIN", null);
+
+        verify(capabilities).requireActive(chainId, "EOA",
+                de.makibytes.registerwerk.crypto.api.AlgorithmId.ECDSA_SECP256K1);
+    }
+
+    @Test
+    @DisplayName("a scheme the chain does not allow keeps the wallet out of the defaults: nothing is saved")
+    void setDefault_refusedByTheCapabilityRegistry() {
+        UUID chainId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(chain(chainId, ChainConfig.ChainType.EVM)));
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(wallet(walletId, WalletType.EVM)));
+        var key = primaryKey("ecdsa-secp256k1");
+        when(keyRepository.findByWalletIdAndRoleAndState(any(), any(), any()))
+                .thenReturn(Optional.of(key));
+        org.mockito.Mockito.doThrow(new de.makibytes.registerwerk.shared.InvalidStateTransitionException("DISABLED"))
+                .when(capabilities).requireActive(any(), any(), any());
+
+        assertThatThrownBy(() -> service.setDefault(chainId, walletId, null, actorId, "REGISTRY_ADMIN", null))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class);
+        verify(defaultRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("a wallet without a key of ours (a Canton party) has no scheme to check")
+    void setDefault_noPrimaryKeyNoCapabilityCheck() {
+        UUID chainId = UUID.randomUUID();
+        UUID walletId = UUID.randomUUID();
+        when(chainConfigRepository.findById(chainId)).thenReturn(Optional.of(chain(chainId, ChainConfig.ChainType.EVM)));
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(wallet(walletId, WalletType.EVM)));
+        when(keyRepository.findByWalletIdAndRoleAndState(any(), any(), any())).thenReturn(Optional.empty());
+
+        service.setDefault(chainId, walletId, null, actorId, "REGISTRY_ADMIN", null);
+
+        verify(capabilities, never()).requireActive(any(), any(), any());
     }
 }

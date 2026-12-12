@@ -181,7 +181,8 @@ class StarknetDevnetIT {
         };
         BigInteger ceiling = BigInteger.TEN.pow(20);
         StarknetTokenService tokens = new StarknetTokenService(chains, wallets, JSON, erc20ClassHash,
-                erc3525ClassHash, accountClassHash, ceiling, direct);
+                erc3525ClassHash, accountClassHash, ceiling, direct,
+                capabilities());
 
         // The account pays for its own deployment: unfunded, nothing can be sent.
         assertThat(tokens.accountStatus(chainId).deployed()).isFalse();
@@ -198,7 +199,8 @@ class StarknetDevnetIT {
 
         // A ceiling below the estimate stops the transaction before it is sent.
         StarknetTokenService frugal = new StarknetTokenService(chains, wallets, JSON, erc20ClassHash,
-                erc3525ClassHash, accountClassHash, BigInteger.ONE, direct);
+                erc3525ClassHash, accountClassHash, BigInteger.ONE, direct,
+                capabilities());
         assertThatThrownBy(() -> frugal.createCairoErc20(UUID.randomUUID(), Network.TESTNET,
                 operator.accountAddress()).get(2, TimeUnit.MINUTES))
                 .hasStackTraceContaining("above the configured ceiling");
@@ -383,5 +385,13 @@ class StarknetDevnetIT {
                         + "\",\"params\":" + params + "}"))
                 .build(), HttpResponse.BodyHandlers.ofString());
         return JSON.readTree(response.body());
+    }
+
+    /** No capability records a class hash: the deployment-wide property applies, as before the registry existed. */
+    private static de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities capabilities() {
+        de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities capabilities =
+                org.mockito.Mockito.mock(de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities.class);
+        when(capabilities.accountClassHash(any(), any())).thenReturn(java.util.Optional.empty());
+        return capabilities;
     }
 }

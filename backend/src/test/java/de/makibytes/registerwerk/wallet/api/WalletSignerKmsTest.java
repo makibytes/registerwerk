@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.wallet.api;
 
+import static de.makibytes.registerwerk.wallet.api.SignerAssertions.assertSignsThrough;
 import de.makibytes.registerwerk.wallet.internal.KmsEvmSigner;
 import de.makibytes.registerwerk.wallet.internal.KmsSignerService;
 import de.makibytes.registerwerk.wallet.internal.Pkcs11HsmService;
@@ -28,7 +29,8 @@ class WalletSignerKmsTest {
     private final WalletStorage storage = mock(WalletStorage.class);
     private final KmsSignerService kms = mock(KmsSignerService.class);
     private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class), kms, mock(StarknetAccountKeys.class),
-            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class));
+            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class),
+            de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN);
 
     private UUID kmsWalletDefault() {
         UUID chain = UUID.randomUUID();
@@ -53,8 +55,9 @@ class WalletSignerKmsTest {
         KmsEvmSigner kmsSigner = mock(KmsEvmSigner.class);
         when(kms.signerFor(KEY, ADDRESS)).thenReturn(kmsSigner);
 
-        assertThat(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isSameAs(kmsSigner);
-        assertThat(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isSameAs(kmsSigner);
+        EvmSigner handedOut = signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT);
+        assertThat(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isSameAs(handedOut);
+        assertSignsThrough(handedOut, kmsSigner);
 
         verify(kms, times(1)).signerFor(KEY, ADDRESS);
         verifyNoInteractions(storage);

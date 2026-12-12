@@ -9,6 +9,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities;
 import de.makibytes.registerwerk.chain.api.Network;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import org.slf4j.Logger;
@@ -198,6 +200,7 @@ public class StarknetTokenService {
     private final String accountClassHash;
     private final BigInteger maxFeeFri;
     private final ChainSubmissionExecutor submissions;
+    private final ChainCryptoCapabilities capabilities;
 
     public StarknetTokenService(
             ChainConfigRepository chainConfigRepository,
@@ -211,8 +214,10 @@ public class StarknetTokenService {
                     "${registerwerk.chains.starknet.account-class-hash:}") String accountClassHash,
             @org.springframework.beans.factory.annotation.Value(
                     "${registerwerk.chains.starknet.max-fee-fri:50000000000000000000}") BigInteger maxFeeFri,
-            ChainSubmissionExecutor submissions) {
+            ChainSubmissionExecutor submissions,
+            ChainCryptoCapabilities capabilities) {
         this.accountClassHash = accountClassHash;
+        this.capabilities = capabilities;
         this.maxFeeFri = maxFeeFri;
         this.chainConfigRepository = chainConfigRepository;
         this.walletSigner = walletSigner;
@@ -414,13 +419,18 @@ public class StarknetTokenService {
      */
     public CompletableFuture<StarknetDeployment> deployAccount(UUID chainConfigId) {
         ChainConfig chain = requireStarknetChain(chainConfigId);
-        BigInteger classHash = requireClassHash(accountClassHash, "operator account",
-                "registerwerk.chains.starknet.account-class-hash");
+        // The class hash is part of the chain's capability for the account model (so a different account class per
+        // scheme is data); the deployment-wide property is the fallback for a chain whose capability records none.
+        BigInteger classHash = requireClassHash(
+                capabilities.accountClassHash(chain.getId(), STARKNET_ACCOUNT_MODEL).orElse(accountClassHash),
+                "operator account", "the chain's Starknet account capability or registerwerk.chains.starknet.account-class-hash");
         return CompletableFuture.supplyAsync(() -> submissions.execute(chain.getId(), () -> {
             ChainSigner signer = walletSigner.starknetSignerForChain(chain.getId(), WalletRole.DEPLOYER);
-            BigInteger publicKey = new BigInteger(1, signer.publicKey());
+            AccountDeployment deployment = accountDeployment(signer.algorithm(), signer.publicKey());
+            BigInteger publicKey = deployment.salt();
             String address = walletSigner.chainAddressForWallet(chain.getId(), WalletRole.DEPLOYER);
-            BigInteger addressFelt = accountAddress(publicKey, classHash);
+            BigInteger addressFelt = computeUdcContractAddress(deployment.salt(), classHash,
+                    deployment.constructorCalldata());
             if (!addressFelt.equals(parseHexFelt(address))) {
                 throw new IllegalStateException("The wallet address " + address + " is not the address of this "
                         + "key with the configured account class hash: the wallet was created for another class.");
@@ -429,7 +439,7 @@ public class StarknetTokenService {
                 throw new InvalidStateTransitionException("The Starknet account " + address
                         + " is already deployed.");
             }
-            List<BigInteger> constructorCalldata = List.of(publicKey);
+            List<BigInteger> constructorCalldata = deployment.constructorCalldata();
             String txHash = submit(chain.getRpcUrl(), signer, new UnsignedTransaction() {
                 @Override
                 public BigInteger hash(BigInteger version, BigInteger chainId, FeeBounds bounds) {
@@ -483,6 +493,27 @@ public class StarknetTokenService {
 
     static BigInteger publicKey(BigInteger privateKey) {
         return ecMulBlinded(privateKey, new BigInteger[]{GX, GY})[0];
+    }
+
+    /** {@code operator_wallet.account_model} of a Starknet account, the key of its capability. */
+    static final String STARKNET_ACCOUNT_MODEL = "STARKNET_ACCOUNT";
+
+    /** What deploying an account takes besides its class: the address salt and the constructor arguments. */
+    record AccountDeployment(BigInteger salt, List<BigInteger> constructorCalldata) { }
+
+    /**
+     * How a signature scheme's public key becomes the salt and constructor arguments of its account class. The
+     * STARK-curve account takes one felt, the x-coordinate; another scheme's key is not one felt (a lattice public key
+     * is kilobytes), so it has its own class with its own arguments and is added here together with that class's hash
+     * in the chain's capability. Until then a wallet of such a scheme cannot be deployed, rather than deployed wrongly.
+     */
+    static AccountDeployment accountDeployment(AlgorithmId scheme, byte[] publicKey) {
+        if (scheme != AlgorithmId.STARK_ECDSA) {
+            throw new IllegalStateException("No Starknet account class is wired for " + scheme.id() + ": the backend "
+                    + "does not know the constructor arguments of an account that verifies it");
+        }
+        BigInteger key = new BigInteger(1, publicKey);
+        return new AccountDeployment(key, List.of(key));
     }
 
     /** The address of an OpenZeppelin account: salt and constructor argument are the public key. */

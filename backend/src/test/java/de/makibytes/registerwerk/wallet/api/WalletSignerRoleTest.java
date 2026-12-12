@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.wallet.api;
 
+import static de.makibytes.registerwerk.wallet.api.SignerAssertions.assertSignsThrough;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -27,7 +28,8 @@ class WalletSignerRoleTest {
     private final KmsSignerService kms = mock(KmsSignerService.class);
     private final WalletSigner signer =
             new WalletSigner(defaults, wallets, mock(WalletStorage.class), mock(Pkcs11HsmService.class), kms, mock(StarknetAccountKeys.class),
-            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class));
+            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class),
+            de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN);
 
     private final UUID chain = UUID.randomUUID();
 
@@ -56,8 +58,8 @@ class WalletSignerRoleTest {
         holding(WalletRole.TOKEN_AGENT, KEY, AGENT, agent);
         holding(WalletRole.CLAIM_ISSUER, OTHER_KEY, CLAIMS, claims);
 
-        assertThat(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isSameAs(agent);
-        assertThat(signer.evmSignerForChain(chain, WalletRole.CLAIM_ISSUER)).isSameAs(claims);
+        assertSignsThrough(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT), agent);
+        assertSignsThrough(signer.evmSignerForChain(chain, WalletRole.CLAIM_ISSUER), claims);
     }
 
     @Test
@@ -78,7 +80,8 @@ class WalletSignerRoleTest {
         holding(WalletRole.PAYMASTER_VOUCHER, KEY, AGENT, voucher);
         when(defaults.findByChainConfigIdAndRole(chain, WalletRole.GAS_PAYER)).thenReturn(Optional.empty());
 
-        assertThat(signer.evmSignerForChainIfSet(chain, WalletRole.PAYMASTER_VOUCHER)).containsSame(voucher);
+        assertThat(signer.evmSignerForChainIfSet(chain, WalletRole.PAYMASTER_VOUCHER))
+                .hasValueSatisfying(handedOut -> assertSignsThrough(handedOut, voucher));
         assertThat(signer.evmSignerForChainIfSet(chain, WalletRole.GAS_PAYER)).isEmpty();
     }
 
@@ -91,7 +94,7 @@ class WalletSignerRoleTest {
         WalletChainDefault claimDefault = holding(WalletRole.CLAIM_ISSUER, OTHER_KEY, CLAIMS, claims);
         when(defaults.findByChainConfigId(chain)).thenReturn(List.of(agentDefault, claimDefault));
 
-        assertThat(signer.evmSignerForAddress(chain, CLAIMS.toUpperCase().replace("0X", "0x"))).isSameAs(claims);
+        assertSignsThrough(signer.evmSignerForAddress(chain, CLAIMS.toUpperCase().replace("0X", "0x")), claims);
         assertThatThrownBy(() -> signer.evmSignerForAddress(chain, "0x" + "ee".repeat(20)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("has the address");
@@ -105,7 +108,7 @@ class WalletSignerRoleTest {
         when(defaults.findEvmDefaults(WalletRole.CLAIM_ISSUER)).thenReturn(List.of(claimDefault));
         when(defaults.findEvmDefaults(WalletRole.TOKEN_ADMIN)).thenReturn(List.of());
 
-        assertThat(signer.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).isSameAs(claims);
+        assertSignsThrough(signer.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER), claims);
         assertThatThrownBy(() -> signer.evmSignerForAnyEvm(WalletRole.TOKEN_ADMIN))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TOKEN_ADMIN");

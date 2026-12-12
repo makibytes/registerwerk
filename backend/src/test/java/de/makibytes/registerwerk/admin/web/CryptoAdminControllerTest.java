@@ -28,12 +28,14 @@ import static org.mockito.Mockito.when;
 class CryptoAdminControllerTest {
 
     private final CryptoKeyAdmin service = mock(CryptoKeyAdmin.class);
+    private final de.makibytes.registerwerk.crypto.api.AlgorithmOverrides overrides =
+            mock(de.makibytes.registerwerk.crypto.api.AlgorithmOverrides.class);
     private final UUID adminId = UUID.randomUUID();
     private final Authentication auth = new UsernamePasswordAuthenticationToken(adminId.toString(), "n/a", List.of());
 
     /** The controller's constructor is package-private; this test lives in its package. */
     private final CryptoAdminController controller = new CryptoAdminController(service, mock(CryptoPolicy.class),
-            mock(de.makibytes.registerwerk.crypto.api.CryptoKeyGeneration.class));
+            mock(de.makibytes.registerwerk.crypto.api.CryptoKeyGeneration.class), overrides);
 
     @Test
     @DisplayName("registering decodes the key, upper-cases the provider and records the acting admin")
@@ -75,5 +77,39 @@ class CryptoAdminControllerTest {
         assertThat(response.algorithm()).isEqualTo("ml-dsa-65");
         assertThat(response.state()).isEqualTo("PENDING");
         assertThat(response.publicKey()).isEqualTo(Base64.getEncoder().encodeToString(new byte[]{9, 9}));
+    }
+
+    @Test
+    @DisplayName("granting a break-glass override passes the algorithm, reason, window, actor and validated approver on")
+    void grantOverride() {
+        UUID approver = UUID.randomUUID();
+        var saved = new de.makibytes.registerwerk.crypto.api.AlgorithmOverride(AlgorithmId.ECDSA_SECP256K1, "freeze",
+                adminId, approver, java.time.Instant.now().plusSeconds(1800));
+        when(overrides.grant(AlgorithmId.ECDSA_SECP256K1, "freeze", 30, adminId, "REGISTRY_ADMIN", approver))
+                .thenReturn(saved);
+
+        var response = controller.grantOverride(
+                new de.makibytes.registerwerk.admin.web.dto.AlgorithmOverrideRequest("ECDSA_SECP256K1", "freeze", 30),
+                approver, auth);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getBody().algorithm()).isEqualTo("ecdsa-secp256k1");
+        assertThat(response.getBody().open()).isTrue();
+        assertThat(response.getBody().approvedBy()).isEqualTo(approver);
+    }
+
+    @Test
+    @DisplayName("revoking a break-glass override records the acting admin")
+    void revokeOverride() {
+        UUID id = UUID.randomUUID();
+        var closed = new de.makibytes.registerwerk.crypto.api.AlgorithmOverride(AlgorithmId.ED25519, "x", adminId, null,
+                java.time.Instant.now().plusSeconds(60));
+        closed.revoke(adminId, java.time.Instant.now());
+        when(overrides.revoke(id, adminId, "REGISTRY_ADMIN")).thenReturn(closed);
+
+        var response = controller.revokeOverride(id, auth);
+
+        assertThat(response.open()).isFalse();
+        assertThat(response.revokedAt()).isNotNull();
     }
 }

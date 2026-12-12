@@ -99,6 +99,10 @@ role's key.
 the wallet becomes the default of every role of the chain except `PAYMASTER_VOUCHER`, which is what "this wallet signs
 for the chain" meant before the roles existed.
 
+The chain must have an `ACTIVE` [capability](../../platform/crypto-agility.md#chain-capabilities) for the wallet's
+account model with its primary key's algorithm; otherwise the request is refused (HTTP 409). Every chain has one for
+the accounts created today, unless an administrator switched it off.
+
 ### One address for deployer, owner and agent
 
 The deployed contracts bind `DEPLOYER`, `TOKEN_ADMIN` and `TOKEN_AGENT` to **one registry address**: the token factory

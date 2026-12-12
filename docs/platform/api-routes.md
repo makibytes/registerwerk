@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-633 routes in 111 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+639 routes in 113 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -48,6 +48,9 @@
 
 | Method | Path | Roles | Step-up |
 |---|---|---|---|
+| GET | `/api/v1/admin/crypto/algorithm-overrides` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/admin/crypto/algorithm-overrides` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
+| DELETE | `/api/v1/admin/crypto/algorithm-overrides/{id}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
 | GET | `/api/v1/admin/crypto/custody/{provider}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 | GET | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 | POST | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN |  |
@@ -402,6 +405,13 @@
 
 ## chain
 
+### ChainCapabilityController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/chain-capabilities` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| PUT | `/api/v1/admin/chain-capabilities/{id}` | REGISTRY_ADMIN | S |
+
 ### ChainConfigController
 
 | Method | Path | Roles | Step-up |
@@ -415,6 +425,12 @@
 | POST | `/api/v1/admin/chains/{id}/enable` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/admin/chains/health` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/chains/refresh` | REGISTRY_ADMIN |  |
+
+### CryptoStatusController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/crypto/status` | (authenticated) |  |
 
 ### RpcNodeController
 

@@ -53,18 +53,29 @@ Act when any of these is credible, and do not wait for all of them:
 3. **Pause the tokens on the exposed chains** (`POST /api/v1/assets/{assetId}/deployments/{depId}/admin/pause`, or
    the pause action on the issuer page). Pausing and freezing need no second approver, which makes them fast;
    unfreezing does need one ([dual control](approval-queue.md)). Treat the pause as a delay, per the warning above.
-4. **Stop gas sponsorship.** Clear `registerwerk.paymaster.voucher-signer-wallet-id`
+4. **Renew the audit evidence, then throw the switch.** `POST /api/v1/audit/evidence-renewals` (see below), then
+   set `registerwerk.crypto.algorithm-states.<id>=BROKEN` and restart. From then on the registry **refuses to sign on
+   chain** with that algorithm (deployments, mints, forced transfers, claim signatures, gas vouchers), answering
+   HTTP 409, and both portals show a banner. Addresses, balances and reads keep working.
+5. **Open a break-glass window when you must still sign with it**, for example to pause or freeze one more token:
+   `POST /api/v1/admin/crypto/algorithm-overrides` with
+   `{"algorithm": "ecdsa-secp256k1", "reason": "…", "minutes": 30}` (step-up and a second approver; also under
+   **Chain crypto** in the operator portal). The window is at most
+   `registerwerk.crypto.break-glass.max-minutes` (default 24 hours), covers **every** signature of that algorithm while
+   it is open, not only the one you have in mind, and each use is counted and logged. Close it as soon as the work is
+   done (`DELETE /api/v1/admin/crypto/algorithm-overrides/{id}`).
+6. **Stop gas sponsorship.** Clear `registerwerk.paymaster.voucher-signer-wallet-id`
    (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`) and restart; issued vouchers expire after
    `voucher-validity-seconds` (default 300). The funder can withdraw a policy's balance from the `EwpgPaymaster`
    (`withdrawPolicy`).
-5. **Watch reconciliation.** Every on-chain movement the register did not originate is a drift event; open a case
+7. **Watch reconciliation.** Every on-chain movement the register did not originate is a drift event; open a case
    for each one and freeze the affected position.
 
 ## Next days: take the keys out of the path
 
-- **Renew the audit evidence, then declare the algorithm broken.** `POST /api/v1/audit/evidence-renewals`
+- **Why the evidence renewal comes first.** `POST /api/v1/audit/evidence-renewals`
   (`REGISTRY_ADMIN`) verifies the chain and signs a tree over every anchor and the chain tip with the current
-  algorithms, timestamped by the TSA. Then set `registerwerk.crypto.algorithm-states.<id>=broken`: signatures the
+  algorithms, timestamped by the TSA. Declare the algorithm broken only after it: signatures the
   renewal covers keep counting, and the next renewal follows the new policy on its own. In the other order, rows that
   rely on the broken algorithm alone (rows from before the hybrid signatures) stop counting, the chain no longer
   verifies, and a chain that does not verify is not renewed. See [evidence renewal](../../platform/audit-log.md#evidence-renewal).
@@ -109,15 +120,19 @@ Act when any of these is credible, and do not wait for all of them:
 
 These are known gaps, not oversights in this page:
 
-- The switch that makes the backend refuse a broken algorithm
-  (`registerwerk.crypto.algorithm-states.<id>=broken`) is honoured by the audit trail only; other modules still choose
-  their algorithms in code until they are moved onto the crypto module.
-- One operator key per chain holds the deployer, owner, agent, operator and claim-issuer roles at once.
+- The switch steers what goes through the crypto module and every on-chain signature of the operator's wallets.
+  Code that still creates cryptographic primitives itself (a frozen list in the architecture tests) is not steered by
+  it, and nothing of it reaches Canton, where the participant holds the keys and signs.
+- The deployer, token owner and token agent of a chain are still one key, because the deployed contracts bind them to
+  one address. Claim, ecosystem, voucher and gas keys can be separate (see
+  [wallet keys and roles](wallet-keys-and-roles.md)).
+- No chain Registerwerk supports verifies a post-quantum signature from an operator account yet, so there is no
+  post-quantum wallet to move to. The [chain capability registry](../../platform/crypto-agility.md#chain-capabilities)
+  records what each chain would need.
 - Audit signing keys can be replaced without breaking verification: rows, anchors and exports carry key identifiers
   (see [Crypto-agility](../../platform/crypto-agility.md)). Exports made before format 4 do not, and are checked against
   the key that signed them.
 - Holder wallets are the holders' own; the register can freeze and correct positions but cannot give a holder a
   new key.
-- The PDF signing algorithm is fixed (RSA with SHA-256).
 
 Keep this page next to your incident process and review it whenever a chain announces its post-quantum plans.

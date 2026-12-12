@@ -1,6 +1,9 @@
 package de.makibytes.registerwerk.admin.web;
 
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.AlgorithmOverrides;
+import de.makibytes.registerwerk.admin.web.dto.AlgorithmOverrideRequest;
+import de.makibytes.registerwerk.admin.web.dto.AlgorithmOverrideResponse;
 import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
@@ -21,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,11 +49,46 @@ public class CryptoAdminController {
     private final CryptoKeyAdmin keys;
     private final CryptoPolicy policy;
     private final CryptoKeyGeneration generation;
+    private final AlgorithmOverrides overrides;
 
-    CryptoAdminController(CryptoKeyAdmin keys, CryptoPolicy policy, CryptoKeyGeneration generation) {
+    CryptoAdminController(CryptoKeyAdmin keys, CryptoPolicy policy, CryptoKeyGeneration generation,
+                          AlgorithmOverrides overrides) {
         this.keys = keys;
         this.policy = policy;
         this.generation = generation;
+        this.overrides = overrides;
+    }
+
+    /** The break-glass windows: the latest ones, open or closed. */
+    @GetMapping("/algorithm-overrides")
+    @PreAuthorize("hasAnyRole('REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT')")
+    public List<AlgorithmOverrideResponse> algorithmOverrides() {
+        return overrides.history().stream().map(AlgorithmOverrideResponse::from).toList();
+    }
+
+    /**
+     * Lets an algorithm declared BROKEN keep signing on chain for a limited time, for example to freeze or pause
+     * tokens while the algorithm is distrusted. Dual-controlled: it reopens the door the emergency switch closed.
+     */
+    @PostMapping("/algorithm-overrides")
+    @PreAuthorize("hasAnyRole('REGISTRY_ADMIN', 'COMPLIANCE_OFFICER')")
+    @RequiresStepUp(requireSecondApprover = true, reason = "CRYPTO_ALGORITHM_OVERRIDE")
+    public ResponseEntity<AlgorithmOverrideResponse> grantOverride(
+            @RequestBody @Valid AlgorithmOverrideRequest request,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId,
+            Authentication auth) {
+        var saved = overrides.grant(AlgorithmId.parse(request.algorithm()), request.reason(), request.minutes(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(AlgorithmOverrideResponse.from(saved));
+    }
+
+    /** Closes a window early. Closing never widens anything, so one step-up suffices. */
+    @DeleteMapping("/algorithm-overrides/{id}")
+    @PreAuthorize("hasAnyRole('REGISTRY_ADMIN', 'COMPLIANCE_OFFICER')")
+    @RequiresStepUp(reason = "CRYPTO_ALGORITHM_OVERRIDE_REVOKE")
+    public AlgorithmOverrideResponse revokeOverride(@PathVariable UUID id, Authentication auth) {
+        return AlgorithmOverrideResponse.from(overrides.revoke(id, SecurityUtils.extractUserId(auth),
+                SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN")));
     }
 
     /** A custody that can make keys (for example the PKCS#11 token): the algorithms it implements, as it reports them. */

@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-184 annotated routes, 146 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+187 annotated routes, 149 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -27,9 +27,11 @@ Columns:
 
 | Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
 |---|---|---|---|---|---|---|
+| `DELETE /api/v1/admin/crypto/algorithm-overrides/{id}` | `CRYPTO_ALGORITHM_OVERRIDE_REVOKE` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.revokeOverride` |
 | `DELETE /api/v1/admin/users/{userId}` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.delete` |
 | `DELETE /api/v1/admin/users/{userId}/entra/methods/{type}/{methodId}` | `ENTRA_AUTH_METHOD_DELETE` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserEntraController.deleteMethod` |
 | `PATCH /api/v1/admin/users/{userId}/roles` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.updateRoles` |
+| `POST /api/v1/admin/crypto/algorithm-overrides` | `CRYPTO_ALGORITHM_OVERRIDE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.grantOverride` |
 | `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
 | `POST /api/v1/admin/crypto/keys/{kid}/certificate` | `CRYPTO_KEY_CERTIFICATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.attachCertificate` |
 | `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
@@ -116,6 +118,7 @@ Columns:
 | `POST /api/v1/admin/chains/{chainId}/nodes/{nodeId}/enable` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.enable` |
 | `POST /api/v1/admin/chains/{chainId}/nodes/{nodeId}/exclusive` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.setExclusive` |
 | `POST /api/v1/admin/chains/{chainId}/nodes/genesis-pin/reset` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.resetGenesisPin` |
+| `PUT /api/v1/admin/chain-capabilities/{id}` | `CHAIN_CAPABILITY_UPDATE` | 10 | no | n/a | REGISTRY_ADMIN | `ChainCapabilityController.update` |
 | `PUT /api/v1/admin/chains/{chainId}/nodes/{nodeId}` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.updateNode` |
 | `PUT /api/v1/admin/chains/{id}/amsterdam-support` | `CHAIN_AMSTERDAM_SUPPORT` | 10 | no | n/a | REGISTRY_ADMIN | `ChainConfigController.setAmsterdamSupport` |
 

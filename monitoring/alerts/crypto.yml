@@ -1,0 +1,34 @@
+groups:
+  - name: crypto
+    interval: 1m
+    rules:
+
+      # The operator declared an algorithm BROKEN (registerwerk.crypto.algorithm-states.<id>=BROKEN). On-chain signing with
+      # it is refused. See docs/operator/security/algorithm-break-playbook.md.
+      - alert: CryptoAlgorithmDeclaredBroken
+        expr: |
+          max by (algorithm) (registerwerk_crypto_algorithm_broken) == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.algorithm }} is declared BROKEN"
+          description: "The registry no longer trusts {{ $labels.algorithm }}. Work through the algorithm-break playbook."
+
+      - alert: CryptoBreakGlassOpen
+        expr: |
+          max(registerwerk_crypto_override_active) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A break-glass window for a BROKEN algorithm is open"
+          description: "Signatures with an algorithm declared BROKEN are allowed until the window ends. Revoke it when the protective work is done."
+
+      # Something tried to sign with a BROKEN algorithm and was refused: a job or a person still depends on it.
+      - alert: CryptoSigningRefused
+        expr: |
+          sum by (algorithm) (increase(registerwerk_crypto_blocked_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Signing with {{ $labels.algorithm }} is being refused"
+          description: "registerwerk_crypto_blocked_total increased in the last 10 minutes for {{ $labels.algorithm }}."

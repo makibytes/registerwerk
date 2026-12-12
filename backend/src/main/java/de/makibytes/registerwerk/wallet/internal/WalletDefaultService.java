@@ -4,6 +4,10 @@ import de.makibytes.registerwerk.wallet.events.WalletDefaultChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.chain.api.ChainCryptoCapabilities;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.wallet.api.WalletKey;
+import de.makibytes.registerwerk.wallet.api.WalletKeyRepository;
 import de.makibytes.registerwerk.wallet.api.CantonParties;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.WalletChainDefault;
@@ -39,6 +43,8 @@ public class WalletDefaultService {
     private final WalletSigner                 walletSigner;
     private final CantonParties                cantonParties;
     private final WalletProperties             properties;
+    private final ChainCryptoCapabilities      capabilities;
+    private final WalletKeyRepository          keyRepository;
 
     public WalletDefaultService(
             WalletChainDefaultRepository defaultRepository,
@@ -47,7 +53,9 @@ public class WalletDefaultService {
             ApplicationEventPublisher eventPublisher,
             WalletSigner walletSigner,
             CantonParties cantonParties,
-            WalletProperties properties) {
+            WalletProperties properties,
+            ChainCryptoCapabilities capabilities,
+            WalletKeyRepository keyRepository) {
         this.cantonParties         = cantonParties;
         this.defaultRepository     = defaultRepository;
         this.walletRepository      = walletRepository;
@@ -55,6 +63,8 @@ public class WalletDefaultService {
         this.eventPublisher        = eventPublisher;
         this.walletSigner          = walletSigner;
         this.properties            = properties;
+        this.capabilities          = capabilities;
+        this.keyRepository         = keyRepository;
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +104,8 @@ public class WalletDefaultService {
                     + "' does not host the party of wallet '" + wallet.getName() + "'");
         }
 
+        requireActiveCapability(chain, wallet);
+
         List<WalletRole> roles = rolesToSet(chain, role);
 
         List<WalletChainDefault> saved = new ArrayList<>();
@@ -122,6 +134,17 @@ public class WalletDefaultService {
         log.info("Set default wallet for chain '{}' roles {} → '{}' ({})",
                 chain.getIdentifier(), roles, wallet.getName(), walletId);
         return saved;
+    }
+
+    /**
+     * The chain must have an ACTIVE capability for the wallet's account model with its primary key's algorithm: the
+     * capability registry is how an operator switches a scheme off on a chain, and how a scheme a chain does not
+     * support yet stays out of the defaults. A Canton party has no key of ours, so there is nothing to check.
+     */
+    private void requireActiveCapability(ChainConfig chain, OperatorWallet wallet) {
+        keyRepository.findByWalletIdAndRoleAndState(wallet.getId(), WalletKey.Role.PRIMARY, WalletKey.State.ACTIVE)
+                .flatMap(key -> AlgorithmId.byId(key.getKeyType()))
+                .ifPresent(scheme -> capabilities.requireActive(chain.getId(), wallet.getAccountModel().name(), scheme));
     }
 
     private List<WalletRole> rolesToSet(ChainConfig chain, WalletRole role) {

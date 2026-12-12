@@ -38,6 +38,31 @@ public class CryptoProperties {
      */
     private String envelopeWriteFormat = "v2";
 
+    /** Break-glass windows for algorithms declared BROKEN. */
+    private BreakGlass breakGlass = new BreakGlass();
+
+    public BreakGlass getBreakGlass() { return breakGlass; }
+
+    public void setBreakGlass(BreakGlass breakGlass) { this.breakGlass = breakGlass; }
+
+    /** How long an administrator may let a BROKEN algorithm keep signing on chain, for example to freeze tokens. */
+    public static class BreakGlass {
+
+        /** Length of a window when the request names none. */
+        private int defaultMinutes = 60;
+
+        /** The longest window a request may ask for. */
+        private int maxMinutes = 1440;
+
+        public int getDefaultMinutes() { return defaultMinutes; }
+
+        public void setDefaultMinutes(int defaultMinutes) { this.defaultMinutes = defaultMinutes; }
+
+        public int getMaxMinutes() { return maxMinutes; }
+
+        public void setMaxMinutes(int maxMinutes) { this.maxMinutes = maxMinutes; }
+    }
+
     public Map<String, String> getAlgorithmStates() { return algorithmStates; }
 
     public void setAlgorithmStates(Map<String, String> algorithmStates) { this.algorithmStates = algorithmStates; }

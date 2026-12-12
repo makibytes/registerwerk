@@ -49,6 +49,46 @@ still produce with it is refused at start-up, and verification stops counting it
 only because a chain dictates them (`ecdsa-secp256k1`, `stark-ecdsa`, `falcon-512`); the in-process backend does not
 implement them, but policy and capability tables must be able to name them.
 
+### What BROKEN does on chain
+
+A wallet cannot choose its algorithm: an EVM account signs with secp256k1, a Solana account with Ed25519. So every
+signature an operator wallet makes passes a gate. While its algorithm is `BROKEN` the gate refuses it, and the request
+gets HTTP 409 with the reason; addresses, balances and reads keep working. Canton is not affected: the participant holds
+those keys and signs.
+
+Some things still have to be signed while an algorithm is distrusted, above all pausing and freezing tokens. For that
+there is a **break-glass window**: `POST /api/v1/admin/crypto/algorithm-overrides` (`REGISTRY_ADMIN` or
+`COMPLIANCE_OFFICER`, step-up and a second approver) with the algorithm, a reason and a length of at most
+`registerwerk.crypto.break-glass.max-minutes` (default 1440; `default-minutes` is 60). While it is open, signatures of
+that algorithm go through again, all of them, each counted and logged. One window per algorithm can be open; it closes by
+itself or with `DELETE .../algorithm-overrides/{id}`. Opening and closing are audit events.
+
+`GET /api/v1/crypto/status` (any signed-in user) says whether anything is declared broken; staff also get the chains
+whose signing is affected and the open windows. Both portals show a banner from it. The metrics
+`registerwerk_crypto_algorithm_broken`, `registerwerk_crypto_override_active`, `registerwerk_crypto_blocked_total` and
+`registerwerk_crypto_override_use_total` back the alerts in `monitoring/alerts/crypto.yml`.
+
+## Chain capabilities
+
+Which account models and signature schemes a chain can use is data, not code. The capability registry holds, per chain,
+pairs of account model and algorithm with a status:
+
+| Status | Meaning |
+|---|---|
+| `ACTIVE` | The backend has an adapter and the operator allows it. Only such a wallet can be made a default of the chain |
+| `PLANNED` | Scheduled: shown so that operators see what is coming |
+| `POSSIBLE` | Conceivable once the chain supports it |
+| `DISABLED` | Switched off by the operator |
+
+Every chain gets the pairs its type is known to have, at start-up and when it is added. Today the only `ACTIVE` pair of
+a chain is the account it already has (an EOA with secp256k1 on EVM chains, the native account on the others); the
+post-quantum pairs are `PLANNED` or `POSSIBLE` and cannot be set `ACTIVE`, because no adapter signs with them.
+`GET /api/v1/admin/chain-capabilities` lists them with the algorithm state from the policy;
+`PUT /api/v1/admin/chain-capabilities/{id}` (`REGISTRY_ADMIN`, step-up) changes the status, note and, for a Starknet
+account, the class hash. That class hash replaces `registerwerk.chains.starknet.account-class-hash` for deploying the
+chain's account; a wallet's address is still derived from the deployment-wide setting when the wallet is created, and a
+mismatch is refused at deployment.
+
 ## Purposes and policy
 
 A purpose has one **produce** suite and a list of **accepted** suites. A suite is written `a+b`: the algorithms that
@@ -325,5 +365,7 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
 - It does not sign with any key but a wallet's primary key. Recovery and co-signer keys are recorded, listed and
   retired, and the contracts still see one address per role.
 - It does not take Starknet keys out of the keystore: no HSM or KMS implements the STARK curve.
+- It does not stop a signature made outside the backend: a `BROKEN` algorithm blocks the registry from signing, not the
+  chain from accepting a forged signature.
 - It does not migrate secrets between KEK providers (for example from the development key to a KMS). Choose the provider
   before real secrets exist, or re-create the secrets after the switch.

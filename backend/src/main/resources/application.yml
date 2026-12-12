@@ -386,6 +386,11 @@ registerwerk:
       pin: ${REGISTERWERK_HSM_PIN:}
       signature-algorithm: ${REGISTERWERK_HSM_SIGNATURE_ALGORITHM:}
   crypto:
+    break-glass:
+      # While an algorithm is declared BROKEN (registerwerk.crypto.algorithm-states.<id>=BROKEN), on-chain signing with it
+      # is refused. Two administrators can open a window for it, for example to freeze or pause tokens.
+      default-minutes: ${REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES:60}
+      max-minutes: ${REGISTERWERK_CRYPTO_BREAK_GLASS_MAX_MINUTES:1440}
     pkcs11:
       # Signing keys of the crypto module (audit trail, exports, any signature purpose) inside a PKCS#11 3.2 token:
       # ML-DSA-44/65/87, SLH-DSA-SHA2-128s/192s/256s, Ed25519, ECDSA P-256/P-384. Independent of the wallet's SunPKCS11
