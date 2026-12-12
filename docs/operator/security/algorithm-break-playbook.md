@@ -57,6 +57,10 @@ Act when any of these is credible, and do not wait for all of them:
    set `registerwerk.crypto.algorithm-states.<id>=BROKEN` and restart. From then on the registry **refuses to sign on
    chain** with that algorithm (deployments, mints, forced transfers, claim signatures, gas vouchers), answering
    HTTP 409, and both portals show a banner. Addresses, balances and reads keep working.
+   If the registry itself signs records with the algorithm (the audit trail uses Ed25519 by default), change the
+   [produce suite](../../platform/crypto-agility.md#purposes-and-policy) of every purpose that names it in the same
+   restart: production mode refuses to start while the registry would still make new evidence with it. Algorithms a
+   chain dictates (secp256k1 claim signatures) need no such change.
 5. **Open a break-glass window when you must still sign with it**, for example to pause or freeze one more token:
    `POST /api/v1/admin/crypto/algorithm-overrides` with
    `{"algorithm": "ecdsa-secp256k1", "reason": "…", "minutes": 30}` (step-up and a second approver; also under

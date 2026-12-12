@@ -66,6 +66,14 @@ public enum CryptoPurpose {
         return this == AUDIT_ROW;
     }
 
+    /**
+     * True when a chain's contracts fix the algorithm, so no setting can replace it. Declaring it broken stops the
+     * signing itself (see {@link AlgorithmUseGate}), not the start of the application.
+     */
+    public boolean algorithmDictatedByChain() {
+        return this == CLAIM_SIGNATURE;
+    }
+
     public static java.util.Optional<CryptoPurpose> byId(String id) {
         String wanted = AlgorithmId.normalize(id);
         for (CryptoPurpose purpose : values()) {

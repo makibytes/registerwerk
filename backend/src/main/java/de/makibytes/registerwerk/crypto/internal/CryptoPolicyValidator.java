@@ -30,7 +30,11 @@ final class CryptoPolicyValidator {
             PurposePolicy p = policy.purpose(purpose);
             for (AlgorithmId algorithm : p.produce()) {
                 AlgorithmState state = policy.state(algorithm);
-                if (state == AlgorithmState.BROKEN) {
+                if (state == AlgorithmState.BROKEN && purpose.algorithmDictatedByChain()) {
+                    // Refusing to start would take the emergency switch away: no setting can replace the algorithm.
+                    findings.add(new Finding(Severity.WARNING, purpose, "the chain dictates " + algorithm
+                            + ", which is declared BROKEN: signing with it is refused unless a break-glass window is open"));
+                } else if (state == AlgorithmState.BROKEN) {
                     findings.add(new Finding(Severity.ERROR, purpose, "new artefacts would be made with " + algorithm
                             + ", which is declared BROKEN; change registerwerk.crypto.purposes." + purpose.id()
                             + ".produce"));

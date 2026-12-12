@@ -111,7 +111,9 @@ registerwerk.crypto.purposes.audit-row.min-unbroken-pq-legs=1
 - A typo stops start-up and names the property and the valid values; nothing falls back to a default silently.
 - **Production mode** refuses a policy where long-lived evidence (audit rows, anchors, exports) has no unbroken
   quantum-resistant signature leg, and refuses any policy that would produce with a `BROKEN` algorithm. Outside
-  production the same findings are logged.
+  production the same findings are logged. The exception is `claim-signature`: ONCHAINID verifies secp256k1 and
+  nothing else, so declaring that `BROKEN` is only logged, and the [signing gate](#what-broken-does-on-chain) refuses
+  the claims instead.
 
 The defaults mirror what the code did before the module existed, so introducing it changes nothing by itself.
 

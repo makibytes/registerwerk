@@ -49,6 +49,22 @@ class CryptoReadinessCheckTest {
     }
 
     @Test
+    @DisplayName("declaring the chains' own algorithms BROKEN does not stop a production start-up")
+    void emergencySwitchStillStarts() {
+        CryptoProperties properties = new CryptoProperties();
+        properties.getAlgorithmStates().put("ecdsa-secp256k1", "BROKEN");
+        properties.getAlgorithmStates().put("stark-ecdsa", "BROKEN");
+
+        // No configuration can replace what ONCHAINID verifies; refusing to start would take the switch away.
+        assertThatCode(() -> check(properties, true).run(null)).doesNotThrowAnyException();
+        assertThat(CryptoPolicyValidator.validate(new ConfiguredCryptoPolicy(properties), true))
+                .anySatisfy(finding -> {
+                    assertThat(finding.severity()).isEqualTo(CryptoPolicyValidator.Severity.WARNING);
+                    assertThat(finding.toString()).contains("claim-signature").contains("break-glass");
+                });
+    }
+
+    @Test
     @DisplayName("a BROKEN algorithm still in a produce suite stops start-up in production")
     void brokenProduceStopsProduction() {
         CryptoProperties properties = new CryptoProperties();
