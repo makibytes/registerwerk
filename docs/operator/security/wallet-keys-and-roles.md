@@ -114,3 +114,22 @@ today (the claim signer must also be a CLAIM key of the ClaimIssuer contract, an
 On upgrade every existing chain default becomes the default of every role of its chain (the claim and ecosystem roles on
 EVM chains only), so nothing changes until an operator hands a role to another wallet. A wallet is not deleted while it
 holds any role on a chain.
+
+## Operator portal
+
+The **Wallets** page lists each wallet with the algorithm of its primary key, rated by the crypto policy (a deprecated or
+broken algorithm is flagged, a post-quantum one is marked), its custody, and the chains it is a default of with the
+number of roles it holds there. Its actions:
+
+- **Set as default** asks for a role: all roles of the chain, or one of the roles that can move on its own (claim
+  issuer, ecosystem operator, voucher signer, gas payer). Deployer, token owner and token agent are not offered alone.
+  Each chain needs its own step-up and second approver.
+- **Attach Ed25519 key** registers an existing Ed25519 key of a PKCS#11 token or a cloud KMS as a Solana or Stellar
+  wallet (see [Signers](#signers)). A KMS reports its own public key; for a PKCS#11 token it must be entered.
+
+The wallet's detail page has a **Keys** card (algorithm, purpose, custody, reference and state of every key; **Record
+key** adds a recovery or co-signer key, **Retire** and **Mark compromised** end one, each with step-up and a second
+approver) and a **Roles** card with the roles it holds per chain. Recorded recovery and co-signer keys do not sign yet.
+
+The screens are covered by the `wallets` journey of `docs/scripts/verify-frontends.mjs`
+(`VERIFY_ONLY=wallets npm run test:frontends`), which opens every dialog and checks its validation but submits nothing.

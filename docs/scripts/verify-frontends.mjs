@@ -20,7 +20,7 @@ const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please'
 const supportEmail = process.env.SUPPORT_SMOKE_EMAIL ?? 'dual-control.admin@registerwerk-demo.internal';
 const supportPassword = process.env.SUPPORT_SMOKE_PASSWORD ?? 'demo1234!';
 const supportTotpSecret = process.env.SUPPORT_SMOKE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -79,6 +79,16 @@ async function assertVisualFoundation(page, label) {
   assert.match(result.iconFontFamily, /Material Icons/i, `${label}: Material Icons font must be active`);
   assert.ok(result.iconWidth > 0 && result.iconHeight > 0, `${label}: icons must occupy visible space`);
   assert.ok(result.horizontalOverflow <= 1, `${label}: page must not overflow the desktop viewport`);
+}
+
+/** Retries a check for a few seconds: a dialog's controls settle one change-detection pass after it opens. */
+async function eventually(check, message) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    if (await check()) return;
+    assert.ok(Date.now() < deadline, message);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 async function visit(page, baseUrl, path, expectedText) {
@@ -326,12 +336,121 @@ async function verifyImpersonation() {
   }
 }
 
+/**
+ * The operator portal's wallet screens (keys, roles, algorithm badges), against the real backend. It reads the
+ * seeded SoftHSM demo wallet and opens the dialogs and checks their validation; it submits nothing, because every
+ * change of a wallet needs step-up and a second approver and the bootstrap admin has no authenticator.
+ */
+async function verifyWallets() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dialog = page.locator('mat-dialog-container');
+  try {
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(operatorEmail);
+    await page.locator('input[formcontrolname="password"]').fill(operatorPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    // The list: an algorithm badge per wallet and the roles behind each default chip.
+    await visit(page, operatorUrl, '/wallets', 'Operator signing wallets');
+    const row = page.locator('tr', { hasText: 'Demo Operator (SoftHSM)' }).first();
+    await row.waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /wallets');
+    assert.match(await row.locator('app-algorithm-badge').innerText(), /ecdsa-secp256k1/, 'The wallet row must show its key algorithm');
+    assert.match(await row.innerText(), /\d+ roles/, 'The default chips must count the roles the wallet holds');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets.png`, fullPage: true });
+
+    // Attach an Ed25519 key: nothing can be submitted until the form is complete and consistent.
+    await page.getByRole('button', { name: /Attach Ed25519 key/ }).click();
+    await dialog.getByText('Attach Ed25519 key (Solana, Stellar)').waitFor({ state: 'visible' });
+    const attach = dialog.getByRole('button', { name: /Verify & attach/ });
+    await eventually(() => attach.isDisabled(), 'Attach must stay disabled for an empty form');
+    await dialog.getByLabel('Wallet name').fill('Solana HSM');
+    await dialog.getByLabel('KMS key reference').fill('projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1');
+    await eventually(() => attach.isEnabled(), 'A cloud-KMS key needs only a name and a reference');
+    await dialog.getByRole('radio', { name: /PKCS#11 token/ }).check();
+    await eventually(() => attach.isDisabled(), 'A PKCS#11 token does not report its key: the public key is required');
+    await dialog.getByLabel('Public key (32 bytes, hex)').fill('0x' + 'ab'.repeat(32));
+    await dialog.getByLabel('PKCS#11 URI').fill('pkcs11:token=rw;object=sol');
+    await eventually(() => attach.isEnabled(), 'A PKCS#11 key with its public key can be submitted');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-attach-key.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // Set as default: a role can be chosen, and the registry-bound roles are not offered on their own.
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /Set as default/ }).click();
+    await dialog.getByText('Role', { exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByRole('radio', { name: 'All roles of the chain' }).waitFor({ state: 'visible' });
+    await dialog.getByRole('radio', { name: 'Claim issuer only' }).waitFor({ state: 'visible' });
+    assert.equal(await dialog.getByRole('radio', { name: 'Deployer only' }).count(), 0, 'The deployer cannot be given on its own');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-set-default.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // The detail page: keys and roles.
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /View details/ }).click();
+    await page.getByRole('heading', { name: 'Keys' }).waitFor({ state: 'visible' });
+    await settle(page);
+    await assertVisualFoundation(page, 'operator wallet detail');
+    const keys = page.getByRole('table', { name: 'Keys of this wallet' });
+    assert.match(await keys.innerText(), /ecdsa-secp256k1[\s\S]*Primary \(signs\)[\s\S]*ACTIVE/, 'The primary key must be listed as active');
+    const roles = page.getByRole('table', { name: 'Roles of this wallet per chain' });
+    const roleText = await roles.innerText();
+    for (const role of ['Deployer', 'Token owner', 'Token agent']) {
+      assert.ok(roleText.includes(role), `The roles card must list ${role}`);
+    }
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-detail-keys.png`, fullPage: true });
+
+    // Record a recovery key: the algorithm id and the public key are checked before anything is sent.
+    await page.getByRole('button', { name: /Record key/ }).click();
+    const record = dialog.getByRole('button', { name: 'Record key' });
+    await eventually(() => record.isDisabled(), 'Record must stay disabled for an empty form');
+    await dialog.getByLabel('Algorithm').fill('ml-dsa-65');
+    await dialog.getByLabel('Public key (hex)').fill('not hex');
+    await eventually(() => record.isDisabled(), 'A public key that is not hex must be refused');
+    await dialog.getByLabel('Public key (hex)').fill('0xab12cd34');
+    await eventually(() => record.isEnabled(), 'A recovery key held elsewhere needs an algorithm and its public key');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-record-key.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // The same two routes on a phone-sized screen: nothing may push the page wider than the viewport.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(page, operatorUrl, '/wallets', 'Operator signing wallets');
+    await assertVisualFoundation(page, 'operator /wallets (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-mobile.png`, fullPage: true });
+    await page.locator('tr', { hasText: 'Demo Operator (SoftHSM)' }).first().getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /View details/ }).click();
+    await page.getByRole('heading', { name: 'Keys' }).waitFor({ state: 'visible' });
+    await settle(page);
+    await assertVisualFoundation(page, 'operator wallet detail (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-detail-mobile.png`, fullPage: true });
+
+    assert.deepEqual(failures, [], `Wallet screen runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/wallets-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
   if (!only || only === 'operator') await verifyOperator();
   if (!only || only === 'impersonation') await verifyImpersonation();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation'}). Screenshots: ${screenshotDir}`);
+  if (!only || only === 'wallets') await verifyWallets();
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }
