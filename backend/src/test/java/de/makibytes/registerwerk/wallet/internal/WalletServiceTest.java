@@ -652,4 +652,94 @@ class WalletServiceTest {
         assertThat(WalletType.forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.STARKNET))
                 .isEqualTo(WalletType.STARKNET);
     }
+
+    // ── Recovery of a registry smart account ──────────────────────────────
+
+    private static final String PQ_PUBLIC_KEY = "0x" + "ab".repeat(32);
+    private static final String SIGNATURE = "0x" + "cd".repeat(7856);
+
+    private OperatorWallet smartAccountWallet() {
+        OperatorWallet wallet = new OperatorWallet();
+        ReflectionTestUtils.setField(wallet, "id", UUID.randomUUID());
+        wallet.setName("registry-account");
+        wallet.setType(WalletType.EVM);
+        wallet.setAccountModel(de.makibytes.registerwerk.wallet.api.AccountModel.SMART_ACCOUNT_4337);
+        wallet.setAccountChainConfigId(UUID.randomUUID());
+        wallet.setAddress("0x1111111111111111111111111111111111111111");
+        wallet.setCustodyType(OperatorWallet.CustodyType.KMS);
+        when(walletRepository.findById(wallet.getId())).thenReturn(Optional.of(wallet));
+        return wallet;
+    }
+
+    /** New keys in a cloud KMS, which cannot report the post-quantum public key here. */
+    private de.makibytes.registerwerk.wallet.api.WalletManagement.SmartAccountKeys newKmsKeys() {
+        KmsEvmSigner ecdsa = org.mockito.Mockito.mock(KmsEvmSigner.class);
+        lenient().when(ecdsa.address()).thenReturn("0x2222222222222222222222222222222222222222");
+        when(kmsSignerService.isEnabled()).thenReturn(true);
+        when(kmsSignerService.isValidKeyReference(GCP_KEY)).thenReturn(true);
+        when(kmsSignerService.signerFor(GCP_KEY, null)).thenReturn(ecdsa);
+        when(custodyKeys.available(any())).thenReturn(true);
+        when(custodyKeys.open(any(), any(), any()))
+                .thenReturn(org.mockito.Mockito.mock(de.makibytes.registerwerk.crypto.api.SigningKey.class));
+        return new de.makibytes.registerwerk.wallet.api.WalletManagement.SmartAccountKeys(
+                GCP_KEY, null, GCP_KEY, PQ_PUBLIC_KEY);
+    }
+
+    private de.makibytes.registerwerk.wallet.api.SmartAccountOperations operations() {
+        de.makibytes.registerwerk.wallet.api.SmartAccountOperations operations =
+                org.mockito.Mockito.mock(de.makibytes.registerwerk.wallet.api.SmartAccountOperations.class);
+        when(accountOperations.getObject()).thenReturn(operations);
+        return operations;
+    }
+
+    @Test
+    @DisplayName("a proposed recovery opens the new keys only: losing the current ones is why it happens")
+    void proposeRecovery_doesNotNeedTheCurrentKeys() {
+        OperatorWallet wallet = smartAccountWallet();
+        var keys = newKmsKeys();
+        var operations = operations();
+        when(operations.proposeRecovery(any(), any(), any())).thenReturn("0xtx");
+
+        service.proposeSmartAccountRecovery(wallet.getId(), OperatorWallet.CustodyType.KMS, keys, SIGNATURE,
+                actorId, "REGISTRY_ADMIN", UUID.randomUUID());
+
+        verifyNoInteractions(walletSigner);
+        verify(walletKeys, never()).replaceSmartAccountKeys(any(), any(), any(), any());
+        ArgumentCaptor<de.makibytes.registerwerk.wallet.events.SmartAccountRecoveryEvent> event =
+                ArgumentCaptor.forClass(de.makibytes.registerwerk.wallet.events.SmartAccountRecoveryEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().eventType()).isEqualTo("SMART_ACCOUNT_RECOVERY_PROPOSED");
+    }
+
+    @Test
+    @DisplayName("an executed recovery makes the wallet name the new keys")
+    void executeRecovery_recordsTheNewKeys() {
+        OperatorWallet wallet = smartAccountWallet();
+        var keys = newKmsKeys();
+        var operations = operations();
+        when(operations.executeRecovery(any(), any())).thenReturn("0xtx");
+
+        service.executeSmartAccountRecovery(wallet.getId(), OperatorWallet.CustodyType.KMS, keys, actorId,
+                "REGISTRY_ADMIN", UUID.randomUUID());
+
+        assertThat(wallet.getKeyReference()).isEqualTo(GCP_KEY);
+        verify(walletKeys).replaceSmartAccountKeys(any(), any(), any(), any());
+        verify(walletSigner).evict(wallet.getId());
+        verify(walletSigner, never()).smartAccountSigner(any());
+    }
+
+    @Test
+    @DisplayName("a recovery delay outside 1..180 days or a truncated signature is refused before the chain is asked")
+    void setRecoveryKey_refusesBadInput() {
+        OperatorWallet wallet = smartAccountWallet();
+
+        assertThatThrownBy(() -> service.setSmartAccountRecoveryKey(wallet.getId(), PQ_PUBLIC_KEY, 60, SIGNATURE,
+                actorId, "REGISTRY_ADMIN", null)).hasMessageContaining("1 and 180 days");
+        assertThatThrownBy(() -> service.setSmartAccountRecoveryKey(wallet.getId(), PQ_PUBLIC_KEY, 86_400,
+                "0x1234", actorId, "REGISTRY_ADMIN", null)).hasMessageContaining("7856 bytes");
+        assertThatThrownBy(() -> service.setSmartAccountRecoveryKey(wallet.getId(), "", 86_400, null,
+                actorId, "REGISTRY_ADMIN", null)).hasMessageContaining("no delay");
+        verifyNoInteractions(accountOperations, walletSigner);
+    }
+
 }

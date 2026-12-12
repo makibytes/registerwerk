@@ -3,8 +3,8 @@ package de.makibytes.registerwerk.wallet.api;
 import java.util.UUID;
 
 /**
- * Transactions a registry smart account sends about itself. Implemented by the blockchain module; each returns once
- * the transaction is mined.
+ * What a registry smart account does about itself: transactions that return once mined, and the digests of its
+ * recovery. Implemented by the blockchain module.
  */
 public interface SmartAccountOperations {
 
@@ -23,4 +23,33 @@ public interface SmartAccountOperations {
      * @return the transaction hash
      */
     String rotate(UUID chainConfigId, SmartAccountSigner current, SmartAccountSigner next);
+
+    // ── Recovery ─────────────────────────────────────────────────────────────
+    // The recovery key is kept offline: this backend computes what it has to sign and relays the signature.
+
+    SmartAccountRecovery recovery(UUID chainConfigId, String account);
+
+    /** The digest (hex) a new recovery key signs before {@link #setRecoveryKey} can set it. */
+    String recoveryKeyDigest(UUID chainConfigId, String account, byte[] recoveryPublicKey, long delaySeconds);
+
+    /**
+     * Sets the account's recovery key, or removes it when {@code recoveryPublicKey} is null (delay 0, no proof). The
+     * account does this itself, so it takes both current keys.
+     *
+     * @return the transaction hash
+     */
+    String setRecoveryKey(UUID chainConfigId, SmartAccountSigner current, byte[] recoveryPublicKey, long delaySeconds,
+                          byte[] proof);
+
+    /** The digest (hex) the recovery key signs to propose {@code next}'s keys. */
+    String recoveryDigest(UUID chainConfigId, SmartAccountSigner next);
+
+    /** Proposes {@code next}'s keys, sent by the gas payer; the current keys are not needed. */
+    String proposeRecovery(UUID chainConfigId, SmartAccountSigner next, byte[] recoverySignature);
+
+    /** Puts the proposed keys of {@code next} in place once the delay has passed; sent by the gas payer. */
+    String executeRecovery(UUID chainConfigId, SmartAccountSigner next);
+
+    /** Refuses a proposed recovery; the account does this itself, so it takes both current keys. */
+    String cancelRecovery(UUID chainConfigId, SmartAccountSigner current);
 }

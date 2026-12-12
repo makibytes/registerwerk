@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-189 annotated routes, 151 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+193 annotated routes, 155 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -300,6 +300,10 @@ Columns:
 | `POST /api/v1/admin/wallets/{id}/export-keystore` | `WALLET_KEYSTORE_EXPORT` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.exportKeystore` |
 | `POST /api/v1/admin/wallets/{id}/keys` | `WALLET_KEY_REGISTER` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.registerKey` |
 | `POST /api/v1/admin/wallets/{id}/keys/{keyId}/retire` | `WALLET_KEY_RETIRE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.retireKey` |
+| `POST /api/v1/admin/wallets/{id}/recovery/cancel` | `WALLET_RECOVERY_CANCEL` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.cancelRecovery` |
+| `POST /api/v1/admin/wallets/{id}/recovery/execute` | `WALLET_RECOVERY_EXECUTE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.executeRecovery` |
+| `POST /api/v1/admin/wallets/{id}/recovery/key` | `WALLET_RECOVERY_KEY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.setRecoveryKey` |
+| `POST /api/v1/admin/wallets/{id}/recovery/propose` | `WALLET_RECOVERY_PROPOSE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.proposeRecovery` |
 | `POST /api/v1/admin/wallets/{id}/restore` | `WALLET_RESTORE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.restore` |
 | `POST /api/v1/admin/wallets/{id}/rotate-account-keys` | `WALLET_ROTATE_SMART_ACCOUNT` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.rotateAccountKeys` |
 | `POST /api/v1/admin/wallets/{id}/rotate-kek` | `WALLET_KEK_ROTATION` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.rotateKek` |

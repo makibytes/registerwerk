@@ -8,6 +8,7 @@ import de.makibytes.registerwerk.crypto.api.AlgorithmUseGate;
 import de.makibytes.registerwerk.crypto.api.SigningKey;
 import de.makibytes.registerwerk.finality.api.ChainQuarantinePort;
 import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
+import de.makibytes.registerwerk.wallet.api.SmartAccountRecovery;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.internal.SoftwareEvmSigner;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
@@ -36,6 +37,7 @@ import org.web3j.crypto.Keys;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
 import org.web3j.protocol.Web3j;
+import org.web3j.abi.datatypes.generated.Uint32;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.Request;
 import org.web3j.protocol.core.Response;
@@ -52,6 +54,9 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.time.Clock;
+import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -102,26 +107,54 @@ class RegistrySmartAccountIT {
     private static byte[] pqPublicKey;
     private static SmartAccountSigner signer;
 
+    private static final long DELAY = 7 * 24 * 3600;
+
+    /** The offline recovery key: the backend never signs with it, the test stands in for the operator who does. */
+    private static KeyPair recovery;
+
     private static final AtomicLong nonces = new AtomicLong(1);
+    /** Seconds the chain was moved ahead; the backend's clock moves with it, as real clocks would. */
+    private static final AtomicLong warped = new AtomicLong();
+    private static final Clock clock = new Clock() {
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.now().plusSeconds(warped.get());
+        }
+    };
+    private static HttpService rpc;
     private static EvmContractService evm;
     private static RegistryAccountClient accounts;
 
     @BeforeAll
     static void deploy() throws Exception {
-        web3j = Web3j.build(new HttpService(rpcUrl()));
+        rpc = new HttpService(rpcUrl());
+        web3j = Web3j.build(rpc);
         Credentials deployer = funded();
         gasPayer = funded();
         ecdsaKey = Credentials.create(Keys.createEcKeyPair()); // signs, never holds ether
 
         KeyPair pq = slhDsaKeys();
         pqPublicKey = rawKey(pq);
+        recovery = slhDsaKeys();
 
         verifier = deploy(deployer, "SlhDsaSha2128sVerifier", "");
         account = deploy(deployer, "RegistryAccount", FunctionEncoder.encodeConstructor(List.of(
                 new Address("0x0000000000000000000000000000000000004337"),
                 new DynamicArray<>(DynamicBytes.class, List.of(
                         new DynamicBytes(Numeric.hexStringToByteArray(ecdsaKey.getAddress())),
-                        new DynamicBytes(concat(Numeric.hexStringToByteArray(verifier), pqPublicKey)))))));
+                        new DynamicBytes(concat(Numeric.hexStringToByteArray(verifier), pqPublicKey)))),
+                new DynamicBytes(concat(Numeric.hexStringToByteArray(verifier), rawKey(recovery))),
+                new Uint32(BigInteger.valueOf(DELAY)))));
         issuer = deploy(deployer, "RegistryClaimIssuer",
                 FunctionEncoder.encodeConstructor(List.of(new Address(account))));
         subject = deploy(deployer, "MockClaimSubject",
@@ -150,7 +183,7 @@ class RegistrySmartAccountIT {
                 call.<NonceCoordinator.NonceCallback<?>>getArgument(3).withNonce(pendingCount(call.getArgument(1))));
 
         accounts = new RegistryAccountClient(chains, clients, addresses(verifier), () -> wallets,
-                () -> BigInteger.valueOf(nonces.getAndIncrement()), Duration.ofHours(1), Clock.systemUTC());
+                () -> BigInteger.valueOf(nonces.getAndIncrement()), Duration.ofHours(1), clock);
         evm = new EvmContractService(clients, chains, wallets, coordinator, mock(ChainQuarantinePort.class));
         evm.setRegistryAccounts(accounts);
     }
@@ -158,13 +191,20 @@ class RegistrySmartAccountIT {
     @Test
     @DisplayName("enrolment accepts the account that lists these two keys, and no other key or verifier")
     void enrolmentProvesControlOnChain() throws Exception {
-        accounts.requireControlled(CHAIN, signer);
+        accounts.requireControlled(CHAIN, signer, rawKey(recovery));
 
-        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signerWith(slhDsaKeys())))
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("was not declared");
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer, rawKey(slhDsaKeys())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("was not declared");
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signerWith(slhDsaKeys()), rawKey(recovery)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not require exactly");
         assertThatThrownBy(() -> accounts.requireControlled(CHAIN, new SmartAccountSigner(issuer,
-                new SoftwareEvmSigner(ecdsaKey), signerKey(slhDsaKeys()), pqPublicKey, AlgorithmUseGate.OPEN)))
+                new SoftwareEvmSigner(ecdsaKey), signerKey(slhDsaKeys()), pqPublicKey, AlgorithmUseGate.OPEN),
+                rawKey(recovery)))
                 .isInstanceOf(RuntimeException.class);
     }
 
@@ -240,15 +280,80 @@ class RegistrySmartAccountIT {
         String txHash = new RegistryAccountOperations(accounts, evm).rotate(CHAIN, signer, rotated);
 
         assertThat(txHash).startsWith("0x");
-        accounts.requireControlled(CHAIN, rotated);
-        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer))
+        accounts.requireControlled(CHAIN, rotated, rawKey(recovery));
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer, rawKey(recovery)))
                 .isInstanceOf(IllegalArgumentException.class);
         // Back to the first key, so the other tests do not depend on the order they run in.
         new RegistryAccountOperations(accounts, evm).rotate(CHAIN, rotated, signer);
-        accounts.requireControlled(CHAIN, signer);
+        accounts.requireControlled(CHAIN, signer, rawKey(recovery));
+    }
+
+    @Test
+    @DisplayName("recovery: proposed with the offline key, refused by the signers, then executed after the delay")
+    void recoveryWithTheOfflineKey() throws Exception {
+        RegistryAccountOperations operations = new RegistryAccountOperations(accounts, evm);
+        SmartAccountSigner replacement = signerWith(slhDsaKeys());
+
+        operations.proposeRecovery(CHAIN, replacement, signOffline(recovery, operations.recoveryDigest(CHAIN,
+                replacement)));
+        SmartAccountRecovery proposed = operations.recovery(CHAIN, account);
+        assertThat(proposed.proposed()).isTrue();
+        assertThat(proposed.delaySeconds()).isEqualTo(DELAY);
+        assertThat(proposed.recoveryPublicKey()).isEqualTo(Numeric.toHexString(rawKey(recovery)));
+        assertThat(proposed.dueAt()).isAfter(clock.instant().plusSeconds(DELAY - 600));
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer, rawKey(recovery)))
+                .hasMessageContaining("is proposed");
+        assertThatThrownBy(() -> operations.executeRecovery(CHAIN, replacement)).isInstanceOf(RuntimeException.class);
+
+        operations.cancelRecovery(CHAIN, signer);
+        assertThat(operations.recovery(CHAIN, account).proposed()).isFalse();
+
+        operations.proposeRecovery(CHAIN, replacement, signOffline(recovery, operations.recoveryDigest(CHAIN,
+                replacement)));
+        warp(DELAY);
+        operations.executeRecovery(CHAIN, replacement);
+
+        accounts.requireControlled(CHAIN, replacement, rawKey(recovery));
+        assertThatThrownBy(() -> accounts.requireControlled(CHAIN, signer, rawKey(recovery)))
+                .isInstanceOf(IllegalArgumentException.class);
+        operations.rotate(CHAIN, replacement, signer);
+    }
+
+    @Test
+    @DisplayName("the recovery key is replaced and removed by the account, a new one proving itself first")
+    void theRecoveryKeyIsSetByTheAccount() throws Exception {
+        RegistryAccountOperations operations = new RegistryAccountOperations(accounts, evm);
+        KeyPair next = slhDsaKeys();
+
+        String digest = operations.recoveryKeyDigest(CHAIN, account, rawKey(next), DELAY);
+        assertThatThrownBy(() -> operations.setRecoveryKey(CHAIN, signer, rawKey(next), DELAY,
+                signOffline(recovery, digest))).isInstanceOf(RuntimeException.class);
+        operations.setRecoveryKey(CHAIN, signer, rawKey(next), DELAY, signOffline(next, digest));
+        accounts.requireControlled(CHAIN, signer, rawKey(next));
+
+        operations.setRecoveryKey(CHAIN, signer, null, 0, null);
+        assertThat(operations.recovery(CHAIN, account).recoveryKey()).isNull();
+        accounts.requireControlled(CHAIN, signer, null);
+
+        operations.setRecoveryKey(CHAIN, signer, rawKey(recovery), DELAY,
+                signOffline(recovery, operations.recoveryKeyDigest(CHAIN, account, rawKey(recovery), DELAY)));
+        accounts.requireControlled(CHAIN, signer, rawKey(recovery));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static byte[] signOffline(KeyPair key, String digest) {
+        return signerKey(key).sign(Numeric.hexStringToByteArray(digest));
+    }
+
+    private static void warp(long seconds) throws IOException {
+        new Request<>("evm_increaseTime", List.of(seconds), rpc, RawResponse.class).send();
+        new Request<>("evm_mine", List.of(), rpc, RawResponse.class).send();
+        warped.addAndGet(seconds);
+    }
+
+    public static class RawResponse extends Response<Object> {
+    }
 
     private static int statusOf(byte[] data) throws IOException {
         Function statusOf = new Function("statusOf",

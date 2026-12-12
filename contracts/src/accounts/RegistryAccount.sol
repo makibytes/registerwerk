@@ -27,10 +27,12 @@ import {BitMaps} from "@openzeppelin/contracts/utils/structs/BitMaps.sol";
 ///         address (ECDSA or ERC-1271) or `verifier ‖ public key`. Moving to another algorithm is
 ///         {rotateSigners}; the account keeps its address, so no role on any contract moves.
 ///
-///         **There is no recovery path.** Losing one signer's private key locks the account for good
-///         and its roles with it. Keep both keys in custody that can be backed up (HSM or KMS), and
-///         treat a recovery arrangement as a separate decision: whatever can override the signers is
-///         as powerful as they are.
+///         **Recovery.** Since every signer is required, one lost key would lock the account and its
+///         roles for good. A separate **recovery key** may therefore replace the signers, but only
+///         {proposeRecovery} and, after the account's delay, {executeRecovery}. During that delay the
+///         signers can {cancelRecovery}. The recovery key is as powerful as the signers together
+///         whenever nobody watches: keep it apart from them, offline, make it post-quantum, and act
+///         on {RecoveryProposed}. An account without a recovery key cannot be recovered at all.
 ///
 ///         **Two ways in.** A UserOperation through the entry point, or {executeSigned}: an ordinary
 ///         transaction that carries the signers' signature over a batch of calls. The second needs no
@@ -52,9 +54,16 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
     using BitMaps for BitMaps.BitMap;
 
     uint256 public constant MIN_SIGNERS = 2;
+    /// @notice The shortest wait between proposing a recovery and executing it: the time the signers
+    ///         have to notice and refuse one.
+    uint32 public constant MIN_RECOVERY_DELAY = 1 days;
+    uint32 public constant MAX_RECOVERY_DELAY = 180 days;
 
     bytes32 private constant MESSAGE_TYPEHASH = keccak256("RegistryAccountMessage(bytes32 hash)");
     bytes32 private constant ENROLMENT_TYPEHASH = keccak256("RegistryAccountEnrolment(bytes signer)");
+    bytes32 private constant RECOVERY_TYPEHASH = keccak256("RegistryAccountRecovery(bytes32 signers,uint64 nonce)");
+    bytes32 private constant RECOVERY_KEY_TYPEHASH =
+        keccak256("RegistryAccountRecoveryKey(bytes signer,uint32 delay,uint64 nonce)");
     bytes32 private constant EXECUTION_TYPEHASH =
         keccak256("RegistryAccountExecution(address submitter,bytes32 calls,uint256 nonce,uint48 validUntil)");
 
@@ -68,6 +77,12 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
     ///         in a transaction, which is what a handover of roles asks for before it moves them here.
     bool public hasRunSignedExecution;
 
+    bytes private _recoveryKey; // ERC-7913, empty: no recovery
+    uint32 private _recoveryDelay;
+    uint48 private _recoveryDueAt;
+    uint64 private _recoveryNonce; // a recovery signature is good for one value of it
+    bytes32 private _proposedSigners; // keccak256(abi.encode(bytes[])), zero: nothing proposed
+
     error ZeroEntryPoint();
     error TooFewSigners(uint256 signers);
     error ProofCountMismatch(uint256 signers, uint256 proofs);
@@ -78,9 +93,26 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
     /// @notice The signature is not every signer's over this batch, sender, nonce and expiry.
     error InvalidExecutionSignature();
 
-    event SignedExecution(uint256 indexed nonce, address indexed submitter);
+    /// @notice The recovery key is shorter than 20 bytes or one of the signers.
+    error InvalidRecoveryKey(bytes signer);
+    error InvalidRecoveryDelay(uint32 delay);
+    error NoRecoveryKey();
+    error InvalidRecoverySignature();
+    error NoRecoveryProposed();
+    error RecoveryNotDue(uint48 dueAt);
+    /// @notice These are not the signers that were proposed.
+    error RecoveryMismatch();
+    error DuplicateSigner(bytes signer);
 
-    constructor(IEntryPoint entryPoint_, bytes[] memory signers_)
+    event SignedExecution(uint256 indexed nonce, address indexed submitter);
+    event RecoveryKeySet(bytes signer, uint32 delay);
+    event RecoveryProposed(bytes32 indexed signersHash, uint48 dueAt, bytes[] signers);
+    event RecoveryCancelled(bytes32 indexed signersHash);
+    event RecoveryExecuted(bytes32 indexed signersHash);
+
+    /// @param recoveryKey_ ERC-7913 key that may replace the signers, or empty for no recovery.
+    /// @param recoveryDelay_ Seconds between proposing and executing a recovery; 0 without a key.
+    constructor(IEntryPoint entryPoint_, bytes[] memory signers_, bytes memory recoveryKey_, uint32 recoveryDelay_)
         MultiSignerERC7913(signers_, uint64(signers_.length))
         EIP712("RegistryAccount", "1")
     {
@@ -89,6 +121,7 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
         }
         if (signers_.length < MIN_SIGNERS) revert TooFewSigners(signers_.length);
         _entryPoint = entryPoint_;
+        if (recoveryKey_.length != 0 || recoveryDelay_ != 0) _storeRecoveryKey(recoveryKey_, recoveryDelay_);
     }
 
     /// @inheritdoc Account
@@ -144,10 +177,13 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
     {
         if (add.length != proofs.length) revert ProofCountMismatch(add.length, proofs.length);
         for (uint256 i = 0; i < add.length; ++i) {
+            if (_isRecoveryKey(add[i])) revert InvalidRecoveryKey(add[i]);
             if (!SignatureChecker.isValidSignatureNow(add[i], enrolmentDigest(add[i]), proofs[i])) {
                 revert EnrolmentNotProven(add[i]);
             }
         }
+        _dropProposal(); // the signers can act: whatever was proposed to replace them is moot
+        ++_recoveryNonce;
         _addSigners(add);
         uint256 remaining = getSignerCount() - remove.length;
         if (remaining < MIN_SIGNERS) revert TooFewSigners(remaining);
@@ -155,7 +191,141 @@ contract RegistryAccount is Account, MultiSignerERC7913, ERC7821, EIP712, IERC12
         _removeSigners(remove); // reverts on a signer that is not there, so `remaining` holds
     }
 
-    /// @notice What a new signer signs to be added with {rotateSigners}.
+    // ── Recovery ─────────────────────────────────────────────────────────────
+
+    /// @notice The recovery key (empty: none), its delay, and the number the next recovery signature is over.
+    function recovery() external view returns (bytes memory key, uint32 delay, uint64 nonce) {
+        return (_recoveryKey, _recoveryDelay, _recoveryNonce);
+    }
+
+    /// @notice What is proposed to replace the signers, and from when it can be executed. Zero: nothing.
+    function proposedRecovery() external view returns (bytes32 signersHash, uint48 dueAt) {
+        return (_proposedSigners, _recoveryDueAt);
+    }
+
+    /// @notice Sets, replaces or (with an empty key and no delay) removes the recovery key. Callable only by
+    ///         the account itself. Drops a proposed recovery.
+    /// @param proof The new key's signature over {recoveryKeyDigest}: a recovery key nobody holds would be
+    ///        found out when it is needed.
+    function setRecoveryKey(bytes calldata key, uint32 delay, bytes calldata proof) external onlyEntryPointOrSelf {
+        if (key.length != 0 && !SignatureChecker.isValidSignatureNow(key, recoveryKeyDigest(key, delay), proof)) {
+            revert EnrolmentNotProven(key);
+        }
+        _storeRecoveryKey(key, delay);
+    }
+
+    /// @notice Announces that `signers` are to replace the current ones. Anyone may send it; what counts is the
+    ///         recovery key's signature over {recoveryDigest}. A new proposal replaces the previous one and
+    ///         starts the delay again.
+    /// @param signers The complete new set, all of them required from then on.
+    /// @param proofs Each new signer's signature over its {enrolmentDigest}.
+    function proposeRecovery(bytes[] calldata signers, bytes[] calldata proofs, bytes calldata signature) external {
+        if (_recoveryKey.length == 0) revert NoRecoveryKey();
+        if (signers.length < MIN_SIGNERS) revert TooFewSigners(signers.length);
+        if (signers.length != proofs.length) revert ProofCountMismatch(signers.length, proofs.length);
+        for (uint256 i = 0; i < signers.length; ++i) {
+            bytes calldata signer = signers[i];
+            if (signer.length < 20 || _isRecoveryKey(signer)) revert InvalidRecoveryKey(signer);
+            for (uint256 j = 0; j < i; ++j) {
+                if (keccak256(signers[j]) == keccak256(signer)) revert DuplicateSigner(signer);
+            }
+            if (!SignatureChecker.isValidSignatureNow(signer, enrolmentDigest(signer), proofs[i])) {
+                revert EnrolmentNotProven(signer);
+            }
+        }
+        if (!SignatureChecker.isValidSignatureNow(_recoveryKey, recoveryDigest(signers), signature)) {
+            revert InvalidRecoverySignature();
+        }
+        bytes32 signersHash = keccak256(abi.encode(signers));
+        uint48 dueAt = uint48(block.timestamp) + _recoveryDelay;
+        _proposedSigners = signersHash;
+        _recoveryDueAt = dueAt;
+        ++_recoveryNonce;
+        emit RecoveryProposed(signersHash, dueAt, signers);
+    }
+
+    /// @notice Puts the proposed signers in place once the delay has passed. Anyone may send it.
+    function executeRecovery(bytes[] calldata signers) external {
+        bytes32 signersHash = _proposedSigners;
+        if (signersHash == bytes32(0)) revert NoRecoveryProposed();
+        if (block.timestamp < _recoveryDueAt) revert RecoveryNotDue(_recoveryDueAt);
+        if (keccak256(abi.encode(signers)) != signersHash) revert RecoveryMismatch();
+        delete _proposedSigners;
+        delete _recoveryDueAt;
+        _replaceSigners(signers);
+        emit RecoveryExecuted(signersHash);
+    }
+
+    /// @notice Refuses a proposed recovery. Callable only by the account itself, i.e. by all current signers.
+    ///         Whoever proposed it still holds the recovery key: replace that key next.
+    function cancelRecovery() external onlyEntryPointOrSelf {
+        if (_proposedSigners == bytes32(0)) revert NoRecoveryProposed();
+        _dropProposal();
+    }
+
+    /// @notice What the recovery key signs for {proposeRecovery}.
+    function recoveryDigest(bytes[] calldata signers) public view returns (bytes32) {
+        return
+            _hashTypedDataV4(keccak256(abi.encode(RECOVERY_TYPEHASH, keccak256(abi.encode(signers)), _recoveryNonce)));
+    }
+
+    /// @notice What a new recovery key signs for {setRecoveryKey}.
+    function recoveryKeyDigest(bytes calldata key, uint32 delay) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(RECOVERY_KEY_TYPEHASH, keccak256(key), delay, _recoveryNonce)));
+    }
+
+    function _storeRecoveryKey(bytes memory key, uint32 delay) private {
+        if (key.length == 0) {
+            if (delay != 0) revert InvalidRecoveryDelay(delay);
+        } else {
+            if (key.length < 20 || isSigner(key)) revert InvalidRecoveryKey(key);
+            if (delay < MIN_RECOVERY_DELAY || delay > MAX_RECOVERY_DELAY) revert InvalidRecoveryDelay(delay);
+        }
+        _dropProposal();
+        ++_recoveryNonce;
+        _recoveryKey = key;
+        _recoveryDelay = delay;
+        emit RecoveryKeySet(key, delay);
+    }
+
+    function _dropProposal() private {
+        bytes32 signersHash = _proposedSigners;
+        if (signersHash == bytes32(0)) return;
+        delete _proposedSigners;
+        delete _recoveryDueAt;
+        emit RecoveryCancelled(signersHash);
+    }
+
+    function _isRecoveryKey(bytes calldata signer) private view returns (bool) {
+        return _recoveryKey.length == signer.length && keccak256(_recoveryKey) == keccak256(signer);
+    }
+
+    /// @dev Makes `next`, which has no duplicates, the signers, all of them required.
+    function _replaceSigners(bytes[] calldata next) private {
+        bytes[] memory previous = getSigners(0, type(uint64).max);
+        bytes[] memory one = new bytes[](1);
+        for (uint256 i = 0; i < next.length; ++i) {
+            if (!isSigner(next[i])) {
+                one[0] = next[i];
+                _addSigners(one);
+            }
+        }
+        _setThreshold(uint64(next.length));
+        for (uint256 i = 0; i < previous.length; ++i) {
+            bool kept;
+            for (uint256 j = 0; j < next.length && !kept; ++j) {
+                kept = keccak256(next[j]) == keccak256(previous[i]);
+            }
+            if (!kept) {
+                one[0] = previous[i];
+                _removeSigners(one);
+            }
+        }
+    }
+
+    // ── Digests ──────────────────────────────────────────────────────────────
+
+    /// @notice What a new signer signs to be added with {rotateSigners} or {proposeRecovery}.
     function enrolmentDigest(bytes calldata signer) public view returns (bytes32) {
         return _hashTypedDataV4(keccak256(abi.encode(ENROLMENT_TYPEHASH, keccak256(signer))));
     }

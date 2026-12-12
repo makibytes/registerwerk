@@ -175,6 +175,7 @@ public class WalletController {
                 OperatorWallet.CustodyType.valueOf(req.custodyType()),
                 new WalletManagement.SmartAccountKeys(req.ecdsaKeyReference(), req.ecdsaAddress(),
                         req.pqKeyReference(), req.pqPublicKey()),
+                req.recoveryPublicKey(),
                 SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(toResponse(wallet, defaultService.listAll()));
@@ -188,11 +189,83 @@ public class WalletController {
             @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
         OperatorWallet wallet = walletService.rotateSmartAccountKeys(
                 id, OperatorWallet.CustodyType.valueOf(req.custodyType()),
-                new WalletManagement.SmartAccountKeys(req.ecdsaKeyReference(), req.ecdsaAddress(),
-                        req.pqKeyReference(), req.pqPublicKey()),
-                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"),
+                keysOf(req), SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"),
                 approverId);
         return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
+    }
+
+    // ── Recovery of a registry smart account ──────────────────────────────────
+    // The recovery key is offline. The /digest endpoints answer what it has to sign; they change nothing.
+
+    /** What the account says on chain about its recovery key and a proposed recovery. */
+    @GetMapping("/{id}/recovery")
+    public ResponseEntity<WalletRecoveryResponse> recovery(@PathVariable UUID id) {
+        return ResponseEntity.ok(WalletRecoveryResponse.from(walletService.smartAccountRecovery(id)));
+    }
+
+    @PostMapping("/{id}/recovery/key/digest")
+    public ResponseEntity<RecoveryDigestResponse> recoveryKeyDigest(
+            @PathVariable UUID id, @RequestBody @Valid WalletRecoveryKeyRequest req) {
+        return ResponseEntity.ok(new RecoveryDigestResponse(walletService.smartAccountRecoveryKeyDigest(
+                id, req.recoveryPublicKey(), req.delaySeconds())));
+    }
+
+    /** Sets, replaces or (without a key) removes the account's recovery key. Needs both current keys. */
+    @PostMapping("/{id}/recovery/key")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_RECOVERY_KEY")
+    public ResponseEntity<WalletResponse> setRecoveryKey(
+            @PathVariable UUID id, @RequestBody @Valid WalletRecoveryKeyRequest req, Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        OperatorWallet wallet = walletService.setSmartAccountRecoveryKey(
+                id, req.recoveryPublicKey(), req.delaySeconds(), req.signature(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
+    }
+
+    @PostMapping("/{id}/recovery/digest")
+    public ResponseEntity<RecoveryDigestResponse> recoveryDigest(
+            @PathVariable UUID id, @RequestBody @Valid WalletRotateAccountKeysRequest req) {
+        return ResponseEntity.ok(new RecoveryDigestResponse(walletService.smartAccountRecoveryDigest(
+                id, OperatorWallet.CustodyType.valueOf(req.custodyType()), keysOf(req))));
+    }
+
+    /** Proposes new keys, authorised by the recovery key's signature. The account's delay starts. */
+    @PostMapping("/{id}/recovery/propose")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_RECOVERY_PROPOSE")
+    public ResponseEntity<WalletResponse> proposeRecovery(
+            @PathVariable UUID id, @RequestBody @Valid WalletProposeRecoveryRequest req, Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        OperatorWallet wallet = walletService.proposeSmartAccountRecovery(
+                id, OperatorWallet.CustodyType.valueOf(req.keys().custodyType()), keysOf(req.keys()),
+                req.signature(), SecurityUtils.extractUserId(auth),
+                SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
+    }
+
+    /** Puts the proposed keys in place once the delay has passed; returns once that is mined. */
+    @PostMapping("/{id}/recovery/execute")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_RECOVERY_EXECUTE")
+    public ResponseEntity<WalletResponse> executeRecovery(
+            @PathVariable UUID id, @RequestBody @Valid WalletRotateAccountKeysRequest req, Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        OperatorWallet wallet = walletService.executeSmartAccountRecovery(
+                id, OperatorWallet.CustodyType.valueOf(req.custodyType()), keysOf(req),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
+        return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
+    }
+
+    /** Refuses a proposed recovery. Protective, so one step-up is enough; needs both current keys. */
+    @PostMapping("/{id}/recovery/cancel")
+    @RequiresStepUp(reason = "WALLET_RECOVERY_CANCEL")
+    public ResponseEntity<WalletResponse> cancelRecovery(@PathVariable UUID id, Authentication auth) {
+        OperatorWallet wallet = walletService.cancelSmartAccountRecovery(
+                id, SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
+    }
+
+    private static WalletManagement.SmartAccountKeys keysOf(WalletRotateAccountKeysRequest req) {
+        return new WalletManagement.SmartAccountKeys(req.ecdsaKeyReference(), req.ecdsaAddress(),
+                req.pqKeyReference(), req.pqPublicKey());
     }
 
     /** Registers a Canton party (new or existing) as a wallet; the participant holds its keys. */

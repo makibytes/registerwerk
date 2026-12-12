@@ -46,7 +46,7 @@ class RegistryMutatingMethodsCoverageTest {
             "orgGranted", "orgOf", "owner", "positions", "predictAddress", "price", "roleGranted", "surplusOf",
             "trexFactory",
             // the registry smart account and its claim issuer
-            "getSigners", "isExecutionNonceUsed", "statusOf", "threshold",
+            "getSigners", "isExecutionNonceUsed", "statusOf", "threshold", "recovery", "proposedRecovery",
             // T1-07 forward pricing: the vault's dealing cut-off views
             "dealingCutoffConfigured", "dealingCutoffSecondsOfDay", "dealingPeriodSecs", "dealingPointOf",
             "navStruckAt", "nextDealingPoint");

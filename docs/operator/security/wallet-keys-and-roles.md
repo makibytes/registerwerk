@@ -36,7 +36,7 @@ signature algorithm then costs the roles that used it, not everything the operat
 | `custodyType` | `SOFTWARE` (encrypted keystore), `PKCS11`, `KMS`, `PARTICIPANT` (Canton) or `EXTERNAL` (held elsewhere, only recorded here). |
 | `keyRef` | Keystore path, PKCS#11 alias or KMS key version. |
 | `publicKey` | Hex, when known. Wallets created before the keys were recorded show none; their address identifies the key. |
-| `role` | `PRIMARY` (signs for the wallet), `RECOVERY` or `COSIGNER`. |
+| `role` | `PRIMARY` (signs for the wallet), `RECOVERY` or `COSIGNER`. A smart account's `RECOVERY` entry is its on-chain [recovery key](registry-smart-account.md#recovery). |
 | `state` | `ACTIVE`, `RETIRED` or `COMPROMISED`. |
 
 The primary key mirrors the custody the wallet itself records and exists from the moment the wallet is created or

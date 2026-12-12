@@ -57,7 +57,7 @@ contract RegistryAccountTest is Test {
         verifier = new MockERC7913Verifier();
         ecdsaSigner = abi.encodePacked(vm.addr(ECDSA_PK));
         pqSigner = abi.encodePacked(address(verifier), PQ_KEY);
-        account = new RegistryAccount(OzIEntryPoint(address(ep)), _two(ecdsaSigner, pqSigner));
+        account = new RegistryAccount(OzIEntryPoint(address(ep)), _two(ecdsaSigner, pqSigner), "", 0);
         target = new CallTarget();
     }
 
@@ -148,9 +148,9 @@ contract RegistryAccountTest is Test {
 
     function test_constructor_needsTwoSigners() public {
         vm.expectRevert(abi.encodeWithSelector(RegistryAccount.TooFewSigners.selector, 1));
-        new RegistryAccount(OzIEntryPoint(address(ep)), _one(ecdsaSigner));
+        new RegistryAccount(OzIEntryPoint(address(ep)), _one(ecdsaSigner), "", 0);
         vm.expectRevert(RegistryAccount.ZeroEntryPoint.selector);
-        new RegistryAccount(OzIEntryPoint(address(0)), _two(ecdsaSigner, pqSigner));
+        new RegistryAccount(OzIEntryPoint(address(0)), _two(ecdsaSigner, pqSigner), "", 0);
         assertEq(account.threshold(), 2);
         assertEq(account.getSignerCount(), 2);
     }
@@ -362,7 +362,7 @@ contract RegistryAccountTest is Test {
         assertEq(account.isValidSignature(message, _bothSign(message)), bytes4(0xffffffff));
 
         // The same keys on another account: the signature does not carry over.
-        RegistryAccount twin = new RegistryAccount(OzIEntryPoint(address(ep)), _two(ecdsaSigner, pqSigner));
+        RegistryAccount twin = new RegistryAccount(OzIEntryPoint(address(ep)), _two(ecdsaSigner, pqSigner), "", 0);
         assertEq(twin.isValidSignature(message, signature), bytes4(0xffffffff));
     }
 

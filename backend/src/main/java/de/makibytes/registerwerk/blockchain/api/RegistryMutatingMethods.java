@@ -61,7 +61,7 @@ public final class RegistryMutatingMethods {
             "definePermission", "grantToOrg", "revokeFromOrg", "grantToRole", "revokeFromRole", "setRoleRestricted",
             "registerDapp", "updateManifest", "setStatus",
             // the registry smart account: the envelope of its operations, and a change of who controls it
-            "executeSigned", "rotateSigners");
+            "executeSigned", "rotateSigners", "setRecoveryKey", "proposeRecovery", "executeRecovery", "cancelRecovery");
 
     /**
      * State-changing calls the backend signs that deliberately do <em>not</em> change the register: the lending

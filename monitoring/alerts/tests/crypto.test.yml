@@ -1,0 +1,41 @@
+# promtool test rules monitoring/alerts/tests/crypto.test.yml  (run from the repo root)
+rule_files:
+  - ../crypto.yml
+evaluation_interval: 1m
+
+tests:
+  # A proposed recovery fires at once, and one replica that sees it is enough.
+  - interval: 1m
+    input_series:
+      - series: 'registerwerk_smart_account_recovery_proposed{instance="a"}'
+        values: "0x2 1x10"
+      - series: 'registerwerk_smart_account_recovery_proposed{instance="b"}'
+        values: "0x12"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SmartAccountRecoveryProposed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SmartAccountRecoveryProposed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A recovery of a registry smart account is proposed"
+              description: "Unless you started it: cancel it with the current keys before the delay ends, then replace the recovery key."
+
+  # Not yet checked at boot (timestamp 0) is quiet; a watch that stays behind fires.
+  - interval: 1m
+    input_series:
+      - series: 'registerwerk_smart_account_recovery_checked_timestamp_seconds{instance="a"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SmartAccountRecoveryWatchStale
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: SmartAccountRecoveryWatchStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Registry smart accounts are not being checked for recoveries"
+              description: "No complete check for 30 minutes: the chain cannot be read for at least one account (see the backend log)."

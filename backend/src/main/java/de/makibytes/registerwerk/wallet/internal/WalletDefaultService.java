@@ -188,7 +188,11 @@ public class WalletDefaultService {
             throw new IllegalArgumentException("Set an externally owned account as " + WalletRole.GAS_PAYER + " of "
                     + chain.getIdentifier() + " first: it sends the smart account's operations");
         }
-        smartAccounts.requireControlled(chain.getId(), walletSigner.smartAccountSigner(wallet.getId()));
+        byte[] recoveryKey = keyRepository
+                .findByWalletIdAndRoleAndState(wallet.getId(), WalletKey.Role.RECOVERY, WalletKey.State.ACTIVE)
+                .map(WalletKey::getPublicKey)
+                .orElse(null);
+        smartAccounts.requireControlled(chain.getId(), walletSigner.smartAccountSigner(wallet.getId()), recoveryKey);
     }
 
     private List<WalletRole> rolesToSet(ChainConfig chain, WalletRole role) {

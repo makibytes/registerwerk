@@ -59,6 +59,10 @@ contract HandOverToRegistryAccount is Script {
         if (!operated) {
             revert AccountCannotBeProven("attach it in the operator API (or send one operation from it) first");
         }
+        (bytes memory recoveryKey,,) = registryAccount.recovery();
+        if (recoveryKey.length == 0) {
+            console.log("WARNING: the account has no recovery key. Losing a signer's key loses these roles.");
+        }
     }
 
     function _handOver(address target, address holder, address account, bool renounce) private {

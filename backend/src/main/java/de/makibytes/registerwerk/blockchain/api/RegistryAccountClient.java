@@ -5,6 +5,7 @@ import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
 import de.makibytes.registerwerk.wallet.api.SmartAccountInspector;
+import de.makibytes.registerwerk.wallet.api.SmartAccountRecovery;
 import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +23,7 @@ import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Bytes32;
 import org.web3j.abi.datatypes.generated.Bytes4;
+import org.web3j.abi.datatypes.generated.Uint32;
 import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.abi.datatypes.generated.Uint48;
 import org.web3j.abi.datatypes.generated.Uint64;
@@ -38,9 +40,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -65,6 +69,9 @@ public class RegistryAccountClient implements SmartAccountInspector {
             "RegistryAccountExecution(address submitter,bytes32 calls,uint256 nonce,uint48 validUntil)");
     private static final byte[] MESSAGE_TYPEHASH = typehash("RegistryAccountMessage(bytes32 hash)");
     private static final byte[] ENROLMENT_TYPEHASH = typehash("RegistryAccountEnrolment(bytes signer)");
+    private static final byte[] RECOVERY_TYPEHASH = typehash("RegistryAccountRecovery(bytes32 signers,uint64 nonce)");
+    private static final byte[] RECOVERY_KEY_TYPEHASH =
+            typehash("RegistryAccountRecoveryKey(bytes signer,uint32 delay,uint64 nonce)");
 
     private final ChainConfigRepository chains;
     private final BlockchainClientRegistry clients;
@@ -126,7 +133,7 @@ public class RegistryAccountClient implements SmartAccountInspector {
     }
 
     @Override
-    public void requireControlled(UUID chainConfigId, SmartAccountSigner account) {
+    public void requireControlled(UUID chainConfigId, SmartAccountSigner account, byte[] recoveryPublicKey) {
         ChainConfig chain = chain(chainConfigId);
         Web3j web3j = clients.getEvmClientByIdentifier(chain.getIdentifier());
         String address = account.address();
@@ -162,6 +169,125 @@ public class RegistryAccountClient implements SmartAccountInspector {
         if (!ERC1271_MAGIC.equals(Numeric.toHexString((byte[]) answer.getFirst().getValue()))) {
             throw new IllegalArgumentException("Account " + address + " does not accept a signature of these two keys");
         }
+        requireRecoveryKey(chainConfigId, address, recoveryPublicKey);
+    }
+
+    private void requireRecoveryKey(UUID chainConfigId, String account, byte[] recoveryPublicKey) {
+        SmartAccountRecovery recovery = recovery(chainConfigId, account);
+        String expected = recoveryPublicKey == null
+                ? null : Numeric.toHexString(recoveryEntry(chain(chainConfigId), recoveryPublicKey));
+        if (!Objects.equals(expected, recovery.recoveryKey())) {
+            throw new IllegalArgumentException(recovery.recoveryKey() == null
+                    ? "Account " + account + " has no recovery key, but one was declared"
+                    : "Account " + account + " has a recovery key that was not declared: whoever holds it could take "
+                            + "the account over");
+        }
+        if (recovery.proposed()) {
+            throw new IllegalArgumentException("A recovery of account " + account + " is proposed. Cancel it (or "
+                    + "execute it) first");
+        }
+    }
+
+    // ── Recovery ─────────────────────────────────────────────────────────────
+
+    SmartAccountRecovery recovery(UUID chainConfigId, String account) {
+        ChainConfig chain = chain(chainConfigId);
+        Web3j web3j = clients.getEvmClientByIdentifier(chain.getIdentifier());
+        List<Type> settings = read(web3j, account, new Function("recovery", List.of(), List.of(
+                new TypeReference<DynamicBytes>() {}, new TypeReference<Uint32>() {},
+                new TypeReference<Uint64>() {})));
+        List<Type> proposed = read(web3j, account, new Function("proposedRecovery", List.of(), List.of(
+                new TypeReference<Bytes32>() {}, new TypeReference<Uint48>() {})));
+        byte[] key = (byte[]) settings.get(0).getValue();
+        long delay = ((BigInteger) settings.get(1).getValue()).longValueExact();
+        byte[] signersHash = (byte[]) proposed.get(0).getValue();
+        boolean pending = !Arrays.equals(signersHash, new byte[32]);
+        return new SmartAccountRecovery(
+                key.length == 0 ? null : Numeric.toHexString(key),
+                publicKeyBehindVerifier(chain, key),
+                delay,
+                pending ? Numeric.toHexString(signersHash) : null,
+                pending ? Instant.ofEpochSecond(((BigInteger) proposed.get(1).getValue()).longValueExact()) : null);
+    }
+
+    /** What the recovery key signs to replace the signers with {@code next}'s keys. */
+    byte[] recoveryDigest(UUID chainConfigId, SmartAccountSigner next) {
+        ChainConfig chain = chain(chainConfigId);
+        byte[] signers = Numeric.hexStringToByteArray(FunctionEncoder.encodeConstructor(
+                List.of(signerArray(signersOf(chain, next)))));
+        return typedData(chain, next.address(), Hash.sha3(concat(RECOVERY_TYPEHASH, Hash.sha3(signers),
+                word(recoveryNonce(chain, next.address())))));
+    }
+
+    /** What a new recovery key signs before the account takes it. */
+    byte[] recoveryKeyDigest(UUID chainConfigId, String account, byte[] recoveryPublicKey, long delaySeconds) {
+        ChainConfig chain = chain(chainConfigId);
+        return typedData(chain, account, Hash.sha3(concat(RECOVERY_KEY_TYPEHASH,
+                Hash.sha3(recoveryEntry(chain, recoveryPublicKey)), word(BigInteger.valueOf(delaySeconds)),
+                word(recoveryNonce(chain, account)))));
+    }
+
+    Function setRecoveryKeyCall(UUID chainConfigId, byte[] recoveryPublicKey, long delaySeconds, byte[] proof) {
+        ChainConfig chain = chain(chainConfigId);
+        byte[] key = recoveryPublicKey == null ? new byte[0] : recoveryEntry(chain, recoveryPublicKey);
+        return new Function("setRecoveryKey",
+                List.of(new DynamicBytes(key), new Uint32(BigInteger.valueOf(delaySeconds)),
+                        new DynamicBytes(proof == null ? new byte[0] : proof)),
+                List.of());
+    }
+
+    /** {@code proposeRecovery}: the new keys enrol themselves, the recovery key's signature authorises the set. */
+    Function proposeRecoveryCall(UUID chainConfigId, SmartAccountSigner next, byte[] recoverySignature) {
+        ChainConfig chain = chain(chainConfigId);
+        List<byte[]> signers = signersOf(chain, next);
+        List<byte[]> proofs = new ArrayList<>();
+        for (byte[] entry : signers) {
+            SmartAccountSigner.Authorization proof = next.authorize(typedData(chain, next.address(),
+                    Hash.sha3(concat(ENROLMENT_TYPEHASH, Hash.sha3(entry)))));
+            proofs.add(entry.length == 20 ? proof.ecdsaSignature() : proof.pqSignature());
+        }
+        return new Function("proposeRecovery",
+                List.of(signerArray(signers), signerArray(proofs), new DynamicBytes(recoverySignature)), List.of());
+    }
+
+    Function executeRecoveryCall(UUID chainConfigId, SmartAccountSigner next) {
+        return new Function("executeRecovery",
+                List.of(signerArray(signersOf(chain(chainConfigId), next))), List.of());
+    }
+
+    /** The gas payer of the chain, which sends what anybody may send to the account. */
+    EvmSigner feePayer(UUID chainConfigId) {
+        return walletSigner.get().evmFeePayer(chainConfigId);
+    }
+
+    /** The signer entries of {@code keys}' account, in the order a recovery names them. */
+    private List<byte[]> signersOf(ChainConfig chain, SmartAccountSigner keys) {
+        return List.of(Numeric.hexStringToByteArray(keys.ecdsaSignerAddress()),
+                concat(Numeric.hexStringToByteArray(addresses.requireSlhDsaVerifier(chain)), keys.pqPublicKey()));
+    }
+
+    private static DynamicArray<DynamicBytes> signerArray(List<byte[]> entries) {
+        return new DynamicArray<>(DynamicBytes.class, entries.stream().map(DynamicBytes::new).toList());
+    }
+
+    private byte[] recoveryEntry(ChainConfig chain, byte[] recoveryPublicKey) {
+        return concat(Numeric.hexStringToByteArray(addresses.requireSlhDsaVerifier(chain)), recoveryPublicKey);
+    }
+
+    private String publicKeyBehindVerifier(ChainConfig chain, byte[] key) {
+        if (key.length != 52) {
+            return null;
+        }
+        byte[] verifier = Numeric.hexStringToByteArray(addresses.requireSlhDsaVerifier(chain));
+        return Arrays.equals(Arrays.copyOfRange(key, 0, 20), verifier)
+                ? Numeric.toHexString(Arrays.copyOfRange(key, 20, 52)) : null;
+    }
+
+    private BigInteger recoveryNonce(ChainConfig chain, String account) {
+        Web3j web3j = clients.getEvmClientByIdentifier(chain.getIdentifier());
+        return (BigInteger) read(web3j, account, new Function("recovery", List.of(), List.of(
+                new TypeReference<DynamicBytes>() {}, new TypeReference<Uint32>() {},
+                new TypeReference<Uint64>() {}))).get(2).getValue();
     }
 
     /**

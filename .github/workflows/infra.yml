@@ -208,13 +208,13 @@ jobs:
       - name: promtool check rules + config
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
-            check rules /m/alerts/registerwerk.yml /m/alerts/chaincache.yml
+            check rules /m/alerts/registerwerk.yml /m/alerts/chaincache.yml /m/alerts/crypto.yml
           docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
             check config /m/prometheus.yml
       - name: promtool unit tests
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
-            test rules /m/alerts/tests/registerwerk.test.yml
+            test rules /m/alerts/tests/registerwerk.test.yml /m/alerts/tests/crypto.test.yml
       - name: amtool check-config
         run: |
           docker run --rm --entrypoint amtool -v "$PWD/monitoring:/m:ro" prom/alertmanager:v0.28.1 \

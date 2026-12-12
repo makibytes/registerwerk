@@ -2,6 +2,7 @@
 pragma solidity ^0.8.27;
 
 import "forge-std/Test.sol";
+import {SlhDsaSha2128sVerifier} from "../../src/crypto/SlhDsaSha2128sVerifier.sol";
 import {SlhDsaSha2128s} from "../../src/crypto/SlhDsaSha2128s.sol";
 
 /// @dev The library takes the signature from calldata, so tests reach it through this contract.
@@ -54,5 +55,19 @@ contract SlhDsaSha2128sAcvpTest is Test {
                 vm.parseJsonString(json, string.concat(at, ".reason"))
             )
         );
+    }
+}
+
+/// @notice What an operator does with an offline recovery key: `openssl pkeyutl -sign` over the 32-byte digest.
+contract SlhDsaSha2128sOpenSslTest is Test {
+    function test_acceptsASignatureMadeWithOpenSsl() public {
+        string memory json = vm.readFile("test/vectors/slh-dsa-sha2-128s-openssl.json");
+        bytes memory key = vm.parseJsonBytes(json, ".publicKey");
+        bytes32 digest = vm.parseJsonBytes32(json, ".digest");
+        bytes memory signature = vm.parseJsonBytes(json, ".signature");
+        SlhDsaSha2128sVerifier verifier = new SlhDsaSha2128sVerifier();
+
+        assertEq(verifier.verify(key, digest, signature), bytes4(0x024ad318)); // IERC7913SignatureVerifier.verify
+        assertEq(verifier.verify(key, keccak256("other"), signature), bytes4(0xffffffff));
     }
 }

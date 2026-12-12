@@ -15,6 +15,8 @@ import java.util.UUID;
  * @param ecdsaAddress      its address; required for a PKCS#11 token, checked against the KMS key otherwise
  * @param pqKeyReference    PKCS#11 URI or KMS key version of the SLH-DSA-SHA2-128s key
  * @param pqPublicKey       32 bytes; required when the custody cannot report it (a PKCS#11 token)
+ * @param recoveryPublicKey 32 bytes, the SLH-DSA key the account was deployed with as its recovery key; blank when it
+ *                          has none. An account with any other recovery key is refused
  */
 public record WalletAttachSmartAccountRequest(
         @NotBlank @Size(max = 120) String name,
@@ -24,5 +26,6 @@ public record WalletAttachSmartAccountRequest(
         @NotBlank @Size(max = 255) String ecdsaKeyReference,
         @Pattern(regexp = "|0x[0-9a-fA-F]{40}") String ecdsaAddress,
         @NotBlank @Size(max = 255) String pqKeyReference,
-        @Pattern(regexp = "|(0x)?[0-9a-fA-F]{64}") String pqPublicKey
+        @Pattern(regexp = "|(0x)?[0-9a-fA-F]{64}") String pqPublicKey,
+        @Pattern(regexp = "|(0x)?[0-9a-fA-F]{64}") String recoveryPublicKey
 ) {}

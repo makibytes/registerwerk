@@ -588,6 +588,9 @@ registerwerk:
     # How long a signed operation of a registry smart account stays valid. It can be sent only by the gas payer it
     # names, so this bounds how long a delayed or repriced transaction can still take effect.
     execution-validity: ${REGISTERWERK_SMART_ACCOUNT_EXECUTION_VALIDITY:24h}
+    # How often each smart account is checked for a proposed recovery. The account's recovery delay is only worth
+    # something if somebody hears of a proposal within it.
+    recovery-watch-interval: ${REGISTERWERK_SMART_ACCOUNT_RECOVERY_WATCH_INTERVAL:PT5M}
   documents:
     max-inline-bytes: 5242880
     s3:

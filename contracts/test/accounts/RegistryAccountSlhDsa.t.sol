@@ -48,7 +48,9 @@ contract RegistryAccountSlhDsaTest is Test {
         bytes[] memory signers = new bytes[](2);
         signers[0] = ecdsaSigner;
         signers[1] = pqSigner;
-        deployCodeTo("RegistryAccount.sol:RegistryAccount", abi.encode(ENTRY_POINT, signers), ACCOUNT);
+        deployCodeTo(
+            "RegistryAccount.sol:RegistryAccount", abi.encode(ENTRY_POINT, signers, bytes(""), uint32(0)), ACCOUNT
+        );
         deployCodeTo("RegistryClaimIssuer.sol:RegistryClaimIssuer", abi.encode(ACCOUNT), ISSUER);
         account = RegistryAccount(ACCOUNT);
         issuer = RegistryClaimIssuer(ISSUER);

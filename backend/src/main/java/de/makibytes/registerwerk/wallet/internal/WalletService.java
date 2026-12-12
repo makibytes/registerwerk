@@ -2,7 +2,9 @@ package de.makibytes.registerwerk.wallet.internal;
 
 import org.springframework.beans.factory.ObjectProvider;
 import de.makibytes.registerwerk.wallet.events.SmartAccountKeysRotatedEvent;
+import de.makibytes.registerwerk.wallet.events.SmartAccountRecoveryEvent;
 import de.makibytes.registerwerk.wallet.api.SmartAccountOperations;
+import de.makibytes.registerwerk.wallet.api.SmartAccountRecovery;
 import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.wallet.api.SmartAccountInspector;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
@@ -45,6 +47,7 @@ import org.web3j.crypto.Credentials;
 import org.web3j.crypto.Keys;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -362,7 +365,7 @@ public class WalletService implements WalletManagement {
     @Override
     public OperatorWallet attachSmartAccount(String name, UUID chainConfigId, String accountAddress,
                                              OperatorWallet.CustodyType custody, SmartAccountKeys keys,
-                                             UUID actorId, String actorRole) {
+                                             String recoveryPublicKeyHex, UUID actorId, String actorRole) {
         requireUniqueName(name);
         ChainConfig chain = chainConfigRepository.findById(chainConfigId)
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
@@ -374,7 +377,8 @@ public class WalletService implements WalletManagement {
         SmartAccountKeyPair pair = openSmartAccountKeys(name, custody, keys);
         SmartAccountSigner signer = new SmartAccountSigner(account, pair.ecdsa(), pair.pq(), pair.pqPublicKey(),
                 algorithmGate);
-        smartAccounts.requireControlled(chainConfigId, signer);
+        byte[] recoveryPublicKey = parseRecoveryPublicKey(recoveryPublicKeyHex);
+        smartAccounts.requireControlled(chainConfigId, signer, recoveryPublicKey);
         accountOperations.getObject().proveOperable(chainConfigId, signer);
 
         OperatorWallet wallet = new OperatorWallet();
@@ -390,6 +394,7 @@ public class WalletService implements WalletManagement {
         walletKeys.recordSmartAccountKeys(saved,
                 org.web3j.utils.Numeric.hexStringToByteArray(pair.ecdsa().address()),
                 keys.pqKeyReference().trim(), pair.pqPublicKey());
+        walletKeys.recordRecoveryKey(saved, recoveryPublicKey);
         // Never a default by itself: who holds a role is always an explicit, four-eyes decision.
         eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
         log.info("Attached registry smart account {} on {} as wallet '{}'", account, chain.getIdentifier(), name);
@@ -400,30 +405,182 @@ public class WalletService implements WalletManagement {
     public OperatorWallet rotateSmartAccountKeys(UUID walletId, OperatorWallet.CustodyType custody,
                                                  SmartAccountKeys keys, UUID actorId, String actorRole,
                                                  UUID dualControlApproverId) {
-        OperatorWallet wallet = getById(walletId);
-        if (wallet.getAccountModel() != AccountModel.SMART_ACCOUNT_4337) {
-            throw new IllegalArgumentException("Wallet '" + wallet.getName() + "' is not a smart account");
-        }
+        OperatorWallet wallet = requireSmartAccount(walletId);
         SmartAccountSigner current = walletSigner.smartAccountSigner(walletId);
         SmartAccountKeyPair pair = openSmartAccountKeys(wallet.getName(), custody, keys);
-        SmartAccountSigner next = new SmartAccountSigner(wallet.getAddress(), pair.ecdsa(), pair.pq(),
-                pair.pqPublicKey(), algorithmGate);
+        SmartAccountSigner next = replacementSigner(wallet, pair);
 
         String txHash = accountOperations.getObject().rotate(wallet.getAccountChainConfigId(), current, next);
 
         // The chain has changed: from here the wallet must name the new keys.
+        OperatorWallet saved = useSmartAccountKeys(wallet, custody, keys, pair);
+        eventPublisher.publishEvent(new SmartAccountKeysRotatedEvent(walletId, saved.getAddress(), txHash,
+                pair.ecdsa().address(), org.web3j.utils.Numeric.toHexString(pair.pqPublicKey()),
+                actorId, actorRole, dualControlApproverId));
+        log.warn("Registry smart account {} now requires other keys (tx {})", saved.getAddress(), txHash);
+        return saved;
+    }
+
+    // ── Recovery of a registry smart account ──────────────────────────────────
+
+    /** The delay bounds the account contract enforces. */
+    private static final long MIN_RECOVERY_DELAY_SECONDS = 24 * 3600;
+    private static final long MAX_RECOVERY_DELAY_SECONDS = 180L * 24 * 3600;
+
+    /** An SLH-DSA-SHA2-128s signature. */
+    private static final int RECOVERY_SIGNATURE_BYTES = 7856;
+
+    @Override
+    @Transactional(readOnly = true)
+    public SmartAccountRecovery smartAccountRecovery(UUID walletId) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        return accountOperations.getObject().recovery(wallet.getAccountChainConfigId(), wallet.getAddress());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String smartAccountRecoveryKeyDigest(UUID walletId, String recoveryPublicKey, long delaySeconds) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        byte[] publicKey = parseRecoveryPublicKey(recoveryPublicKey);
+        if (publicKey == null) {
+            throw new IllegalArgumentException("Removing the recovery key needs no signature of a new one");
+        }
+        requireRecoveryDelay(delaySeconds);
+        return accountOperations.getObject().recoveryKeyDigest(wallet.getAccountChainConfigId(), wallet.getAddress(),
+                publicKey, delaySeconds);
+    }
+
+    @Override
+    public OperatorWallet setSmartAccountRecoveryKey(UUID walletId, String recoveryPublicKey, long delaySeconds,
+                                                     String proofHex, UUID actorId, String actorRole,
+                                                     UUID dualControlApproverId) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        byte[] publicKey = parseRecoveryPublicKey(recoveryPublicKey);
+        byte[] proof = null;
+        if (publicKey != null) {
+            requireRecoveryDelay(delaySeconds);
+            proof = parseRecoverySignature(proofHex);
+        } else if (delaySeconds != 0) {
+            throw new IllegalArgumentException("Without a recovery key there is no delay");
+        }
+        String txHash = accountOperations.getObject().setRecoveryKey(wallet.getAccountChainConfigId(),
+                walletSigner.smartAccountSigner(walletId), publicKey, delaySeconds, proof);
+        walletKeys.recordRecoveryKey(wallet, publicKey);
+        publishRecovery(wallet, publicKey == null ? "KEY_REMOVED" : "KEY_SET", txHash,
+                publicKey == null ? Map.of() : Map.of(
+                        "recoveryPublicKey", org.web3j.utils.Numeric.toHexString(publicKey),
+                        "delaySeconds", delaySeconds),
+                actorId, actorRole, dualControlApproverId);
+        return wallet;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String smartAccountRecoveryDigest(UUID walletId, OperatorWallet.CustodyType custody,
+                                             SmartAccountKeys keys) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        return accountOperations.getObject().recoveryDigest(wallet.getAccountChainConfigId(),
+                replacementSigner(wallet, openSmartAccountKeys(wallet.getName(), custody, keys)));
+    }
+
+    @Override
+    public OperatorWallet proposeSmartAccountRecovery(UUID walletId, OperatorWallet.CustodyType custody,
+                                                      SmartAccountKeys keys, String recoverySignatureHex,
+                                                      UUID actorId, String actorRole, UUID dualControlApproverId) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        SmartAccountKeyPair pair = openSmartAccountKeys(wallet.getName(), custody, keys);
+        // The current keys are deliberately not opened: losing them is why a recovery happens.
+        String txHash = accountOperations.getObject().proposeRecovery(wallet.getAccountChainConfigId(),
+                replacementSigner(wallet, pair), parseRecoverySignature(recoverySignatureHex));
+        publishRecovery(wallet, "PROPOSED", txHash, newKeys(pair), actorId, actorRole, dualControlApproverId);
+        log.warn("A recovery of registry smart account {} is proposed (tx {})", wallet.getAddress(), txHash);
+        return wallet;
+    }
+
+    @Override
+    public OperatorWallet executeSmartAccountRecovery(UUID walletId, OperatorWallet.CustodyType custody,
+                                                      SmartAccountKeys keys, UUID actorId, String actorRole,
+                                                      UUID dualControlApproverId) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        SmartAccountKeyPair pair = openSmartAccountKeys(wallet.getName(), custody, keys);
+        String txHash = accountOperations.getObject().executeRecovery(wallet.getAccountChainConfigId(),
+                replacementSigner(wallet, pair));
+
+        // The chain has changed: from here the wallet must name the new keys.
+        OperatorWallet saved = useSmartAccountKeys(wallet, custody, keys, pair);
+        publishRecovery(saved, "EXECUTED", txHash, newKeys(pair), actorId, actorRole, dualControlApproverId);
+        log.warn("Registry smart account {} was recovered to new keys (tx {})", saved.getAddress(), txHash);
+        return saved;
+    }
+
+    @Override
+    public OperatorWallet cancelSmartAccountRecovery(UUID walletId, UUID actorId, String actorRole) {
+        OperatorWallet wallet = requireSmartAccount(walletId);
+        String txHash = accountOperations.getObject().cancelRecovery(wallet.getAccountChainConfigId(),
+                walletSigner.smartAccountSigner(walletId));
+        publishRecovery(wallet, "CANCELLED", txHash, Map.of(), actorId, actorRole, null);
+        return wallet;
+    }
+
+    private OperatorWallet requireSmartAccount(UUID walletId) {
+        OperatorWallet wallet = getById(walletId);
+        if (wallet.getAccountModel() != AccountModel.SMART_ACCOUNT_4337) {
+            throw new IllegalArgumentException("Wallet '" + wallet.getName() + "' is not a smart account");
+        }
+        return wallet;
+    }
+
+    private SmartAccountSigner replacementSigner(OperatorWallet wallet, SmartAccountKeyPair pair) {
+        return new SmartAccountSigner(wallet.getAddress(), pair.ecdsa(), pair.pq(), pair.pqPublicKey(),
+                algorithmGate);
+    }
+
+    private OperatorWallet useSmartAccountKeys(OperatorWallet wallet, OperatorWallet.CustodyType custody,
+                                               SmartAccountKeys keys, SmartAccountKeyPair pair) {
         wallet.setCustodyType(custody);
         wallet.setKeyReference(keys.ecdsaKeyReference().trim());
         OperatorWallet saved = walletRepository.save(wallet);
         walletKeys.replaceSmartAccountKeys(saved,
                 org.web3j.utils.Numeric.hexStringToByteArray(pair.ecdsa().address()),
                 keys.pqKeyReference().trim(), pair.pqPublicKey());
-        walletSigner.evict(walletId);
-        eventPublisher.publishEvent(new SmartAccountKeysRotatedEvent(walletId, saved.getAddress(), txHash,
-                pair.ecdsa().address(), org.web3j.utils.Numeric.toHexString(pair.pqPublicKey()),
-                actorId, actorRole, dualControlApproverId));
-        log.warn("Registry smart account {} now requires other keys (tx {})", saved.getAddress(), txHash);
+        walletSigner.evict(wallet.getId());
         return saved;
+    }
+
+    private static Map<String, Object> newKeys(SmartAccountKeyPair pair) {
+        return Map.of("ecdsaSigner", pair.ecdsa().address(),
+                "pqPublicKey", org.web3j.utils.Numeric.toHexString(pair.pqPublicKey()));
+    }
+
+    private void publishRecovery(OperatorWallet wallet, String action, String txHash, Map<String, Object> details,
+                                 UUID actorId, String actorRole, UUID dualControlApproverId) {
+        eventPublisher.publishEvent(new SmartAccountRecoveryEvent(wallet.getId(), wallet.getAddress(), action,
+                txHash, details, actorId, actorRole, dualControlApproverId));
+    }
+
+    private static byte[] parseRecoveryPublicKey(String hex) {
+        return hex == null || hex.isBlank() ? null : rawPublicKey(SmartAccountSigner.PQ_ALGORITHM, null, hex);
+    }
+
+    private static void requireRecoveryDelay(long delaySeconds) {
+        if (delaySeconds < MIN_RECOVERY_DELAY_SECONDS || delaySeconds > MAX_RECOVERY_DELAY_SECONDS) {
+            throw new IllegalArgumentException("The recovery delay is between 1 and 180 days (in seconds)");
+        }
+    }
+
+    private static byte[] parseRecoverySignature(String hex) {
+        byte[] signature;
+        try {
+            signature = java.util.HexFormat.of().parseHex(
+                    hex == null ? "" : hex.trim().replaceFirst("^0[xX]", ""));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("The recovery key's signature is hexadecimal");
+        }
+        if (signature.length != RECOVERY_SIGNATURE_BYTES) {
+            throw new IllegalArgumentException("The recovery key's SLH-DSA-SHA2-128s signature is "
+                    + RECOVERY_SIGNATURE_BYTES + " bytes, not " + signature.length);
+        }
+        return signature;
     }
 
     private record SmartAccountKeyPair(EvmSigner ecdsa, SigningKey pq, byte[] pqPublicKey) {

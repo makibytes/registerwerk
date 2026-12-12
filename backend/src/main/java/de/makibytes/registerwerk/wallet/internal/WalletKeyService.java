@@ -110,6 +110,34 @@ public class WalletKeyService {
         recordSmartAccountKeys(wallet, ecdsaSignerAddress, pqKeyReference, pqPublicKey);
     }
 
+    /**
+     * Records the recovery key the account now holds on chain (null: none). Its private key is elsewhere: only the
+     * public key is kept.
+     */
+    void recordRecoveryKey(OperatorWallet wallet, byte[] publicKey) {
+        Instant now = Instant.now();
+        for (WalletKey key : keys.findByWalletIdOrderByCreatedAtAsc(wallet.getId())) {
+            if (key.getState() == WalletKey.State.ACTIVE && key.getRole() == WalletKey.Role.RECOVERY) {
+                key.retire(WalletKey.State.RETIRED, now);
+                keys.save(key);
+            }
+        }
+        if (publicKey != null) {
+            keys.save(signer(wallet, SmartAccountSigner.PQ_ALGORITHM, WalletKey.Custody.EXTERNAL,
+                    "offline recovery key", publicKey, WalletKey.Role.RECOVERY));
+        }
+    }
+
+    /** The public key of the recorded recovery key, or null. */
+    @Transactional(readOnly = true)
+    public byte[] recoveryPublicKey(UUID walletId) {
+        return keys.findByWalletIdOrderByCreatedAtAsc(walletId).stream()
+                .filter(k -> k.getRole() == WalletKey.Role.RECOVERY && k.getState() == WalletKey.State.ACTIVE)
+                .map(WalletKey::getPublicKey)
+                .findFirst()
+                .orElse(null);
+    }
+
     private static WalletKey signer(OperatorWallet wallet, AlgorithmId algorithm, WalletKey.Custody custody,
                                     String keyRef, byte[] publicKey, WalletKey.Role role) {
         WalletKey key = new WalletKey();
@@ -171,6 +199,10 @@ public class WalletKeyService {
             throw new IllegalArgumentException("The cosigners of a smart account are the signers its contract lists; "
                     + "they change by rotating the account's keys, not by recording a key");
         }
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337 && role == WalletKey.Role.RECOVERY) {
+            throw new IllegalArgumentException("The recovery key of a smart account is the one its contract holds; "
+                    + "set it on the account");
+        }
         if (algorithm.kind() != AlgorithmId.Kind.SIGNATURE) {
             throw new IllegalArgumentException(algorithm.id() + " is not a signature algorithm");
         }
@@ -223,6 +255,10 @@ public class WalletKeyService {
                 && key.algorithm() == SmartAccountSigner.PQ_ALGORITHM) {
             throw new IllegalArgumentException("The account requires this key on chain. Rotate the account's keys "
                     + "instead of retiring it here");
+        }
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337 && key.getRole() == WalletKey.Role.RECOVERY) {
+            throw new IllegalArgumentException("The account still holds this recovery key on chain. Replace or remove "
+                    + "it on the account instead of retiring it here");
         }
         key.retire(compromised ? WalletKey.State.COMPROMISED : WalletKey.State.RETIRED, Instant.now());
         WalletKey saved = keys.save(key);

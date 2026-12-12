@@ -339,7 +339,8 @@ everything on that chain. The wallet module now separates three things (details 
   shown on every key, so a key whose algorithm is `deprecated` or `broken` is visible per wallet.
 - **Account model.** `EOA`, `SMART_ACCOUNT_4337` and the native accounts of the other chains. The smart account is the
   [registry smart account](../operator/security/registry-smart-account.md): a secp256k1 and an SLH-DSA key have to sign
-  together, and its keys and verifier can change without moving a role.
+  together, and its keys and verifier can change without moving a role. An offline
+  [recovery key](../operator/security/registry-smart-account.md#recovery) can replace a lost key after a delay.
 
 Services sign through an opaque signer (`ChainSigner`): they hand over what the chain defines as the signed bytes and get
 the signature back, and no code outside the wallet module can read a Solana, Stellar or Starknet key any more. Ed25519
@@ -365,8 +366,9 @@ sites that exist are frozen in `backend/src/test/resources/archunit_store`; the 
   only code that calls `DigestService`, and no stored document or statement hash does.
 - It does not give Entra-only accounts a local second factor ahead of time: the customer accounts that can sign in
   after the switch to the built-in login are the ones that already have a local password (the playbook has the query).
-- It does not sign with any key but a wallet's primary key. Recovery and co-signer keys are recorded, listed and
-  retired, and the contracts still see one address per role.
+- Apart from the registry smart account, it does not sign with any key but a wallet's primary key. Recovery and
+  co-signer keys of ordinary wallets are recorded, listed and retired, and the contracts still see one address per
+  role.
 - It does not take Starknet keys out of the keystore: no HSM or KMS implements the STARK curve.
 - It does not stop a signature made outside the backend: a `BROKEN` algorithm blocks the registry from signing, not the
   chain from accepting a forged signature.

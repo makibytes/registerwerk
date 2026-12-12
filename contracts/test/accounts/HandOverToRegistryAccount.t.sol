@@ -36,7 +36,7 @@ contract HandOverToRegistryAccountTest is Test {
         bytes[] memory signers = new bytes[](2);
         signers[0] = abi.encodePacked(vm.addr(ECDSA_PK));
         signers[1] = abi.encodePacked(address(verifier), PQ_KEY);
-        account = new RegistryAccount(OzIEntryPoint(address(ep)), signers);
+        account = new RegistryAccount(OzIEntryPoint(address(ep)), signers, "", 0);
         script = new HandOverToRegistryAccount();
         orgs = new OrgRegistry(registry);
         token = new EwpgERC20("T", "T", registry, "asset-1");
