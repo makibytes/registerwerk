@@ -129,7 +129,7 @@ class Erc3643DeploymentServiceClaimTest {
         stubClaimIssuer(true);
         when(claimSigningService.signClaim(eq(chainConfigId), eq(CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 eq(1L), any()))
-                .thenReturn(new ClaimSigningService.SignedClaim("0x1234", "0x" + "11".repeat(65), CLAIM_ISSUER));
+                .thenReturn(new ClaimSigningService.SignedClaim(1, "0x1234", "0x" + "11".repeat(65), CLAIM_ISSUER));
         when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 any(Function.class), any()))
                 .thenReturn("0xissuetx");

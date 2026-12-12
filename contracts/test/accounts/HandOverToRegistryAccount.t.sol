@@ -74,7 +74,7 @@ contract HandOverToRegistryAccountTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(
                 HandOverToRegistryAccount.AccountCannotBeProven.selector,
-                "send one operation from the account first (nonce key 0)"
+                "attach it in the operator API (or send one operation from it) first"
             )
         );
         script.handOver(REGISTRY_PK, address(account), _targets(), false);
@@ -102,6 +102,27 @@ contract HandOverToRegistryAccountTest is Test {
         vm.prank(registry);
         vm.expectRevert(bytes("EwpgCompliance: caller is not registry"));
         token.unpause();
+    }
+
+    /// The backend drives the account with signed executions; one of them proves it as well.
+    function test_aSignedExecutionProvesTheAccountToo() public {
+        Execution[] memory calls = new Execution[](1);
+        calls[0] = Execution(address(account), 0, "");
+        bytes memory batch = abi.encode(calls);
+        uint48 until = uint48(block.timestamp);
+        bytes32 hash = account.executionDigest(bundler, batch, 1, until);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(ECDSA_PK, hash);
+        bytes[] memory signers = new bytes[](2);
+        signers[0] = abi.encodePacked(vm.addr(ECDSA_PK));
+        signers[1] = abi.encodePacked(address(verifier), PQ_KEY);
+        bytes[] memory signatures = new bytes[](2);
+        signatures[0] = abi.encodePacked(r, s, v);
+        signatures[1] = abi.encodePacked(keccak256(abi.encode(abi.encodePacked(PQ_KEY), hash)));
+        vm.prank(bundler);
+        account.executeSigned(batch, 1, until, abi.encode(signers, signatures));
+
+        script.handOver(REGISTRY_PK, address(account), _targets(), false);
+        assertEq(token.owner(), address(account));
     }
 
     function test_refusesAContractTheKeyHoldsNothingOn() public {

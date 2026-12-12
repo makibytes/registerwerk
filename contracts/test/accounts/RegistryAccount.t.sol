@@ -18,9 +18,15 @@ contract CallTarget {
     address public lastCaller;
     uint256 public value;
 
+    error Refused(uint256 v);
+
     function set(uint256 v) external {
         lastCaller = msg.sender;
         value = v;
+    }
+
+    function refuse(uint256 v) external pure {
+        revert Refused(v);
     }
 }
 
@@ -217,6 +223,134 @@ contract RegistryAccountTest is Test {
         account.execute(bytes32(bytes1(0x01)), abi.encode(calls));
     }
 
+    // ── Signed execution ──────────────────────────────────────────────────────
+
+    address relayer = address(0x6A5);
+
+    function _calls(address to, bytes memory data) internal pure returns (bytes memory) {
+        Execution[] memory calls = new Execution[](1);
+        calls[0] = Execution(to, 0, data);
+        return abi.encode(calls);
+    }
+
+    function _authorize(address submitter, bytes memory calls, uint256 nonce, uint48 validUntil)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return _bothSign(account.executionDigest(submitter, calls, nonce, validUntil));
+    }
+
+    function test_executeSigned_runsTheBatchAsTheAccount() public {
+        bytes memory calls = _calls(address(target), abi.encodeCall(CallTarget.set, (7)));
+        uint48 until = uint48(block.timestamp);
+        bytes memory signature = _authorize(relayer, calls, 500, until);
+
+        assertFalse(account.hasRunSignedExecution());
+        vm.expectEmit(address(account));
+        emit RegistryAccount.SignedExecution(500, relayer);
+        vm.prank(relayer);
+        account.executeSigned(calls, 500, until, signature);
+
+        assertEq(target.value(), 7);
+        assertEq(target.lastCaller(), address(account));
+        assertTrue(account.isExecutionNonceUsed(500));
+        assertFalse(account.isExecutionNonceUsed(499));
+        assertTrue(account.hasRunSignedExecution());
+
+        // Unordered: a lower number that was never used still runs.
+        bytes memory more = _calls(address(target), abi.encodeCall(CallTarget.set, (8)));
+        bytes memory moreSignature = _authorize(relayer, more, 3, until);
+        vm.prank(relayer);
+        account.executeSigned(more, 3, until, moreSignature);
+        assertEq(target.value(), 8);
+    }
+
+    function test_executeSigned_isForTheNamedSenderOnceAndInTime() public {
+        bytes memory calls = _calls(address(target), abi.encodeCall(CallTarget.set, (7)));
+        uint48 until = uint48(block.timestamp + 1 hours);
+        bytes memory signature = _authorize(relayer, calls, 1, until);
+
+        // Somebody who saw it in the mempool cannot send it.
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(calls, 1, until, signature);
+
+        // Neither the calls, the nonce nor the expiry can be changed.
+        bytes memory other = _calls(address(target), abi.encodeCall(CallTarget.set, (666)));
+        vm.startPrank(relayer);
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(other, 1, until, signature);
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(calls, 2, until, signature);
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(calls, 1, until + 1, signature);
+
+        account.executeSigned(calls, 1, until, signature);
+        vm.expectRevert(abi.encodeWithSelector(RegistryAccount.ExecutionNonceUsed.selector, 1));
+        account.executeSigned(calls, 1, until, signature);
+
+        bytes memory late = _authorize(relayer, calls, 2, until);
+        vm.warp(uint256(until) + 1);
+        vm.expectRevert(abi.encodeWithSelector(RegistryAccount.ExpiredExecution.selector, until));
+        account.executeSigned(calls, 2, until, late);
+        vm.stopPrank();
+    }
+
+    function test_executeSigned_needsEverySigner() public {
+        bytes memory calls = _calls(address(target), abi.encodeCall(CallTarget.set, (7)));
+        uint48 until = uint48(block.timestamp);
+        bytes32 digest = account.executionDigest(relayer, calls, 1, until);
+
+        vm.startPrank(relayer);
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(calls, 1, until, abi.encode(_one(ecdsaSigner), _one(_ecdsa(ECDSA_PK, digest))));
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        account.executeSigned(calls, 1, until, abi.encode(_one(pqSigner), _one(_mockPq(PQ_KEY, digest))));
+        vm.stopPrank();
+        assertFalse(account.isExecutionNonceUsed(1));
+    }
+
+    /// A failed call fails the transaction, so the sender sees it and the nonce is still free.
+    function test_executeSigned_bubblesUpAFailedCall() public {
+        bytes memory calls = _calls(address(target), abi.encodeCall(CallTarget.refuse, (9)));
+        uint48 until = uint48(block.timestamp);
+        bytes memory signature = _authorize(relayer, calls, 1, until);
+
+        vm.prank(relayer);
+        vm.expectRevert(abi.encodeWithSelector(CallTarget.Refused.selector, 9));
+        account.executeSigned(calls, 1, until, signature);
+        assertFalse(account.isExecutionNonceUsed(1));
+    }
+
+    function test_executeSigned_canRotateTheSigners() public {
+        uint256 newPk = 0xEC2;
+        bytes memory next = abi.encodePacked(vm.addr(newPk));
+        bytes memory calls = _calls(
+            address(account),
+            abi.encodeCall(
+                RegistryAccount.rotateSigners,
+                (_one(ecdsaSigner), _one(next), _one(_ecdsa(newPk, account.enrolmentDigest(next))))
+            )
+        );
+        uint48 until = uint48(block.timestamp);
+        bytes memory signature = _authorize(relayer, calls, 1, until);
+        vm.prank(relayer);
+        account.executeSigned(calls, 1, until, signature);
+
+        assertTrue(account.isSigner(next));
+        assertFalse(account.isSigner(ecdsaSigner));
+    }
+
+    /// What the backend sends when the account is attached: the account calls itself with nothing.
+    function test_executeSigned_acceptsTheNoOpThatProvesTheKeys() public {
+        bytes memory calls = _calls(address(account), "");
+        uint48 until = uint48(block.timestamp);
+        bytes memory signature = _authorize(relayer, calls, 1, until);
+        vm.prank(relayer);
+        account.executeSigned(calls, 1, until, signature);
+        assertTrue(account.hasRunSignedExecution());
+    }
+
     // ── ERC-1271 ──────────────────────────────────────────────────────────────
 
     function test_isValidSignature_needsBothAndIsBoundToThisAccount() public {
@@ -249,6 +383,10 @@ contract RegistryAccountTest is Test {
         op.signature = nothing;
         _expectSignatureError();
         _handle(op);
+
+        bytes memory calls = _calls(address(target), abi.encodeCall(CallTarget.set, (666)));
+        vm.expectRevert(RegistryAccount.InvalidExecutionSignature.selector);
+        RegistryAccount(eoa).executeSigned(calls, 1, uint48(block.timestamp), nothing);
     }
 
     function test_acceptsSafeTransfers() public {

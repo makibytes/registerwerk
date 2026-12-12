@@ -21,4 +21,26 @@ public interface WalletManagement {
      */
     OperatorWallet attachKey(String name, OperatorWallet.WalletType type, OperatorWallet.CustodyType custody,
                              String keyReference, String publicKeyHex, UUID actorId, String actorRole);
+
+    /** The keys of a registry smart account, by reference; see {@link #attachSmartAccount}. */
+    record SmartAccountKeys(String ecdsaKeyReference, String ecdsaAddress, String pqKeyReference,
+                            String pqPublicKeyHex) {
+    }
+
+    /**
+     * Registers a deployed registry smart account as an EVM wallet whose secp256k1 key and SLH-DSA key live in a
+     * PKCS#11 token or a cloud KMS. Before anything is stored the chain must confirm that the account lists exactly
+     * these two signers, requires both, and accepts a challenge both keys signed.
+     */
+    OperatorWallet attachSmartAccount(String name, java.util.UUID chainConfigId, String accountAddress,
+                                      OperatorWallet.CustodyType custody, SmartAccountKeys keys,
+                                      java.util.UUID actorId, String actorRole);
+
+    /**
+     * Replaces the keys a registry smart account requires with the ones named, on chain first. The account keeps its
+     * address and roles. Returns once the change is mined.
+     */
+    OperatorWallet rotateSmartAccountKeys(java.util.UUID walletId, OperatorWallet.CustodyType custody,
+                                          SmartAccountKeys keys, java.util.UUID actorId, String actorRole,
+                                          java.util.UUID dualControlApproverId);
 }

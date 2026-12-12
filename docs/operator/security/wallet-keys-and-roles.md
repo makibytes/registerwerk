@@ -10,9 +10,10 @@ signature algorithm then costs the roles that used it, not everything the operat
 
 !!! note "What exists today"
     Every wallet is created with one key of the scheme its chain uses (secp256k1 on EVM chains, Ed25519 on Solana and
-    Stellar, the STARK curve on Starknet), and that key signs. Further keys can be *recorded* beside it, but take no
-    part in signing until a chain's account model uses them (smart accounts, recovery keys). The roles are in use
-    today. No service outside the wallet module sees a private key: they ask the wallet module to sign (see
+    Stellar, the STARK curve on Starknet), and that key signs. The exception is a
+    [registry smart account](registry-smart-account.md), which is attached with two keys that both sign. Further keys
+    can be *recorded* beside a wallet, but take no part in signing until a chain's account model uses them (recovery
+    keys). The roles are in use today. No service outside the wallet module sees a private key: they ask the wallet module to sign (see
     [Signers](#signers)).
 
 ## Account model
@@ -20,7 +21,7 @@ signature algorithm then costs the roles that used it, not everything the operat
 | Account model | Wallet type | Meaning |
 |---|---|---|
 | `EOA` | `EVM` | An externally owned account: the address is derived from its one key. |
-| `SMART_ACCOUNT_4337` | `EVM` | An ERC-4337 account whose validator decides which signatures it accepts. Not created yet. |
+| `SMART_ACCOUNT_4337` | `EVM` | A [registry smart account](registry-smart-account.md): an ERC-4337 contract that requires a secp256k1 and an SLH-DSA signature. |
 | `STARKNET_ACCOUNT`, `SOLANA_ACCOUNT`, `STELLAR_ACCOUNT` | the chain's own | The native account of that chain. |
 | `CANTON_PARTY` | `CANTON` | A party; its participant holds the keys. |
 
@@ -89,7 +90,7 @@ A chain has one default wallet **per role**:
 | `CLAIM_ISSUER` | ONCHAINID claims, identity creation and claim revocation. | EVM |
 | `ECOSYSTEM_OPERATOR` | The org, permission, trusted-issuer and dApp registries. | EVM |
 | `PAYMASTER_VOUCHER` | Gas-sponsorship vouchers. Falls back to `registerwerk.paymaster.voucher-signer-wallet-id`. | EVM |
-| `GAS_PAYER` | Gas for transactions it holds no authority over. Reserved for smart-account submission. | all |
+| `GAS_PAYER` | Sends a smart account's operations and pays their gas; it holds no authority over them. | all |
 
 A role nobody holds on a chain **fails closed**: the operation is refused and names the role, it never borrows another
 role's key.
@@ -133,7 +134,8 @@ number of roles it holds there. Its actions:
 
 The wallet's detail page has a **Keys** card (algorithm, purpose, custody, reference and state of every key; **Record
 key** adds a recovery or co-signer key, **Retire** and **Mark compromised** end one, each with step-up and a second
-approver) and a **Roles** card with the roles it holds per chain. Recorded recovery and co-signer keys do not sign yet.
+approver) and a **Roles** card with the roles it holds per chain. Recorded recovery keys, and co-signer keys recorded on
+an ordinary wallet, do not sign.
 
 The screens are covered by the `wallets` journey of `docs/scripts/verify-frontends.mjs`
 (`VERIFY_ONLY=wallets npm run test:frontends`), which opens every dialog and checks its validation but submits nothing.

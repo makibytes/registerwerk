@@ -57,7 +57,7 @@ de Registerwerk.
 registrado para la política:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma es una firma EIP-191 (`personal_sign`) sobre `EwpgPaymaster.getHash(...)`. Ese digest
@@ -72,6 +72,12 @@ dentro de `paymasterAndData`, que forma parte de `userOpHash`, así que un vale 
 inactiva o no registrada, si `maxFeePerGas` supera el tope firmado, si `paymasterPostOpGasLimit` es
 inferior a 150.000 de gas o si el sender no es un miembro activo con KYC (defensa en profundidad; el
 backend también lo comprueba).
+
+El firmante de vales que registra una política es un firmante
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): una dirección de 20 bytes (una clave ECDSA o un monedero ERC-1271)
+o un contrato verificador seguido de una clave pública, por lo que la longitud de la firma depende de él. Las cuentas
+del operador que tienen la autoridad on-chain del registro pueden ser una
+[cuenta inteligente del registro](../operator/security/registry-smart-account.md) híbrida.
 
 **Emisor de vales (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT de cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) recibe

@@ -569,6 +569,25 @@ registerwerk:
       avalanche-testnet: ${CLAIM_ISSUER_AVALANCHE_TESTNET:}
       optimism-mainnet:  ${CLAIM_ISSUER_OPTIMISM_MAINNET:}
       optimism-testnet:  ${CLAIM_ISSUER_OPTIMISM_TESTNET:}
+    # SLH-DSA-SHA2-128s ERC-7913 verifier per chain: the post-quantum signer of a registry smart account must use it
+    # (script/DeployRegistryAccount.s.sol deploys one when none is given).
+    slh-dsa-verifier:
+      ethereum-mainnet:  ${SLH_DSA_VERIFIER_ETH_MAINNET:}
+      ethereum-testnet:  ${SLH_DSA_VERIFIER_ETH_TESTNET:}
+      polygon-mainnet:   ${SLH_DSA_VERIFIER_POLYGON_MAINNET:}
+      polygon-testnet:   ${SLH_DSA_VERIFIER_POLYGON_TESTNET:}
+      base-mainnet:      ${SLH_DSA_VERIFIER_BASE_MAINNET:}
+      base-testnet:      ${SLH_DSA_VERIFIER_BASE_TESTNET:}
+      arbitrum-mainnet:  ${SLH_DSA_VERIFIER_ARBITRUM_MAINNET:}
+      arbitrum-testnet:  ${SLH_DSA_VERIFIER_ARBITRUM_TESTNET:}
+      avalanche-mainnet: ${SLH_DSA_VERIFIER_AVALANCHE_MAINNET:}
+      avalanche-testnet: ${SLH_DSA_VERIFIER_AVALANCHE_TESTNET:}
+      optimism-mainnet:  ${SLH_DSA_VERIFIER_OPTIMISM_MAINNET:}
+      optimism-testnet:  ${SLH_DSA_VERIFIER_OPTIMISM_TESTNET:}
+  smart-account:
+    # How long a signed operation of a registry smart account stays valid. It can be sent only by the gas payer it
+    # names, so this bounds how long a delayed or repriced transaction can still take effect.
+    execution-validity: ${REGISTERWERK_SMART_ACCOUNT_EXECUTION_VALIDITY:24h}
   documents:
     max-inline-bytes: 5242880
     s3:

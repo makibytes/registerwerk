@@ -7,6 +7,7 @@ import org.web3j.abi.FunctionReturnDecoder;
 import org.web3j.abi.TypeReference;
 import org.web3j.abi.datatypes.Address;
 import org.web3j.abi.datatypes.Bool;
+import org.web3j.abi.datatypes.DynamicBytes;
 import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Bytes32;
@@ -15,6 +16,7 @@ import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.request.Transaction;
 import org.web3j.protocol.core.methods.response.EthCall;
+import org.web3j.utils.Numeric;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -45,7 +47,9 @@ class PaymasterOnchainReader {
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chainIdentifier);
         return new PolicyState(
                 call(web3j, paymaster, "funder", policyId, new TypeReference<Address>() {}).toString(),
-                call(web3j, paymaster, "policySigner", policyId, new TypeReference<Address>() {}).toString(),
+                // An ERC-7913 signer: a 20-byte address, or a verifier followed by a public key.
+                Numeric.toHexString((byte[]) call(web3j, paymaster, "policySigner", policyId,
+                        new TypeReference<DynamicBytes>() {}).getValue()),
                 (Boolean) call(web3j, paymaster, "policyActive", policyId, new TypeReference<Bool>() {}).getValue(),
                 (BigInteger) call(web3j, paymaster, "policyBalance", policyId, new TypeReference<Uint256>() {}).getValue(),
                 (BigInteger) call(web3j, paymaster, "policyReserved", policyId, new TypeReference<Uint256>() {}).getValue(),

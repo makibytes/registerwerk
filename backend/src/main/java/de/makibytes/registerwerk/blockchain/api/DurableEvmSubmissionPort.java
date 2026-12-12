@@ -12,6 +12,10 @@ public interface DurableEvmSubmissionPort {
     PreparedSubmission prepare(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params);
 
+    /** {@link #prepare} for several calls that one smart account execution carries. */
+    PreparedSubmission prepareBatch(UUID chainConfigId, WalletRole role, java.util.List<ContractCall> calls,
+            Map<String, Object> params);
+
     void dispatch(UUID submissionId);
 
     record PreparedSubmission(UUID id, String txHash) {}

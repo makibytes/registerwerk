@@ -77,6 +77,10 @@ public class OperatorWallet {
     @Column(name = "key_reference", length = 255)
     private String keyReference;
 
+    /** The chain a smart account is deployed on; null for every other account model. */
+    @Column(name = "account_chain_config_id")
+    private UUID accountChainConfigId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -123,6 +127,9 @@ public class OperatorWallet {
 
     public String getKeyReference() { return keyReference; }
     public void setKeyReference(String keyReference) { this.keyReference = keyReference; }
+
+    public UUID getAccountChainConfigId() { return accountChainConfigId; }
+    public void setAccountChainConfigId(UUID accountChainConfigId) { this.accountChainConfigId = accountChainConfigId; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

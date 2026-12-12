@@ -54,10 +54,12 @@ class WalletDefaultServiceTest {
 
     private final UUID actorId = UUID.randomUUID();
 
+    @Mock private de.makibytes.registerwerk.wallet.api.SmartAccountInspector smartAccounts;
+
     @BeforeEach
     void setUp() {
         service = new WalletDefaultService(defaultRepository, walletRepository, chainConfigRepository,
-                eventPublisher, walletSigner, cantonParties, properties, capabilities, keyRepository);
+                eventPublisher, walletSigner, cantonParties, properties, capabilities, keyRepository, smartAccounts);
         lenient().when(defaultRepository.save(any(WalletChainDefault.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(defaultRepository.findByChainConfigIdAndRole(any(), any())).thenReturn(Optional.empty());
     }

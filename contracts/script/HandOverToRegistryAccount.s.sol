@@ -46,16 +46,18 @@ contract HandOverToRegistryAccount is Script {
         vm.stopBroadcast();
     }
 
-    /// @dev Only the account itself can advance its EntryPoint nonce, so a non-zero nonce shows that
-    ///      all its signers have signed something the chain accepted.
+    /// @dev The account records a signed execution it ran, and only the account can advance its EntryPoint
+    ///      nonce; either shows that all its signers have signed something the chain accepted.
     function _requireProven(address account) private view {
         if (account.code.length == 0) revert AccountCannotBeProven("no contract at REGISTRY_ACCOUNT");
         RegistryAccount registryAccount = RegistryAccount(payable(account));
         if (registryAccount.getSignerCount() < registryAccount.MIN_SIGNERS()) {
             revert AccountCannotBeProven("not a RegistryAccount with two or more signers");
         }
-        if (registryAccount.getNonce() == 0) {
-            revert AccountCannotBeProven("send one operation from the account first (nonce key 0)");
+        bool operated = registryAccount.hasRunSignedExecution()
+            || (address(registryAccount.entryPoint()).code.length > 0 && registryAccount.getNonce() > 0);
+        if (!operated) {
+            revert AccountCannotBeProven("attach it in the operator API (or send one operation from it) first");
         }
     }
 

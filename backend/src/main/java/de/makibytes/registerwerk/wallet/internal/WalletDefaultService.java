@@ -1,5 +1,10 @@
 package de.makibytes.registerwerk.wallet.internal;
 
+import java.util.EnumSet;
+import java.util.Collections;
+import de.makibytes.registerwerk.wallet.api.AccountModel;
+import de.makibytes.registerwerk.wallet.api.SmartAccountInspector;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.wallet.events.WalletDefaultChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
@@ -45,6 +50,10 @@ public class WalletDefaultService {
     private final WalletProperties             properties;
     private final ChainCryptoCapabilities      capabilities;
     private final WalletKeyRepository          keyRepository;
+    private final SmartAccountInspector        smartAccounts;
+
+    private static final Set<WalletRole> SMART_ACCOUNT_ROLES = Collections.unmodifiableSet(EnumSet.of(
+            WalletRole.TOKEN_ADMIN, WalletRole.TOKEN_AGENT, WalletRole.CLAIM_ISSUER, WalletRole.ECOSYSTEM_OPERATOR));
 
     public WalletDefaultService(
             WalletChainDefaultRepository defaultRepository,
@@ -55,7 +64,9 @@ public class WalletDefaultService {
             CantonParties cantonParties,
             WalletProperties properties,
             ChainCryptoCapabilities capabilities,
-            WalletKeyRepository keyRepository) {
+            WalletKeyRepository keyRepository,
+            SmartAccountInspector smartAccounts) {
+        this.smartAccounts         = smartAccounts;
         this.cantonParties         = cantonParties;
         this.defaultRepository     = defaultRepository;
         this.walletRepository      = walletRepository;
@@ -105,6 +116,9 @@ public class WalletDefaultService {
         }
 
         requireActiveCapability(chain, wallet);
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337) {
+            requireSmartAccountUsable(chain, wallet, role);
+        }
 
         List<WalletRole> roles = rolesToSet(chain, role);
 
@@ -142,9 +156,39 @@ public class WalletDefaultService {
      * support yet stays out of the defaults. A Canton party has no key of ours, so there is nothing to check.
      */
     private void requireActiveCapability(ChainConfig chain, OperatorWallet wallet) {
+        // A smart account is named by the scheme that sets it apart: its post-quantum signer.
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337) {
+            capabilities.requireActive(chain.getId(), wallet.getAccountModel().name(), SmartAccountSigner.PQ_ALGORITHM);
+            return;
+        }
         keyRepository.findByWalletIdAndRoleAndState(wallet.getId(), WalletKey.Role.PRIMARY, WalletKey.State.ACTIVE)
                 .flatMap(key -> AlgorithmId.byId(key.getKeyType()))
                 .ifPresent(scheme -> capabilities.requireActive(chain.getId(), wallet.getAccountModel().name(), scheme));
+    }
+
+    /**
+     * A smart account holds authority only: it cannot deploy contracts, sign vouchers or pay gas. It can take a role
+     * on the chain it is deployed on, once an externally owned account is there to send its operations and the chain
+     * confirms that the recorded keys control it.
+     */
+    private void requireSmartAccountUsable(ChainConfig chain, OperatorWallet wallet, WalletRole role) {
+        if (role == null || !SMART_ACCOUNT_ROLES.contains(role)) {
+            throw new IllegalArgumentException("A smart account takes one role at a time, one of "
+                    + SMART_ACCOUNT_ROLES);
+        }
+        if (!chain.getId().equals(wallet.getAccountChainConfigId())) {
+            throw new IllegalArgumentException("Smart account wallet '" + wallet.getName()
+                    + "' was attached for another chain than " + chain.getIdentifier());
+        }
+        boolean gasPayerIsEoa = defaultRepository
+                .findByChainConfigIdAndRole(chain.getId(), WalletRole.GAS_PAYER)
+                .map(d -> d.getWallet().getAccountModel() == AccountModel.EOA)
+                .orElse(false);
+        if (!gasPayerIsEoa) {
+            throw new IllegalArgumentException("Set an externally owned account as " + WalletRole.GAS_PAYER + " of "
+                    + chain.getIdentifier() + " first: it sends the smart account's operations");
+        }
+        smartAccounts.requireControlled(chain.getId(), walletSigner.smartAccountSigner(wallet.getId()));
     }
 
     private List<WalletRole> rolesToSet(ChainConfig chain, WalletRole role) {

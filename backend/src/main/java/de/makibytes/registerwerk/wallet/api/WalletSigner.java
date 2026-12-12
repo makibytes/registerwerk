@@ -52,7 +52,10 @@ public class WalletSigner {
     private final CustodyKeys custodyKeys;
     private final AlgorithmUseGate gate;
 
+    private final WalletKeyRepository keyRepository;
+
     private final ConcurrentHashMap<UUID, EvmSigner>      evmCache      = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, EvmSigner>      feePayerCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ChainSigner>   chainCache    = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, String>         addressCache  = new ConcurrentHashMap<>();
 
@@ -64,7 +67,9 @@ public class WalletSigner {
             KmsSignerService kmsSignerService,
             StarknetAccountKeys starknetCurve,
             CustodyKeys custodyKeys,
-            AlgorithmUseGate gate) {
+            AlgorithmUseGate gate,
+            WalletKeyRepository keyRepository) {
+        this.keyRepository     = keyRepository;
         this.defaultRepository = defaultRepository;
         this.walletRepository  = walletRepository;
         this.walletStorage     = walletStorage;
@@ -125,8 +130,66 @@ public class WalletSigner {
      * algorithm is declared BROKEN it refuses to sign, unless a break-glass window is open.
      */
     private EvmSigner evmSigner(UUID walletId, boolean requireEvmType) {
-        return evmCache.computeIfAbsent(walletId,
-                id -> new GuardedEvmSigner(openEvmSigner(id, requireEvmType), gate));
+        return evmCache.computeIfAbsent(walletId, id -> {
+            EvmSigner opened = openEvmSigner(id, requireEvmType);
+            // A smart account signer asks the switch itself, per leg.
+            return opened instanceof SmartAccountSigner ? opened : new GuardedEvmSigner(opened, gate);
+        });
+    }
+
+    /**
+     * The externally owned account that sends a smart account's operations on the chain and pays their gas: the
+     * {@link WalletRole#GAS_PAYER} wallet. It is not gated by the emergency switch, because what it sends is
+     * authorised by the account's own signers, not by this key; with secp256k1 declared BROKEN the registry account
+     * could otherwise not act. Use it for nothing else.
+     */
+    public EvmSigner evmFeePayer(UUID chainConfigId) {
+        UUID walletId = resolveWalletId(chainConfigId, WalletRole.GAS_PAYER);
+        return feePayerCache.computeIfAbsent(walletId, id -> {
+            EvmSigner opened = openEvmSigner(id, true);
+            if (opened instanceof SmartAccountSigner) {
+                throw new IllegalStateException("The GAS_PAYER wallet of chain " + chainConfigId
+                        + " is a smart account; gas is paid by an externally owned account");
+            }
+            return opened;
+        });
+    }
+
+    /**
+     * The signer of one smart account wallet, from the keys recorded for it. Not cached: for checks before the wallet
+     * signs anything.
+     */
+    public SmartAccountSigner smartAccountSigner(UUID walletId) {
+        return openSmartAccount(loadWallet(walletId));
+    }
+
+    private SmartAccountSigner openSmartAccount(OperatorWallet wallet) {
+        WalletKey primary = keyRepository
+                .findByWalletIdAndRoleAndState(wallet.getId(), WalletKey.Role.PRIMARY, WalletKey.State.ACTIVE)
+                .orElseThrow(() -> new IllegalStateException("Smart account wallet " + wallet.getId()
+                        + " has no active primary key"));
+        List<WalletKey> cosigners = keyRepository.findByWalletIdOrderByCreatedAtAsc(wallet.getId()).stream()
+                .filter(k -> k.getRole() == WalletKey.Role.COSIGNER && k.getState() == WalletKey.State.ACTIVE
+                        && k.algorithm() == SmartAccountSigner.PQ_ALGORITHM)
+                .toList();
+        if (cosigners.size() != 1 || primary.getPublicKey() == null || primary.getPublicKey().length != 20
+                || cosigners.getFirst().getPublicKey() == null) {
+            throw new IllegalStateException("Smart account wallet " + wallet.getId() + " needs one active "
+                    + SmartAccountSigner.PQ_ALGORITHM.id() + " cosigner key and a primary signer address");
+        }
+        WalletKey cosigner = cosigners.getFirst();
+        String ecdsaAddress = org.web3j.crypto.Keys.toChecksumAddress(
+                org.web3j.utils.Numeric.toHexString(primary.getPublicKey()));
+        EvmSigner ecdsa = switch (primary.getCustody()) {
+            case PKCS11 -> new Pkcs11EvmSigner(pkcs11HsmService, primary.getKeyRef(), ecdsaAddress);
+            case KMS -> kmsSignerService.signerFor(primary.getKeyRef(), ecdsaAddress);
+            default -> throw new IllegalStateException("The keys of a smart account live in an HSM or a KMS");
+        };
+        String provider = cosigner.getCustody() == WalletKey.Custody.PKCS11
+                ? CustodyKeys.PKCS11 : CustodyKeys.kmsProviderOf(cosigner.getKeyRef());
+        return new SmartAccountSigner(wallet.getAddress(), ecdsa,
+                custodyKeys.open(provider, SmartAccountSigner.PQ_ALGORITHM, cosigner.getKeyRef()),
+                cosigner.getPublicKey(), gate);
     }
 
     private EvmSigner openEvmSigner(UUID id, boolean requireEvmType) {
@@ -136,6 +199,9 @@ public class WalletSigner {
                     + " wallet, not an EVM wallet; it cannot sign for an EVM purpose.");
         }
         log.debug("Loading {} EVM signer for wallet '{}' ({})", wallet.getCustodyType(), wallet.getName(), id);
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337) {
+            return openSmartAccount(wallet);
+        }
         if (wallet.getCustodyType() == OperatorWallet.CustodyType.PKCS11) {
             return new Pkcs11EvmSigner(pkcs11HsmService, wallet.getKeyReference(), wallet.getAddress());
         }
@@ -254,6 +320,7 @@ public class WalletSigner {
     /** Removes cached credentials for the given wallet, forcing a reload on next use. */
     public void evict(UUID walletId) {
         evmCache.remove(walletId);
+        feePayerCache.remove(walletId);
         chainCache.remove(walletId);
         addressCache.remove(walletId);
         log.debug("Evicted cached credentials for wallet {}", walletId);

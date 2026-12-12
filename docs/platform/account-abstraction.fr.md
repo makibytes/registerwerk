@@ -49,7 +49,7 @@ Registerwerk vérifiés.
 bons enregistré pour la politique :
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La signature est une signature EIP-191 (`personal_sign`) sur `EwpgPaymaster.getHash(...)`. Ce
@@ -64,6 +64,12 @@ bon ne peut pas signer `userOpHash`. Un mauvais signataire renvoie `SIG_VALIDATI
 politique est inactive ou non enregistrée, si `maxFeePerGas` dépasse le plafond signé, si
 `paymasterPostOpGasLimit` est inférieur à 150 000 gas ou si le sender n'est pas un membre actif
 vérifié KYC (défense en profondeur ; le backend le vérifie aussi).
+
+Le signataire de bons qu'une politique enregistre est un signataire
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) : une adresse de 20 octets (une clé ECDSA ou un portefeuille
+ERC-1271) ou un contrat vérificateur suivi d'une clé publique ; la longueur de la signature en dépend. Les comptes
+opérateur qui détiennent l'autorité on-chain du registre peuvent être un
+[compte intelligent du registre](../operator/security/registry-smart-account.md) hybride.
 
 **Émetteur de bons (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT client,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) reçoit

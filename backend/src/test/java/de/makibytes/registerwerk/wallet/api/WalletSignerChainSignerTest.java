@@ -29,7 +29,8 @@ class WalletSignerChainSignerTest {
             mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class);
     private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class),
             mock(KmsSignerService.class), curve, custody,
-            de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN);
+            de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN,
+            mock(de.makibytes.registerwerk.wallet.api.WalletKeyRepository.class));
 
     private final UUID chain = UUID.randomUUID();
     private final UUID walletId = UUID.randomUUID();

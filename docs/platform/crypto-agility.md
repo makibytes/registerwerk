@@ -80,9 +80,10 @@ pairs of account model and algorithm with a status:
 | `POSSIBLE` | Conceivable once the chain supports it |
 | `DISABLED` | Switched off by the operator |
 
-Every chain gets the pairs its type is known to have, at start-up and when it is added. Today the only `ACTIVE` pair of
-a chain is the account it already has (an EOA with secp256k1 on EVM chains, the native account on the others); the
-post-quantum pairs are `PLANNED` or `POSSIBLE` and cannot be set `ACTIVE`, because no adapter signs with them.
+Every chain gets the pairs its type is known to have, at start-up and when it is added. `ACTIVE` are the account it
+already has (an EOA with secp256k1 on EVM chains, the native account on the others) and, on EVM chains,
+`SMART_ACCOUNT_4337` with `slh-dsa-sha2-128s`, the [registry smart account](../operator/security/registry-smart-account.md).
+The other post-quantum pairs are `PLANNED` or `POSSIBLE` and cannot be set `ACTIVE`, because no adapter signs with them.
 `GET /api/v1/admin/chain-capabilities` lists them with the algorithm state from the policy;
 `PUT /api/v1/admin/chain-capabilities/{id}` (`REGISTRY_ADMIN`, step-up) changes the status, note and, for a Starknet
 account, the class hash. That class hash replaces `registerwerk.chains.starknet.account-class-hash` for deploying the
@@ -336,17 +337,17 @@ everything on that chain. The wallet module now separates three things (details 
   The primary key mirrors the wallet's own custody; recovery and co-signer keys (an ML-DSA key in a KMS, a cold
   recovery key) can be recorded beside it, with step-up and a second approver. The algorithm state from the policy is
   shown on every key, so a key whose algorithm is `deprecated` or `broken` is visible per wallet.
-- **Account model.** `EOA`, `SMART_ACCOUNT_4337` and the native accounts of the other chains. Only the native ones
-  are created today.
+- **Account model.** `EOA`, `SMART_ACCOUNT_4337` and the native accounts of the other chains. The smart account is the
+  [registry smart account](../operator/security/registry-smart-account.md): a secp256k1 and an SLH-DSA key have to sign
+  together, and its keys and verifier can change without moving a role.
 
 Services sign through an opaque signer (`ChainSigner`): they hand over what the chain defines as the signed bytes and get
 the signature back, and no code outside the wallet module can read a Solana, Stellar or Starknet key any more. Ed25519
 keys may be kept in a PKCS#11 token or a cloud KMS (`attach-key`), which is what lets the Solana and Stellar operator
 keys leave the application's memory.
 
-Recorded recovery and co-signer keys take no part in signing yet: that needs the chain's account model to verify them
-(ERC-4337 smart accounts with a multi-signer validator on EVM chains, Solana's announced recovery keys), which is open
-work below.
+Recorded recovery keys, and co-signer keys of ordinary wallets, take no part in signing: that needs the chain's account
+model to verify them (Solana's announced recovery keys, for example), which is open work below.
 
 ## Guardrail
 

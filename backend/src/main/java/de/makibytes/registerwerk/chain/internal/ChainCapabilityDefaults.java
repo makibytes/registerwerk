@@ -28,8 +28,11 @@ final class ChainCapabilityDefaults {
             case EVM -> List.of(
                     new Default("EOA", AlgorithmId.ECDSA_SECP256K1, Status.ACTIVE,
                             "Operator wallets are externally owned accounts: one secp256k1 key is the account."),
+                    new Default("SMART_ACCOUNT_4337", AlgorithmId.SLH_DSA_SHA2_128S, Status.ACTIVE,
+                            "A registry account that needs an ECDSA and an SLH-DSA signature together, checked by an "
+                                    + "ERC-7913 verifier contract."),
                     new Default("SMART_ACCOUNT_4337", AlgorithmId.ECDSA_SECP256K1, Status.PLANNED,
-                            "An ERC-4337 account with an ECDSA signer, so that more signers can be added later."),
+                            "A registry account always has a second, post-quantum signer: see the SLH-DSA entry."),
                     new Default("SMART_ACCOUNT_4337", AlgorithmId.ML_DSA_65, Status.PLANNED,
                             "A post-quantum signer through an ERC-7913 verifier contract; needs the verifier deployed."),
                     new Default("SMART_ACCOUNT_4337", AlgorithmId.FALCON_512, Status.POSSIBLE,

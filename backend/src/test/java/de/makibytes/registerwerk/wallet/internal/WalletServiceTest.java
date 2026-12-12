@@ -57,6 +57,8 @@ class WalletServiceTest {
     @Mock private de.makibytes.registerwerk.chain.api.ChainConfigRepository chainConfigRepository;
     @Mock private WalletKeyService walletKeys;
     @Mock private de.makibytes.registerwerk.crypto.api.CustodyKeys custodyKeys;
+    @Mock private de.makibytes.registerwerk.wallet.api.SmartAccountInspector smartAccounts;
+    @Mock private org.springframework.beans.factory.ObjectProvider<de.makibytes.registerwerk.wallet.api.SmartAccountOperations> accountOperations;
 
     private WalletService service;
 
@@ -66,7 +68,8 @@ class WalletServiceTest {
     void setUp() {
         service = new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kmsSignerService, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository, walletKeys, custodyKeys);
+                cantonParties, chainConfigRepository, walletKeys, custodyKeys, smartAccounts,
+                de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN, accountOperations);
         lenient().when(walletRepository.save(any(OperatorWallet.class))).thenAnswer(inv -> {
             OperatorWallet w = inv.getArgument(0);
             if (w.getId() == null) {
@@ -531,7 +534,8 @@ class WalletServiceTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         return new WalletService(walletRepository, walletStorage, defaultService, walletSigner,
                 pkcs11HsmService, kms, eventPublisher, usagePort, starknetKeys,
-                cantonParties, chainConfigRepository, walletKeys, custodyKeys);
+                cantonParties, chainConfigRepository, walletKeys, custodyKeys, smartAccounts,
+                de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN, accountOperations);
     }
 
     @Test

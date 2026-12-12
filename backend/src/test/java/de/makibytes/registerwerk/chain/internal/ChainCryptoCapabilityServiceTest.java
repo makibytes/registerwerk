@@ -96,7 +96,7 @@ class ChainCryptoCapabilityServiceTest {
 
         assertThat(disabled.getStatus()).isEqualTo(Status.DISABLED);
         assertThat(stored).filteredOn(c -> c.getAccountModel().equals("EOA")).hasSize(1);
-        assertThat(stored).hasSize(4);
+        assertThat(stored).hasSize(5);
     }
 
     @Test

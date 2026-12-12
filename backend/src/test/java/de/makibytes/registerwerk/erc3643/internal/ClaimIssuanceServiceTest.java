@@ -142,7 +142,7 @@ class ClaimIssuanceServiceTest {
                 .thenReturn("0xissuetx");
         when(deploymentService.signClaim(chainConfigId, identity.getIdentityAddress(),
                 ClaimIssuanceService.CLAIM_TOPIC_KYC, REVIEW_INSTANT))
-                .thenReturn(new ClaimSigningService.SignedClaim("0xdata", "0xsig", claimIssuer));
+                .thenReturn(new ClaimSigningService.SignedClaim(1, "0xdata", "0xsig", claimIssuer));
         when(claimRepository.save(any(OnchainClaim.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OnchainClaim saved = service.issueKycClaim(legalEntityId, chainConfigId, null, UUID.randomUUID(), "REGISTRY_ADMIN");

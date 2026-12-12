@@ -16,10 +16,12 @@ import {RegistryClaimIssuer} from "../src/ecosystem/RegistryClaimIssuer.sol";
 ///         - `REGISTRY_ACCOUNT_ECDSA_SIGNER` — address of the ECDSA signer.
 ///         - `REGISTRY_ACCOUNT_PQ_PUBLIC_KEY` — 32 bytes, SLH-DSA-SHA2-128s `PK.seed ‖ PK.root`.
 ///         - `SLH_DSA_VERIFIER` — optional, an already deployed verifier (one per chain suffices).
-///         - `ENTRY_POINT` — optional, defaults to the canonical EntryPoint v0.9.
+///         - `ENTRY_POINT` — optional, defaults to the canonical EntryPoint v0.9. The registry backend
+///           does not use it (`executeSigned`); it only has to exist for UserOperations.
 ///
-///         Afterwards: send one operation from the account (an empty batch, nonce key 0), then move
-///         the registry's roles to it with `HandOverToRegistryAccount.s.sol`.
+///         Afterwards: set the chain's `SLH_DSA_VERIFIER_*` configuration to the verifier, attach the
+///         account in the operator API (that runs its first signed execution), then move the registry's
+///         roles to it with `HandOverToRegistryAccount.s.sol`.
 contract DeployRegistryAccount is Script {
     function run() external returns (RegistryAccount account, RegistryClaimIssuer issuer) {
         uint256 deployerKey = vm.envUint("REGISTRY_WALLET_PRIVATE_KEY");
@@ -28,7 +30,10 @@ contract DeployRegistryAccount is Script {
         address verifier = vm.envOr("SLH_DSA_VERIFIER", address(0));
         address entryPoint = vm.envOr("ENTRY_POINT", address(ERC4337Utils.ENTRYPOINT_V09));
         require(ecdsaSigner != address(0) && pqPublicKey != bytes32(0), "both signers are required");
-        require(entryPoint.code.length > 0, "no EntryPoint at this address on this chain");
+        require(entryPoint != address(0), "ENTRY_POINT must not be zero");
+        if (entryPoint.code.length == 0) {
+            console.log("No EntryPoint at", entryPoint, "- UserOperations will not work on this chain.");
+        }
 
         vm.startBroadcast(deployerKey);
         if (verifier == address(0)) verifier = address(new SlhDsaSha2128sVerifier());
@@ -42,7 +47,7 @@ contract DeployRegistryAccount is Script {
         console.log("SlhDsaSha2128sVerifier :", verifier);
         console.log("RegistryAccount        :", address(account));
         console.log("RegistryClaimIssuer    :", address(issuer));
-        console.log("Next: one operation from the account, then HandOverToRegistryAccount.s.sol.");
+        console.log("Next: attach the account in the operator API, then HandOverToRegistryAccount.s.sol.");
         console.log("Trust the claim issuer for its topics (ecosystem and T-REX trusted-issuer registries).");
     }
 }

@@ -57,7 +57,7 @@ Registerwerk verificati.
 di voucher registrato per la policy:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma è una firma EIP-191 (`personal_sign`) su `EwpgPaymaster.getHash(...)`. Questo digest
@@ -72,6 +72,12 @@ scaduto restituisce `AA32`. La validazione va inoltre in revert se la policy è 
 registrata, se `maxFeePerGas` supera il tetto firmato, se `paymasterPostOpGasLimit` è inferiore a
 150.000 gas o se il sender non è un membro attivo con KYC (difesa in profondità; anche il backend lo
 verifica).
+
+Il firmatario dei voucher registrato da una policy è un firmatario
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): un indirizzo di 20 byte (una chiave ECDSA o un wallet ERC-1271)
+oppure un contratto verificatore seguito da una chiave pubblica, quindi la lunghezza della firma dipende da esso. Gli
+account operatore che detengono l'autorità on-chain del registro possono essere uno
+[smart account del registro](../operator/security/registry-smart-account.md) ibrido.
 
 **Emittente dei voucher (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) riceve

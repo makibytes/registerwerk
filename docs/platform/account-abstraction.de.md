@@ -59,7 +59,7 @@ sponsert.
 Policy registrierte Voucher-Signer signiert hat:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 Die Signatur ist eine EIP-191-Signatur (`personal_sign`) über `EwpgPaymaster.getHash(...)`. Dieser
@@ -74,6 +74,12 @@ liegen in `paymasterAndData`, das Teil von `userOpHash` ist – ein Voucher kann
 inaktiv oder nicht registriert ist, `maxFeePerGas` über der signierten Obergrenze liegt,
 `paymasterPostOpGasLimit` unter 150.000 Gas liegt oder der Sender kein aktives, KYC-geprüftes
 Mitglied ist (Defence in Depth; das Backend prüft das ebenfalls).
+
+Der Voucher-Signer, den eine Policy registriert, ist ein
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913)-Signer: eine 20-Byte-Adresse (ein ECDSA-Schlüssel oder eine
+ERC-1271-Wallet) oder ein Verifier-Contract gefolgt von einem öffentlichen Schlüssel; die Länge der Signatur hängt davon
+ab. Die Betreiberkonten, die die On-Chain-Befugnisse des Registers halten, können ein hybrides
+[Register-Smart-Account](../operator/security/registry-smart-account.md) sein.
 
 **Voucher-Aussteller (Backend).** `POST /api/v1/gas-sponsorship/vouchers` (Kunden-JWT,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) nimmt

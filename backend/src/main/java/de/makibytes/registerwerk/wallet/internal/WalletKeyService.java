@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.wallet.internal;
 
+import de.makibytes.registerwerk.wallet.api.AccountModel;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.AlgorithmState;
 import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
@@ -81,6 +83,46 @@ public class WalletKeyService {
         keys.save(key);
     }
 
+    /**
+     * Records the two signers of a registry smart account: the ECDSA key by the address the account knows it by, the
+     * post-quantum key by its public key. Both live in the custody the wallet states.
+     */
+    void recordSmartAccountKeys(OperatorWallet wallet, byte[] ecdsaSignerAddress, String pqKeyReference,
+                                byte[] pqPublicKey) {
+        WalletKey.Custody custody = WalletKey.Custody.of(wallet.getCustodyType());
+        keys.save(signer(wallet, AlgorithmId.ECDSA_SECP256K1, custody, wallet.getKeyReference(), ecdsaSignerAddress,
+                WalletKey.Role.PRIMARY));
+        keys.save(signer(wallet, SmartAccountSigner.PQ_ALGORITHM, custody, pqKeyReference, pqPublicKey,
+                WalletKey.Role.COSIGNER));
+    }
+
+    /** Retires the recorded signers of a smart account and records the ones the account now requires. */
+    void replaceSmartAccountKeys(OperatorWallet wallet, byte[] ecdsaSignerAddress, String pqKeyReference,
+                                 byte[] pqPublicKey) {
+        Instant now = Instant.now();
+        for (WalletKey key : keys.findByWalletIdOrderByCreatedAtAsc(wallet.getId())) {
+            if (key.getState() == WalletKey.State.ACTIVE && key.getRole() != WalletKey.Role.RECOVERY) {
+                key.retire(WalletKey.State.RETIRED, now);
+                // Flushed before the insert: an account has one active primary key at any time.
+                keys.saveAndFlush(key);
+            }
+        }
+        recordSmartAccountKeys(wallet, ecdsaSignerAddress, pqKeyReference, pqPublicKey);
+    }
+
+    private static WalletKey signer(OperatorWallet wallet, AlgorithmId algorithm, WalletKey.Custody custody,
+                                    String keyRef, byte[] publicKey, WalletKey.Role role) {
+        WalletKey key = new WalletKey();
+        key.setWalletId(wallet.getId());
+        key.setKeyType(algorithm.id());
+        key.setCustody(custody);
+        key.setKeyRef(keyRef);
+        key.setPublicKey(publicKey);
+        key.setRole(role);
+        key.setCreatedBy(wallet.getCreatedBy());
+        return key;
+    }
+
     @Transactional(readOnly = true)
     public List<WalletKey> list(UUID walletId) {
         requireWallet(walletId);
@@ -125,6 +167,10 @@ public class WalletKeyService {
         }
         AlgorithmId algorithm = AlgorithmId.byId(keyType)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown algorithm '" + keyType + "'"));
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337 && role == WalletKey.Role.COSIGNER) {
+            throw new IllegalArgumentException("The cosigners of a smart account are the signers its contract lists; "
+                    + "they change by rotating the account's keys, not by recording a key");
+        }
         if (algorithm.kind() != AlgorithmId.Kind.SIGNATURE) {
             throw new IllegalArgumentException(algorithm.id() + " is not a signature algorithm");
         }
@@ -165,13 +211,18 @@ public class WalletKeyService {
      */
     public WalletKey retire(UUID walletId, UUID keyId, boolean compromised, UUID actorId, String actorRole,
                             UUID dualControlApproverId) {
-        requireWallet(walletId);
+        OperatorWallet wallet = requireWallet(walletId);
         WalletKey key = keys.findById(keyId)
                 .filter(k -> k.getWalletId().equals(walletId))
                 .orElseThrow(() -> new EntityNotFoundException("WalletKey", keyId));
         if (key.getRole() == WalletKey.Role.PRIMARY) {
             throw new IllegalArgumentException("The primary key signs for the wallet. Hand its roles to another "
                     + "wallet and delete this one instead");
+        }
+        if (wallet.getAccountModel() == AccountModel.SMART_ACCOUNT_4337 && key.getRole() == WalletKey.Role.COSIGNER
+                && key.algorithm() == SmartAccountSigner.PQ_ALGORITHM) {
+            throw new IllegalArgumentException("The account requires this key on chain. Rotate the account's keys "
+                    + "instead of retiring it here");
         }
         key.retire(compromised ? WalletKey.State.COMPROMISED : WalletKey.State.RETIRED, Instant.now());
         WalletKey saved = keys.save(key);

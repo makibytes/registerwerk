@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.wallet.web;
 
+import de.makibytes.registerwerk.wallet.api.WalletManagement;
 import de.makibytes.registerwerk.idempotency.api.RequiresIdempotencyKey;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.wallet.api.WalletBalancePort;
@@ -162,6 +163,36 @@ public class WalletController {
                 SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(toResponse(wallet, defaultService.listAll()));
+    }
+
+    /** Registers a deployed registry smart account with its ECDSA and post-quantum keys. */
+    @PostMapping("/attach-smart-account")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_ATTACH_SMART_ACCOUNT")
+    public ResponseEntity<WalletResponse> attachSmartAccount(
+            @RequestBody @Valid WalletAttachSmartAccountRequest req, Authentication auth) {
+        OperatorWallet wallet = walletService.attachSmartAccount(
+                req.name(), req.chainConfigId(), req.address(),
+                OperatorWallet.CustodyType.valueOf(req.custodyType()),
+                new WalletManagement.SmartAccountKeys(req.ecdsaKeyReference(), req.ecdsaAddress(),
+                        req.pqKeyReference(), req.pqPublicKey()),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(toResponse(wallet, defaultService.listAll()));
+    }
+
+    /** Makes a registry smart account require other keys; returns once the change is mined. */
+    @PostMapping("/{id}/rotate-account-keys")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WALLET_ROTATE_SMART_ACCOUNT")
+    public ResponseEntity<WalletResponse> rotateAccountKeys(
+            @PathVariable UUID id, @RequestBody @Valid WalletRotateAccountKeysRequest req, Authentication auth,
+            @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
+        OperatorWallet wallet = walletService.rotateSmartAccountKeys(
+                id, OperatorWallet.CustodyType.valueOf(req.custodyType()),
+                new WalletManagement.SmartAccountKeys(req.ecdsaKeyReference(), req.ecdsaAddress(),
+                        req.pqKeyReference(), req.pqPublicKey()),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"),
+                approverId);
+        return ResponseEntity.ok(toResponse(wallet, defaultService.listAll()));
     }
 
     /** Registers a Canton party (new or existing) as a wallet; the participant holds its keys. */

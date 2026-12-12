@@ -1,5 +1,13 @@
 package de.makibytes.registerwerk.wallet.internal;
 
+import org.springframework.beans.factory.ObjectProvider;
+import de.makibytes.registerwerk.wallet.events.SmartAccountKeysRotatedEvent;
+import de.makibytes.registerwerk.wallet.api.SmartAccountOperations;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
+import de.makibytes.registerwerk.wallet.api.SmartAccountInspector;
+import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.AccountModel;
+import de.makibytes.registerwerk.crypto.api.AlgorithmUseGate;
 import de.makibytes.registerwerk.wallet.events.WalletGeneratedEvent;
 import de.makibytes.registerwerk.wallet.events.WalletImportedRawEvent;
 import de.makibytes.registerwerk.wallet.events.WalletImportedKeystoreEvent;
@@ -64,6 +72,9 @@ public class WalletService implements WalletManagement {
     private final ChainConfigRepository    chainConfigRepository;
     private final WalletKeyService         walletKeys;
     private final CustodyKeys              custodyKeys;
+    private final SmartAccountInspector    smartAccounts;
+    private final AlgorithmUseGate         algorithmGate;
+    private final ObjectProvider<SmartAccountOperations> accountOperations;
 
     public WalletService(
             OperatorWalletRepository walletRepository,
@@ -78,7 +89,13 @@ public class WalletService implements WalletManagement {
             CantonParties cantonParties,
             ChainConfigRepository chainConfigRepository,
             WalletKeyService walletKeys,
-            CustodyKeys custodyKeys) {
+            CustodyKeys custodyKeys,
+            SmartAccountInspector smartAccounts,
+            AlgorithmUseGate algorithmGate,
+            ObjectProvider<SmartAccountOperations> accountOperations) {
+        this.accountOperations  = accountOperations;
+        this.smartAccounts      = smartAccounts;
+        this.algorithmGate      = algorithmGate;
         this.custodyKeys        = custodyKeys;
         this.walletKeys         = walletKeys;
         this.cantonParties      = cantonParties;
@@ -311,7 +328,7 @@ public class WalletService implements WalletManagement {
             throw new IllegalStateException(provider + " custody is not configured for this instance (see the "
                     + "crypto module's key custody settings)");
         }
-        byte[] publicKey = ed25519PublicKey(
+        byte[] publicKey = rawPublicKey(AlgorithmId.ED25519,
                 custodyKeys.publicKey(provider, AlgorithmId.ED25519, reference).orElse(null), publicKeyHex);
 
         SigningKey key = custodyKeys.open(provider, AlgorithmId.ED25519, reference);
@@ -340,8 +357,125 @@ public class WalletService implements WalletManagement {
         return saved;
     }
 
-    /** The raw 32-byte key: from the custody's SubjectPublicKeyInfo when it reports one, else from the request. */
-    private static byte[] ed25519PublicKey(byte[] reportedSpki, String suppliedHex) {
+    // ── Registry smart accounts ───────────────────────────────────────────────
+
+    @Override
+    public OperatorWallet attachSmartAccount(String name, UUID chainConfigId, String accountAddress,
+                                             OperatorWallet.CustodyType custody, SmartAccountKeys keys,
+                                             UUID actorId, String actorRole) {
+        requireUniqueName(name);
+        ChainConfig chain = chainConfigRepository.findById(chainConfigId)
+                .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
+        if (chain.getChainType() != ChainConfig.ChainType.EVM) {
+            throw new IllegalArgumentException("A registry smart account lives on an EVM chain, not on "
+                    + chain.getIdentifier());
+        }
+        String account = org.web3j.crypto.Keys.toChecksumAddress(accountAddress);
+        SmartAccountKeyPair pair = openSmartAccountKeys(name, custody, keys);
+        SmartAccountSigner signer = new SmartAccountSigner(account, pair.ecdsa(), pair.pq(), pair.pqPublicKey(),
+                algorithmGate);
+        smartAccounts.requireControlled(chainConfigId, signer);
+        accountOperations.getObject().proveOperable(chainConfigId, signer);
+
+        OperatorWallet wallet = new OperatorWallet();
+        wallet.setName(name);
+        wallet.setType(WalletType.EVM);
+        wallet.setAccountModel(AccountModel.SMART_ACCOUNT_4337);
+        wallet.setAccountChainConfigId(chainConfigId);
+        wallet.setAddress(account);
+        wallet.setCustodyType(custody);
+        wallet.setKeyReference(keys.ecdsaKeyReference().trim());
+        wallet.setCreatedBy(actorId);
+        OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.recordSmartAccountKeys(saved,
+                org.web3j.utils.Numeric.hexStringToByteArray(pair.ecdsa().address()),
+                keys.pqKeyReference().trim(), pair.pqPublicKey());
+        // Never a default by itself: who holds a role is always an explicit, four-eyes decision.
+        eventPublisher.publishEvent(new WalletGeneratedEvent(saved.getId(), actorId, actorRole));
+        log.info("Attached registry smart account {} on {} as wallet '{}'", account, chain.getIdentifier(), name);
+        return saved;
+    }
+
+    @Override
+    public OperatorWallet rotateSmartAccountKeys(UUID walletId, OperatorWallet.CustodyType custody,
+                                                 SmartAccountKeys keys, UUID actorId, String actorRole,
+                                                 UUID dualControlApproverId) {
+        OperatorWallet wallet = getById(walletId);
+        if (wallet.getAccountModel() != AccountModel.SMART_ACCOUNT_4337) {
+            throw new IllegalArgumentException("Wallet '" + wallet.getName() + "' is not a smart account");
+        }
+        SmartAccountSigner current = walletSigner.smartAccountSigner(walletId);
+        SmartAccountKeyPair pair = openSmartAccountKeys(wallet.getName(), custody, keys);
+        SmartAccountSigner next = new SmartAccountSigner(wallet.getAddress(), pair.ecdsa(), pair.pq(),
+                pair.pqPublicKey(), algorithmGate);
+
+        String txHash = accountOperations.getObject().rotate(wallet.getAccountChainConfigId(), current, next);
+
+        // The chain has changed: from here the wallet must name the new keys.
+        wallet.setCustodyType(custody);
+        wallet.setKeyReference(keys.ecdsaKeyReference().trim());
+        OperatorWallet saved = walletRepository.save(wallet);
+        walletKeys.replaceSmartAccountKeys(saved,
+                org.web3j.utils.Numeric.hexStringToByteArray(pair.ecdsa().address()),
+                keys.pqKeyReference().trim(), pair.pqPublicKey());
+        walletSigner.evict(walletId);
+        eventPublisher.publishEvent(new SmartAccountKeysRotatedEvent(walletId, saved.getAddress(), txHash,
+                pair.ecdsa().address(), org.web3j.utils.Numeric.toHexString(pair.pqPublicKey()),
+                actorId, actorRole, dualControlApproverId));
+        log.warn("Registry smart account {} now requires other keys (tx {})", saved.getAddress(), txHash);
+        return saved;
+    }
+
+    private record SmartAccountKeyPair(EvmSigner ecdsa, SigningKey pq, byte[] pqPublicKey) {
+    }
+
+    private SmartAccountKeyPair openSmartAccountKeys(String name, OperatorWallet.CustodyType custody,
+                                                     SmartAccountKeys keys) {
+        if (custody != OperatorWallet.CustodyType.PKCS11 && custody != OperatorWallet.CustodyType.KMS) {
+            throw new IllegalArgumentException("The keys of a smart account live in an HSM or a KMS, not " + custody);
+        }
+        String ecdsaReference = requireReference(keys.ecdsaKeyReference());
+        String pqReference = requireReference(keys.pqKeyReference());
+
+        EvmSigner ecdsa;
+        if (custody == OperatorWallet.CustodyType.PKCS11) {
+            if (!pkcs11HsmService.isEnabled()) {
+                throw new IllegalStateException("PKCS#11 HSM support is not enabled for this instance");
+            }
+            ecdsa = new Pkcs11EvmSigner(pkcs11HsmService, ecdsaReference, keys.ecdsaAddress());
+        } else {
+            if (!kmsSignerService.isEnabled() || !kmsSignerService.isValidKeyReference(ecdsaReference)) {
+                throw new IllegalArgumentException("'" + ecdsaReference + "' is not a secp256k1 key of an enabled "
+                        + "cloud KMS");
+            }
+            ecdsa = kmsSignerService.signerFor(ecdsaReference, keys.ecdsaAddress());
+        }
+
+        String provider = custody == OperatorWallet.CustodyType.PKCS11
+                ? CustodyKeys.PKCS11 : CustodyKeys.kmsProviderOf(pqReference);
+        AlgorithmId algorithm = SmartAccountSigner.PQ_ALGORITHM;
+        if (!custodyKeys.available(provider)) {
+            throw new IllegalStateException(provider + " custody is not configured for this instance (see the "
+                    + "crypto module's key custody settings)");
+        }
+        byte[] publicKey = rawPublicKey(algorithm,
+                custodyKeys.publicKey(provider, algorithm, pqReference).orElse(null), keys.pqPublicKeyHex());
+        log.debug("Opening the keys of smart account wallet '{}'", name);
+        return new SmartAccountKeyPair(ecdsa, custodyKeys.open(provider, algorithm, pqReference), publicKey);
+    }
+
+    private static String requireReference(String reference) {
+        if (reference == null || reference.isBlank()) {
+            throw new IllegalArgumentException("A key reference is required");
+        }
+        return reference.trim();
+    }
+
+    /**
+     * The raw 32-byte key of an Ed25519 or SLH-DSA-SHA2-128s key: from the custody's SubjectPublicKeyInfo when it
+     * reports one, else from the request.
+     */
+    private static byte[] rawPublicKey(AlgorithmId algorithm, byte[] reportedSpki, String suppliedHex) {
         byte[] reported = null;
         if (reportedSpki != null) {
             reported = org.bouncycastle.asn1.x509.SubjectPublicKeyInfo.getInstance(reportedSpki)
@@ -356,13 +490,13 @@ public class WalletService implements WalletManagement {
             }
         }
         if (reported == null && supplied == null) {
-            throw new IllegalArgumentException("The public key (32 bytes, hexadecimal) is required: this custody "
-                    + "cannot report it");
+            throw new IllegalArgumentException("The " + algorithm.id() + " public key (32 bytes, hexadecimal) is "
+                    + "required: this custody cannot report it");
         }
         byte[] publicKey = reported != null ? reported : supplied;
         if (publicKey.length != 32 || (supplied != null && !java.util.Arrays.equals(publicKey, supplied))) {
             throw new IllegalArgumentException(publicKey.length != 32
-                    ? "An Ed25519 public key is 32 bytes, not " + publicKey.length
+                    ? "An " + algorithm.id() + " public key is 32 bytes, not " + publicKey.length
                     : "The public key given is not the public key the custody reports for that key");
         }
         return publicKey;

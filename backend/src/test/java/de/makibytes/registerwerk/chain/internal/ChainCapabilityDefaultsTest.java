@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.chain.internal;
 
+import java.util.ArrayList;
 import de.makibytes.registerwerk.chain.api.ChainConfig.ChainType;
 import de.makibytes.registerwerk.chain.api.ChainCryptoCapability.Status;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
@@ -41,26 +42,28 @@ class ChainCapabilityDefaultsTest {
 
     @ParameterizedTest
     @EnumSource(ChainType.class)
-    @DisplayName("exactly the account a wallet has today is ACTIVE: nothing else has an adapter")
-    void onlyTodaysAccountIsActive(ChainType type) {
+    @DisplayName("ACTIVE is what has an adapter: the account a wallet has today, and on EVM the hybrid registry account")
+    void onlyWhatHasAnAdapterIsActive(ChainType type) {
         String nativeModel = ChainCapabilityDefaults.forType(type).getFirst().accountModel();
+        List<String> expected = new ArrayList<>(List.of(nativeModel + " " + NATIVE_SCHEME.get(type).id()));
+        if (type == ChainType.EVM) {
+            expected.add("SMART_ACCOUNT_4337 " + AlgorithmId.SLH_DSA_SHA2_128S.id());
+        }
         assertThat(ChainCapabilityDefaults.forType(type).stream().filter(d -> d.status() == Status.ACTIVE))
-                .singleElement()
-                .satisfies(d -> {
-                    assertThat(d.accountModel()).isEqualTo(nativeModel);
-                    assertThat(d.scheme()).isEqualTo(NATIVE_SCHEME.get(type));
-                });
+                .extracting(d -> d.accountModel() + " " + d.scheme().id())
+                .containsExactlyElementsOf(expected);
         assertThat(ChainCapabilityDefaults.implemented(type, nativeModel, NATIVE_SCHEME.get(type))).isTrue();
         assertThat(ChainCapabilityDefaults.implemented(type, nativeModel, AlgorithmId.ML_DSA_87)).isFalse();
     }
 
     @Test
-    @DisplayName("a post-quantum scheme is never ACTIVE by default")
-    void noPostQuantumSchemeIsActive() {
+    @DisplayName("the only post-quantum scheme that is ACTIVE is the second signer of the registry account")
+    void onlyTheRegistryAccountIsPostQuantum() {
         for (ChainType type : ChainType.values()) {
             assertThat(ChainCapabilityDefaults.forType(type))
-                    .filteredOn(d -> d.scheme().quantumResistant())
-                    .allSatisfy(d -> assertThat(d.status()).isNotEqualTo(Status.ACTIVE));
+                    .filteredOn(d -> d.scheme().quantumResistant() && d.status() == Status.ACTIVE)
+                    .extracting(ChainCapabilityDefaults.Default::accountModel)
+                    .containsExactlyElementsOf(type == ChainType.EVM ? List.of("SMART_ACCOUNT_4337") : List.of());
         }
     }
 }
