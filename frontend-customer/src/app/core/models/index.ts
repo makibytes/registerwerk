@@ -1207,3 +1207,36 @@ export interface WebhookDelivery {
   nextAttemptAt: string | null;
   createdAt: string;
 }
+
+// ─── Key migration (moving holdings to a new wallet) ─────────────────────────
+
+export type KeyMigrationStatus = 'REQUESTED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+
+export interface KeyMigrationItem {
+  id: string;
+  assetName: string | null;
+  isin: string | null;
+  chain: string | null;
+  status: 'PENDING' | 'PREPARING' | 'SUBMITTED' | 'CONFIRMED' | 'DONE';
+  amount: number;
+  frozen: boolean;
+}
+
+export interface KeyMigration {
+  id: string;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+  status: KeyMigrationStatus;
+  requestedAt: string;
+  completedAt: string | null;
+  closedReason: string | null;
+  items: KeyMigrationItem[];
+  /** Rights the old wallet keeps: a migration moves holdings only. */
+  warnings: string[];
+}
+
+export interface KeyMigrationWallet {
+  walletAddress: string;
+  positions: { assetId: string; assetName: string | null; nominalAmount: number }[];
+}

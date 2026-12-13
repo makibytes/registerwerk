@@ -9,6 +9,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { PageHeaderComponent, DataTableComponent, TableColumn, AsyncSectionStatus, downloadBlob, blobErrorMessage, fetchAllPages } from '@registerwerk/ui';
 import { InvestmentService } from '../../core/api/investment.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { TradingService } from '../../core/api/trading.service';
 import { LendingService } from '../../core/api/lending.service';
 import { StatementService } from '../../core/api/statement.service';
@@ -75,6 +76,11 @@ interface PositionRow {
           <mat-icon>picture_as_pdf</mat-icon>
           @if (downloadingStatement) { Preparing… } @else { Download Depotauszug }
         </button>
+        @if (canMigrateKey) {
+          <a mat-stroked-button routerLink="/key-migration">
+            <mat-icon>sync_lock</mat-icon> Move to a new wallet
+          </a>
+        }
         <mat-select class="tax-year-select" [(ngModel)]="taxCertificateYear" [disabled]="downloadingTaxCertificate">
           @for (y of taxCertificateYears; track y) {
             <mat-option [value]="y">{{ y }}</mat-option>
@@ -248,6 +254,9 @@ export class PositionsComponent implements OnInit {
   private readonly registerDocumentService = inject(RegisterDocumentService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly auth = inject(AuthService);
+  /** Only a holder can file a key migration. */
+  readonly canMigrateKey = this.auth.hasRole('COMPANY_ADMIN') || this.auth.hasRole('INVESTOR');
 
   get lendingEnabled(): boolean {
     return this.capabilities.lendingEnabled();

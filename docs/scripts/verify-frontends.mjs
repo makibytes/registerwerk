@@ -21,7 +21,15 @@ const supportEmail = process.env.SUPPORT_SMOKE_EMAIL ?? 'dual-control.admin@regi
 const supportPassword = process.env.SUPPORT_SMOKE_PASSWORD ?? 'demo1234!';
 const supportTotpSecret = process.env.SUPPORT_SMOKE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
 const approverEmail = process.env.APPROVER_SMOKE_EMAIL ?? 'compliance.officer@registerwerk-demo.internal';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' — default: everything
+// The demo chain. Its unlocked development accounts 8 and 9 are used by no seeded holder: the wallet an executed
+// key migration moves away from, and the wallet it moves to.
+const anvilUrl = process.env.ANVIL_URL ?? 'http://localhost:48545';
+const newWallet = process.env.KEY_MIGRATION_NEW_WALLET ?? '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720';
+const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo investor's seeded wallet
+const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
+// '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
+const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -458,27 +466,35 @@ async function verifyWallets() {
   }
 }
 
-/**
- * A second approver's single-use token for one request, from the approver's own session (their own cookie jar, so
- * the signed-in operator page stays who it is).
- */
-async function approverToken(action, target, targetBody) {
+/** A user's own API session on the operator portal: a separate cookie jar, so no signed-in page changes. */
+async function apiSession(email) {
   const context = await browser.newContext();
+  const send = async (method, path, data, headers = {}) => {
+    const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value;
+    const response = await context.request.fetch(new URL(path, operatorUrl).href,
+      { method, data, headers: { ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}), ...headers } });
+    const text = await response.text();
+    assert.ok(response.ok(), `${email}: ${method} ${path} returned HTTP ${response.status()}: ${text}`);
+    return text ? JSON.parse(text) : null;
+  };
+  // The public read that hands a browser its XSRF token.
+  await send('GET', '/api/v1/public/auth/config');
+  await send('POST', '/api/v1/public/auth/login', { email, password: supportPassword });
+  return {
+    send,
+    stepUp: async (binding = {}) => (await send('POST', '/api/v1/auth/step-up',
+      { code: await unusedTotp(email, supportTotpSecret), method: 'TOTP', ...binding })).stepUpToken,
+    close: () => context.close(),
+  };
+}
+
+/** A second approver's single-use token for one request. */
+async function approverToken(action, target, targetBody) {
+  const approver = await apiSession(approverEmail);
   try {
-    const post = async (path, data) => {
-      const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value;
-      const response = await context.request.post(new URL(path, operatorUrl).href,
-        { data, headers: xsrf ? { 'X-XSRF-TOKEN': xsrf } : {} });
-      assert.ok(response.ok(), `approver ${path} returned HTTP ${response.status()}: ${await response.text()}`);
-      return response.json();
-    };
-    // The public read that hands a browser its XSRF token.
-    await context.request.get(new URL('/api/v1/public/auth/config', operatorUrl).href);
-    await post('/api/v1/public/auth/login', { email: approverEmail, password: supportPassword });
-    const code = await unusedTotp(approverEmail, supportTotpSecret);
-    return (await post('/api/v1/auth/step-up', { code, method: 'TOTP', action, target, targetBody })).stepUpToken;
+    return await approver.stepUp({ action, target, targetBody });
   } finally {
-    await context.close();
+    await approver.close();
   }
 }
 
@@ -635,6 +651,241 @@ async function verifyCustomerEmergencyBanner(operatorStatus) {
   }
 }
 
+/** An EIP-1193 wallet holding {@link newWallet}, whose signatures the demo chain makes. */
+async function injectWallet(context) {
+  await context.exposeFunction('demoChainRpc', async (method, params) => {
+    const response = await fetch(anvilUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params ?? [] }),
+    });
+    const body = await response.json();
+    if (body.error) throw new Error(body.error.message);
+    return body.result;
+  });
+  await context.addInitScript((address) => {
+    window.ethereum = {
+      request: async ({ method, params }) => (method === 'eth_requestAccounts' || method === 'eth_accounts'
+        ? [address] : window.demoChainRpc(method, params)),
+      on() {},
+      removeListener() {},
+    };
+  }, newWallet);
+}
+
+/**
+ * A registry ERC-20 of its own, held by the demo investor at {@link issuedWallet} and issued through the operator
+ * API. The demo's own bonds are plain mock tokens on the demo chain, without freeze or forced transfer.
+ */
+async function issueToken(units) {
+  const admin = await apiSession(supportEmail);
+  try {
+    const assets = (await admin.send('GET', '/api/v1/assets?size=200')).content;
+    const demoBond = assets.find((asset) => asset.name === 'Musterhafen Green Bond 2024');
+    const demoHolders = (await admin.send('GET', `/api/v1/assets/${demoBond.id}/holders?size=200`)).content;
+    const investorId = demoHolders.find((holder) => holder.walletAddress.toLowerCase() === demoWallet).investorId;
+
+    const asset = await admin.send('POST', '/api/v1/assets', {
+      issuerId: demoBond.issuerId, name: `Browser Check Note ${Date.now()}`, tokenStandard: 'ERC20', chain: 'ETHEREUM',
+      network: 'TESTNET', onchainLevel: 'SIMPLE', jurisdiction: 'DE_EWPG', currency: 'EUR', issueSize: units,
+      denomination: 1, issueDate: '2026-01-15', maturityDate: '2030-01-15',
+    });
+    await admin.send('POST', `/api/v1/assets/${asset.id}/submit`, {});
+    await admin.send('POST', `/api/v1/assets/${asset.id}/approve`, {});
+    let deployment = await admin.send('POST', `/api/v1/assets/${asset.id}/deploy`, { chain: 'ETHEREUM', network: 'TESTNET' });
+    const path = `/api/v1/assets/${asset.id}/deployments/${deployment.id}`;
+    for (let wait = 0; wait < 40 && deployment.deploymentStatus === 'PENDING'; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      deployment = await admin.send('GET', path);
+    }
+    assert.equal(deployment.deploymentStatus, 'CONFIRMED', 'The token must deploy on the demo chain');
+
+    await admin.send('POST', `/api/v1/assets/${asset.id}/holders`, {
+      investorId, walletAddress: issuedWallet, nominalAmount: 0, acquisitionDate: '2026-01-15',
+      instructingParty: 'ISSUER_TERMS_CHANGE', instructionReference: 'Browser check',
+    }, { Authorization: `Bearer ${await admin.stepUp()}` });
+    const dualControl = async (action, target, body) => {
+      const second = await approverToken(action, `POST ${target}`, body);
+      await admin.send('POST', target, body, {
+        Authorization: `Bearer ${await admin.stepUp()}`,
+        'X-Dual-Control-Token': second,
+        'Idempotency-Key': `browser-check-${action}-${asset.id}`,
+      });
+    };
+    await dualControl('WHITELIST_CHANGE', `${path}/admin/whitelist`, { address: issuedWallet });
+    await new Promise((resolve) => setTimeout(resolve, 8_000)); // the whitelist entry has to be mined first
+    await dualControl('ISSUER_MINT', `${path}/issuer/mint`, { toAddress: issuedWallet, amount: units });
+    await admin.send('POST', `/api/v1/assets/${asset.id}/issue`, {});
+
+    // Nothing can be moved before the indexer has read the mint.
+    const history = async () => (await admin.send('GET', `${path}/history?size=5`)).content;
+    for (let wait = 0; wait < 60 && !(await history()).length; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+    assert.ok((await history()).length, 'The indexer must have read the mint');
+  } finally {
+    await admin.close();
+  }
+}
+
+/**
+ * A holder moves a wallet, against the real backend: filed in the customer portal and signed with the new wallet,
+ * identity check in the operator portal, then a rejection, which leaves the demo data as it was. With
+ * {@code KEY_MIGRATION_EXECUTE=1} it instead issues its own token first and moves it on the demo chain, with a second
+ * operator's approval: run that on a stack that can be thrown away.
+ */
+async function verifyKeyMigration() {
+  const customerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await injectWallet(customerContext);
+  const customer = await customerContext.newPage();
+  const operatorContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const operator = await operatorContext.newPage();
+  const failures = [];
+  const dialog = operator.locator('mat-dialog-container');
+  const confirmStepUp = async () => {
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  const oldWallet = executeMigration ? issuedWallet : demoWallet;
+  try {
+    if (executeMigration) await issueToken(700);
+    await customer.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await customer.locator('#email').fill(customerEmail);
+    await customer.locator('#password').fill(customerPassword);
+    await submitLogin(customer, customer.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Customer');
+    await waitForDashboard(customer, 'Customer', failures);
+    await settle(customer);
+    monitor(customer, new URL(customerUrl).origin, failures);
+
+    await visit(customer, customerUrl, '/positions', 'Positions');
+    await customer.getByRole('link', { name: /Move to a new wallet/ }).click();
+    await customer.getByRole('heading', { name: 'Your wallets in the register' }).waitFor({ state: 'visible' });
+    await settle(customer);
+    await assertVisualFoundation(customer, 'customer /key-migration');
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration.png`, fullPage: true });
+
+    // A request left waiting by an earlier run is withdrawn first.
+    const withdraw = customer.getByRole('button', { name: 'Withdraw' });
+    if (await withdraw.count()) {
+      await withdraw.first().click();
+      await customer.getByText('The request has been withdrawn').waitFor({ state: 'visible' });
+    }
+    await customer.locator('.row', { hasText: oldWallet })
+      .getByRole('button', { name: 'Move this wallet' }).click();
+    await customer.getByLabel('New wallet address').fill(newWallet);
+    await customer.getByLabel('What happened to the old key').fill('Browser check: the old key is no longer trusted');
+    await customer.getByRole('button', { name: /Sign with browser wallet/ }).click();
+    await eventually(async () => /^0x[0-9a-f]{130}$/i.test(await customer.getByLabel('Signature').inputValue()),
+      'The new wallet must have signed the text');
+    assert.match(await customer.locator('pre').innerText(), /Registerwerk holder key migration[\s\S]*to wallet: 0x/,
+      'The signed text must be shown');
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-sign.png`, fullPage: true });
+    // Read the answer on its way to the page: the browser does not keep the body of a finished POST.
+    let migration;
+    await customer.route('**/api/v1/me/key-migrations', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      if (response.status() === 201) migration = await response.json();
+      return route.fulfill({ response });
+    });
+    await customer.getByRole('button', { name: 'Send request' }).click();
+    await eventually(() => migration !== undefined, 'The request must be accepted');
+    assert.equal(migration.newWalletProof, 'SIGNATURE', 'The signature must have been verified');
+    await customer.getByText('Your request has been sent', { exact: false }).waitFor({ state: 'visible' });
+    await customer.getByText('Waiting for your identity check').waitFor({ state: 'visible' });
+
+    await operator.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await operator.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await operator.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(operator, operator.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Second admin');
+    await waitForDashboard(operator, 'Second admin', failures);
+    await settle(operator);
+    monitor(operator, new URL(operatorUrl).origin, failures);
+    await visit(operator, operatorUrl, '/key-migrations', 'Migrations');
+    // Newest first.
+    const section = operator.locator('section.migration', { hasText: migration.oldWalletAddress }).first();
+    await section.waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator /key-migrations');
+    await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-requested.png`, fullPage: true });
+
+    await section.getByRole('button', { name: 'Record identity check' }).click();
+    await dialog.getByRole('combobox', { name: 'Method' }).click();
+    await operator.getByRole('option', { name: 'Video identification' }).click();
+    await dialog.getByLabel('Where the evidence is filed').fill('Browser check, recording 1');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await confirmStepUp();
+    await operator.getByText('Identity check recorded').first().waitFor({ state: 'visible' });
+    await section.getByText('Waiting for approval').waitFor({ state: 'visible' });
+
+    const state = async () => (await section.locator('.migration-head .pill').innerText()).trim();
+    if (executeMigration) {
+      const freeze = section.getByRole('button', { name: 'Freeze old wallet' });
+      if (await freeze.count()) {
+        await freeze.click();
+        await operator.getByText('Freeze sent').first().waitFor({ state: 'visible' });
+      }
+
+      // Execute with a second approver; a standard that registers the new wallet first needs a second round.
+      for (let round = 0; round < 4 && (await state()) !== 'Completed'; round++) {
+        const send = section.getByRole('button', { name: /Move positions|Send what is due/ });
+        const due = await section.locator('table .pill', { hasText: /PENDING|PREPARING/ }).count();
+        if (round === 0 || due) {
+          await send.click();
+          const token = await approverToken('HOLDER_KEY_MIGRATION',
+            `POST /api/v1/holder-key-migrations/${migration.id}/execute`);
+          await dialog.getByText('Manual fallback', { exact: false }).click();
+          await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+          await confirmStepUp();
+          await operator.getByText('Sent', { exact: true }).first().waitFor({ state: 'visible' });
+        }
+        // The indexer and the job confirm the transfer; ask until they have.
+        for (let wait = 0; wait < 12 && (await state()) !== 'Completed'; wait++) {
+          await new Promise((resolve) => setTimeout(resolve, 5_000));
+          await section.getByRole('button', { name: 'Check the chain' }).click().catch(() => {});
+          await settle(operator);
+        }
+      }
+      await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-moved.png`, fullPage: true });
+      assert.equal(await state(), 'Completed', `The migration did not complete: ${await section.innerText()}`);
+    } else {
+      await section.getByRole('button', { name: 'Move positions' }).waitFor({ state: 'visible' });
+      await section.getByRole('button', { name: 'Reject' }).click();
+      await dialog.getByLabel('Reason').fill('Browser check: not executed');
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await confirmStepUp();
+      await eventually(async () => (await state()) === 'Rejected', 'The rejected request must show as rejected');
+    }
+    const outcome = executeMigration ? 'Completed' : 'Rejected';
+
+    await operator.setViewportSize({ width: 390, height: 844 });
+    await visit(operator, operatorUrl, '/key-migrations', 'Migrations');
+    await assertVisualFoundation(operator, 'operator /key-migrations (mobile)');
+    await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-mobile.png`, fullPage: true });
+
+    await visit(customer, customerUrl, '/key-migration', outcome);
+    await customer.getByText(migration.newWalletAddress).first().waitFor({ state: 'visible' });
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-outcome.png`, fullPage: true });
+    await customer.setViewportSize({ width: 390, height: 844 });
+    await customer.waitForTimeout(250);
+    const overflow = await customer.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-mobile.png`, fullPage: true });
+    assert.ok(overflow <= 1, `customer /key-migration must not overflow a mobile viewport (${overflow}px)`);
+
+    assert.deepEqual(failures, [], `Key migration runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await customer.screenshot({ path: `${screenshotDir}/key-migration-customer-failure.png`, fullPage: true });
+    await operator.screenshot({ path: `${screenshotDir}/key-migration-operator-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await customerContext.close();
+    await operatorContext.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -642,7 +893,9 @@ try {
   if (!only || only === 'impersonation') await verifyImpersonation();
   if (!only || only === 'wallets') await verifyWallets();
   if (!only || only === 'chain-crypto') await verifyChainCrypto();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto'}). Screenshots: ${screenshotDir}`);
+  // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
+  if (!only || only === 'key-migration') await verifyKeyMigration();
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

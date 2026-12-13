@@ -90,6 +90,7 @@ describe('SidebarComponent', () => {
               'Indexers',
               'Entity Tasks',
               'Support Tickets',
+              'Key Migration',
               'Chain Crypto',
               'Audit Log',
             ]);

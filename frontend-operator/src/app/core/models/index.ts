@@ -1733,3 +1733,75 @@ export function accountModelLabel(model: AccountModel): string {
     case 'CANTON_PARTY': return 'Canton party';
   }
 }
+
+// ─── Holder key migration and register divergence ────────────────────────────
+
+export type KeyMigrationStatus = 'REQUESTED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+export type KeyMigrationItemStatus = 'PENDING' | 'PREPARING' | 'SUBMITTED' | 'CONFIRMED' | 'DONE';
+export type IdentityMethod =
+  | 'IN_PERSON' | 'VIDEO_IDENTIFICATION' | 'NOTARISED_DECLARATION' | 'CALLBACK_TO_KNOWN_CONTACT' | 'OTHER';
+
+/** One position of a migration: an asset's register entry on one deployment (none for a register-only position). */
+export interface KeyMigrationItem {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  isin: string | null;
+  deploymentId: string | null;
+  chain: string | null;
+  /** TRANSFER: the registry forces it. MANUAL: moved with the standard's own tools and recorded. REGISTER: no chain. */
+  mode: 'TRANSFER' | 'MANUAL' | 'REGISTER';
+  status: KeyMigrationItemStatus;
+  amount: number;
+  frozen: boolean;
+  txHash: string | null;
+  note: string | null;
+}
+
+export interface KeyMigration {
+  id: string;
+  legalEntityId: string;
+  legalEntityName: string | null;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+  status: KeyMigrationStatus;
+  newWalletProof: 'SIGNATURE' | 'NONE';
+  requestedAt: string;
+  identityMethod: IdentityMethod | null;
+  identityEvidence: string | null;
+  identityVerifiedAt: string | null;
+  approvedAt: string | null;
+  completedAt: string | null;
+  closedReason: string | null;
+  items: KeyMigrationItem[];
+  /** Rights the old wallet keeps: a migration moves holdings only. */
+  warnings: string[];
+}
+
+export interface KeyMigrationRequest {
+  legalEntityId: string;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+}
+
+/** Units that moved on chain without the registry. */
+export interface RegisterDivergenceCase {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  deploymentId: string;
+  txHash: string;
+  fromAddress: string;
+  toAddress: string | null;
+  amount: number;
+  occurredAt: string;
+  detectionReason: 'MIGRATING_WALLET' | 'BROKEN_SCHEME';
+  migrationId: string | null;
+  status: 'OPEN' | 'RESOLVED';
+  pauseOutcome: string | null;
+  openedAt: string;
+  resolvedAt: string | null;
+  resolution: string | null;
+}

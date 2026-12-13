@@ -204,6 +204,15 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'key-migrations',
+        canActivate: [roleGuard],
+        data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+        loadComponent: () =>
+          import('./features/key-migrations/key-migrations.component').then(
+            (m) => m.KeyMigrationsComponent
+          ),
+      },
+      {
         path: 'wallets',
         canActivate: [roleGuard],
         data: { roles: ['REGISTRY_ADMIN'] },
