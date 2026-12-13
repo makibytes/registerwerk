@@ -4,12 +4,15 @@ import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoKey;
 import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
+import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import de.makibytes.registerwerk.crypto.api.KeyState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Arrays;
 import java.util.List;
@@ -38,14 +41,48 @@ class AuditSigningKeyBootstrap implements SmartInitializingSingleton {
     private final Optional<SigningKeyProvider> provider;
     private final CryptoKeyAdmin keys;
 
-    AuditSigningKeyBootstrap(Optional<SigningKeyProvider> provider, CryptoKeyAdmin keys) {
+    private final CryptoPolicy policy;
+
+    private final TransactionTemplate tx;
+
+    AuditSigningKeyBootstrap(Optional<SigningKeyProvider> provider, CryptoKeyAdmin keys, CryptoPolicy policy,
+                             PlatformTransactionManager transactions) {
         this.provider = provider;
         this.keys = keys;
+        this.policy = policy;
+        this.tx = new TransactionTemplate(transactions);
     }
 
     @Override
     public void afterSingletonsInstantiated() {
-        provider.ifPresent(this::bootstrap);
+        provider.ifPresent(signing -> {
+            // One transaction: registering and activating publish audit events, and those are delivered only after the
+            // commit, when every key that has to sign them is active.
+            tx.executeWithoutResult(status -> bootstrap(signing));
+            requireAKeyForEveryProducedAlgorithm();
+        });
+    }
+
+    /**
+     * Signing needs an active key for every algorithm the policy produces with. One that never had a key would leave
+     * the audit trail unwritten while the backend looks healthy, so start-up refuses it. A key that was replaced or
+     * marked compromised does not count as missing: its successor is activated on the running backend.
+     */
+    private void requireAKeyForEveryProducedAlgorithm() {
+        List<CryptoKey> registered = keys.list();
+        for (CryptoPurpose purpose : PURPOSES) {
+            for (AlgorithmId algorithm : policy.purpose(purpose).produce()) {
+                boolean activatedOnce = registered.stream().anyMatch(k -> k.getPurposeId().equals(purpose.id())
+                        && k.getAlgorithmId().equals(algorithm.id()) && k.getState() != KeyState.PENDING);
+                if (!activatedOnce) {
+                    throw new IllegalStateException("AUDIT: registerwerk.crypto.purposes." + purpose.id()
+                            + ".produce names " + algorithm.id() + ", but no " + algorithm.id() + " key has been "
+                            + "activated for " + purpose.id() + ", so nothing could be signed. Start with the previous "
+                            + "setting, register a key (POST /api/v1/admin/crypto/keys) and activate it, then change "
+                            + "the setting.");
+                }
+            }
+        }
     }
 
     void bootstrap(SigningKeyProvider signing) {

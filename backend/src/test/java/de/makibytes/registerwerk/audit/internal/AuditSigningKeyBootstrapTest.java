@@ -4,10 +4,13 @@ import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoKey;
 import de.makibytes.registerwerk.crypto.api.CryptoKeyAdmin;
+import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
 import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.PurposePolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -34,6 +38,10 @@ class AuditSigningKeyBootstrapTest {
     private final List<CryptoKey> registry = new ArrayList<>();
     private CryptoKeyAdmin keys;
     private SigningKeyProvider provider;
+    private final CryptoPolicy policy = mock(CryptoPolicy.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    /** What the policy produces audit artefacts with. */
+    private List<AlgorithmId> produce = List.of(AlgorithmId.ED25519, AlgorithmId.ML_DSA_65);
 
     @BeforeEach
     void setUp() {
@@ -55,10 +63,11 @@ class AuditSigningKeyBootstrapTest {
         when(provider.custody()).thenReturn("ENV");
         when(provider.ed25519KeyReference()).thenReturn("env:ed25519");
         when(provider.mlDsa65KeyReference()).thenReturn("env:ml-dsa-65");
+        when(policy.purpose(any())).thenAnswer(i -> new PurposePolicy(i.getArgument(0), produce, List.of(produce), 1));
     }
 
     private void bootstrap() {
-        new AuditSigningKeyBootstrap(Optional.of(provider), keys).afterSingletonsInstantiated();
+        new AuditSigningKeyBootstrap(Optional.of(provider), keys, policy, transactions).afterSingletonsInstantiated();
     }
 
     @Test
@@ -113,9 +122,28 @@ class AuditSigningKeyBootstrapTest {
     }
 
     @Test
+    @DisplayName("start-up refuses a policy that produces with an algorithm no key was ever activated for")
+    void producedAlgorithmWithoutAKey() {
+        produce = List.of(AlgorithmId.ML_DSA_65, AlgorithmId.SLH_DSA_SHA2_128S);
+
+        assertThatThrownBy(this::bootstrap).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("audit-row.produce names slh-dsa-sha2-128s");
+    }
+
+    @Test
+    @DisplayName("a compromised key does not stop the start: the running backend is where its successor is activated")
+    void compromisedKeyStillStarts() {
+        bootstrap();
+        registry.stream().filter(k -> k.getAlgorithmId().equals(AlgorithmId.ML_DSA_65.id()))
+                .forEach(k -> k.compromise(Instant.now(), "test"));
+
+        bootstrap();
+    }
+
+    @Test
     @DisplayName("without a provider nothing is registered")
     void noProvider() {
-        new AuditSigningKeyBootstrap(Optional.empty(), keys).afterSingletonsInstantiated();
+        new AuditSigningKeyBootstrap(Optional.empty(), keys, policy, transactions).afterSingletonsInstantiated();
 
         verify(keys, never()).register(any(), any(), any(), any(), any(), any(), any(), any());
     }
