@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -174,13 +175,16 @@ class ProductionReadinessCheckTest {
                 .hasMessageContaining("PAYMASTER_VOUCHER_SIGNER_KEY")
                 .hasMessageContaining("VOUCHER_SIGNER_WALLET_ID");
 
-        // With a wallet reference instead, the voucher no longer objects: the next refusal is an unrelated one
-        // (the wallet master key is read from the OS environment, which a unit test cannot set).
+        // With a wallet reference instead, the voucher no longer objects. Whether anything else does depends on the
+        // machine: the wallet master key is read from the OS environment, which CI sets and a unit test cannot.
         env.setProperty("registerwerk.paymaster.voucher-signer-key", "");
         env.setProperty("registerwerk.paymaster.voucher-signer-wallet-id", "5b1f0c1e-7a41-4d6b-9a55-0a6d3a4a9c10");
-        assertThatThrownBy(() -> check().check())
-                .hasMessageContaining("REGISTERWERK_WALLET_MASTER_KEY")
-                .hasMessageNotContaining("VOUCHER_SIGNER");
+        Throwable unrelated = catchThrowable(() -> check().check());
+        if (unrelated != null) {
+            assertThat(unrelated)
+                    .hasMessageContaining("REGISTERWERK_WALLET_MASTER_KEY")
+                    .hasMessageNotContaining("VOUCHER_SIGNER");
+        }
     }
 
     @Test
