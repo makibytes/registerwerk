@@ -100,7 +100,8 @@ POST /api/v1/public/travel-rule/inbox
 
 Cada VASP par es registrado por un `REGISTRY_ADMIN` (`POST /api/v1/compliance/travel-rule/peers`, step-up y segundo aprobador) y recibe su propia clave HMAC, mostrada una sola vez. Una solicitud solo se acepta si se cumple todo lo siguiente:
 
-- `X-Vasp-Id`, `X-Registerwerk-Timestamp` (segundos epoch, dentro de 5 minutos) y `X-Registerwerk-Peer-Signature` = HMAC-SHA256 hexadecimal sobre `timestamp|vaspId|sha256(body)` se verifican con la clave de ese par registrado, y la firma no se ha usado antes (caché anti-repetición);
+- `X-Vasp-Id`, `X-Registerwerk-Timestamp` (segundos epoch, dentro de 5 minutos) y `X-Registerwerk-Peer-Signature` se verifican con la clave de ese par registrado, y la firma no se ha usado antes (caché anti-repetición). La firma es `v1=<hex>`, el HMAC-SHA256 hexadecimal sobre `timestamp|vaspId|sha256(body)` (un valor hexadecimal solo sigue contando como `v1`). Otro MAC que la política criptográfica acepte para `travel-rule-mac` se nombra por su identificador de algoritmo (`hmac-sha384=<hex>`); pueden enviarse varias entradas separadas por comas, basta una válida y se ignora una entrada de esquema desconocido, de modo que un par puede enviar ambas mientras cambia. Un algoritmo declarado `BROKEN` nunca verifica;
+- registrar de nuevo un par **sustituye su clave**; la clave anterior sigue verificando durante `registerwerk.travel-rule.key-rotation-overlap-seconds` (24 horas por defecto) para que el par pueda cambiar sin interrupción, y la respuesta indica hasta cuándo (`previousKeyValidUntil`). Envíe `"immediate": true` para terminar el solapamiento de inmediato (sospecha de filtración); desactivar el par descarta también la clave anterior;
 - `originatingVasp.vaspId` del payload coincide con el par autenticado;
 - el remitente no está bloqueado ni revocado en el registro CASP (una entrega rechazada se guarda como `REJECTED_CASP` y se audita).
 

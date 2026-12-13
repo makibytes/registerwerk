@@ -89,7 +89,7 @@ Due righe di questa pagina sono di **sola lettura**, ed entrambe le imposta l'op
 
 La tua organizzazione ha un'identità **sulla blockchain** oltre che nel registro. È l'ancoraggio dei permessi nell'ecosistema: quali wallet agiscono per te e che cosa le applicazioni possono fare per tuo conto.
 
-### Vincolare un wallet
+### Vincolare un wallet { #binding-a-wallet }
 
 Per vincolare un wallet alla tua organizzazione dimostri di controllarlo firmando una **sfida nonce** — la piattaforma emette un valore casuale, tu lo firmi con la chiave del wallet, e la firma prova il possesso senza mai rivelare la chiave.
 

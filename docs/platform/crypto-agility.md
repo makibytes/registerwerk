@@ -12,19 +12,22 @@ already exists. [Post-quantum cryptography](post-quantum.md) describes what is q
 describes the mechanism that lets the choice change.
 
 !!! warning "Status"
-    The module, the policy, composite signatures and the key registry exist and are tested. The **audit trail
-    (rows, anchors and exports)** signs and verifies through them, **session, step-up and dual-control tokens** use a
-    key ring, and **secrets at rest** (envelopes and wallet keystores) go through the module's cipher and are
-    self-describing. No module creates a message digest itself any more: lookup keys and stored digests go through one
-    helper, and Travel Rule peer signatures name their scheme and rotate with an overlap. **Register PDFs** are signed
-    by the module's PAdES signer under the `document-signature` policy, with the key in a file, an HSM or a KMS
-    ([signed register documents](../operator/security/document-signing.md)). **Operator wallets** hold roles per chain
-    and a list of keys ([wallet keys and roles](../operator/security/wallet-keys-and-roles.md)), but still sign with
-    their primary key only. Webhook and token MACs still pick their
-    own algorithms, and the stored digests are not tagged yet; moving them over is the remaining work of the
-    programme. A frozen architecture test
-    lists the call sites that still create cryptographic primitives themselves and fails the build if a new one
-    appears. For a module that has not been moved, setting a policy value changes nothing.
+    The **audit trail**, Registerwerk's **tokens**, **secrets at rest**, **register PDFs**, **Travel Rule** signatures and
+    stored lookup digests go through the module. **Operator wallets** hold roles and keys per chain; only the
+    [registry smart account](../operator/security/registry-smart-account.md) signs with two of them. Webhook signing still
+    calls HMAC itself, and stored content digests are not tagged with their algorithm yet. For a use that has not been
+    moved, setting a policy value changes nothing ([what this does not do](#what-this-does-not-do)).
+
+## How it fits together
+
+| Part | What it does | Where |
+|---|---|---|
+| Algorithm registry and policy | Ids, states, what each purpose produces and accepts | `crypto/api`, `registerwerk.crypto.*` |
+| Signer, verifier, envelope cipher, digests, MACs | The only way to create a cryptographic primitive | `crypto/api`, `crypto/internal` |
+| Key registry | Public keys, their state and a reference to the private key | table `crypto_key` |
+| Key sources | Open a private key: environment seed, PKCS#11 token, AWS KMS, Cloud KMS | `crypto/internal`, `audit/internal` |
+| Signing gate | Refuses on-chain signatures of a `BROKEN` algorithm | `crypto`, `wallet` |
+| Chain capabilities | What each chain can verify | `chain` module |
 
 ## Algorithms, states and the emergency switch
 
@@ -100,8 +103,15 @@ A purpose has one **produce** suite and a list of **accepted** suites. A suite i
 together protect one artefact. For signatures every algorithm in the suite signs and every one must verify; for a
 digest, MAC or cipher a suite has exactly one.
 
+A purpose can only produce with an algorithm it has an active key for. For the audit trail the configured signing
+provider brings Ed25519 and ML-DSA-65; any other algorithm needs a key in a token or KMS that is registered and
+activated **first** (see [keys](#keys)), with the old setting still in place. The backend refuses to start when a
+`produce` setting of an audit purpose names an algorithm that never had an active key, because nothing could be
+recorded.
+
 ```properties
 # New audit rows get two post-quantum signatures; rows signed under the old pair keep verifying.
+# Needs an activated slh-dsa-sha2-128s key for audit-row.
 registerwerk.crypto.purposes.audit-row.produce=ml-dsa-65+slh-dsa-sha2-128s
 registerwerk.crypto.purposes.audit-row.accept=ml-dsa-65+slh-dsa-sha2-128s,ed25519+ml-dsa-65
 registerwerk.crypto.purposes.audit-row.min-unbroken-pq-legs=1
@@ -191,6 +201,21 @@ generated inside the token (`POST /api/v1/admin/crypto/keys/generate`, step-up) 
 (providers `AWS_KMS`, `GCP_KMS`: ML-DSA, SLH-DSA-SHA2-128s on Cloud KMS, Ed25519, ECDSA) serve any purpose too; they are
 created by infrastructure code and registered by reference, the backend reading the public key from the KMS; see
 [Post-quantum keys in a cloud KMS](../operator/security/kms-signing-keys.md).
+
+## Rotating keys and secrets
+
+| What | How | What happens to the old one |
+|---|---|---|
+| Audit signing key | Register the new key, then activate it (step-up and a second approver) | Stays `VERIFY_ONLY`; old rows keep verifying |
+| Document signing certificate | Certificate request, then upload the issued chain ([signed register documents](../operator/security/document-signing.md)) | Signed documents keep their certificate |
+| Token secret (HS512) | New `JWT_DEV_SECRET`, old one in `JWT_PREVIOUS_SECRETS` ([runbook](../operator/security/token-key-rotation.md)) | Verifies until removed |
+| Key-encryption key | [Re-wrap job](../operator/security/kek-rotation.md) | Secrets are moved to the new version |
+| Operator wallet key | New wallet, then move the role defaults ([wallet keys and roles](../operator/security/wallet-keys-and-roles.md)) | Keeps the contract roles until they are handed over |
+| Registry smart account keys or verifier | The account's rotation, or its [recovery key](../operator/security/registry-smart-account.md#recovery) | Removed from the account; its address stays |
+| Travel Rule peer key | Replace it; both are accepted for an overlap ([Travel Rule](../compliance/travel-rule.md)) | Expires after the overlap |
+| Holder wallet | [Key migration](../operator/customers/key-migration.md) | Frozen, taken off the whitelist |
+
+When an algorithm itself is in doubt, start with the [playbook](../operator/security/algorithm-break-playbook.md).
 
 ## The audit trail on the module
 
@@ -359,6 +384,11 @@ model to verify them (Solana's announced recovery keys, for example), which is o
 `CryptoPrimitivesArchTest` forbids creating `MessageDigest`, `Signature`, `Mac`, `Cipher`, `KeyPairGenerator`,
 `KeyFactory`, `KeyGenerator`, `SecretKeyFactory`, `KeyAgreement` or `SecretKeySpec` outside the `crypto` module. The call
 sites that exist are frozen in `backend/src/test/resources/archunit_store`; the list can only shrink.
+
+Also checked in CI: the generated [cryptographic inventory](../compliance/crypto-inventory.md) and its CycloneDX CBOM
+match the code; a drill starts the backend with Ed25519 declared `BROKEN` and verifies the audit trail; the PKCS#11
+token and PDF signatures are exercised against SoftHSM and the EU DSS validator; and a test fails if an outbound
+connection stops offering [post-quantum key exchange](post-quantum.md#connections).
 
 ## What this does not do
 

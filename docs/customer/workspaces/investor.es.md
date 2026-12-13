@@ -125,7 +125,7 @@ Dicho con claridad, para que no lo busque:
 
     Su *derecho de crédito* subsiste — el registro sigue haciéndole constar como titular, y mantiene su derecho a cupones y amortización. Lo que ha perdido es la capacidad de mover los tokens.
 
-    La recuperación pasa por una **transferencia forzosa** ejecutada por el operador al amparo del §24 eWpG: una corrección formal y documentada que traslada su posición a un monedero que usted controle. Contacte con el operador. Exige pruebas, exige [doble control](../../compliance/step-up-mfa.md), y no es rápida.
+    La recuperación pasa por una **transferencia forzosa** ejecutada por el operador al amparo del §24 eWpG: una corrección formal y documentada que traslada su posición a un monedero nuevo que usted controle. Presente usted mismo la solicitud en **My positions → Move to a new wallet**: indique el monedero antiguo y el nuevo y lo ocurrido y, si el monedero es de tipo Ethereum, firme un texto breve con el nuevo. No se necesita la clave antigua. El registro comprueba entonces su identidad, dos de sus empleados aprueban, y solo entonces se mueve algo. Exige pruebas, exige [doble control](../../compliance/step-up-mfa.md), y no es rápida. Un monedero cuya clave simplemente ya no se considera segura se traslada del mismo modo.
 
 ---
 

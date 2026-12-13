@@ -123,6 +123,38 @@ erkannt wird.
 
 ---
 
+## Erneuerung der Nachweise { #evidence-renewal }
+
+Signaturen bleiben nicht für immer vertrauenswürdig: Ein Algorithmus kann gebrochen werden, ein Schlüssel kann
+abfließen. Eine Nachweiserneuerung (nach Art eines Evidence Record gemäß RFC 4998) hält die älteren Nachweise aufrecht:
+
+- `AuditEvidenceRenewalService` hasht **jeden Anker, die vorherige Erneuerung und die Spitze der Kette** in einen
+  Merkle-Baum (Aufbau nach RFC 6962, Hash aus der Richtlinie `audit-hash`), signiert dessen Wurzel unter der Richtlinie
+  `audit-anchor` (RWS2, mit den Algorithmen, die die Richtlinie *jetzt* erzeugt) und lässt Erklärung und Signatur, sofern
+  ein Zeitstempeldienst eingerichtet ist (`registerwerk.docsig.tsa-url`), mit einem Zeitstempel versehen (RFC 3161). Der
+  Datensatz geht in die unveränderliche Tabelle `audit_evidence_renewal`.
+- Sie läuft aus der täglichen Prüfung um 00:25 Uhr, wenn die letzte Erneuerung älter als
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`) ist, und **sofort**, wenn die Richtlinie Anker mit einer
+  anderen Suite signiert oder mit einem anderen Algorithmus hasht als bei der letzten Erneuerung.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) erneuert auf Anforderung;
+  `GET /api/v1/audit/evidence-renewals` listet die Erneuerungen mit signierter Erklärung, Signatur und Zeitstempel, sodass
+  eine Prüferin oder ein Prüfer sie archivieren und das Token mit
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>` prüfen kann.
+- Eine Erneuerung entsteht nur für eine Kette, die sich prüfen lässt; sie bürgt also nie für etwas, das nicht gehalten
+  hat. Sie braucht einen Signaturanbieter.
+- **Prüfung.** Der Baum jeder Erneuerung wird aus den Ankern, der Kettenzeile an ihrer Spitze und der vorherigen
+  Erneuerung neu berechnet; ein umgeschriebener Anker oder Datensatz oder ein Zeitstempel über andere Daten ist ein
+  Bruch. Die neueste Erneuerung, deren eigene Signatur noch zählt, *trägt* die Kette bis zu ihrer Spitze: Eine Zeilen-
+  oder Ankersignatur darin, die sich prüfen lässt, aber nicht mehr zählt (Algorithmus für `BROKEN` erklärt, Schlüssel
+  nach der Erneuerung als kompromittiert markiert), bleibt Nachweis. Alles nach dieser Spitze muss für sich selbst zählen.
+- **Die Reihenfolge zählt.** Erneuern Sie, *bevor* Sie einen Algorithmus für gebrochen erklären
+  ([Playbook](../operator/security/algorithm-break-playbook.md)); eine Erneuerung nach einem Schlüsselabfluss bindet,
+  was der Inhaber des Schlüssels bereits geschrieben haben kann.
+- **Grenzen.** Eine Erneuerung signiert und stempelt neu; sie hasht die Zeilen nicht neu. Der Hash der Kette (SHA-384,
+  SHA-256 für Zeilen vor der hybriden Version) bleibt die Bindung jeder Zeile an die Spitze, sodass ein geschwächter
+  Ketten-Hash eine Erneuerung über die Zeilen selbst erfordern würde. Erneuerungen werden nicht in den S3-Bucket der
+  Anker veröffentlicht; der Zeitstempel ist ihr Nachweis von außen, und die Liste ist das, was zu archivieren ist.
+
 ## Ereignistypen { #event-types }
 
 | Ereignistyp | Auslöser |

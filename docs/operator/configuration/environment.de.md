@@ -26,6 +26,12 @@ Alle Konfiguration erfolgt über Umgebungsvariablen. Kopieren Sie `.env.example`
 | `DEFAULT_ADMIN_EMAIL` | — | E-Mail des vorbelegten Admin-Benutzers (nur integrierter Modus) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Klartext-Passwort, beim Anlegen des Administrators mit BCrypt gehasht; nur verwendet, wenn kein `REGISTRY_ADMIN` existiert, wird auf ein vorhandenes Konto nie erneut angewendet |
 | `JWT_DEV_SECRET` | integriert | HS512-Signaturschlüssel für Registerwerks eigene Token, mindestens 64 Bytes; lokal nicht setzen, überall sonst überschreiben |
+| `JWT_PREVIOUS_SECRETS` | — | Durch Kommas getrennte alte Secrets, die nur noch prüfen, solange damit signierte Token gültig sind; siehe [Rotation des Token-Secrets](../security/token-key-rotation.md) |
+| `REGISTERWERK_CRYPTO_PKCS11_ENABLED` / `_LIBRARY` / `_TOKEN_LABEL` / `_PIN` | `false` / — | Signaturschlüssel des Crypto-Moduls in einem PKCS#11-3.2-Token (ML-DSA, SLH-DSA, Ed25519, ECDSA), siehe [PKCS#11-Signaturschlüssel](../security/pkcs11-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_KMS_AWS_ENABLED` / `REGISTERWERK_CRYPTO_KMS_GCP_ENABLED` | `false` | Signaturschlüssel des Crypto-Moduls in AWS KMS oder Cloud KMS für jeden Zweck (ML-DSA, SLH-DSA auf GCP, Ed25519, ECDSA), siehe [KMS-Signaturschlüssel](../security/kms-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | Dauer eines Notfallfensters, in dem ein als `BROKEN` erklärter Algorithmus weiter on-chain signiert |
+| `REGISTERWERK_DOCSIG_KEYSTORE_PATH`, `REGISTERWERK_DOCSIG_TSA_URL`, `REGISTERWERK_DOCSIG_LEVEL` | — | PAdES-Signaturen auf Register-PDFs (Schlüssel in einer PKCS#12-Datei oder über das Schlüsselregister in HSM/KMS mit Zertifikat; RFC-3161-Zeitstempel; B-B bis B-LTA), siehe [signierte Registerdokumente](../security/document-signing.md) |
+| `REGISTERWERK_AUTH_PASSWORD_HASH` | `bcrypt` | Schema, in dem neue Passwort-Hashes geschrieben werden (`bcrypt` oder `argon2`); gespeicherte Hashes nennen ihr Schema und werden bei der nächsten erfolgreichen Anmeldung neu gehasht, siehe [Krypto-Agilität](../../platform/crypto-agility.md#passwords-and-the-second-factor) |
 
 ### OAuth2 / OIDC (Produktion)
 

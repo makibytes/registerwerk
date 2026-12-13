@@ -153,7 +153,9 @@ Repita por cada mes y tabla afectados. No existe un job automático de división
 ## 3. Restauración del backend { #3-backend-restore }
 ```bash
 # Pull signed image (verify Cosign signature first)
-cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION
+cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION \
+  --certificate-identity "https://github.com/makibytes/registerwerk/.github/workflows/container.yml@refs/tags/VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # Deploy with production environment
 docker run -d \

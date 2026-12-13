@@ -46,8 +46,35 @@ database takes minutes. No NVD API key is used.
 Every workflow starts with a read-only `GITHUB_TOKEN` (`contents: read`). A job asks for more only where it
 needs it: `security-events: write` for the jobs that upload SARIF to code scanning (the image scans, Slither,
 CodeQL), `actions: read` for the gate in Container Build & Sign, `packages: write` and `id-token: write` for the
-jobs that push and sign images, and `contents: write` for the job that attaches the SBOM to a release. A new
-job inherits nothing beyond reading the repository.
+jobs that push and sign images, and `contents: write` with `id-token: write` for the job that signs the SBOM and
+Helm charts and attaches them to a release. A new job inherits nothing beyond reading the repository.
+
+## Action pins and signed releases
+
+Every third-party action is referenced by its full commit hash, with the version in a comment. A tag can be moved to
+other code, which would then run with the job's token. `scripts/check-action-pins.sh` fails the workflow lint on a tag
+or branch reference. Nothing updates the pins by itself: to move to a new version, look up the commit of its tag
+(`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v1.2.3*'`; take the `^{}` line if there is one) and
+change hash and comment together.
+
+Images, the SBOM and the Helm charts of a release are signed keyless with cosign: the signature names the workflow run
+that made it. Verify before deploying, and say which identity you expect; without that, a signature by anybody would
+pass.
+
+```bash
+# image (by tag or, better, by digest)
+cosign verify ghcr.io/<owner>/<repo>/backend:<tag> \
+  --certificate-identity "https://github.com/<owner>/<repo>/.github/workflows/container.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# SBOM or chart downloaded from the release, together with its .sigstore.json bundle
+cosign verify-blob --bundle registerwerk-<version>.tgz.sigstore.json registerwerk-<version>.tgz \
+  --certificate-identity "https://github.com/<owner>/<repo>/.github/workflows/container.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Images built from `main` carry `@refs/heads/main` as the identity instead of the tag. Sigstore signs with ECDSA
+P-256, so these signatures are not [post-quantum](post-quantum.md); record the digests of what you deployed.
 
 ## Hash checks: what is compared, and why a pin goes stale
 
@@ -157,6 +184,7 @@ sha512) and runs `contracts/tools/prepare-trex.mjs`, which generates the ERC-364
 ```bash
 node scripts/verify-claims.test.mjs && node scripts/repin-claims.test.mjs && node scripts/verify-claims.mjs
 bash scripts/test-docker-build-retry.sh
+bash scripts/check-action-pins.sh                                     # actions referenced by commit hash
 node scripts/verify-docs-parity.mjs && node scripts/gen-stepup-matrix.mjs --check
 docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12      # every workflow
 npm --prefix docs run test:unit                                       # retry policy of the docs browser check

@@ -152,7 +152,9 @@ Ripetere per ogni mese e tabella interessati. Non esiste un job di divisione aut
 ## 3. Ripristino del backend
 ```bash
 # Scaricare l'immagine firmata (verificare prima la firma Cosign)
-cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION
+cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION \
+  --certificate-identity "https://github.com/makibytes/registerwerk/.github/workflows/container.yml@refs/tags/VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # Effettuare il deploy con l'ambiente di produzione
 docker run -d \

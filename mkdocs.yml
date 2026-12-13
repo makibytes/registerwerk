@@ -205,6 +205,8 @@ plugins:
             Microsoft Entra ID setup: Microsoft Entra ID einrichten
             Audit log: Prüfprotokoll
             Post-quantum cryptography: Post-Quanten-Kryptografie
+            Crypto-agility: Krypto-Agilität
+            Moving a holder to a new wallet: Inhaber auf eine neue Wallet umziehen
             REST API overview: REST-API-Überblick
             Webhooks: Webhooks
             Register units: Register-Einheiten
@@ -348,6 +350,8 @@ plugins:
             Microsoft Entra ID setup: Configuration Microsoft Entra ID
             Audit log: Piste d'audit
             Post-quantum cryptography: Cryptographie post-quantique
+            Crypto-agility: Crypto-agilité
+            Moving a holder to a new wallet: Déplacer un titulaire vers un nouveau portefeuille
             REST API overview: Aperçu de l'API REST
             Webhooks: Webhooks
             Register units: Unités du registre
@@ -491,6 +495,8 @@ plugins:
             Microsoft Entra ID setup: Configurazione Microsoft Entra ID
             Audit log: Registro di controllo
             Post-quantum cryptography: Crittografia post-quantistica
+            Crypto-agility: Cripto-agilità
+            Moving a holder to a new wallet: Spostare un titolare su un nuovo wallet
             REST API overview: Panoramica dell'API REST
             Webhooks: Webhooks
             Register units: Unità del registro
@@ -634,6 +640,8 @@ plugins:
             Microsoft Entra ID setup: Configuración de Microsoft Entra ID
             Audit log: Registro de auditoría
             Post-quantum cryptography: Criptografía poscuántica
+            Crypto-agility: Criptoagilidad
+            Moving a holder to a new wallet: Trasladar a un titular a un monedero nuevo
             REST API overview: Visión general de la API REST
             Webhooks: Webhooks
             Register units: Unidades del registro
@@ -674,6 +682,7 @@ exclude_docs: |
   static/
   *.ts
   *.json
+  !compliance/crypto-cbom.cdx.json
   package-lock.json
 
 not_in_nav: |

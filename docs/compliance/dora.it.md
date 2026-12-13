@@ -75,6 +75,17 @@ TLPT, né certifica il risultato.
 Il repository non implementa l'instradamento verso le autorità DORA specifico per giurisdizione, moduli o
 schemi ufficiali, trasmissione autenticata, ricevute di consegna, correzioni, gestione dei rifiuti o accettazione da parte dell'autorità. Registrare che un incidente è stato segnalato non costituisce prova della presentazione.
 
+## Controlli crittografici e chiavi { #cryptographic-controls-and-keys }
+
+Lo standard DORA sulla gestione dei rischi (regolamento delegato (UE) 2024/1774, articoli 6 e 7) richiede una politica sulla cifratura e sui controlli crittografici, compreso l’aggiornamento della tecnologia in base agli sviluppi della crittoanalisi, e la gestione delle chiavi crittografiche lungo il loro ciclo di vita. Il repository offre materiale tecnico a cui un operatore può attingere. Non è la politica dell’operatore, e nulla di tutto ciò è stato valutato rispetto a tali articoli.
+
+| Argomento | Materiale |
+|---|---|
+| Che cosa è protetto da quale algoritmo, e che cosa no | [Crittografia post-quantistica](../platform/post-quantum.md), l’[inventario e il CBOM](crypto-inventory.md) generati |
+| Cambiare o disattivare un algoritmo | [Cripto-agilità](../platform/crypto-agility.md) |
+| Ciclo di vita e rotazione delle chiavi | [Rotazione di chiavi e secret](../platform/crypto-agility.md#rotating-keys-and-secrets) |
+| Reazione a un algoritmo rotto | [Playbook](../operator/security/algorithm-break-playbook.md) |
+
 ## Controlli sugli incidenti (fase 6)
 
 - **Momento di conoscenza**: `awarenessAt` è inserito alla creazione (predefinito adesso, mai nel futuro) ed è immutabile; i termini di 24 ore e di un mese decorrono da esso.

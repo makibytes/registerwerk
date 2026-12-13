@@ -68,7 +68,7 @@ mediante la misma anotación `@RequiresStepUp` y el mismo aspecto; solo la verif
 
 ### TOTP local — `ENTRA_ENABLED=false`, y siempre en el portal del operador { #local-totp-entraenabledfalse-and-the-operator-portal-always }
 
-RFC 6238 TOTP (HMAC-SHA1, ventana de 30 segundos, 6 dígitos), verificado por
+RFC 6238 TOTP (HMAC-SHA1 por defecto; el hash se registra en cada alta y lo elige el propósito criptográfico `totp`; ventana de 30 segundos, 6 dígitos), verificado por
 `StepUpTokenIssuer`. Inscríbase en `POST /api/v1/auth/step-up/enroll`, confirme en
 `/enroll/confirm`, y luego canjee un código en `POST /api/v1/auth/step-up` por un token de corta duración
 que lleva `acr=stepup`, válido durante 10 minutos. Quien llama envía ese token en lugar de su token de sesión
@@ -139,7 +139,7 @@ sequenceDiagram
     participant Backend
 
     Approver->>Backend: POST /api/v1/auth/step-up { code, action, target[, targetBody] }
-    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti; 5 min, single use)
+    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti, 5 min, single use)
     Approver->>Initiator: Hand over the approver token
     Initiator->>Backend: POST /api/v1/auth/step-up { code, action }
     Backend-->>Initiator: initiator step-up token

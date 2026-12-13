@@ -119,6 +119,37 @@ ancora con la catena, quindi la rimozione di righe successive a un'ancora viene 
 
 ---
 
+## Rinnovo delle prove { #evidence-renewal }
+
+Le firme non restano affidabili per sempre: un algoritmo può essere rotto, una chiave può trapelare. Un rinnovo delle
+prove (alla maniera di un «evidence record» della RFC 4998) mantiene valide le prove più vecchie:
+
+- `AuditEvidenceRenewalService` calcola su **tutte le ancore, il rinnovo precedente e la punta della catena** un albero
+  di Merkle (struttura RFC 6962, hash secondo la policy `audit-hash`), ne firma la radice sotto la policy `audit-anchor`
+  (RWS2, con gli algoritmi che la policy produce *ora*) e, con un’autorità di marcatura temporale
+  (`registerwerk.docsig.tsa-url`), fa marcare temporalmente la dichiarazione e la firma (RFC 3161). Il record va nella
+  tabella immutabile `audit_evidence_renewal`.
+- Parte dal controllo giornaliero delle 00:25 quando l’ultimo rinnovo è più vecchio di
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), e **subito** quando la policy firma le ancore con un’altra
+  suite o calcola gli hash con un altro algoritmo rispetto all’ultimo rinnovo. `POST /api/v1/audit/evidence-renewals`
+  (`REGISTRY_ADMIN`) rinnova su richiesta; `GET /api/v1/audit/evidence-renewals` elenca i rinnovi con dichiarazione
+  firmata, firma e marca temporale, così un revisore può archiviarli e controllare il token con
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Si rinnova solo una catena che supera la verifica, così non si garantisce mai qualcosa che non reggeva; serve un
+  fornitore di firma.
+- **Verifica.** L’albero di ogni rinnovo viene ricalcolato dalle ancore, dalla riga della catena alla sua punta e dal
+  rinnovo precedente; un’ancora o un rinnovo riscritti, o una marca temporale su altri dati, sono una rottura. Il rinnovo
+  più recente la cui firma conta ancora *sostiene* la catena fino alla sua punta: una firma di riga o di ancora che si
+  verifica ma non conta più (algoritmo dichiarato `BROKEN`, chiave segnata come compromessa dopo il rinnovo) resta una
+  prova. Tutto ciò che segue quella punta deve contare per sé.
+- **L’ordine conta.** Rinnovare *prima* di dichiarare rotto un algoritmo
+  ([playbook](../operator/security/algorithm-break-playbook.md)); un rinnovo fatto dopo la fuga di una chiave vincola
+  quanto il detentore della chiave può avere già scritto.
+- **Limiti.** Un rinnovo firma e marca di nuovo; non ricalcola gli hash delle righe. L’hash della catena (SHA-384,
+  SHA-256 per le righe precedenti alla versione ibrida) resta il legame di ogni riga con la punta, per cui un hash di
+  catena indebolito richiederebbe un rinnovo sulle righe stesse. I rinnovi non vengono pubblicati nel bucket S3 delle
+  ancore; la marca temporale è la loro prova esterna, e l’elenco è ciò che va archiviato.
+
 ## Tipi di eventi { #event-types }
 
 | Tipo evento | Trigger |

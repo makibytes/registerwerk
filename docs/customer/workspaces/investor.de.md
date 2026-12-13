@@ -125,7 +125,7 @@ Deutlich gesagt, damit Sie nicht danach suchen:
 
     Ihr *Anspruch* bleibt bestehen — das Register führt Sie weiterhin als Inhaber, und Kupons wie Rückzahlung stehen Ihnen weiterhin zu. Verloren ist die Möglichkeit, die Token zu bewegen.
 
-    Die Wiederherstellung ist eine vom Betreiber ausgeführte **Zwangsübertragung** nach §24 eWpG: eine förmliche, belegte Korrektur, die Ihren Bestand auf eine Wallet überträgt, die Sie kontrollieren. Wenden Sie sich an den Betreiber. Sie verlangt Nachweise, sie verlangt das [Vier-Augen-Prinzip](../../compliance/step-up-mfa.md), und sie geht nicht schnell.
+    Die Wiederherstellung ist eine vom Betreiber ausgeführte **Zwangsübertragung** nach §24 eWpG: eine förmliche, belegte Korrektur, die Ihren Bestand auf eine neue Wallet überträgt, die Sie kontrollieren. Den Antrag stellen Sie selbst unter **My positions → Move to a new wallet**: Nennen Sie die alte und die neue Wallet und was passiert ist, und unterschreiben Sie bei einer Wallet im Ethereum-Stil einen kurzen Text mit der neuen. Der alte Schlüssel wird nicht benötigt. Das Register prüft dann Ihre Identität, zwei seiner Mitarbeitenden genehmigen, und erst dann wird etwas bewegt. Sie verlangt Nachweise, sie verlangt das [Vier-Augen-Prinzip](../../compliance/step-up-mfa.md), und sie geht nicht schnell. Eine Wallet, deren Schlüssel nur nicht mehr als sicher gilt, wird auf dieselbe Weise umgezogen.
 
 ---
 

@@ -38,7 +38,8 @@ Act when any of these is credible, and do not wait for all of them:
 | Wallet keystores, TOTP secrets and webhook secrets at rest | AES-256-GCM under a KMS or HSM key | Hold |
 | Operator EVM, Solana, Stellar and Starknet signing keys | secp256k1, Ed25519, STARK curve | **Do not hold.** The public key is on chain once the account has sent a transaction |
 | Gas-sponsorship vouchers | secp256k1 | **Do not hold.** Anyone who can forge the voucher key can spend sponsorship budget |
-| Claim signatures (ERC-3643 / ONCHAINID) | secp256k1 | **Do not hold.** Forged KYC or AML claims would pass the identity registry |
+| Claim signatures (ERC-3643 / ONCHAINID) | secp256k1 | **Do not hold.** Forged KYC or AML claims would pass the identity registry. Claims recorded by a [registry smart account](registry-smart-account.md) do not rest on them |
+| Operations of a [registry smart account](registry-smart-account.md) | secp256k1 **and** SLH-DSA-SHA2-128s | Holds while SLH-DSA holds, for the roles handed over to it |
 | Register statements and extracts (PDF) | ECDSA P-384 (or P-256, RSA), optionally with an RFC 3161 timestamp | **Do not hold.** A timestamp shows the document existed before the break; check a disputed statement against the register (its printed verification number and content digest, [public check](document-signing.md#checking-a-statement-against-the-register)), not against its signature |
 | Customer sign-in with Entra | RS256 | Depends on Microsoft |
 | TLS certificates, container image signatures | RSA / ECDSA | Depends on the CAs, Sigstore and your edge |
@@ -60,7 +61,9 @@ Act when any of these is credible, and do not wait for all of them:
    If the registry itself signs records with the algorithm (the audit trail uses Ed25519 by default), change the
    [produce suite](../../platform/crypto-agility.md#purposes-and-policy) of every purpose that names it in the same
    restart: production mode refuses to start while the registry would still make new evidence with it. Algorithms a
-   chain dictates (secp256k1 claim signatures) need no such change.
+   chain dictates (secp256k1 claim signatures) need no such change. For the audit trail, dropping the broken one
+   (`ml-dsa-65` alone instead of `ed25519+ml-dsa-65`) needs no new key; **adding** another algorithm needs an
+   activated key for it first, or the backend refuses to start.
 5. **Open a break-glass window when you must still sign with it**, for example to pause or freeze one more token:
    `POST /api/v1/admin/crypto/algorithm-overrides` with
    `{"algorithm": "ecdsa-secp256k1", "reason": "…", "minutes": 30}` (step-up and a second approver; also under
@@ -139,12 +142,13 @@ These are known gaps, not oversights in this page:
 - The switch steers what goes through the crypto module and every on-chain signature of the operator's wallets.
   Code that still creates cryptographic primitives itself (a frozen list in the architecture tests) is not steered by
   it, and nothing of it reaches Canton, where the participant holds the keys and signs.
-- The deployer, token owner and token agent of a chain are still one key, because the deployed contracts bind them to
-  one address. Claim, ecosystem, voucher and gas keys can be separate (see
+- The deployer, token owner and token agent of a chain are still one address, because the deployed contracts bind them
+  to one. Claim, ecosystem, voucher and gas keys can be separate (see
   [wallet keys and roles](wallet-keys-and-roles.md)).
-- No chain Registerwerk supports verifies a post-quantum signature from an operator account yet, so there is no
-  post-quantum wallet to move to. The [chain capability registry](../../platform/crypto-agility.md#chain-capabilities)
-  records what each chain would need.
+- Only EVM chains have a post-quantum option for the operator: the
+  [registry smart account](registry-smart-account.md), which has to be set up **before** a break, because handing the
+  roles over is signed by the old key. On Solana, Stellar, Starknet and Canton there is none. The
+  [chain capability registry](../../platform/crypto-agility.md#chain-capabilities) records what each chain would need.
 - Audit signing keys can be replaced without breaking verification: rows, anchors and exports carry key identifiers
   (see [Crypto-agility](../../platform/crypto-agility.md)). Exports made before format 4 do not, and are checked against
   the key that signed them.

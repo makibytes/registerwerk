@@ -117,6 +117,37 @@ contrasta cada ancla con la cadena, así que se detecta la eliminación de filas
 
 ---
 
+## Renovación de las pruebas { #evidence-renewal }
+
+Las firmas no siguen siendo fiables para siempre: un algoritmo puede romperse, una clave puede filtrarse. Una
+renovación de pruebas (al modo de un «evidence record» de RFC 4998) mantiene en pie las pruebas anteriores:
+
+- `AuditEvidenceRenewalService` calcula sobre **todas las anclas, la renovación anterior y la punta de la cadena** un
+  árbol de Merkle (disposición RFC 6962, hash según la política `audit-hash`), firma su raíz con la política
+  `audit-anchor` (RWS2, con los algoritmos que la política produce *ahora*) y, con una autoridad de sellado de tiempo
+  (`registerwerk.docsig.tsa-url`), hace sellar la declaración y la firma (RFC 3161). El registro va a la tabla inmutable
+  `audit_evidence_renewal`.
+- Se ejecuta desde la comprobación diaria de las 00:25 cuando la última renovación tiene más de
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), y **de inmediato** cuando la política firma las anclas con
+  otra suite o calcula los hashes con otro algoritmo que en la última renovación.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) renueva a petición; `GET /api/v1/audit/evidence-renewals`
+  enumera las renovaciones con su declaración firmada, firma y sello de tiempo, de modo que un auditor pueda archivarlas
+  y comprobar el token con `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Solo se renueva una cadena que se verifica, de modo que nunca avala algo que no se sostenía, y requiere un proveedor
+  de firma.
+- **Verificación.** El árbol de cada renovación se recalcula a partir de las anclas, la fila de la cadena en su punta y
+  la renovación anterior; un ancla o una renovación reescritas, o un sello de tiempo sobre otros datos, es una rotura.
+  La renovación más reciente cuya propia firma todavía cuenta *sostiene* la cadena hasta su punta: una firma de fila o de
+  ancla que verifica pero ya no cuenta (su algoritmo declarado `BROKEN`, su clave marcada como comprometida después de la
+  renovación) sigue siendo prueba. Todo lo posterior a esa punta tiene que contar por sí mismo.
+- **El orden importa.** Renueve *antes* de declarar roto un algoritmo
+  ([guía de actuación](../operator/security/algorithm-break-playbook.md)); una renovación hecha después de filtrarse una
+  clave vincula lo que el poseedor de la clave ya haya podido escribir.
+- **Límites.** Una renovación vuelve a firmar y a sellar; no vuelve a calcular los hashes de las filas. El hash propio de
+  la cadena (SHA-384, SHA-256 para las filas anteriores a la versión híbrida) sigue siendo lo que liga cada fila a la
+  punta, así que un hash de cadena debilitado exigiría una renovación sobre las propias filas. Las renovaciones no se
+  publican en el bucket S3 de anclas; el sello de tiempo es su prueba externa, y la lista es lo que hay que archivar.
+
 ## Tipos de eventos { #event-types }
 
 | Tipo de evento | Activador |

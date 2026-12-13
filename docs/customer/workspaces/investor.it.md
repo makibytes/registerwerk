@@ -125,7 +125,7 @@ Detto chiaramente, così non lo cerchi:
 
     Il tuo *credito* sopravvive — il registro continua a riportarti come titolare, e resti legittimato a cedole e rimborso. Ciò che hai perso è la possibilità di muovere i token.
 
-    Il recupero passa da un **trasferimento coattivo** eseguito dall'operatore ai sensi del §24 eWpG: una correzione formale e documentata che sposta la tua posizione su un wallet che controlli. Contatta l'operatore. Richiede prove, richiede il [principio dei quattro occhi](../../compliance/step-up-mfa.md), e non è veloce.
+    Il recupero passa da un **trasferimento coattivo** eseguito dall'operatore ai sensi del §24 eWpG: una correzione formale e documentata che sposta la tua posizione su un nuovo wallet che controlli. Presenta tu stesso la richiesta in **My positions → Move to a new wallet**: indica il vecchio e il nuovo wallet e che cosa è successo e, per un wallet di tipo Ethereum, firma un breve testo con quello nuovo. La vecchia chiave non serve. Il registro verifica poi la tua identità, due suoi collaboratori approvano, e solo allora si muove qualcosa. Richiede prove, richiede il [principio dei quattro occhi](../../compliance/step-up-mfa.md), e non è veloce. Un wallet la cui chiave è semplicemente non più considerata sicura si sposta allo stesso modo.
 
 ---
 

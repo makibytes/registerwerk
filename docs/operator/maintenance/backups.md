@@ -61,12 +61,27 @@ dump/restore) and sets `archive_mode=on`, `archive_command='wal-g wal-push %p'` 
 | `PG_ARCHIVE_TIMEOUT` | `300` | Seconds after which an active server must switch and archive its WAL segment. This is the RPO knob: the RPO is bounded by it plus upload time |
 | `WALG_FILE_PREFIX` | `/wal-archive` | Local archive (the `pgarchive` volume). Same host as the database: protects against logical loss and corruption, **not** against losing the machine |
 | `WALG_S3_PREFIX` + `AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_FORCE_PATH_STYLE` | empty | S3-compatible archive (wins over the file prefix); the bucket must already exist. The `minio` service of the `audit-anchor` profile works for a local demo |
+| `WALG_S3_SSE`, `WALG_S3_SSE_KMS_ID` | empty | The object store encrypts the archive (`aws:kms` with a key id, or `AES256`) |
+| `WALG_CSE_KMS_ID`, `WALG_CSE_KMS_REGION` | empty | WAL-G encrypts each object with an AWS KMS key before uploading it |
 | `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETAIN_FULL` | `86400` / `7` | Base-backup cadence and number of full backups kept |
 | `BACKUP_PUSHGATEWAY_URL` | empty | Receives `backup_last_success_timestamp` (the `BackupStale` metric) after each backup |
 
 Restore and the measured numbers: [DR runbook, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path).
 The S3 mode is configured by the same variables but was not exercised by the drill (it used the
 local archive).
+
+### Encryption of backups
+
+Registerwerk does not encrypt the local archive or the database volume; use disk or volume encryption. In object
+storage, use the store's default encryption or one of the two KMS settings above. All of them encrypt with AES-256,
+which a break of RSA or elliptic curves does not affect. Neither KMS setting has been run against a real KMS here.
+
+- Do not use `WALG_PGP_KEY`. OpenPGP wraps the data key with RSA or an elliptic curve, so an archive copied today
+  could be opened once those are broken.
+- `WALG_LIBSODIUM_KEY` does not work with this image, which builds WAL-G without libsodium.
+- Managed database: the provider's encryption, with a customer-managed key if your policy asks for one.
+- CloudNativePG: `data.encryption` and `wal.encryption` of the `ObjectStore`
+  (`deploy/helm/registerwerk/examples/cnpg-cluster.yaml`).
 
 ### Helm/Kubernetes deployment — three database shapes
 

@@ -120,6 +120,39 @@ chaque ancre à la chaîne : la suppression de lignes postérieures à une ancre
 
 ---
 
+## Renouvellement des preuves { #evidence-renewal }
+
+Les signatures ne restent pas fiables indéfiniment : un algorithme peut être cassé, une clé peut fuiter. Un
+renouvellement de preuves (à la manière d’un « evidence record » selon la RFC 4998) maintient les preuves anciennes :
+
+- `AuditEvidenceRenewalService` calcule sur **toutes les ancres, le renouvellement précédent et la tête de la chaîne** un
+  arbre de Merkle (disposition RFC 6962, hachage selon la politique `audit-hash`), signe sa racine sous la politique
+  `audit-anchor` (RWS2, avec les algorithmes que la politique produit *maintenant*) et, avec une autorité d’horodatage
+  (`registerwerk.docsig.tsa-url`), fait horodater la déclaration et la signature (RFC 3161). L’enregistrement va dans la
+  table immuable `audit_evidence_renewal`.
+- Il est lancé par le contrôle quotidien de 00 h 25 lorsque le dernier renouvellement date de plus de
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), et **immédiatement** lorsque la politique signe les ancres avec
+  une autre suite ou hache avec un autre algorithme qu’au dernier renouvellement.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) renouvelle à la demande ;
+  `GET /api/v1/audit/evidence-renewals` liste les renouvellements avec leur déclaration signée, leur signature et leur
+  horodatage, afin qu’un auditeur puisse les archiver et vérifier le jeton avec
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Un renouvellement n’est fait que pour une chaîne qui se vérifie : il ne cautionne donc jamais ce qui ne tenait pas. Il
+  nécessite un fournisseur de signature.
+- **Vérification.** L’arbre de chaque renouvellement est recalculé à partir des ancres, de la ligne de chaîne à sa tête
+  et du renouvellement précédent ; une ancre ou un renouvellement réécrits, ou un horodatage portant sur d’autres données,
+  constituent une rupture. Le renouvellement le plus récent dont la propre signature compte encore *porte* la chaîne
+  jusqu’à sa tête : une signature de ligne ou d’ancre qui se vérifie mais ne compte plus (algorithme déclaré `BROKEN`, clé
+  marquée compromise après le renouvellement) reste une preuve. Tout ce qui suit cette tête doit compter par soi-même.
+- **L’ordre compte.** Renouvelez *avant* de déclarer un algorithme cassé
+  ([guide de réaction](../operator/security/algorithm-break-playbook.md)) ; un renouvellement fait après la fuite d’une
+  clé lie tout ce que le détenteur de la clé a pu écrire.
+- **Limites.** Un renouvellement signe et horodate à nouveau ; il ne recalcule pas le hachage des lignes. Le hachage
+  propre à la chaîne (SHA-384, SHA-256 pour les lignes antérieures à la version hybride) reste ce qui lie chaque ligne à
+  la tête : un hachage de chaîne affaibli exigerait un renouvellement sur les lignes elles-mêmes. Les renouvellements ne
+  sont pas publiés dans le bucket S3 des ancres ; l’horodatage est leur preuve extérieure, et la liste est ce qu’il faut
+  archiver.
+
 ## Types d'événements { #event-types }
 
 | Type d'événement | Déclencheur |

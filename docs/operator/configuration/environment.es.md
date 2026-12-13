@@ -26,6 +26,12 @@ Toda la configuración se realiza a través de variables de entorno. Copie `.env
 | `DEFAULT_ADMIN_EMAIL` | — | Correo electrónico del usuario administrador inicializado (solo modo integrado) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Contraseña en texto sin formato codificada con BCrypt al crear el administrador; solo se usa si no existe ningún `REGISTRY_ADMIN`, nunca se vuelve a aplicar a una cuenta existente |
 | `JWT_DEV_SECRET` | incorporado | Clave de firma HS512 de los tokens propios de Registerwerk, de al menos 64 bytes; no la defina en local y sustitúyala en cualquier otro entorno |
+| `JWT_PREVIOUS_SECRETS` | — | Secretos antiguos, separados por comas, que solo verifican mientras caducan los tokens que firmaron; véase [rotación del secreto de tokens](../security/token-key-rotation.md) |
+| `REGISTERWERK_CRYPTO_PKCS11_ENABLED` / `_LIBRARY` / `_TOKEN_LABEL` / `_PIN` | `false` / — | Claves de firma del módulo crypto en un token PKCS#11 3.2 (ML-DSA, SLH-DSA, Ed25519, ECDSA), véase [claves de firma PKCS#11](../security/pkcs11-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_KMS_AWS_ENABLED` / `REGISTERWERK_CRYPTO_KMS_GCP_ENABLED` | `false` | Claves de firma del módulo crypto en AWS KMS o Cloud KMS para cualquier propósito (ML-DSA, SLH-DSA en GCP, Ed25519, ECDSA), véase [claves de firma en KMS](../security/kms-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | Duración de una ventana de emergencia en la que un algoritmo declarado `BROKEN` sigue firmando en la cadena |
+| `REGISTERWERK_DOCSIG_KEYSTORE_PATH`, `REGISTERWERK_DOCSIG_TSA_URL`, `REGISTERWERK_DOCSIG_LEVEL` | — | Firmas PAdES en los PDF del registro (clave en un archivo PKCS#12, o en HSM/KMS a través del registro de claves con su certificado; sellos de tiempo RFC 3161; de B-B a B-LTA), véase [documentos del registro firmados](../security/document-signing.md) |
+| `REGISTERWERK_AUTH_PASSWORD_HASH` | `bcrypt` | Esquema en el que se escriben los nuevos hashes de contraseña (`bcrypt` o `argon2`); los hashes almacenados nombran su esquema y se recalculan en el siguiente inicio de sesión correcto, véase [criptoagilidad](../../platform/crypto-agility.md#passwords-and-the-second-factor) |
 
 ### OAuth2 / OIDC (producción) { #oauth2-oidc-production }
 
