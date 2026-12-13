@@ -21,6 +21,7 @@ on:
       - monitoring/**
       - scripts/lint-placeholders.sh
       - scripts/check-alert-metrics.sh
+      - scripts/check-action-pins.sh
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
       - scripts/test-docker-build-retry.sh
@@ -43,6 +44,7 @@ on:
       - monitoring/**
       - scripts/lint-placeholders.sh
       - scripts/check-alert-metrics.sh
+      - scripts/check-action-pins.sh
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
       - scripts/test-docker-build-retry.sh
@@ -64,7 +66,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate root compose file
         run: docker compose config -q
       - name: Validate root compose file with the docs profile
@@ -84,8 +86,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: "v4.3.1"
       - name: Parse gateway/kong.yml
@@ -112,8 +114,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: "v4.3.1"
 
@@ -192,8 +194,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: "v4.3.1"
       # The Helm copy is a template: render it with test values, then compare with gateway/kong.yml
@@ -215,7 +217,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: promtool check rules + config
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
@@ -240,9 +242,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Actions are pinned to commit hashes
+        run: bash scripts/check-action-pins.sh
 
   # The Docker build wrapper every container job depends on; tested against a stub `docker`, so a
   # regression in its retry rules shows up here instead of as a mysteriously slow or flaky build.
@@ -251,5 +255,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/test-docker-build-retry.sh
