@@ -63,7 +63,7 @@ class BondLifecycleNotificationListenerTest {
         issuerWithOneAdmin();
         listener().on(new BondLifecycleTransitionEvent(assetId, BondStatus.MATURED, BondStatus.DEFAULTED, "x",
                 List.of(), LocalDate.now(), 7));
-        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("bond-lifecycle-status"), any());
+        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("email/bond-lifecycle-status"), any());
     }
 
     @Test
@@ -80,6 +80,6 @@ class BondLifecycleNotificationListenerTest {
         issuerWithOneAdmin();
         listener().on(new CouponLifecycleTransitionEvent(UUID.randomUUID(), assetId, CouponStatus.OVERDUE,
                 CouponStatus.MISSED, "x", UUID.randomUUID(), 30));
-        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("bond-lifecycle-status"), any());
+        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("email/bond-lifecycle-status"), any());
     }
 }

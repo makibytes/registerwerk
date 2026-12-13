@@ -65,7 +65,7 @@ class KycNotificationListenerTest {
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(emailPort).sendHtmlOrThrow(org.mockito.ArgumentMatchers.eq("admin@acme.example"),
-                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("kyc-approved"), varsCaptor.capture());
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("email/kyc-approved"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("entityName", "Acme GmbH").containsEntry("expiryDate", "2027-01-01");
     }
 
@@ -79,7 +79,7 @@ class KycNotificationListenerTest {
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(emailPort).sendHtmlOrThrow(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.eq("kyc-rejected"), varsCaptor.capture());
+                org.mockito.ArgumentMatchers.eq("email/kyc-rejected"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("reasonCode", "DOCUMENTS_UNREADABLE")
                 .doesNotContainKey("reason").doesNotContainValue("sanctions match");
     }
@@ -93,7 +93,7 @@ class KycNotificationListenerTest {
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(emailPort).sendHtmlOrThrow(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.eq("kyc-expiring"), varsCaptor.capture());
+                org.mockito.ArgumentMatchers.eq("email/kyc-expiring"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("expired", false);
     }
 

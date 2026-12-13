@@ -75,9 +75,9 @@ class TradingNotificationListenerTest {
         listener.on(new TradeExecutedEvent(UUID.randomUUID(), UUID.randomUUID(), "TRADER", UUID.randomUUID(), assetId,
                 BigDecimal.TEN, BigDecimal.ONE, BigDecimal.TEN, buyerId, sellerId));
 
-        verify(emailPort).sendHtml(eq("buyer@x.example"), anyString(), eq("trade-executed"), org.mockito.ArgumentMatchers.argThat(m -> "BUY".equals(m.get("side"))));
-        verify(emailPort).sendHtml(eq("seller@x.example"), anyString(), eq("trade-executed"), org.mockito.ArgumentMatchers.argThat(m -> "SELL".equals(m.get("side"))));
-        verify(emailPort, times(2)).sendHtml(anyString(), anyString(), eq("trade-executed"), org.mockito.ArgumentMatchers.any());
+        verify(emailPort).sendHtml(eq("buyer@x.example"), anyString(), eq("email/trade-executed"), org.mockito.ArgumentMatchers.argThat(m -> "BUY".equals(m.get("side"))));
+        verify(emailPort).sendHtml(eq("seller@x.example"), anyString(), eq("email/trade-executed"), org.mockito.ArgumentMatchers.argThat(m -> "SELL".equals(m.get("side"))));
+        verify(emailPort, times(2)).sendHtml(anyString(), anyString(), eq("email/trade-executed"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -93,7 +93,7 @@ class TradingNotificationListenerTest {
         listener.on(new TradePaymentDisputedEvent(executionId, UUID.randomUUID(), "TRADER", "never received"));
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(emailPort).sendHtml(eq("buyer@x.example"), anyString(), eq("trade-payment-disputed"), varsCaptor.capture());
+        verify(emailPort).sendHtml(eq("buyer@x.example"), anyString(), eq("email/trade-payment-disputed"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("reason", "never received");
     }
 
@@ -112,7 +112,7 @@ class TradingNotificationListenerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailPort, times(2)).sendHtml(anyString(), anyString(), eq("trade-payment-unresolved"), vars.capture());
+        verify(emailPort, times(2)).sendHtml(anyString(), anyString(), eq("email/trade-payment-unresolved"), vars.capture());
         assertThat(vars.getAllValues()).allSatisfy(m -> assertThat(m).doesNotContainKey("reason"));
 
         org.thymeleaf.templateresolver.ClassLoaderTemplateResolver resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();

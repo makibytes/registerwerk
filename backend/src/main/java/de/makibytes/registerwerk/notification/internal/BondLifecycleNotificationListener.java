@@ -69,7 +69,7 @@ class BondLifecycleNotificationListener {
                     vars.put("headline", headline);
                     vars.put("status", status);
                     vars.put("cause", cause != null ? cause : "");
-                    emailPort.sendHtml(admin.getEmail(), subject, "bond-lifecycle-status", vars);
+                    emailPort.sendHtml(admin.getEmail(), subject, "email/bond-lifecycle-status", vars);
                 });
     }
 }
