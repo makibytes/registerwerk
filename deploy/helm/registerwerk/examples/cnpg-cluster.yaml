@@ -7,7 +7,10 @@
 #   kubectl apply -n registerwerk -f deploy/helm/registerwerk/examples/cnpg-cluster.yaml
 #   helm install registerwerk deploy/helm/registerwerk -f values.yaml -f values-production.yaml \
 #     --set database.shape=cnpg --set postgresql.enabled=false \
-#     --set env.DB_URL=jdbc:postgresql://registerwerk-pg-rw:5432/registerwerk
+#     --set env.DB_URL='jdbc:postgresql://registerwerk-pg-rw:5432/registerwerk?sslmode=verify-full&sslrootcert=/etc/registerwerk/pg-ca/ca.crt'
+#   CNPG serves TLS with its own CA (Secret registerwerk-pg-ca). Mount its certificate into the backend:
+#     extraVolumes:      [{name: pg-ca, secret: {secretName: registerwerk-pg-ca, items: [{key: ca.crt, path: ca.crt}]}}]
+#     extraVolumeMounts: [{name: pg-ca, mountPath: /etc/registerwerk/pg-ca, readOnly: true}]
 #   (DB_USER/DB_PASSWORD/SPRING_FLYWAY_*/DB_APP_* then come from `extraEnv` referencing the secrets below.)
 #
 # RPO: archive_timeout=300 forces a WAL switch (and so an upload) at least every 5 minutes under write
@@ -32,8 +35,10 @@ spec:
     wal:
       compression: gzip
       maxParallel: 4
+      # encryption: aws:kms              # or AES256; without it the bucket's own setting applies
     data:
       compression: gzip
+      # encryption: aws:kms
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -51,6 +56,9 @@ spec:
       archive_timeout: "300"             # RPO knob (seconds); CNPG owns archive_mode/archive_command
       wal_level: replica
       log_checkpoints: "on"
+      # Post-quantum key exchange for client connections. PostgreSQL 18 offers classical groups only by default.
+      # Needs an operand image built with OpenSSL 3.5 or later (Debian trixie); an older one will not start with it.
+      # ssl_groups: "X25519MLKEM768:X25519:prime256v1"
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true

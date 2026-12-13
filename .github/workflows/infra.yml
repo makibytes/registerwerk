@@ -12,6 +12,9 @@ on:
     branches: [main, feat/**, fix/**, develop, review/**]
     paths:
       - docker-compose.yml
+      - docker-compose.wal.yml
+      - docker-compose.pgtls.yml
+      - postgres-tls/**
       - monitoring/docker-compose.yml
       - gateway/kong.yml
       - deploy/helm/**
@@ -31,6 +34,9 @@ on:
     branches: [main, develop]
     paths:
       - docker-compose.yml
+      - docker-compose.wal.yml
+      - docker-compose.pgtls.yml
+      - postgres-tls/**
       - monitoring/docker-compose.yml
       - gateway/kong.yml
       - deploy/helm/**
@@ -65,6 +71,11 @@ jobs:
         run: docker compose --profile docs config -q
       - name: Validate root compose file with the chaincache-true profile
         run: docker compose --profile chaincache-true config -q
+      - name: Validate the WAL archiving and database TLS overlays, separately and together
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup config -q
+          docker compose -f docker-compose.yml -f docker-compose.pgtls.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.wal.yml -f docker-compose.pgtls.yml config -q
       - name: Validate the monitoring compose file
         run: docker compose -f monitoring/docker-compose.yml config -q
 

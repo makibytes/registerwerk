@@ -241,6 +241,8 @@ terminationGracePeriodSeconds: 60
 #   cnpg     CloudNativePG cluster with Barman Cloud WAL archiving to object storage, operated OUTSIDE this
 #            chart. Example: deploy/helm/registerwerk/examples/cnpg-cluster.yaml. Set postgresql.enabled=false
 #            and point env.DB_URL / extraEnv at the cluster's -rw Service.
+# TLS to the database is part of env.DB_URL (?sslmode=verify-full&sslrootcert=<mounted CA>); the bundled and
+# Cloud SQL proxy shapes set DB_URL themselves and connect without it (the proxy encrypts beyond the pod).
 database:
   shape: bundled
   rpoTargetMinutes: 15

@@ -111,7 +111,8 @@ services:
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.20.1
     environment:
-      DATA_SOURCE_NAME: "postgresql://${DB_USER:-registerwerk}:${DB_PASSWORD:-registerwerk}@postgres:5432/registerwerk?sslmode=disable"
+      # disable matches the demo database without TLS; set require with docker-compose.pgtls.yml or any TLS database.
+      DATA_SOURCE_NAME: "postgresql://${DB_USER:-registerwerk}:${DB_PASSWORD:-registerwerk}@postgres:5432/registerwerk?sslmode=${MONITORING_DB_SSLMODE:-disable}"
     ports:
       - "127.0.0.1:${POSTGRES_EXPORTER_HOST_PORT:-49187}:9187"
     restart: unless-stopped
