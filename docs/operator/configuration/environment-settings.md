@@ -18,6 +18,9 @@ The **Production** column says what production mode ([release gates](../security
 | `SYNC_INTERVAL_MINUTES` | `15` | Automatic holder sync from the chain (`0` disables it) | Keep enabled |
 | `SYNC_BATCH_SIZE` | `50` | Issuances synced per scheduler run | Tune |
 | `SYNC_LOG_OPERATIONS` | `false` | Verbose sync logging | Off |
+| `REGISTER_DIVERGENCE_INTERVAL` | `PT1M` | How often open [key migrations](../customers/key-migration.md) are confirmed against the chain and foreign movements are looked for | Keep short |
+| `REGISTER_DIVERGENCE_AUTO_PAUSE` | `true` | Pause the token when a [divergence case](../customers/key-migration.md#divergence-cases) is opened (ERC-20, ERC-721, ERC-1155, ERC-3643) | Review: a pause stops every holder of that token |
+| `REGISTER_DIVERGENCE_LOOKBACK` | `P7D` | How far back a scan looks for foreign movements | Keep longer than any outage you would ride out |
 | `SYNC_NOMINEE_POOL_ENTITY_ID` | blank | Legal entity (`legal_entity.id`) in which nominee-pool holder rows for pool contracts (lending markets, DvP escrow, desk, facility) are held. Blank means lending markets are not auto-registered and their collateral assets are not tracked | Set if you run lending or repo |
 | `registerwerk.chain.destination-gate.enabled` (`DESTINATION_GATE_ENABLED`) | `true` | Whitelist, mint, forced transfer and forced approve destinations must be an active, KYC-approved, screened holder of the asset | Keep `true`. Disable only in a demo that mints to arbitrary addresses |
 

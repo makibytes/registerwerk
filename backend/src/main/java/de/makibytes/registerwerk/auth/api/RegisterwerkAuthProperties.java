@@ -73,6 +73,7 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
             "* /api/v1/me/webhooks/**",
             "* /api/v1/me/org-identity/**",
             "* /api/v1/company/org-identity/**",
+            "* /api/v1/me/key-migrations/**",
             "DELETE /api/v1/entities/*/kyc/documents/**"));
 
     public static class DefaultAdmin {

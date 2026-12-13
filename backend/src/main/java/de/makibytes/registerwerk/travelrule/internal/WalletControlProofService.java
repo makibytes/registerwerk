@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.travelrule.internal;
 
+import de.makibytes.registerwerk.travelrule.api.WalletControlAttestation;
 import de.makibytes.registerwerk.travelrule.api.WalletSignaturePort;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.travelrule.events.TravelRuleControlEvent;
@@ -33,7 +34,7 @@ import java.util.UUID;
  * the registered holder of the wallet - a proof for another entity's wallet is never accepted.
  */
 @Service
-public class WalletControlProofService {
+public class WalletControlProofService implements WalletControlAttestation {
 
     private static final Duration CHALLENGE_TTL = Duration.ofMinutes(15);
 
@@ -140,6 +141,13 @@ public class WalletControlProofService {
                 "WalletControlProof", proofId, actorId, actorRole,
                 Map.of("method", "SIGNED_MESSAGE", "legalEntityId", entityId.toString(), "wallet", wallet)));
         return view(proofId);
+    }
+
+    @Override
+    @Transactional
+    public void attestControl(UUID legalEntityId, String wallet, String evidenceNote, UUID actorId, String actorRole,
+                              UUID approverId) {
+        attest(legalEntityId, wallet, evidenceNote, actorId, actorRole, approverId);
     }
 
     @Transactional

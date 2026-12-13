@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-193 annotated routes, 155 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+198 annotated routes, 159 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -245,7 +245,12 @@ Columns:
 
 | Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
 |---|---|---|---|---|---|---|
+| `POST /api/v1/holder-key-migrations/{id}/execute` | `HOLDER_KEY_MIGRATION` | 10 | yes | yes | REGISTRY_ADMIN | `HolderKeyMigrationController.execute` |
+| `POST /api/v1/holder-key-migrations/{id}/identity` | `HOLDER_KEY_MIGRATION_IDENTITY` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `HolderKeyMigrationController.verifyIdentity` |
+| `POST /api/v1/holder-key-migrations/{id}/items/{itemId}/transfer` | `HOLDER_KEY_MIGRATION` | 10 | yes | yes | REGISTRY_ADMIN | `HolderKeyMigrationController.recordTransfer` |
+| `POST /api/v1/holder-key-migrations/{id}/reject` | `HOLDER_KEY_MIGRATION_REJECT` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `HolderKeyMigrationController.reject` |
 | `POST /api/v1/portfolio-migrations/{migrationId}/onchain-transfer` | `PORTFOLIO_MIGRATION_ONCHAIN_TRANSFER` | 10 | yes | yes | REGISTRY_ADMIN | `PortfolioMigrationController.recordOnchainTransfer` |
+| `POST /api/v1/register-divergences/{id}/resolve` | `REGISTER_DIVERGENCE_RESOLVE` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `RegisterDivergenceController.resolve` |
 | `POST /api/v1/register-transfers/{transferId}/complete` | `REGISTER_TRANSFER_COMPLETE` | 10 | yes | yes | REGISTRY_ADMIN | `RegisterTransferController.complete` |
 | `POST /api/v1/register-transfers/{transferId}/onchain-handover` | `REGISTER_TRANSFER_ONCHAIN_HANDOVER` | 10 | yes | yes | REGISTRY_ADMIN | `RegisterTransferController.recordOnchainHandover` |
 

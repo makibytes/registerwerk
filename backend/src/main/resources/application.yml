@@ -958,6 +958,14 @@ registerwerk:
     # A chain-deployed register is snapshotted only after a successful holder sync at least this
     # long after the record-date cut-off, so the indexer has provably seen the chain past it.
     snapshot-sync-margin: ${REGISTER_SNAPSHOT_SYNC_MARGIN:PT30M}
+    # Holder key migrations are carried forward, and movements the registry did not submit are looked for (out of a
+    # wallet being replaced, or anywhere on a chain whose holder signature scheme is declared BROKEN), this often.
+    divergence:
+      interval: ${REGISTER_DIVERGENCE_INTERVAL:PT1M}
+      # Pause the token when such a movement is found. false only records the case and alerts.
+      auto-pause: ${REGISTER_DIVERGENCE_AUTO_PAUSE:true}
+      # How far back movements are read on each run.
+      lookback: ${REGISTER_DIVERGENCE_LOOKBACK:P7D}
   sync:
     # Auto-refresh interval in minutes for holder data sync from blockchain (0 = disabled)
     auto-refresh-interval-minutes: ${SYNC_INTERVAL_MINUTES:15}

@@ -109,6 +109,7 @@ public class TokenAdminService implements TokenAdminPort {
 
     // ── Pause / Unpause (MiCAR Art. 36, 84; eWpG §24) ────────────────────────
 
+    @Override
     public UUID pause(UUID deploymentId, UUID actorId, String actorRole) {
         log.info("ADMIN pause on deployment={}", deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -199,6 +200,7 @@ public class TokenAdminService implements TokenAdminPort {
     // ── Whitelist management ──────────────────────────────────────────────────
 
     /** Adds {@code walletAddress} to the on-chain transfer whitelist. */
+    @Override
     public UUID whitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN whitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -220,6 +222,7 @@ public class TokenAdminService implements TokenAdminPort {
     }
 
     /** Removes {@code walletAddress} from the on-chain transfer whitelist. */
+    @Override
     public UUID unwhitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN removeFromWhitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -238,6 +241,7 @@ public class TokenAdminService implements TokenAdminPort {
 
     // ── Forced transfer — eWpG §24 Berichtigung ───────────────────────────────
 
+    @Override
     public UUID forcedTransfer(UUID deploymentId, String from, String to, BigInteger value, String legalBasis,
                                UUID actorId, String actorRole) {
         log.info("ADMIN forcedTransfer from={} to={} value={} on deployment={}", from, to, value, deploymentId);

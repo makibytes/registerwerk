@@ -205,4 +205,13 @@ public interface TokenTransferRepository extends JpaRepository<TokenTransfer, UU
     @Query("UPDATE TokenTransfer t SET t.blockHash = :hash "
             + "WHERE t.chainConfigId = :chainConfigId AND t.blockNumber = :blockNumber AND t.blockHash IS NULL")
     int backfillBlockHashAtBlock(@Param("chainConfigId") UUID chainConfigId, @Param("blockNumber") Long blockNumber, @Param("hash") String hash);
+
+    /** Finalized transfers and burns of one deployment since {@code since}: everything a key holder can have moved. */
+    @Query("SELECT t FROM TokenTransfer t WHERE t.deploymentId = :deploymentId "
+            + "AND t.finalityStatus = de.makibytes.registerwerk.finality.api.FinalityLevel.FINALIZED "
+            + "AND t.occurredAt >= :since "
+            + "AND t.eventType <> de.makibytes.registerwerk.indexer.api.TokenTransfer.EventType.MINT "
+            + "ORDER BY t.occurredAt")
+    List<TokenTransfer> findFinalizedMovementsSince(@Param("deploymentId") UUID deploymentId,
+                                                    @Param("since") java.time.Instant since);
 }

@@ -72,8 +72,11 @@ Act when any of these is credible, and do not wait for all of them:
    (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`) and restart; issued vouchers expire after
    `voucher-validity-seconds` (default 300). The funder can withdraw a policy's balance from the `EwpgPaymaster`
    (`withdrawPolicy`).
-7. **Watch reconciliation.** Every on-chain movement the register did not originate is a drift event; open a case
-   for each one and freeze the affected position.
+7. **Watch the divergence cases.** While an algorithm is declared broken, every finalized movement on its chains
+   that the registry did not submit opens a [divergence case](../customers/key-migration.md#divergence-cases) under
+   **Key Migration** and raises the `RegisterDivergenceOpen` alert. The registry cannot pause the token on its own
+   here, because that is a signature with the broken algorithm: open a break-glass window and pause it yourself, then
+   freeze the affected position. Chain drift events and the reconciliation views stay the second detector.
 
 ## Next days: take the keys out of the path
 
@@ -120,6 +123,15 @@ Act when any of these is credible, and do not wait for all of them:
    holders with the usual register-transfer flows.
 4. Record each step: the audit trail keeps its integrity as long as ML-DSA-65 holds.
 
+## Move holders to new wallets
+
+A holder whose key can no longer be trusted gets a new wallet through a
+[key migration](../customers/key-migration.md): the holder (or an operator) asks, the registry identifies them without
+relying on the old key, and two operators approve the forced transfer. The freeze and the transfer are signatures of
+the operator key, so under a declared break they need a break-glass window. A new wallet with the **same** broken
+algorithm only helps while the old key is known to be exposed and the new one is not; wait for the chain's new scheme
+where you can.
+
 ## What is not possible yet
 
 These are known gaps, not oversights in this page:
@@ -136,7 +148,7 @@ These are known gaps, not oversights in this page:
 - Audit signing keys can be replaced without breaking verification: rows, anchors and exports carry key identifiers
   (see [Crypto-agility](../../platform/crypto-agility.md)). Exports made before format 4 do not, and are checked against
   the key that signed them.
-- Holder wallets are the holders' own; the register can freeze and correct positions but cannot give a holder a
-  new key.
+- Holder wallets are the holders' own. The register can move a holder's positions to a wallet the holder controls,
+  but it cannot create a key for them, and no chain offers holders a post-quantum wallet yet.
 
 Keep this page next to your incident process and review it whenever a chain announces its post-quantum plans.

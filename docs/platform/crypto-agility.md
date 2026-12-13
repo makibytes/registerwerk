@@ -68,6 +68,10 @@ whose signing is affected and the open windows. Both portals show a banner from 
 `registerwerk_crypto_algorithm_broken`, `registerwerk_crypto_override_active`, `registerwerk_crypto_blocked_total` and
 `registerwerk_crypto_override_use_total` back the alerts in `monitoring/alerts/crypto.yml`.
 
+While a holder signature scheme is BROKEN, every movement on its chains that the registry did not submit opens a
+[divergence case](../operator/customers/key-migration.md#divergence-cases), and holders whose keys can no longer be
+trusted are moved to new wallets by a [key migration](../operator/customers/key-migration.md).
+
 ## Chain capabilities
 
 Which account models and signature schemes a chain can use is data, not code. The capability registry holds, per chain,

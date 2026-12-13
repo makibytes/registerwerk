@@ -781,6 +781,7 @@ nav:
       - Entity tasks: operator/customers/entity-tasks.md
       - Two-factor support (lost phone): operator/customers/two-factor-support.md
       - Offboarding and register transfer: operator/customers/offboarding.md
+      - Moving a holder to a new wallet: operator/customers/key-migration.md
     - Installation:
       - Prerequisites: operator/installation/prerequisites.md
       - Docker Compose: operator/installation/docker.md

@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-648 routes in 113 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+664 routes in 116 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -973,6 +973,30 @@
 
 ## registertransfer
 
+### HolderKeyMigrationController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/holder-key-migrations` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/holder-key-migrations` | REGISTRY_ADMIN |  |
+| GET | `/api/v1/holder-key-migrations/{id}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/holder-key-migrations/{id}/execute` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/holder-key-migrations/{id}/freeze` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/holder-key-migrations/{id}/identity` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
+| POST | `/api/v1/holder-key-migrations/{id}/items/{itemId}/transfer` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/holder-key-migrations/{id}/refresh` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/holder-key-migrations/{id}/reject` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
+
+### MeKeyMigrationController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/me/key-migrations` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations/{id}/cancel` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations/message` | COMPANY_ADMIN, INVESTOR |  |
+| GET | `/api/v1/me/key-migrations/wallets` | COMPANY_ADMIN, INVESTOR |  |
+
 ### MyAssetRegisterExtractController
 
 | Method | Path | Roles | Step-up |
@@ -990,6 +1014,13 @@
 | POST | `/api/v1/portfolio-migrations/{migrationId}/export` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/portfolio-migrations/{migrationId}/onchain-transfer` | REGISTRY_ADMIN | S+4 |
 | GET | `/api/v1/portfolio-migrations/investors/{investorEntityId}` | REGISTRY_ADMIN |  |
+
+### RegisterDivergenceController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/register-divergences` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/register-divergences/{id}/resolve` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
 
 ### RegisterInspectionController
 

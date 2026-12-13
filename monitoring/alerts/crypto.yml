@@ -64,3 +64,15 @@ groups:
         annotations:
           summary: "Registry smart accounts are not being checked for recoveries"
           description: "No complete check for 30 minutes: the chain cannot be read for at least one account (see the backend log)."
+
+      # Units moved on chain without the registry: from a wallet that is being replaced, or on a chain whose signature
+      # scheme is declared BROKEN. Treat it as a theft until shown otherwise.
+      # See docs/operator/register/holder-key-migration.md#divergence-cases.
+      - alert: RegisterDivergenceOpen
+        expr: |
+          max(registerwerk_register_divergence_open_cases) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Units moved on chain without the registry"
+          description: "At least one register divergence case is open. Compare the movement with the register, check that the token is paused, and resolve the case with what was found."
