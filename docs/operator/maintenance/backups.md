@@ -148,7 +148,7 @@ helm install registerwerk-backup deploy/helm/backup \
 
 See `deploy/helm/backup/values.yaml` for the full set of options (S3 bucket/region, retention,
 IRSA vs. static S3 credentials, optional Prometheus Pushgateway URL for the staleness metric
-below). Keep `postgresql.image` on the server's PostgreSQL major version.
+below). Keep `postgresql.image` on the server's PostgreSQL major version. For an S3-compatible store other than AWS set `backup.s3Endpoint`.
 
 To restore, fetch the latest dump and load it into the database. The roles must exist first: the main
 chart's init container creates them when the backend starts, so restore into an installation that has

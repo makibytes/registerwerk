@@ -3,6 +3,9 @@
 backup:
   s3Bucket: registerwerk-backups-prod
   awsRegion: eu-central-1
+  # Endpoint of an S3-compatible store other than AWS, e.g. "https://minio.example.internal:9000".
+  # Blank = AWS S3 in awsRegion.
+  s3Endpoint: ""
   # Path of the database's restic repository inside the bucket.
   s3Prefix: "pg-restic"
   retainDaily: 14

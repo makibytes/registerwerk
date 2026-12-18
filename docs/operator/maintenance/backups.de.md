@@ -101,7 +101,7 @@ helm install registerwerk-backup deploy/helm/backup \
   --set postgresql.existingSecret=<main chart's postgresql.auth.existingSecret>
 ```
 
-Alle Optionen (S3-Bucket/Region, Aufbewahrung, IRSA vs. statische S3-Zugangsdaten, optionale Pushgateway-URL) siehe `deploy/helm/backup/values.yaml`. Halten Sie `postgresql.image` auf der PostgreSQL-Hauptversion des Servers.
+Alle Optionen (S3-Bucket/Region, Aufbewahrung, IRSA vs. statische S3-Zugangsdaten, optionale Pushgateway-URL) siehe `deploy/helm/backup/values.yaml`. Halten Sie `postgresql.image` auf der PostgreSQL-Hauptversion des Servers. Für einen anderen S3-kompatiblen Speicher als AWS setzen Sie `backup.s3Endpoint`.
 
 Zur Wiederherstellung holen Sie den neuesten Dump und spielen ihn in die Datenbank ein. Die Rollen müssen vorher existieren: Der Init-Container des Haupt-Charts legt sie beim Start des Backends an. Stellen Sie also in eine Installation wieder her, die einmal gestartet ist, mit auf null skaliertem Backend.
 
