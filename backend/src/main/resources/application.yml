@@ -201,6 +201,8 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SWAGGER_ENABLED:false}
+    # springdoc ships its own idea of the version in its jar; this must name the webjar the build really packages.
+    version: "@swagger-ui.version@"
 
 registerwerk:
   vault:
