@@ -53,9 +53,10 @@ Helm charts and attaches them to a release. A new job inherits nothing beyond re
 
 Every third-party action is referenced by its full commit hash, with the version in a comment. A tag can be moved to
 other code, which would then run with the job's token. `scripts/check-action-pins.sh` fails the workflow lint on a tag
-or branch reference. Nothing updates the pins by itself: to move to a new version, look up the commit of its tag
-(`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v1.2.3*'`; take the `^{}` line if there is one) and
-change hash and comment together.
+or branch reference. Dependabot (`.github/dependabot.yml`, weekly, one grouped pull request against `develop`) moves
+hash and comment together; it takes effect once that file is on the default branch. To move a pin by hand, look up the
+commit of the tag (`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v1.2.3*'`; take the `^{}` line if
+there is one).
 
 Images, the SBOM and the Helm charts of a release are signed keyless with cosign: the signature names the workflow run
 that made it. Verify before deploying, and say which identity you expect; without that, a signature by anybody would
