@@ -273,6 +273,8 @@ postgresql:
     secretKeys:
       userPasswordKey: password
       runtimePasswordKey: runtime-password
+      # The superuser's password: needed by the subchart itself and by the init container that creates roles.
+      adminPasswordKey: postgres-password
   primary:
     persistence:
       enabled: true
