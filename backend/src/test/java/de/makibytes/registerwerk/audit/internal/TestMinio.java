@@ -33,6 +33,9 @@ final class TestMinio {
                 .withExposedPorts(9000)
                 .waitingFor(new WaitAllStrategy()
                         .withStrategy(Wait.forHttp("/minio/health/ready").forPort(9000))
+                        // The Bitnami entrypoint first runs a temporary server to set MinIO up, stops it and only
+                        // then starts the real one; the temporary one answers both probes above and below.
+                        .withStrategy(Wait.forLogMessage(".*MinIO setup finished.*", 1))
                         .withStrategy(new S3RoundTripWait())
                         .withStartupTimeout(Duration.ofSeconds(90)));
     }
