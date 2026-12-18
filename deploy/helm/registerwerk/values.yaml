@@ -427,6 +427,11 @@ chaincache:
 
 networkPolicy:
   enabled: true
+  # The backend may reach PostgreSQL, DNS and ports 443/8080. Add rules for anything else it has to reach, e.g. mail
+  # (587), SFTP report submission (22) or a self-hosted chain node:
+  #   extraEgress:
+  #     - ports: [{port: 587, protocol: TCP}]
+  extraEgress: []
   # The API ingress terminates on Kong (templates/ingress.yaml), so the ingress controller is
   # admitted to Kong's proxy ports only (templates/kong-networkpolicy.yaml) and NOT to the backend
   # — except when kong.enabled=false and ingress.backendService names the backend explicitly

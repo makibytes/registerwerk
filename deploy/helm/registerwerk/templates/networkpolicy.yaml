@@ -18,6 +18,16 @@ spec:
     - Egress
   ingress:
     {{- toYaml .Values.networkPolicy.ingress | nindent 4 }}
+    {{- if .Values.frontendOperator.enabled }}
+    {{- /* The operator portal's nginx proxies /api/ straight to the backend, not through Kong. */}}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "registerwerk.componentSelectorLabels" (dict "context" . "component" "frontend-operator") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+    {{- end }}
     {{- if and .Values.ingress.enabled (not .Values.kong.enabled) }}
     # Only when the API ingress targets the backend directly (kong.enabled=false with an explicit
     # ingress.backendService). Normally the ingress controller reaches Kong only
@@ -68,6 +78,9 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.zamaRelayer.service.port }}
+    {{- end }}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
     {{- end }}
     {{- if .Values.chaincache.enabled }}
     # chaincache — an independent product this chart does NOT deploy (see values.yaml's
