@@ -181,6 +181,8 @@ wallets:
     healthCheckTimeout: 10s # startup reachability probe
   persistence:
     enabled: false
+    # Empty = the cluster's default StorageClass. "-" = no provisioning, for a volume you created by hand (also keep "-"
+    # when upgrading a release that already bound such a volume).
     storageClass: ""
     size: 5Gi
     accessMode: ReadWriteOnce

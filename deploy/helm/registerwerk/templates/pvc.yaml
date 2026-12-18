@@ -8,7 +8,10 @@ metadata:
 spec:
   accessModes:
     - {{ .Values.wallets.persistence.accessMode }}
-  storageClassName: {{ .Values.wallets.persistence.storageClass | quote }}
+  {{- /* An empty string here would mean "never provision", not "the default class", so it is omitted unless set. */}}
+  {{- with .Values.wallets.persistence.storageClass }}
+  storageClassName: {{ ternary "" . (eq . "-") | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.wallets.persistence.size }}
