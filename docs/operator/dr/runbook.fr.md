@@ -104,6 +104,11 @@ Avec `--verify-audit-chain`, il automatise en plus la moitié « chaîne de hach
 
 **`scripts/pitr-drill.sh` exerce le chemin WAL-G (2a).** Il construit la même image `postgres-wal` que le overlay Compose, lance un serveur jetable avec `archive_mode=on`, prend une sauvegarde de base, insère des lignes avant et après une heure cible enregistrée, attend sans forcer de changement de segment que le segment de la dernière ligne soit archivé (l'échantillon de RPO), supprime le conteneur et son volume, restaure sauvegarde de base plus WAL à l'heure cible et vérifie que seules les lignes validées jusque-là existent. Il affiche le RPO et le RTO et dure environ 6 minutes avec `archive_timeout` 300 s. Avec `--record <backend-base-url> <operator-bearer-token>`, le résultat est enregistré comme entrée `SCENARIO_BASED` via `POST /api/v1/dora/resilience-tests` (désactivé par défaut).
 
+```bash
+scripts/pitr-drill.sh                                   # exercice seul
+scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # exercice + enregistrement DORA
+```
+
 ### 2c. Promotion du réplica en lecture (Helm/Kubernetes, `values-production.yaml` uniquement)
 
 `values-production.yaml` exécute en option un réplica Postgres en lecture par réplication en flux à côté du primaire (`postgresql.architecture: replication`) — un secours à chaud en temps réel, et non une sauvegarde périodique. Ce n'est **pas** un basculement automatique : rien ne redirige le `DB_URL` du backend vers le réplica si le primaire tombe, et le réplica reste en lecture seule jusqu'à sa promotion explicite. Si le primaire est perdu et que le réplica est intact, c'est plus rapide qu'une restauration WAL-G complète (§2a) :

@@ -222,3 +222,25 @@ GET /api/v1/audit/events?eventType=ASSET_DEPLOYED&from=2026-01-01T00:00:00Z
 `IndexerMonitorService` läuft alle 5 Minuten, aktualisiert das Gauge
 `registerwerk_indexer_last_sync_timestamp_seconds` für jeden Indexer und veröffentlicht
 `INDEXER_STALE`-Audit-Ereignisse, wenn ein Indexer seit 2 oder mehr Stunden nicht synchronisiert hat.
+
+## Lasttests und Kapazitätsplanung
+
+```bash
+# Lastgenerator (k6): echter Lesepfad-Verkehr gegen den laufenden Stack, kein synthetischer
+# Benchmark-Endpunkt. Standard ist ein kurzer Smoke-Lauf; für einen echten Dauertest
+# VUS/RAMP_UP/HOLD/RAMP_DOWN überschreiben.
+docker run --rm -i --network registerwerk_default \
+  -e BASE_URL=http://backend:8080 \
+  -e ADMIN_EMAIL=admin@local -e ADMIN_PASSWORD=changeme-please \
+  -e VUS=20 -e RAMP_UP=30s -e HOLD=10m -e RAMP_DOWN=30s \
+  grafana/k6 run - < scripts/load/registry-read-load.js
+
+# Hochrechnung des Datenbankwachstums: echte aktuelle Tabellengrößen (partitionsbewusst) und eine
+# aus dem Zeitstempel der ältesten Zeile jeder Tabelle abgeleitete Bytes-pro-Tag-Rate, auf die
+# angegebenen Horizonte hochgerechnet. Lesen Sie den Docstring des Skripts, bevor Sie den Zahlen für
+# eine echte Aufbewahrungsentscheidung vertrauen: Eine Datenbank, die nur Demo-/Seed-Daten gesehen
+# hat, ergibt eine irreführende Prognose, weil die „empirische Rate“ kaum echte Historie hat.
+scripts/project-db-growth.py --horizon-days 30 90 365 1095
+```
+
+Beide wurden beim Hinzufügen gegen den eigenen Demo-Stack dieses Repositorys gebaut und geprüft: Beim Lastgenerator wurde bestätigt, dass er sein Session-Cookie über k6-Iterationen hinweg korrekt wiederverwendet (ein explizites `http.cookieJar()` ist nötig; das implizite Jar je VU wird in jeder Iteration zurückgesetzt, was beim ersten echten Lauf unbemerkt rund 75 % Lesefehler erzeugte), und das Prognoseskript wurde an echten partitionierten (`token_transfer`, `audit_event`) wie nicht partitionierten (`event_publication`) Tabellen bestätigt (`pg_partition_tree()` liefert für eine nicht partitionierte Tabelle null Zeilen statt der Tabelle selbst, was einen ausdrücklichen Rückgriff auf `pg_total_relation_size()` erfordert; auch das fiel erst im echten Lauf auf).

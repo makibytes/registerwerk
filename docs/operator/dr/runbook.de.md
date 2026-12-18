@@ -105,6 +105,11 @@ Mit `--verify-audit-chain` automatisiert es zusätzlich die Audit-Hash-Ketten-H�
 
 **`scripts/pitr-drill.sh` übt den WAL-G-Pfad (2a).** Es baut dasselbe `postgres-wal`-Image wie das Compose-Overlay, startet einen Wegwerf-Server mit `archive_mode=on`, erstellt ein Basis-Backup, fügt Zeilen vor und nach einem festgehaltenen Zielzeitpunkt ein, wartet ohne erzwungenen Segmentwechsel, bis das Segment der letzten Zeile archiviert ist (die RPO-Stichprobe), löscht Container und Datenvolumen, stellt Basis-Backup plus WAL auf den Zielzeitpunkt wieder her und prüft, dass genau die bis dahin committeten Zeilen existieren. Es gibt RPO und RTO aus und läuft bei `archive_timeout` 300 s etwa 6 Minuten. Mit `--record <backend-base-url> <operator-bearer-token>` wird das Ergebnis als `SCENARIO_BASED`-Eintrag über `POST /api/v1/dora/resilience-tests` erfasst (standardmäßig aus).
 
+```bash
+scripts/pitr-drill.sh                                   # nur Drill
+scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # Drill + DORA-Eintrag
+```
+
 ### 2c. Promotion des Read-Replikats (Helm/Kubernetes, nur `values-production.yaml`)
 
 `values-production.yaml` betreibt optional ein Postgres-Streaming-Read-Replikat neben dem Primary (`postgresql.architecture: replication`) — ein Warm-Standby in Echtzeit, kein periodisches Backup. Es ist **kein** automatisches Failover: Nichts richtet die `DB_URL` des Backends auf das Replikat um, wenn der Primary ausfällt, und das Replikat bleibt schreibgeschützt, bis es ausdrücklich promotet wird. Ist der Primary verloren und das Replikat intakt, geht das schneller als eine vollständige WAL-G-Wiederherstellung (§2a):

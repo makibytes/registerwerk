@@ -222,3 +222,25 @@ GET /api/v1/audit/events?eventType=ASSET_DEPLOYED&from=2026-01-01T00:00:00Z
 `IndexerMonitorService` se ejecuta cada 5 minutos, actualiza el indicador
 `registerwerk_indexer_last_sync_timestamp_seconds` para cada indexador y publica eventos de auditoría
 `INDEXER_STALE` cuando un indexador no se ha sincronizado durante más de 2 horas.
+
+## Pruebas de carga y planificación de capacidad
+
+```bash
+# Generador de carga (k6): tráfico real de lectura contra la pila en ejecución, no un endpoint
+# sintético de benchmark. Por defecto hace una ejecución corta de humo; para una prueba
+# prolongada real, sustituya VUS/RAMP_UP/HOLD/RAMP_DOWN.
+docker run --rm -i --network registerwerk_default \
+  -e BASE_URL=http://backend:8080 \
+  -e ADMIN_EMAIL=admin@local -e ADMIN_PASSWORD=changeme-please \
+  -e VUS=20 -e RAMP_UP=30s -e HOLD=10m -e RAMP_DOWN=30s \
+  grafana/k6 run - < scripts/load/registry-read-load.js
+
+# Proyección del crecimiento de la base de datos: tamaños reales actuales de las tablas (teniendo en
+# cuenta las particiones) y una tasa empírica de bytes por día obtenida de la marca de tiempo de la
+# fila más antigua de cada tabla, proyectada a los horizontes indicados. Lea la documentación del
+# propio script antes de fiarse de las cifras para una decisión real de retención: una base que solo
+# ha contenido datos de demostración proyecta de forma engañosa, porque casi no hay historia real.
+scripts/project-db-growth.py --horizon-days 30 90 365 1095
+```
+
+Ambos se construyeron y verificaron contra la pila de demostración de este repositorio al añadirlos: se comprobó que el generador de carga reutiliza correctamente su cookie de sesión entre iteraciones de k6 (hace falta un `http.cookieJar()` explícito; el jar implícito por VU se reinicia en cada iteración, lo que en la primera ejecución real produjo en silencio en torno a un 75 % de lecturas fallidas), y el script de proyección se comprobó tanto con tablas particionadas reales (`token_transfer`, `audit_event`) como sin particionar (`event_publication`) (`pg_partition_tree()` devuelve cero filas para una tabla no particionada en lugar de la propia tabla, lo que exige recurrir expresamente a `pg_total_relation_size()`; también se descubrió solo al ejecutarlo de verdad).
