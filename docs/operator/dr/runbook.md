@@ -11,7 +11,7 @@ description: Draft operational runbook for Postgres and backend restore, audit c
     exercise, and reconcile it with current legal, regulatory, contractual, and infrastructure requirements.
 
 **Service:** Registerwerk eWpG Registry  
-**RPO:** target ≤ 15 minutes with WAL archiving enabled (`archive_timeout` 300 s); last drill (2026-10-07) measured 286.8 s between the last committed row and its archived WAL segment. Without WAL archiving (bundled dev/test database) the RPO is the last daily base backup, up to 24 hours  
+**RPO:** target ≤ 15 minutes with WAL archiving enabled (`archive_timeout` 300 s); last drill (2026-10-07) measured 286.8 s between the last committed row and its archived WAL segment. Without WAL archiving (bundled dev/test database) the RPO is the last daily dump, up to 24 hours  
 **RTO:** measured 2.3 s on the drill's near-empty database (2026-10-07, `scripts/pitr-drill.sh`); not yet measured on production-sized data, so no RTO is promised  
 **Owner:** Registry Operations Team  
 **DORA classification:** see the illustrative table in section 1
@@ -56,7 +56,7 @@ authority, deadline, form, and channel below is a review input that must be veri
     Point-in-time recovery needs a WAL archive: the opt-in `docker-compose.wal.yml` overlay (WAL-G),
     a managed PostgreSQL with PITR, or CloudNativePG with Barman Cloud (see
     [Backups and Recovery](../maintenance/backups.md)). The bundled dev/test database and the stock
-    Compose demo archive nothing; there the recovery point is the last base backup or pg_dump.
+    Compose demo archive nothing; there the recovery point is the last dump.
 
 ### 2a. Point-in-time restore from WAL-G (primary path)
 

@@ -70,7 +70,7 @@ Il chart principale dichiara su quale forma si basa una release (`database.shape
 |---|---|---|---|
 | `managed` | Servizio gestito con PITR (Cloud SQL tramite `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR del fornitore (archivio continuo dei log) | Produzione |
 | `cnpg` | Cluster CloudNativePG con archiviazione WAL Barman Cloud su object storage, gestito fuori da questo chart; `postgresql.enabled=false` | Archivio WAL continuo (`archive_timeout` 300 s) | Produzione |
-| `bundled` (predefinito) | Subchart Bitnami, singolo primary | Ultimo backup base giornaliero (fino a 24 h), nessun PITR | Solo dev/test |
+| `bundled` (predefinito) | Subchart Bitnami, singolo primary | Ultimo dump giornaliero (fino a 24 h), nessun PITR | Solo dev/test |
 
 #### PostgreSQL gestito con PITR (`database.shape: managed`)
 
@@ -88,21 +88,29 @@ Attivare questi punti presso il fornitore; il chart non può verificarli, tratta
 
 #### PostgreSQL integrato (`database.shape: bundled`, dev/test)
 
-`deploy/helm/backup/` è un chart Helm separato (installato come release a sé, accanto al chart principale e non fuso con esso) che esegue un `CronJob` WAL-G giornaliero che invia un **backup base** del database integrato su S3.
+`deploy/helm/backup/` è un chart Helm separato (installato come release a sé, accanto al chart principale e non fuso con esso) che esegue un `CronJob` giornaliero: `pg_dump` crea un backup logico del database integrato e [restic](https://restic.net/) lo conserva cifrato su S3.
 
-!!! warning "L'RPO è l'ultimo backup base giornaliero"
-    Il database integrato non archivia il WAL; il punto di ripristino è quindi l'ultimo backup base riuscito (fino a 24 ore) e il ripristino a un punto nel tempo non è disponibile. Un `wal-g backup-push` fallito fa fallire il job, così come un push Pushgateway fallito, quindi `BackupStale` scatta. Per l'obiettivo di 15 minuti usare `managed` o `cnpg`.
+!!! warning "L'RPO è l'ultimo dump giornaliero"
+    Il database integrato non archivia il WAL; il punto di ripristino è quindi l'ultimo dump riuscito (fino a 24 ore) e il ripristino a un punto nel tempo non è disponibile. Un dump o un caricamento fallito fa fallire il job, così come un push Pushgateway fallito, quindi `BackupStale` scatta. Per l'obiettivo di 15 minuti usare `managed` o `cnpg`.
 
-Prima dell'installazione impostare tre valori del chart che non può ricavare da solo:
+Aggiungere la password del repository a `registerwerk-secrets` come `PG_BACKUP_RESTIC_PASSWORD` (e conservarne una copia altrove: senza di essa i backup non sono leggibili), quindi installare con i due valori che il chart non può ricavare da solo:
 
 ```bash
 helm install registerwerk-backup deploy/helm/backup \
   --set postgresql.host=<main-release-name>-postgresql \
-  --set postgresql.pvcName=data-<main-release-name>-postgresql-0 \
   --set postgresql.existingSecret=<main chart's postgresql.auth.existingSecret>
 ```
 
-Per tutte le opzioni (bucket/regione S3, retention, IRSA o credenziali S3 statiche, URL Pushgateway facoltativo) vedere `deploy/helm/backup/values.yaml`. [pgBackRest](https://pgbackrest.org/) resta una ragionevole alternativa a WAL-G.
+Per tutte le opzioni (bucket/regione S3, retention, IRSA o credenziali S3 statiche, URL Pushgateway facoltativo) vedere `deploy/helm/backup/values.yaml`. Mantenere `postgresql.image` sulla versione principale di PostgreSQL del server.
+
+Per ripristinare, recuperare l'ultimo dump e caricarlo nel database. I ruoli devono esistere prima: li crea il container di inizializzazione del chart principale all'avvio del backend. Ripristinare quindi in un'installazione avviata almeno una volta, con il backend scalato a zero.
+
+```bash
+export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
+restic restore latest --host registerwerk --tag postgres --target ./restore
+pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+  ./restore/dump/registerwerk.dump
+```
 
 ### Test dei backup { #testing-backups }
 
@@ -182,7 +190,7 @@ La procedura PITR passo per passo (PostgreSQL 18: `recovery.signal` e `recovery_
 | Voce | Valore | Base |
 |---|---|---|
 | RPO, archiviazione WAL attiva | ≤ 5 min con attività di scrittura (`archive_timeout` 300 s + upload); obiettivo ≤ 15 min | Drill 2026-10-07: 286.8 s misurati |
-| RPO, database integrato dev/test | Fino a 24 h (ultimo backup base giornaliero) | Per costruzione, nessun archivio WAL |
+| RPO, database integrato dev/test | Fino a 24 h (ultimo dump giornaliero) | Per costruzione, nessun archivio WAL |
 | RTO, ripristino PITR | 2.3 s sul database quasi vuoto del drill | Drill 2026-10-07; non misurato su dati di dimensione produttiva |
 | RTO, ricostruzione completa del server | Non misurato | Nessun drill; nessun valore è promesso |
 | Stato degli smart contract | Il ripristino non è controllato dal backup dell'applicazione. Recuperare separatamente le proiezioni applicative e riconciliarle con la chain configurata e con il registro giuridico specifico dello strumento; la blockchain non è universalmente determinante. |  |
@@ -196,7 +204,7 @@ La procedura PITR passo per passo (PostgreSQL 18: `recovery.signal` e `recovery_
 CronJob è effimero e non può essere sottoposto a scraping direttamente, quindi entrambi i percorsi di backup la inviano a un Prometheus
 Pushgateway in caso di successo:
 
-- **Helm/Kubernetes (WAL-G)**: imposta `monitoring.pushgatewayUrl` in `deploy/helm/backup/values.yaml`
+- **Helm/Kubernetes (chart di backup)**: imposta `monitoring.pushgatewayUrl` in `deploy/helm/backup/values.yaml`
 — il CronJob esegue il push automaticamente una volta impostato (vedi `templates/backup-cronjob.yaml`).
 - **Docker Compose (pg_dump)**: aggiungi il push equivalente alla fine dello script cron:
 

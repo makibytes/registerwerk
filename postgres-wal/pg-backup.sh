@@ -13,9 +13,12 @@ run_once() {
   wal-g backup-push "$PGDATA"
   wal-g delete retain FULL "$BACKUP_RETAIN_FULL" --confirm
   if [ -n "${BACKUP_PUSHGATEWAY_URL:-}" ]; then
-    printf 'backup_last_success_timestamp %s\n' "$(date +%s)" |
-      wget -q -O- --post-data="$(cat)" "${BACKUP_PUSHGATEWAY_URL%/}/metrics/job/pg-backup" >/dev/null ||
+    # From a file: Pushgateway rejects a body without the trailing newline, which $(...) would strip.
+    metric=$(mktemp)
+    printf 'backup_last_success_timestamp %s\n' "$(date +%s)" >"$metric"
+    wget -q -O /dev/null --post-file="$metric" "${BACKUP_PUSHGATEWAY_URL%/}/metrics/job/pg-backup" ||
       echo "warning: could not push backup_last_success_timestamp" >&2
+    rm -f "$metric"
   fi
   echo "backup complete: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }

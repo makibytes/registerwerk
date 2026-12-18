@@ -12,7 +12,7 @@ description: Runbook opérationnel provisoire pour la restauration de Postgres e
 
 **Service:** Registerwerk eWpG Registry  
 **RTO :** mesuré 2.3 s sur la base quasi vide de l'exercice (2026-10-07, `scripts/pitr-drill.sh`) ; non mesuré sur des données de taille production, donc aucun RTO n'est promis  
-**RPO :** objectif ≤ 15 minutes avec l'archivage WAL activé (`archive_timeout` 300 s) ; le dernier exercice (2026-10-07) a mesuré 286.8 s entre la dernière ligne validée et son segment WAL archivé. Sans archivage WAL (base intégrée dev/test), le RPO est la dernière sauvegarde de base quotidienne, jusqu'à 24 heures  
+**RPO :** objectif ≤ 15 minutes avec l'archivage WAL activé (`archive_timeout` 300 s) ; le dernier exercice (2026-10-07) a mesuré 286.8 s entre la dernière ligne validée et son segment WAL archivé. Sans archivage WAL (base intégrée dev/test), le RPO est le dernier dump quotidien, jusqu'à 24 heures  
 **Owner:** Registry Operations Team  
 **Classification DORA :** voir le tableau illustratif de la section 1
 
@@ -47,7 +47,7 @@ authority, deadline, form, and channel below is a review input that must be veri
     La section 2a est exercée par `scripts/pitr-drill.sh` sur des conteneurs jetables (jamais sur la base de démonstration) : sauvegarde de base, archive WAL continue, perte totale du volume de données, restauration à une heure cible choisie, vérification ligne à ligne. Dernier passage 2026-10-07 : PASSED, échantillon de RPO 286.8 s, RTO 2.3 s (dont `wal-g backup-fetch` 1.5 s) sur une base quasi vide. Le RTO croît avec la taille de la sauvegarde de base et le WAL à rejouer ; à re-mesurer sur des données de taille production avant tout engagement.
 
 !!! warning "Uniquement avec l'archivage WAL activé"
-    La restauration à un instant donné exige une archive WAL : le overlay optionnel `docker-compose.wal.yml` (WAL-G), un PostgreSQL géré avec PITR, ou CloudNativePG avec Barman Cloud (voir [Sauvegardes et récupération](../maintenance/backups.md)). La base intégrée dev/test et la démo Compose standard n'archivent rien ; le point de restauration y est la dernière sauvegarde de base ou le dernier pg_dump.
+    La restauration à un instant donné exige une archive WAL : le overlay optionnel `docker-compose.wal.yml` (WAL-G), un PostgreSQL géré avec PITR, ou CloudNativePG avec Barman Cloud (voir [Sauvegardes et récupération](../maintenance/backups.md)). La base intégrée dev/test et la démo Compose standard n'archivent rien ; le point de restauration y est le dernier dump.
 
 ### 2a. Restauration à un instant donné depuis WAL-G (chemin principal) { #2a-point-in-time-restore-from-wal-g-primary-path }
 
