@@ -77,6 +77,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- A refused request on an idempotent endpoint could answer with malformed JSON when the `Idempotency-Key`
+  contained a backslash.
 - The documented `pg_dump` restore failed on an existing schema (`--clean` cannot drop the partitioned tables’
   inherited constraints). It now restores into an empty database.
 - RPC nodes without `eth_syncing` (Avalanche, Arbitrum) are no longer marked unhealthy.

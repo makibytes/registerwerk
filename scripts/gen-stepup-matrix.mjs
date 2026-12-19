@@ -281,7 +281,7 @@ if (problems.length) {
 }
 
 rows.sort((a, b) => a.module.localeCompare(b.module) || a.endpoint.localeCompare(b.endpoint) || a.reason.localeCompare(b.reason));
-const esc = (x) => x.replace(/\|/g, '\\|');
+const esc = (x) => x.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 const yesNo = (b) => (b ? 'yes' : 'no');
 const bodyCell = (r) => (bodyOptOut.has(r.reason) ? 'no (method, path, query only)' : 'yes');
 
