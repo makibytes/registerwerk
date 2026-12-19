@@ -235,10 +235,13 @@ class LegalEntityServiceTest {
                 EntityStatus.PENDING_ONBOARDING, EntityStatus.PENDING_REACTIVATION}) {
             LegalEntity entity = buildEntity();
             entity.setStatus(s);
+            entity.setKycStatus(de.makibytes.registerwerk.customer.api.KycStatus.APPROVED);
             when(legalEntityRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
             assertThatThrownBy(() -> legalEntityService.requestReinstatement(entity.getId(), UUID.randomUUID(), "why", "ref"))
                     .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class);
             assertThat(entity.getStatus()).isEqualTo(s);
+            // a refused request changes nothing, not even the KYC it would otherwise reset
+            assertThat(entity.getKycStatus()).isEqualTo(de.makibytes.registerwerk.customer.api.KycStatus.APPROVED);
         }
         LegalEntity closed = buildEntity();
         closed.setStatus(EntityStatus.CLOSED);
