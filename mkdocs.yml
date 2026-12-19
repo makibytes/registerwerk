@@ -114,6 +114,7 @@ plugins:
             Choosing a token standard: Token-Standard wählen
             Deploying to a blockchain: Auf eine Blockchain ausbringen
             Managing your investors: Anleger verwalten
+            Connecting with investors: Mit Anlegern verbinden
             Questions and answers: Fragen und Antworten
             Glossary: Glossar
             What an operator does: Aufgaben des Registerbetreibers
@@ -259,6 +260,7 @@ plugins:
             Choosing a token standard: Choisir une norme de jeton
             Deploying to a blockchain: Déployer sur une blockchain
             Managing your investors: Gérer vos investisseurs
+            Connecting with investors: Se mettre en relation avec des investisseurs
             Questions and answers: Questions et réponses
             Glossary: Glossaire
             What an operator does: Le rôle de l'opérateur
@@ -404,6 +406,7 @@ plugins:
             Choosing a token standard: Scegliere uno standard di token
             Deploying to a blockchain: Distribuire su una blockchain
             Managing your investors: Gestire gli investitori
+            Connecting with investors: Collegarsi con gli investitori
             Questions and answers: Domande e risposte
             Glossary: Glossario
             What an operator does: Il ruolo dell'operatore
@@ -549,6 +552,7 @@ plugins:
             Choosing a token standard: Elegir un estándar de token
             Deploying to a blockchain: Desplegar en una blockchain
             Managing your investors: Gestionar sus inversores
+            Connecting with investors: Conectar con inversores
             Questions and answers: Preguntas y respuestas
             Glossary: Glosario
             What an operator does: Qué hace un operador
@@ -772,6 +776,7 @@ nav:
       - Choosing a token standard: customer/issuers/token-standards.md
       - Deploying to a blockchain: customer/issuers/deploying-to-chain.md
       - Managing your investors: customer/issuers/managing-investors.md
+      - Connecting with investors: customer/issuers/connections.md
       - Questions and answers: customer/faq.md
       - Glossary: customer/glossary.md
 

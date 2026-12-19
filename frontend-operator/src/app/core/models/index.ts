@@ -1822,3 +1822,20 @@ export interface RegisterDivergenceCase {
   resolvedAt: string | null;
   resolution: string | null;
 }
+
+/** One side of a connection, as the other side sees it. */
+export interface ConnectionParty {
+  entityId: string;
+  entityNumber: string;
+  name: string;
+}
+
+/** An issuer's request to do business with an investor, and what became of it. */
+export interface Connection {
+  id: string;
+  status: 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'REVOKED';
+  requester: ConnectionParty;
+  target: ConnectionParty;
+  requestedAt: string;
+  decidedAt: string | null;
+}

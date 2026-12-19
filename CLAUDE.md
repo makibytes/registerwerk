@@ -49,7 +49,7 @@ Build: `./mvnw verify` — runs unit + integration tests + JaCoCo. Coverage gate
 | `web/` + `web/dto/` | REST controllers + request/response records |
 | `events/` | Domain events (`@NamedInterface`; implement `audit.api.AuditableEvent` for zero-wiring audit) |
 
-Modules (40, every top-level package carries `@ApplicationModule`): `accessreview`, `admin`, `asset`, `audit`, `auth`, `blockchain`, `bootstrap`, `chain`, `corporateactions`, `crypto`, `customer`, `deployment`, `dora`, `endpoint`, `entra`, `erc3643`, `externalref`, `finality`, `idempotency`, `indexer`, `infrastructure`, `kyc`, `lending`, `marketplace`, `notification`, `onboarding`, `orgidentity`, `payment`, `registerstatement`, `registertransfer`, `regreporting`, `repo`, `screening`, `shared`, `stepup`, `support`, `trading`, `travelrule`, `wallet`, `webhook` (one line each in `docs/platform/modules.md`). Cross-module checks use fail-closed ports (`screening.ScreeningGate`, `orgidentity.PermissionGate`).
+Modules (41, every top-level package carries `@ApplicationModule`): `accessreview`, `admin`, `asset`, `audit`, `auth`, `blockchain`, `bootstrap`, `chain`, `connection`, `corporateactions`, `crypto`, `customer`, `deployment`, `dora`, `endpoint`, `entra`, `erc3643`, `externalref`, `finality`, `idempotency`, `indexer`, `infrastructure`, `kyc`, `lending`, `marketplace`, `notification`, `onboarding`, `orgidentity`, `payment`, `registerstatement`, `registertransfer`, `regreporting`, `repo`, `screening`, `shared`, `stepup`, `support`, `trading`, `travelrule`, `wallet`, `webhook` (one line each in `docs/platform/modules.md`). Cross-module checks use fail-closed ports (`screening.ScreeningGate`, `orgidentity.PermissionGate`).
 
 **URL auth:**
 

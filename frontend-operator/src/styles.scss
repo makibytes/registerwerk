@@ -489,6 +489,11 @@ code {
   &.status-final,
   &.status-finalized     { background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
   &.status-orphaned      { background: var(--rw-rejected-bg); color: var(--rw-rejected-fg); }
+  // Requests between two parties (connections).
+  &.status-requested     { background: var(--rw-pending-bg);  color: var(--rw-pending-fg); }
+  &.status-accepted      { background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
+  &.status-declined      { background: var(--rw-rejected-bg); color: var(--rw-rejected-fg); }
+  &.status-withdrawn     { background: var(--rw-border-subtle); color: var(--rw-text-muted); }
 }
 
 // ── Registry overview ──────────────────────────────────────────────────────────

@@ -5242,6 +5242,44 @@ CREATE INDEX idx_chain_event_occurrence_block
 
 
 -- ═══════════════════════════════════════════════════════════════════════════
+-- CONNECTIONS — an issuer and an investor agree to deal with each other on the primary market
+-- ═══════════════════════════════════════════════════════════════════════════
+CREATE TABLE connection_request (
+    id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    requester_entity_id  UUID        NOT NULL REFERENCES legal_entity(id),
+    target_entity_id     UUID        NOT NULL REFERENCES legal_entity(id),
+    status               VARCHAR(12) NOT NULL
+        CHECK (status IN ('REQUESTED', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'REVOKED')),
+    requested_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    requested_by         UUID        NOT NULL,
+    decided_at           TIMESTAMPTZ,
+    decided_by           UUID,
+    decided_by_entity_id UUID,
+    version              BIGINT      NOT NULL DEFAULT 0,
+    CHECK (requester_entity_id <> target_entity_id)
+);
+-- One open request or connection per pair; finished ones stay as history.
+CREATE UNIQUE INDEX uq_connection_request_open ON connection_request (requester_entity_id, target_entity_id)
+    WHERE status IN ('REQUESTED', 'ACCEPTED');
+CREATE INDEX idx_connection_request_requester ON connection_request (requester_entity_id, requested_at DESC);
+CREATE INDEX idx_connection_request_target ON connection_request (target_entity_id, requested_at DESC);
+
+-- How many investors an issuer looked up in the current window (ConnectionLookupLimiter).
+CREATE TABLE connection_lookup_window (
+    requester_entity_id UUID        NOT NULL PRIMARY KEY,
+    window_start        TIMESTAMPTZ NOT NULL,
+    lookup_count        INT         NOT NULL
+);
+-- What a lookup found: only an investor found this way can be asked to connect.
+CREATE TABLE connection_lookup_hit (
+    requester_entity_id UUID        NOT NULL,
+    target_entity_id    UUID        NOT NULL,
+    looked_up_at        TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (requester_entity_id, target_entity_id)
+);
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
 -- RUNTIME LOGIN PRIVILEGES (registerwerk_app) — must stay the last section
 -- ═══════════════════════════════════════════════════════════════════════════
 

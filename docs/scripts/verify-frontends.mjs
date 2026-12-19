@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -788,6 +788,111 @@ async function verifyHolderBlocks() {
 }
 
 /**
+ * A connection between an issuer and an investor, against the real backend: the issuer's admin looks the investor up
+ * and asks, the investor's company admin accepts, the issuer can then pick them in a holder request, the operator sees
+ * it, and the issuer ends it again (which leaves no cool-down, so the run can be repeated).
+ */
+async function verifyConnections() {
+  const issuerAdmin = 'heinz.weber@musterhafen-capital.example';
+  const investorAdmin = 'stefan.koch@nirgendbank-invest.example';
+  const investorName = 'Nirgendbank Invest AG';
+
+  // An earlier run that stopped halfway may have left the pair open.
+  const api = await apiSession(issuerAdmin);
+  try {
+    for (const open of (await api.send('GET', '/api/v1/connections/outgoing'))
+      .filter((c) => c.target.name === investorName && ['REQUESTED', 'ACCEPTED'].includes(c.status))) {
+      await api.send('POST', `/api/v1/connections/${open.id}/${open.status === 'ACCEPTED' ? 'revoke' : 'withdraw'}`, {});
+    }
+  } finally {
+    await api.close();
+  }
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    if (url === operatorUrl) {
+      await page.locator('input[formcontrolname="email"]').fill(email);
+      await page.locator('input[formcontrolname="password"]').fill(password);
+    } else {
+      await page.locator('#email').fill(email);
+      await page.locator('#password').fill(password);
+    }
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  try {
+    const issuer = await signIn(customerUrl, issuerAdmin, issuerPassword, 'Issuer');
+    await visit(issuer, customerUrl, '/connections', 'Find an investor');
+    await issuer.getByLabel('Entity number or e-mail address').fill('DEMO-NI-001');
+    await issuer.getByRole('button', { name: /Look up/ }).click();
+    await issuer.getByRole('button', { name: 'Send request' }).waitFor({ state: 'visible' });
+    await issuer.waitForTimeout(600); // the field label and button states animate
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connection-lookup.png`, fullPage: true });
+    await issuer.getByRole('button', { name: 'Send request' }).click();
+    const sent = issuer.locator('.row', { hasText: investorName }).first();
+    await sent.getByText('Waiting for an answer').waitFor({ state: 'visible' });
+    await assertVisualFoundation(issuer, 'issuer /connections');
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connections.png`, fullPage: true });
+
+    const investor = await signIn(customerUrl, investorAdmin, customerPassword, 'Investor admin');
+    await visit(investor, customerUrl, '/connections', 'Issuers who asked you');
+    const asked = investor.locator('.row', { hasText: 'Musterhafen Capital AG' }).first();
+    await asked.getByRole('button', { name: 'Accept' }).click();
+    await asked.getByText('Connected').waitFor({ state: 'visible' });
+    await assertVisualFoundation(investor, 'investor /connections');
+    await investor.screenshot({ path: `${screenshotDir}/investor-connections.png`, fullPage: true });
+
+    // The accepted investor can be picked in a holder request on an issued asset.
+    await visit(issuer, customerUrl, '/issuances', 'Issuances');
+    const links = issuer.locator('a[href^="/issuances/"]');
+    const holderButton = issuer.getByRole('button', { name: /Request Holder Entry/ });
+    await links.first().waitFor({ state: 'visible' });
+    const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+    let issued = false;
+    for (const href of hrefs.filter((h) => !h.endsWith('/new'))) {
+      await visit(issuer, customerUrl, href, 'Issuance');
+      issued = (await holderButton.count()) > 0;
+      if (issued) break;
+    }
+    assert.ok(issued, 'The issuer must have an issued asset to request a holder entry on');
+    await holderButton.click();
+    const dialog = issuer.locator('mat-dialog-container');
+    await dialog.getByRole('combobox', { name: 'Connected investor' }).click();
+    await issuer.getByRole('option', { name: new RegExp(investorName) }).click();
+    await eventually(async () => /^[0-9a-f-]{36}$/.test(await dialog.getByLabel('Investor legal entity ID').inputValue()),
+      'Picking a connected investor must fill in their ID');
+    await issuer.waitForTimeout(600); // the list closes and the field label floats up
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connected-investor.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    const operator = await signIn(operatorUrl, operatorEmail, operatorPassword, 'Operator');
+    await visit(operator, operatorUrl, '/connections', 'Connections');
+    const listed = operator.locator('tr', { hasText: investorName }).first();
+    await listed.getByText(/accepted/i).waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator /connections');
+    await operator.screenshot({ path: `${screenshotDir}/operator-connections.png`, fullPage: true });
+
+    await visit(issuer, customerUrl, '/connections', 'Your investors');
+    const connected = issuer.locator('.row', { hasText: investorName }).first();
+    await connected.getByRole('button', { name: 'End connection' }).click();
+    await connected.getByRole('button', { name: 'Yes, end it' }).click();
+    await connected.getByText('Ended').waitFor({ state: 'visible' });
+    assert.deepEqual(failures, [], `connections: ${failures.join('\n')}`);
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+}
+
+/**
  * A holder moves a wallet, against the real backend: filed in the customer portal and signed with the new wallet,
  * identity check in the operator portal, then a rejection, which leaves the demo data as it was. With
  * {@code KEY_MIGRATION_EXECUTE=1} it instead issues its own token first and moves it on the demo chain, with a second
@@ -954,8 +1059,9 @@ try {
   if (!only || only === 'chain-crypto') await verifyChainCrypto();
   // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
   if (!only || only === 'holder-blocks') await verifyHolderBlocks();
+  if (!only || only === 'connections') await verifyConnections();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

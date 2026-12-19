@@ -1240,3 +1240,28 @@ export interface KeyMigrationWallet {
   walletAddress: string;
   positions: { assetId: string; assetName: string | null; nominalAmount: number }[];
 }
+
+// ─── Connections between issuers and investors ────────────────────────────────
+
+export interface ConnectionParty {
+  entityId: string;
+  entityNumber: string;
+  name: string;
+}
+
+export type ConnectionStatus = 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'REVOKED';
+
+export interface Connection {
+  id: string;
+  status: ConnectionStatus;
+  requester: ConnectionParty;
+  target: ConnectionParty;
+  requestedAt: string;
+  decidedAt: string | null;
+}
+
+/** Which side of a connection the signed-in user may act for. */
+export interface ConnectionSides {
+  canRequest: boolean;
+  canAnswer: boolean;
+}
