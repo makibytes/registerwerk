@@ -19,9 +19,9 @@ resiste hoy a la computación cuántica; esta página describe el mecanismo que 
     La **pista de auditoría**, los **tokens** de Registerwerk, los **secretos en reposo**, los **PDF del registro**, las
     firmas de **Travel Rule** y los resúmenes de búsqueda almacenados pasan por el módulo. Los **monederos del
     operador** tienen roles y claves por cadena; solo la
-    [cuenta inteligente del registro](../operator/security/registry-smart-account.md) firma con dos de ellas. La firma
-    de webhooks sigue llamando a HMAC por su cuenta, y los resúmenes de contenido almacenados todavía no llevan marcado
-    su algoritmo. Para un uso que no se ha trasladado, cambiar un valor de la política no hace nada
+    [cuenta inteligente del registro](../operator/security/registry-smart-account.md) firma con dos de ellas. Las firmas
+    de webhooks también pasan por el módulo, con HMAC-SHA-256 fijado por su esquema `v1`. Los resúmenes de contenido
+    almacenados todavía no llevan marcado su algoritmo. Para un uso que no se ha trasladado, cambiar un valor de la política no hace nada
     ([lo que esto no hace](#what-this-does-not-do)).
 
 ## Cómo encaja todo { #how-it-fits-together }

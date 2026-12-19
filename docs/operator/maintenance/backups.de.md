@@ -70,7 +70,7 @@ Das Haupt-Chart deklariert, auf welche Variante sich ein Release stützt (`datab
 |---|---|---|---|
 | `managed` | Verwalteter Dienst mit PITR (Cloud SQL über `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR des Anbieters (kontinuierliches Log-Archiv) | Produktion |
 | `cnpg` | CloudNativePG-Cluster mit Barman-Cloud-WAL-Archivierung in Objektspeicher, außerhalb dieses Charts betrieben; `postgresql.enabled=false` | Kontinuierliches WAL-Archiv (`archive_timeout` 300 s) | Produktion |
-| `bundled` (Standard) | Bitnami-Subchart, einzelner Primary | Letztes tägliches Basis-Backup (bis zu 24 h), kein PITR | Nur Dev/Test |
+| `bundled` (Standard) | Bitnami-Subchart, einzelner Primary | Letzter täglicher Dump (bis zu 24 h), kein PITR | Nur Dev/Test |
 
 #### Verwaltetes PostgreSQL mit PITR (`database.shape: managed`)
 
@@ -88,21 +88,29 @@ Schalten Sie diese Punkte beim Anbieter ein; das Chart kann sie nicht prüfen, b
 
 #### Gebündeltes PostgreSQL (`database.shape: bundled`, Dev/Test)
 
-`deploy/helm/backup/` ist ein separates Helm-Chart (eigenes Release neben dem Haupt-Chart, nicht darin eingebunden), das täglich per WAL-G-`CronJob` ein **Basis-Backup** der gebündelten Datenbank nach S3 überträgt.
+`deploy/helm/backup/` ist ein separates Helm-Chart (eigenes Release neben dem Haupt-Chart, nicht darin eingebunden), das täglich einen `CronJob` ausführt: `pg_dump` erstellt ein logisches Backup der gebündelten Datenbank und [restic](https://restic.net/) legt es verschlüsselt in S3 ab.
 
-!!! warning "RPO ist das letzte tägliche Basis-Backup"
-    Die gebündelte Datenbank archiviert kein WAL; der Wiederherstellungspunkt ist daher das letzte erfolgreiche Basis-Backup (bis zu 24 Stunden), Point-in-Time-Recovery ist nicht verfügbar. Ein fehlschlagendes `wal-g backup-push` lässt den Job fehlschlagen, ebenso ein fehlgeschlagener Pushgateway-Push, sodass `BackupStale` auslöst. Für das 15-Minuten-Ziel nutzen Sie `managed` oder `cnpg`.
+!!! warning "RPO ist der letzte tägliche Dump"
+    Die gebündelte Datenbank archiviert kein WAL; der Wiederherstellungspunkt ist daher der letzte erfolgreiche Dump (bis zu 24 Stunden), Point-in-Time-Recovery ist nicht verfügbar. Ein fehlschlagender Dump oder Upload lässt den Job fehlschlagen, ebenso ein fehlgeschlagener Pushgateway-Push, sodass `BackupStale` auslöst. Für das 15-Minuten-Ziel nutzen Sie `managed` oder `cnpg`.
 
-Setzen Sie vor der Installation drei Chart-Werte, die es nicht selbst ableiten kann:
+Legen Sie das Passwort des Repositorys in `registerwerk-secrets` unter `PG_BACKUP_RESTIC_PASSWORD` ab (und bewahren Sie eine Kopie anderswo auf: ohne das Passwort sind die Backups nicht lesbar) und installieren Sie dann mit den zwei Werten, die das Chart nicht selbst ableiten kann:
 
 ```bash
 helm install registerwerk-backup deploy/helm/backup \
   --set postgresql.host=<main-release-name>-postgresql \
-  --set postgresql.pvcName=data-<main-release-name>-postgresql-0 \
   --set postgresql.existingSecret=<main chart's postgresql.auth.existingSecret>
 ```
 
-Alle Optionen (S3-Bucket/Region, Aufbewahrung, IRSA vs. statische S3-Zugangsdaten, optionale Pushgateway-URL) siehe `deploy/helm/backup/values.yaml`. [pgBackRest](https://pgbackrest.org/) bleibt eine vernünftige Alternative zu WAL-G.
+Alle Optionen (S3-Bucket/Region, Aufbewahrung, IRSA vs. statische S3-Zugangsdaten, optionale Pushgateway-URL) siehe `deploy/helm/backup/values.yaml`. Halten Sie `postgresql.image` auf der PostgreSQL-Hauptversion des Servers. Für einen anderen S3-kompatiblen Speicher als AWS setzen Sie `backup.s3Endpoint`.
+
+Zur Wiederherstellung holen Sie den neuesten Dump und spielen ihn in die Datenbank ein. Die Rollen müssen vorher existieren: Der Init-Container des Haupt-Charts legt sie beim Start des Backends an. Stellen Sie also in eine Installation wieder her, die einmal gestartet ist, mit auf null skaliertem Backend.
+
+```bash
+export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
+restic restore latest --host registerwerk --tag postgres --target ./restore
+pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+  ./restore/dump/registerwerk.dump
+```
 
 ### Backups testen
 
@@ -182,7 +190,7 @@ Die schrittweise PITR-Prozedur (PostgreSQL 18: `recovery.signal` und `recovery_t
 | Gegenstand | Wert | Grundlage |
 |---|---|---|
 | RPO, WAL-Archivierung aktiv | ≤ 5 Min. bei Schreibaktivität (`archive_timeout` 300 s + Upload); Ziel ≤ 15 Min. | Drill 2026-10-07 maß 286.8 s |
-| RPO, gebündelte Dev/Test-Datenbank | Bis zu 24 h (letztes tägliches Basis-Backup) | Konstruktionsbedingt, kein WAL-Archiv |
+| RPO, gebündelte Dev/Test-Datenbank | Bis zu 24 h (letzter täglicher Dump) | Konstruktionsbedingt, kein WAL-Archiv |
 | RTO, PITR-Wiederherstellung | 2.3 s auf der nahezu leeren Drill-Datenbank | Drill 2026-10-07; nicht auf produktionsgroßen Daten gemessen |
 | RTO, kompletter Server-Neuaufbau | Nicht gemessen | Kein Drill; es wird keine Zahl zugesagt |
 | Smart-Contract-Zustand | Die Wiederherstellung wird nicht vom Anwendungs-Backup gesteuert. Anwendungsprojektionen separat wiederherstellen und mit der konfigurierten Chain und dem instrumentspezifischen Rechtsregister abgleichen; die Blockchain ist nicht universell maßgeblich. |  |
@@ -196,7 +204,7 @@ Die schrittweise PITR-Prozedur (PostgreSQL 18: `recovery.signal` und `recovery_t
 CronJob ist kurzlebig und kann nicht direkt gescrapt werden, daher pushen beide Backup-Pfade sie bei Erfolg an ein
 Prometheus-Pushgateway:
 
-- **Helm/Kubernetes (WAL-G)**: `monitoring.pushgatewayUrl` in `deploy/helm/backup/values.yaml` setzen
+- **Helm/Kubernetes (Backup-Chart)**: `monitoring.pushgatewayUrl` in `deploy/helm/backup/values.yaml` setzen
   – der CronJob pusht automatisch, sobald das gesetzt ist (siehe `templates/backup-cronjob.yaml`).
 - **Docker Compose (pg_dump)**: Fügen Sie den entsprechenden Push ans Ende Ihres Cron-Skripts an:
 

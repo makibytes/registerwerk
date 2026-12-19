@@ -48,7 +48,7 @@ class WebhookDispatchServiceTest {
     @Mock private WebhookHttpSender sender;
     @Mock private ApplicationEventPublisher eventPublisher;
 
-    private final WebhookSigningService signingService = new WebhookSigningService();
+    private final WebhookSigningService signingService = new WebhookSigningService(de.makibytes.registerwerk.crypto.api.MacService.defaults());
     private final WebhookSecretCipher cipher = new WebhookSecretCipher(EnvelopeCipherFactory.defaults(), WebhookSecretCipherTest.XOR_KEK);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final WebhookProperties props = new WebhookProperties();

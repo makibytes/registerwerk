@@ -20,9 +20,9 @@ mécanisme qui permet de changer de choix.
     La **piste d’audit**, les **jetons** de Registerwerk, les **secrets au repos**, les **PDF du registre**, les
     signatures **Travel Rule** et les empreintes de recherche stockées passent par le module. Les **portefeuilles
     opérateur** détiennent des rôles et des clés par chaîne ; seul le
-    [compte intelligent du registre](../operator/security/registry-smart-account.md) signe avec deux d’entre elles. La
-    signature des webhooks appelle encore HMAC elle-même, et les empreintes de contenu stockées ne sont pas encore
-    étiquetées avec leur algorithme. Pour un usage non migré, modifier une valeur de politique ne change rien
+    [compte intelligent du registre](../operator/security/registry-smart-account.md) signe avec deux d’entre elles. Les
+    signatures des webhooks passent elles aussi par le module, avec HMAC-SHA-256 fixé par leur schéma `v1`. Les empreintes
+    de contenu stockées ne sont pas encore étiquetées avec leur algorithme. Pour un usage non migré, modifier une valeur de politique ne change rien
     ([ce que cela ne fait pas](#what-this-does-not-do)).
 
 ## Comment les pièces s’assemblent { #how-it-fits-together }

@@ -14,9 +14,10 @@ describes the mechanism that lets the choice change.
 !!! warning "Status"
     The **audit trail**, Registerwerk's **tokens**, **secrets at rest**, **register PDFs**, **Travel Rule** signatures and
     stored lookup digests go through the module. **Operator wallets** hold roles and keys per chain; only the
-    [registry smart account](../operator/security/registry-smart-account.md) signs with two of them. Webhook signing still
-    calls HMAC itself, and stored content digests are not tagged with their algorithm yet. For a use that has not been
-    moved, setting a policy value changes nothing ([what this does not do](#what-this-does-not-do)).
+    [registry smart account](../operator/security/registry-smart-account.md) signs with two of them. Webhook signatures go
+    through the module too, with HMAC-SHA-256 fixed by their `v1` scheme. Stored content digests are not tagged with their
+    algorithm yet. For a use that has not been moved, setting a policy value changes nothing
+    ([what this does not do](#what-this-does-not-do)).
 
 ## How it fits together
 

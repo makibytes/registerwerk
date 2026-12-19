@@ -1,11 +1,19 @@
-# Companion BASE-backup chart for the bundled (dev/test) PostgreSQL. It does not provide WAL archiving or PITR:
-# production RPO <= 15 min comes from database.shape=managed|cnpg in the main chart (T7-04).
+# Companion backup chart for the bundled (dev/test) PostgreSQL: a daily logical dump (pg_dump), not WAL archiving
+# or point-in-time recovery. Production RPO <= 15 min comes from database.shape=managed|cnpg in the main chart (T7-04).
 backup:
   s3Bucket: registerwerk-backups-prod
   awsRegion: eu-central-1
-  retainFullBackups: 14   # days
-  # Ensure S3 bucket has object-lock (WORM) enabled for immutable backups
-  # per eWpRV §6 and DORA Art. 12 immutability requirement
+  # Endpoint of an S3-compatible store other than AWS, e.g. "https://minio.example.internal:9000".
+  # Blank = AWS S3 in awsRegion.
+  s3Endpoint: ""
+  # Path of the database's restic repository inside the bucket.
+  s3Prefix: "pg-restic"
+  retainDaily: 14
+  # Encrypts the restic repository. A key of the registerwerk-secrets Secret; keep a copy elsewhere, without it
+  # the backups cannot be read.
+  resticPasswordSecretKey: PG_BACKUP_RESTIC_PASSWORD
+  # Ensure the S3 bucket has object-lock (WORM) enabled if backups must be immutable. restic's prune cannot
+  # delete locked objects, so then manage retention with the bucket's lifecycle rules instead.
 
 postgresql:
   # REQUIRED — this chart is installed as its own Helm release, separate from the main
@@ -20,13 +28,12 @@ postgresql:
   # postgresql.auth.existingSecret, default "registerwerk-postgres-secret") and its key.
   existingSecret: ""
   existingSecretKey: password
-  # Database user (the main chart's postgresql.auth.username).
+  # Database user (the main chart's postgresql.auth.username). It owns the schema, which is all pg_dump needs.
   username: registerwerk
   port: 5432
   database: registerwerk
-  # Same PVC the main chart's postgresql subchart provisions for its primary pod — must be
-  # set explicitly for the same cross-release-visibility reason as postgresql.host above.
-  pvcName: ""
+  # Image that provides pg_dump. Keep its major version equal to the server's (the main chart's postgresql.image).
+  image: bitnamilegacy/postgresql:16.4.0-debian-12-r14
 
 s3Credentials:
   # Preferred: leave this true and rely on IRSA/Workload Identity via the ServiceAccount's
@@ -58,8 +65,8 @@ wallets:
   # Only relevant when the main chart's env.REGISTERWERK_WALLET_STORAGE_BACKEND is set to
   # FILESYSTEM and wallets.persistence.enabled=true there (i.e. there is an actual PVC to back
   # up). The default POSTGRES backend needs this disabled — wallet keystore blobs live in
-  # Postgres (wallet_keystore_blob table) and are already covered by the regular WAL-G backup
-  # (backup-cronjob.yaml). restic (not WAL-G, which is Postgres-specific) backs up the
+  # Postgres (wallet_keystore_blob table) and are already covered by the database backup
+  # (backup-cronjob.yaml). restic backs up the
   # encrypted keystore files directly; the master key that decrypts them is a separate concern
   # (KMS-backed in production — see wallet.api.KekProvider — or escrowed yourself for the dev
   # env-var path).

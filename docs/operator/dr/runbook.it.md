@@ -13,7 +13,7 @@ description: Bozza di runbook operativo per il ripristino di Postgres e del back
 
 **Servizio:** Registro eWpG Registerwerk  
 **RTO:** misurato 2.3 s sul database quasi vuoto del drill (2026-10-07, `scripts/pitr-drill.sh`); non misurato su dati di dimensione produttiva, quindi non viene promesso alcun RTO  
-**RPO:** obiettivo ≤ 15 minuti con l'archiviazione WAL attiva (`archive_timeout` 300 s); l'ultimo drill (2026-10-07) ha misurato 286.8 s tra l'ultima riga confermata e il suo segmento WAL archiviato. Senza archiviazione WAL (database integrato dev/test) l'RPO è l'ultimo backup base giornaliero, fino a 24 ore  
+**RPO:** obiettivo ≤ 15 minuti con l'archiviazione WAL attiva (`archive_timeout` 300 s); l'ultimo drill (2026-10-07) ha misurato 286.8 s tra l'ultima riga confermata e il suo segmento WAL archiviato. Senza archiviazione WAL (database integrato dev/test) l'RPO è l'ultimo dump giornaliero, fino a 24 ore  
 **Responsabile:** Registry Operations Team  
 **Classificazione DORA:** vedere la tabella illustrativa nella sezione 1
 
@@ -48,7 +48,7 @@ autorità, termine, modulo e canale indicati di seguito costituiscono un element
     La sezione 2a viene esercitata da `scripts/pitr-drill.sh` su container usa e getta (mai sul database demo): backup base, archivio WAL continuo, perdita totale del volume dati, ripristino a un orario obiettivo scelto, verifica riga per riga. Ultima esecuzione 2026-10-07: PASSED, campione di RPO 286.8 s, RTO 2.3 s (di cui `wal-g backup-fetch` 1.5 s) su un database quasi vuoto. L'RTO cresce con la dimensione del backup base e con il WAL da riprodurre; rimisurarlo su dati di dimensione produttiva prima di assumere impegni.
 
 !!! warning "Solo con l'archiviazione WAL attiva"
-    Il ripristino a un punto nel tempo richiede un archivio WAL: l'overlay opzionale `docker-compose.wal.yml` (WAL-G), un PostgreSQL gestito con PITR oppure CloudNativePG con Barman Cloud (vedere [Backup e ripristino](../maintenance/backups.md)). Il database integrato dev/test e la demo Compose standard non archiviano nulla; lì il punto di ripristino è l'ultimo backup base o pg_dump.
+    Il ripristino a un punto nel tempo richiede un archivio WAL: l'overlay opzionale `docker-compose.wal.yml` (WAL-G), un PostgreSQL gestito con PITR oppure CloudNativePG con Barman Cloud (vedere [Backup e ripristino](../maintenance/backups.md)). Il database integrato dev/test e la demo Compose standard non archiviano nulla; lì il punto di ripristino è l'ultimo dump.
 
 ### 2a. Ripristino a un punto nel tempo da WAL-G (percorso primario) { #2a-point-in-time-restore-from-wal-g-primary-path }
 
@@ -104,6 +104,11 @@ pg_restore -h new-host -U registerwerk -d registerwerk \
 Con `--verify-audit-chain` automatizza inoltre la metà della catena hash di audit di questa sezione: avvia un vero container backend usa e getta sulla copia ripristinata (HSM disattivato solo per quel container usa e getta — non gli serve alcun meccanismo di wallet/firma, solo la connettività al database — così l'opzione funziona con in esecuzione il solo servizio `postgres`, non l'intero stack demo) e chiama il `POST /api/v1/audit/chain/verify` dell'applicazione stessa, invece di reimplementare in bash la canonicalizzazione SHA-256 di `AuditChainVerificationService`, che rischierebbe di divergere in silenzio dando una falsa sicurezza. Richiede che `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD` siano disponibili (ambiente della shell o `.env` nella radice del repository) e corrispondano alle credenziali con cui il database *sorgente* è stato effettivamente popolato; senza di esse questo passo è segnalato `SKIPPED`, non trattato come un fallimento dell'esercitazione.
 
 **`scripts/pitr-drill.sh` esercita il percorso WAL-G (2a).** Costruisce la stessa immagine `postgres-wal` dell'overlay Compose, avvia un server usa e getta con `archive_mode=on`, esegue un backup base, inserisce righe prima e dopo un orario obiettivo registrato, attende senza forzare un cambio di segmento che il segmento dell'ultima riga sia archiviato (il campione di RPO), elimina il container e il suo volume, ripristina backup base più WAL all'orario obiettivo e verifica che esistano esattamente le righe confermate fino ad allora. Stampa RPO e RTO e dura circa 6 minuti con `archive_timeout` 300 s. Con `--record <backend-base-url> <operator-bearer-token>` registra il risultato come voce `SCENARIO_BASED` tramite `POST /api/v1/dora/resilience-tests` (disattivato per impostazione predefinita).
+
+```bash
+scripts/pitr-drill.sh                                   # solo il drill
+scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # drill + registrazione DORA
+```
 
 ### 2c. Promozione della replica in lettura (Helm/Kubernetes, solo `values-production.yaml`)
 

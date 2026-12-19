@@ -101,13 +101,16 @@ spec:
               value: "{{ .Release.Name }}-postgresql"
             - name: POSTGRES_DB
               value: {{ .Values.postgresql.auth.database | quote }}
+            # Only the superuser may create roles: the subchart's database user cannot.
             - name: POSTGRES_USER
+              value: postgres
+            - name: DB_OWNER
               value: {{ .Values.postgresql.auth.username | quote }}
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.postgresql.auth.existingSecret }}
-                  key: {{ .Values.postgresql.auth.secretKeys.userPasswordKey | default "password" }}
+                  key: {{ .Values.postgresql.auth.secretKeys.adminPasswordKey | default "postgres-password" }}
             - name: DB_APP_USER
               value: {{ .Values.postgresql.auth.runtimeUsername | quote }}
             - name: DB_APP_PASSWORD

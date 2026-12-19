@@ -73,19 +73,19 @@ import { CompanyService } from '../api/company.service';
       place-items: center;
       padding: 24px;
       background:
-        radial-gradient(circle at top right, rgba(45, 212, 191, 0.14), transparent 26%),
-        radial-gradient(circle at bottom left, rgba(13, 148, 136, 0.18), transparent 32%),
-        #0f172a;
+        radial-gradient(circle at top right, rgba(var(--rw-auth-teal-rgb), 0.14), transparent 26%),
+        radial-gradient(circle at bottom left, rgba(var(--rw-auth-teal-deep-rgb), 0.18), transparent 32%),
+        var(--rw-auth-slate-900);
     }
 
     .card {
       width: min(460px, 100%);
       padding: 32px;
       border-radius: 24px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      box-shadow: 0 24px 70px rgba(15, 23, 42, 0.5);
-      color: #e2e8f0;
+      background: rgba(var(--rw-auth-slate-900-rgb), 0.9);
+      border: 1px solid rgba(var(--rw-auth-slate-400-rgb), 0.2);
+      box-shadow: 0 24px 70px rgba(var(--rw-auth-slate-900-rgb), 0.5);
+      color: var(--rw-auth-slate-200);
     }
 
     .eyebrow {
@@ -93,7 +93,7 @@ import { CompanyService } from '../api/company.service';
       font-weight: 700;
       letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: #5eead4;
+      color: var(--rw-auth-teal-light);
       margin-bottom: 12px;
     }
 
@@ -105,7 +105,7 @@ import { CompanyService } from '../api/company.service';
     }
 
     .intro, .footer-copy {
-      color: #94a3b8;
+      color: var(--rw-auth-slate-400);
       font-size: 14px;
     }
 
@@ -120,25 +120,25 @@ import { CompanyService } from '../api/company.service';
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: #cbd5e1;
+      color: var(--rw-auth-slate-300);
     }
 
     .field-group input {
       width: 100%;
-      border: 1px solid rgba(148, 163, 184, 0.2);
+      border: 1px solid rgba(var(--rw-auth-slate-400-rgb), 0.2);
       border-radius: 14px;
       padding: 12px 14px;
-      background: rgba(30, 41, 59, 0.95);
-      color: #f8fafc;
+      background: rgba(var(--rw-auth-slate-800-rgb), 0.95);
+      color: var(--rw-auth-slate-50);
       font: inherit;
       outline: none;
     }
 
     .field-group input:focus {
-      border-color: rgba(45, 212, 191, 0.55);
-      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.14);
+      border-color: rgba(var(--rw-auth-teal-rgb), 0.55);
+      box-shadow: 0 0 0 3px rgba(var(--rw-auth-teal-rgb), 0.14);
     }
-    .field-hint { color: #94a3b8; font-size: 12px; }
+    .field-hint { color: var(--rw-auth-slate-400); font-size: 12px; }
 
     .account-chip, .state-box {
       display: flex;
@@ -150,28 +150,28 @@ import { CompanyService } from '../api/company.service';
     }
 
     .account-chip {
-      background: rgba(20, 184, 166, 0.08);
-      border: 1px solid rgba(45, 212, 191, 0.16);
-      color: #ccfbf1;
+      background: rgba(var(--rw-auth-teal-500-rgb), 0.08);
+      border: 1px solid rgba(var(--rw-auth-teal-rgb), 0.16);
+      color: var(--rw-auth-teal-pale);
     }
 
     .state-box {
       justify-content: center;
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      color: #e2e8f0;
+      background: rgba(var(--rw-auth-slate-800-rgb), 0.9);
+      border: 1px solid rgba(var(--rw-auth-slate-400-rgb), 0.18);
+      color: var(--rw-auth-slate-200);
     }
 
     .state-box.compact { justify-content: flex-start; }
-    .error-box { color: #fecaca; border-color: rgba(248, 113, 113, 0.28); background: rgba(127, 29, 29, 0.18); }
-    .success-box { color: #bbf7d0; border-color: rgba(74, 222, 128, 0.24); background: rgba(20, 83, 45, 0.24); }
+    .error-box { color: var(--rw-auth-red-200); border-color: rgba(var(--rw-auth-red-400-rgb), 0.28); background: rgba(var(--rw-auth-red-900-rgb), 0.18); }
+    .success-box { color: var(--rw-auth-green-200); border-color: rgba(var(--rw-auth-green-400-rgb), 0.24); background: rgba(var(--rw-auth-green-900-rgb), 0.24); }
 
     .ghost-link {
       margin-top: 10px;
       border: none;
       background: none;
       padding: 0;
-      color: #5eead4;
+      color: var(--rw-auth-teal-light);
       font: inherit;
       cursor: pointer;
     }
@@ -182,7 +182,7 @@ import { CompanyService } from '../api/company.service';
       border: none;
       border-radius: 16px;
       padding: 14px 18px;
-      background: linear-gradient(135deg, #2dd4bf 0%, #0f766e 100%);
+      background: linear-gradient(135deg, var(--rw-auth-teal) 0%, var(--rw-auth-teal-dark) 100%);
       color: white;
       font: inherit;
       font-weight: 800;
@@ -199,7 +199,7 @@ import { CompanyService } from '../api/company.service';
     }
 
     .footer-copy { margin-top: 18px; }
-    .footer-copy a { color: #5eead4; text-decoration: none; }
+    .footer-copy a { color: var(--rw-auth-teal-light); text-decoration: none; }
   `]
 })
 export class ResetPasswordComponent implements OnInit, OnDestroy {

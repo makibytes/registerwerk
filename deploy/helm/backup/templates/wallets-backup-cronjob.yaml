@@ -34,9 +34,10 @@ spec:
                   set -e
                   echo "Starting wallets restic backup $(date -u +%Y-%m-%dT%H:%M:%SZ)"
                   restic snapshots || restic init
-                  restic backup /data/wallets --tag wallets
+                  # A fixed --host: every run is a new pod, and retention groups snapshots by host.
+                  restic backup /data/wallets --host registerwerk --tag wallets
                   echo "Backup complete. Purging snapshots older than {{ .Values.wallets.retainDaily }} days..."
-                  restic forget --keep-daily {{ .Values.wallets.retainDaily }} --prune
+                  restic forget --tag wallets --group-by tags --keep-daily {{ .Values.wallets.retainDaily }} --prune
                   echo "Done."
                   {{- if .Values.monitoring.pushgatewayUrl }}
                   # Pushgateway rejects a body with no trailing newline (HTTP 400) — see
@@ -50,7 +51,7 @@ spec:
                   {{- end }}
               env:
                 - name: RESTIC_REPOSITORY
-                  value: "s3:s3.{{ .Values.backup.awsRegion }}.amazonaws.com/{{ .Values.backup.s3Bucket }}/{{ .Values.wallets.s3Prefix }}"
+                  value: "s3:{{ .Values.backup.s3Endpoint | default (printf "s3.%s.amazonaws.com" .Values.backup.awsRegion) }}/{{ .Values.backup.s3Bucket }}/{{ .Values.wallets.s3Prefix }}"
                 - name: RESTIC_PASSWORD
                   valueFrom:
                     secretKeyRef:

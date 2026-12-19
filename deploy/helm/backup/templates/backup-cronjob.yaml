@@ -4,9 +4,6 @@
 {{- if not .Values.postgresql.existingSecret }}
 {{- fail "postgresql.existingSecret is required — set it to the Secret holding the database password (the main chart's postgresql.auth.existingSecret)." }}
 {{- end }}
-{{- if not .Values.postgresql.pvcName }}
-{{- fail "postgresql.pvcName is required — set it to the main chart's postgresql data PVC name." }}
-{{- end }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -15,7 +12,7 @@ metadata:
     app.kubernetes.io/name: registerwerk-backup
     app.kubernetes.io/component: database-backup
 spec:
-  # Daily backup at 01:30 UTC — satisfies eWpRV §6 and DORA Art. 12 (daily backup obligation)
+  # Daily backup at 01:30 UTC
   schedule: "30 1 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 7
@@ -27,41 +24,21 @@ spec:
         spec:
           serviceAccountName: registerwerk-backup
           restartPolicy: OnFailure
-          containers:
-            - name: wal-g-backup
-              image: ghcr.io/wal-g/wal-g:v3.0.0
+          # A logical dump over the network, not a copy of the data files. The bundled (dev/test) PostgreSQL
+          # archives no WAL, and a physical base backup without its WAL cannot be restored. A dump can, needs no
+          # superuser and no access to the database's volume. It is one consistent snapshot, not point-in-time
+          # recovery: production uses database.shape=managed|cnpg in the main chart.
+          initContainers:
+            - name: pg-dump
+              image: {{ .Values.postgresql.image }}
               command:
-                - /bin/sh
+                - /bin/bash
                 - -c
                 - |
                   set -e
-                  echo "Starting WAL-G backup $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-                  # Bitnami's postgresql subchart mounts its data PVC at /bitnami/postgresql
-                  # (PGDATA=/bitnami/postgresql/data) — previously this pointed at
-                  # /var/lib/postgresql/data, one directory level above the actual PGDATA,
-                  # which would have failed at runtime even once PGHOST/DB_USER were fixed.
-                  # RPO note (T7-04): this job is the BASE backup for the bundled (dev/test) PostgreSQL only.
-                  # That instance does not archive WAL, so RPO = time since the last successful base
-                  # backup (<= 24 h) and there is no PITR. The <= 15 min RPO target is met by the
-                  # production shapes in the main chart (database.shape=managed|cnpg), not by this CronJob.
-                  # A failure here is fatal on purpose (set -e + backoffLimit): the job must
-                  # fail so BackupStale fires.
-                  wal-g backup-push /bitnami/postgresql/data
-                  echo "Backup complete. Purging old backups (retain {{ .Values.backup.retainFullBackups }} days)..."
-                  wal-g delete retain FULL {{ .Values.backup.retainFullBackups }} --confirm
-                  echo "Done."
-                  {{- if .Values.monitoring.pushgatewayUrl }}
-                  # Pushgateway rejects a body with no trailing newline (HTTP 400) —
-                  # --data-binary "literal string" never adds one; piping a printf that does
-                  # through --data-binary @- is required, not cosmetic (confirmed by hand
-                  # against a running Pushgateway — this previously pushed nothing, ever,
-                  # silently swallowed by the `|| echo WARNING` fallback below).
-                  # A failed push exits non-zero (curl -f, set -e): without the metric BackupStale
-                  # fires, which is the correct outcome for an unreportable backup.
-                  printf 'backup_last_success_timestamp %s\n' "$(date +%s)" \
-                    | curl -fsS -X POST --data-binary @- \
-                      "{{ .Values.monitoring.pushgatewayUrl }}/metrics/job/registerwerk_pg_backup"
-                  {{- end }}
+                  echo "Dumping $PGDATABASE $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                  # Uncompressed: restic compresses and deduplicates, which compressed input would defeat.
+                  pg_dump --format=custom --compress=0 --file="/dump/$PGDATABASE.dump"
               env:
                 - name: PGHOST
                   value: {{ .Values.postgresql.host | quote }}
@@ -76,19 +53,50 @@ spec:
                       key: {{ .Values.postgresql.existingSecretKey }}
                 - name: PGDATABASE
                   value: {{ .Values.postgresql.database | quote }}
-                - name: WALG_S3_PREFIX
-                  value: "s3://{{ .Values.backup.s3Bucket }}/wal-g"
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+          containers:
+            - name: restic-backup
+              image: restic/restic:0.19.1
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -e
+                  restic snapshots >/dev/null || restic init
+                  # A fixed --host: every run is a new pod, and retention groups snapshots by host.
+                  restic backup /dump --host registerwerk --tag postgres
+                  echo "Backup complete. Keeping {{ .Values.backup.retainDaily }} daily snapshots..."
+                  restic forget --host registerwerk --tag postgres --keep-daily {{ .Values.backup.retainDaily }} --prune
+                  echo "Done."
+                  {{- if .Values.monitoring.pushgatewayUrl }}
+                  # Pushgateway rejects a body with no trailing newline (HTTP 400), and busybox wget (the restic
+                  # image has no curl) needs a regular file. A failed push fails the job: without the metric
+                  # BackupStale fires, which is the right outcome for a backup nobody can see.
+                  printf 'backup_last_success_timestamp %s\n' "$(date +%s)" > /tmp/metric
+                  wget -q -O /dev/null --post-file=/tmp/metric \
+                    "{{ .Values.monitoring.pushgatewayUrl }}/metrics/job/registerwerk_pg_backup"
+                  {{- end }}
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: "s3:{{ .Values.backup.s3Endpoint | default (printf "s3.%s.amazonaws.com" .Values.backup.awsRegion) }}/{{ .Values.backup.s3Bucket }}/{{ .Values.backup.s3Prefix }}"
+                - name: RESTIC_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: registerwerk-secrets
+                      key: {{ .Values.backup.resticPasswordSecretKey }}
                 - name: AWS_REGION
                   value: "{{ .Values.backup.awsRegion }}"
-                - name: WALG_COMPRESSION_METHOD
-                  value: lz4
-                - name: WALG_DELTA_MAX_STEPS
-                  value: "6"
                 {{- if not .Values.s3Credentials.useIrsa }}
-                # Static credentials — only used when useIrsa is false (non-EKS/GKE/AKS
-                # clusters without workload identity federation). Previously WALG_S3_PREFIX
-                # was set with no credentials path at all, so this job had no way to
-                # authenticate to S3 either way.
+                # Static credentials, only without workload identity federation.
                 - name: AWS_ACCESS_KEY_ID
                   valueFrom:
                     secretKeyRef:
@@ -108,17 +116,9 @@ spec:
                   cpu: 500m
                   memory: 512Mi
               volumeMounts:
-                - name: pgdata
-                  mountPath: /bitnami/postgresql
+                - name: dump
+                  mountPath: /dump
                   readOnly: true
-          # WAL-G reads PGDATA directly off this PVC while also talking to the live Postgres
-          # over PGHOST/PGPORT to coordinate the backup — both must be the SAME underlying
-          # data. A ReadWriteOnce PVC (the Bitnami chart's default) can only attach to pods on
-          # the same node, so this CronJob's pod must land on whichever node the postgresql
-          # primary pod is already scheduled to; nothing here pins that automatically. If your
-          # cluster's CSI driver doesn't support multi-attach even read-only on one node,
-          # add a nodeSelector/podAffinity here matching the postgresql primary pod's node.
           volumes:
-            - name: pgdata
-              persistentVolumeClaim:
-                claimName: {{ .Values.postgresql.pvcName }}
+            - name: dump
+              emptyDir: {}

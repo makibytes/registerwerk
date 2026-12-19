@@ -4,7 +4,7 @@
 #  — the Kong subchart ran its own stock defaults instead, silently
 # losing the admin-API scoping/header-stripping/rate-limiting verified in the Compose path.
 # Keep this file identical to the original whenever that one changes — the only deployment-
-# specific deltas are rate-limiting's redis.host (valkey.serviceName) and the ip-restriction allow list, which is
+# specific deltas are the upstream target, rate-limiting's redis.host (valkey.serviceName) and the ip-restriction allow list, which is
 # RENDERED from `kong.adminAllowCidrs` (this file is a template, tpl'd by kong-configmap.yaml;
 # infra.yml diffs the rendered result against gateway/kong.yml with that block normalised). The upstream target's
 # hostname is intentionally identical in both files — see that block's own comment for why.
@@ -34,13 +34,8 @@ _format_version: "3.0"
 # response codes) than waiting for a Kubernetes readiness probe to catch up, and this same
 # config works identically whether "backend" resolves to one container or many.
 #
-# target: kept identical to gateway/kong.yml's "backend:8080" as part of this sync, not something
-# introduced here — the actual in-cluster backend Service name is
-# {{ include "registerwerk.fullname" . }} (release-name-derived), so this target is only correct
-# for a values.yaml override that pins fullnameOverride to "backend" to match. Pre-existing
-# mismatch (this file already hardcoded "backend:8080" before this change), out of scope for the
-# Kong-replication work this sync is otherwise about — flagged here rather than silently carried
-# forward undocumented.
+# target: the one address that differs from gateway/kong.yml. Compose resolves the service name "backend"; here the
+# backend's Service is named after the release, so the target is rendered.
 upstreams:
   - name: registerwerk-backend-upstream
     healthchecks:
@@ -61,7 +56,7 @@ upstreams:
           http_failures: 5
           timeouts: 5
     targets:
-      - target: backend:8080
+      - target: {{ include "registerwerk.fullname" . }}:{{ .Values.service.port }}
         weight: 100
 
 services:

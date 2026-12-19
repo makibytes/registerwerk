@@ -181,6 +181,8 @@ wallets:
     healthCheckTimeout: 10s # startup reachability probe
   persistence:
     enabled: false
+    # Empty = the cluster's default StorageClass. "-" = no provisioning, for a volume you created by hand (also keep "-"
+    # when upgrading a release that already bound such a volume).
     storageClass: ""
     size: 5Gi
     accessMode: ReadWriteOnce
@@ -273,6 +275,8 @@ postgresql:
     secretKeys:
       userPasswordKey: password
       runtimePasswordKey: runtime-password
+      # The superuser's password: needed by the subchart itself and by the init container that creates roles.
+      adminPasswordKey: postgres-password
   primary:
     persistence:
       enabled: true
@@ -425,6 +429,11 @@ chaincache:
 
 networkPolicy:
   enabled: true
+  # The backend may reach PostgreSQL, DNS and ports 443/8080. Add rules for anything else it has to reach, e.g. mail
+  # (587), SFTP report submission (22) or a self-hosted chain node:
+  #   extraEgress:
+  #     - ports: [{port: 587, protocol: TCP}]
+  extraEgress: []
   # The API ingress terminates on Kong (templates/ingress.yaml), so the ingress controller is
   # admitted to Kong's proxy ports only (templates/kong-networkpolicy.yaml) and NOT to the backend
   # — except when kong.enabled=false and ingress.backendService names the backend explicitly

@@ -127,27 +127,39 @@ and plugin versions.
 #### Bundled PostgreSQL (`database.shape: bundled`, dev/test)
 
 `deploy/helm/backup/` is a separate Helm chart (installed as its own release, alongside, not merged
-into, the main chart) that runs a daily WAL-G `CronJob` pushing a **base backup** of the bundled
-database to S3.
+into, the main chart) that runs a daily `CronJob`: `pg_dump` takes a logical backup of the bundled
+database and [restic](https://restic.net/) stores it, encrypted, in S3.
 
-!!! warning "RPO is the last daily base backup"
-    The bundled database does not archive WAL, so the recovery point is the last successful base
-    backup (up to 24 hours) and point-in-time recovery is not available. A failing
-    `wal-g backup-push` fails the job, and a failed Pushgateway push also fails it, so `BackupStale`
-    fires. For the 15-minute target use `managed` or `cnpg`.
+!!! warning "RPO is the last daily dump"
+    The bundled database does not archive WAL, so the recovery point is the last successful dump (up
+    to 24 hours) and point-in-time recovery is not available. A failing dump or upload fails the job,
+    and so does a failed Pushgateway push, so `BackupStale` fires. For the 15-minute target use
+    `managed` or `cnpg`.
 
-Before installing it, set three chart values it cannot derive on its own:
+Add the repository password to `registerwerk-secrets` under `PG_BACKUP_RESTIC_PASSWORD` (and keep a
+copy elsewhere: without it the backups cannot be read), then install with the two values the chart
+cannot derive on its own:
 
 ```bash
 helm install registerwerk-backup deploy/helm/backup \
   --set postgresql.host=<main-release-name>-postgresql \
-  --set postgresql.pvcName=data-<main-release-name>-postgresql-0 \
   --set postgresql.existingSecret=<main chart's postgresql.auth.existingSecret>
 ```
 
 See `deploy/helm/backup/values.yaml` for the full set of options (S3 bucket/region, retention,
 IRSA vs. static S3 credentials, optional Prometheus Pushgateway URL for the staleness metric
-below). [pgBackRest](https://pgbackrest.org/) remains a reasonable alternative to WAL-G.
+below). Keep `postgresql.image` on the server's PostgreSQL major version. For an S3-compatible store other than AWS set `backup.s3Endpoint`.
+
+To restore, fetch the latest dump and load it into the database. The roles must exist first: the main
+chart's init container creates them when the backend starts, so restore into an installation that has
+started once, with the backend scaled to zero.
+
+```bash
+export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
+restic restore latest --host registerwerk --tag postgres --target ./restore
+pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+  ./restore/dump/registerwerk.dump
+```
 
 ### Testing backups
 
@@ -258,7 +270,7 @@ with the data PVC mounted, scaling the backend to zero first).
 | Item | Value | Basis |
 |---|---|---|
 | RPO, WAL archiving enabled | ≤ 5 min under write activity (`archive_timeout` 300 s + upload); target ≤ 15 min | 2026-10-07 drill measured 286.8 s |
-| RPO, bundled dev/test database | Up to 24 h (last daily base backup) | By construction, no WAL archive |
+| RPO, bundled dev/test database | Up to 24 h (last daily dump) | By construction, no WAL archive |
 | RTO, PITR restore | 2.3 s on the near-empty drill database | 2026-10-07 drill; not measured on production-sized data |
 | RTO, full server rebuild | Not measured | No drill; no figure is promised |
 | Smart-contract state | Restore is not controlled by the application backup. Recover application projections separately and reconcile them with the configured chain and the instrument-specific legal register; the blockchain is not universally authoritative. | |
@@ -268,7 +280,7 @@ with the data PVC mounted, scaling the backend to zero first).
 `monitoring/alerts/registerwerk.yml` includes a `BackupStale` rule (stale over 24 h **or** the
 series absent) and a `BackupMetricAbsent` rule (series gone for 2 days) on
 `backup_last_success_timestamp`, plus `BackupPushStale` on the Pushgateway push time. That metric only exists if something actually pushes it — a
-CronJob is ephemeral and can't be scraped directly, so the Helm/Kubernetes WAL-G CronJob pushes it
+CronJob is ephemeral and can't be scraped directly, so the Helm chart's backup CronJob pushes it
 to a Prometheus Pushgateway on success (set `monitoring.pushgatewayUrl` in
 `deploy/helm/backup/values.yaml`; see `templates/backup-cronjob.yaml`), and Pushgateway rejects a
 POST body without a trailing newline (HTTP 400), silently, unless you check for it.
