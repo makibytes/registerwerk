@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
  * The register-unit convention (Wave 0b C5): <strong>the register counts whole units</strong>.
  *
  * <p>{@code asset_holder.nominal_amount} and {@code token_transfer.amount} are the token's RAW base units (the
- * indexer writes them unscaled, see V16). Every flow that turns them into money or into a mint - coupon /
+ * indexer writes them unscaled). Every flow that turns them into money or into a mint - coupon /
  * redemption / dividend maths ({@code amountPerUnit x nominal}), the primary-market mint
  * ({@code allocated} is sent as-is), secondary trading (quantity and price per unit) - reads them as WHOLE units. On
  * an 18-decimals token that is wrong by a factor of 10^18. Instead of scaling in four places, bond / fund tokens are

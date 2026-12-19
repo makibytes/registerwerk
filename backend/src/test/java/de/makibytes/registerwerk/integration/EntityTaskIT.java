@@ -24,12 +24,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Phase 6 K8 (V40): entity tasks are persisted, idempotent while OPEN, and re-openable once DONE. */
+/** Phase 6 K8: entity tasks are persisted, idempotent while OPEN, and re-openable once DONE. */
 @SpringBootTest
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
-@DisplayName("Entity lifecycle tasks (V40)")
+@DisplayName("Entity lifecycle tasks")
 class EntityTaskIT {
 
     @Container
@@ -71,7 +71,7 @@ class EntityTaskIT {
     }
 
     @Test
-    @DisplayName("T6-12 (V56): a CLOSED entity can be reinstated to PENDING_REACTIVATION (CHECK constraint widened), KYC reset, tasks raised")
+    @DisplayName("T6-12: a CLOSED entity can be reinstated to PENDING_REACTIVATION (CHECK constraint widened), KYC reset, tasks raised")
     void reinstatementPersistsPendingReactivation() {
         LegalEntity e = new LegalEntity();
         e.setCurrentName("Reinstate Test AG");

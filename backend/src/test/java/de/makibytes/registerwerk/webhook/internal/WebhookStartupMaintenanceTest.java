@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@DisplayName("WebhookStartupMaintenance — backfill of pre-V28 rows")
+@DisplayName("WebhookStartupMaintenance — backfill of legacy rows")
 class WebhookStartupMaintenanceTest {
 
     private final WebhookSubscriptionRepository repo = mock(WebhookSubscriptionRepository.class);

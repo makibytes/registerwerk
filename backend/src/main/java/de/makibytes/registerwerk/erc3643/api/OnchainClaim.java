@@ -65,7 +65,7 @@ public class OnchainClaim {
      *  has confirmed {@link #txHash} SUCCESS. {@code getActiveClaims} only counts claims where this
      *  is {@code true} — a freshly-submitted claim does not unblock compliance checks until its
      *  {@code addClaim} tx reaches FINALIZED. Claims issued before this column existed were
-     *  grandfathered in as {@code true} by the migration that added it (see V11). */
+     *  grandfathered in as {@code true} when the column was added. */
     @Column(name = "confirmed", nullable = false)
     private boolean confirmed = false;
 

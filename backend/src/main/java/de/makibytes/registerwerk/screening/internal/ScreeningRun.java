@@ -47,7 +47,7 @@ public class ScreeningRun {
     @Column(name = "error_message")
     private String errorMessage;
 
-    /** Effective provider match threshold of this run (6-19); null for runs recorded before V39. */
+    /** Effective provider match threshold of this run (6-19); null for runs recorded without it. */
     @Column(name = "threshold_used", precision = 4, scale = 3)
     private BigDecimal thresholdUsed;
 

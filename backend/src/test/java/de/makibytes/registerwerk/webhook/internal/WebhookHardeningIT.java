@@ -37,7 +37,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** V28 + the webhook API against a real database: SSRF refusal, encryption at rest, no status oracle, role gate, SKIP LOCKED claim, legacy-secret backfill. */
+/** The webhook API against a real database: SSRF refusal, encryption at rest, no status oracle, role gate, SKIP LOCKED claim, legacy-secret backfill. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @Testcontainers

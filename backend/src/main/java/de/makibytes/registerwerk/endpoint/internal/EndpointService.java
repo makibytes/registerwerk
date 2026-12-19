@@ -81,7 +81,7 @@ public class EndpointService {
         // label for their historical wallet.
         //
         // asset_holder.wallet_address is consistently lowercase-normalized (write-time
-        // normalization in HolderService + the V3 backfill migration), so the query side is
+        // normalization in HolderService), so the query side is
         // normalized too here — otherwise a checksummed request would still miss a
         // lowercase-stored row. The returned map is still keyed by the caller's ORIGINAL
         // requested string (this method's documented "each requested address" contract), never

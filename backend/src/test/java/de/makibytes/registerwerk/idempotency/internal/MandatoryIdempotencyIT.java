@@ -152,7 +152,7 @@ class MandatoryIdempotencyIT {
     }
 
     @Test
-    @DisplayName("V24: the outbox refuses a second row for the same request idempotency key")
+    @DisplayName("the outbox refuses a second row for the same request idempotency key")
     void outboxKeyIsUnique() {
         UUID chain = UUID.randomUUID();
         jdbc.update("""

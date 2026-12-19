@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * indexer latency. For every Starknet row that has a block number but no {@code raw_data.blockTimestamp}
  * (the marker new rows carry) the block header's timestamp is fetched and written back. Rows move to
  * the correct monthly partition automatically. Bounded per pass; the scheduled pass continues until
- * nothing is left, then skips the chain (partial index V25 keeps even the first scan cheap). Run this BEFORE a record-date snapshot is taken on a Starknet asset - snapshots
+ * nothing is left, then skips the chain (a partial index keeps even the first scan cheap). Run this BEFORE a record-date snapshot is taken on a Starknet asset - snapshots
  * taken earlier may be off (recorded in the phase-4 ledger).
  *
  * <p>Disable with {@code registerwerk.indexer.starknet.repair-occurred-at=false}.

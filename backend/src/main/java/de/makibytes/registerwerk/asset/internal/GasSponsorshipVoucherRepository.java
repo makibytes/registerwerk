@@ -22,6 +22,6 @@ public interface GasSponsorshipVoucherRepository extends JpaRepository<GasSponso
     BigInteger sumMaxCostSinceForEntity(@Param("policyId") UUID policyId, @Param("entityId") UUID entityId,
                                         @Param("since") Instant since);
 
-    /** The voucher already issued for this UserOperation nonce, if any (unique per V9). */
+    /** The voucher already issued for this UserOperation nonce, if any (unique). */
     Optional<GasSponsorshipVoucher> findByPolicyIdAndSenderAndUserOpNonce(UUID policyId, String sender, BigInteger userOpNonce);
 }

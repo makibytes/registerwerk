@@ -42,6 +42,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
+  development build cannot be upgraded: recreate it (`docker compose down -v`).
 - Ethereum components target the Glamsterdam upgrade; deployment is enabled by default on Sepolia only.
 - ERC-3525 and ERC-7540 follow their specifications. The paymaster uses EntryPoint v0.9.
 - Solana Token-2022, Starknet (Cairo 2.22, RPC 0.10) and Canton 3.7 integrations were rewritten or upgraded.

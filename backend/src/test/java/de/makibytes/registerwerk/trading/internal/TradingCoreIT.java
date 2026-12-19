@@ -64,7 +64,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Phase 5 / K1 against a real PostgreSQL (row locks, the V26 status check constraint, optimistic
+ * Phase 5 / K1 against a real PostgreSQL (row locks, the status check constraint, optimistic
  * version): gates before reservation, reservation caps, the timeout-vs-confirm lost update,
  * register removal / asset status invalidating listings, PAYMENT_UNRESOLVED and its operator queue.
  */
@@ -261,7 +261,7 @@ class TradingCoreIT {
         trading.disputePayment(m.seller().getId(), SELLER_ACTOR, declared.id(), "no credit on our account");
 
         TradeExecution e = execution(declared.id());
-        assertThat(e.getSettlementStatus()).isEqualTo(SettlementStatus.PAYMENT_UNRESOLVED); // passes the V26 check constraint
+        assertThat(e.getSettlementStatus()).isEqualTo(SettlementStatus.PAYMENT_UNRESOLVED); // passes the check constraint
         assertThat(e.getDisputeReason()).isEqualTo("no credit on our account");
         assertThat(listings.findById(m.listing().getId()).orElseThrow().getQuantityAvailable()).isEqualByComparingTo("6");
         assertThat(trading.listSellableHoldings(m.seller().getId()).stream()

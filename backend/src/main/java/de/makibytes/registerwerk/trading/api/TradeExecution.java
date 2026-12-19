@@ -158,7 +158,7 @@ public class TradeExecution {
     @Column(name = "payment_declared_at")
     private Instant paymentDeclaredAt;
 
-    /** Optimistic version (V26). The pessimistic {@code findByIdForUpdate} is the primary guard;
+    /** Optimistic version. The pessimistic {@code findByIdForUpdate} is the primary guard;
      *  this makes any path that forgets the lock fail with a conflict instead of merging a stale
      *  whole-entity write over a SETTLED trade (timeout job vs seller confirm). */
     @Version

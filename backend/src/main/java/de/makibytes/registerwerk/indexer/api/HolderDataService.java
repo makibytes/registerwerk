@@ -82,7 +82,7 @@ import java.util.UUID;
  *       register entry is closed is refused like an unmapped wallet ("belongs to a closed register
  *       entry"): writing the balance onto the closed row used to make the asset look reconciled
  *       while the position sat outside the register. {@code idx_holder_wallet} is unique over
- *       active rows only (V11), so a wallet may carry one active row plus removed history rows.</li>
+ *       active rows only, so a wallet may carry one active row plus removed history rows.</li>
  *   <li><b>ERC-3525 value, not token count (T3-20).</b> A 3525 transfer moves a token id and
  *       carries no amount, so netting transfers counted token ids. For ERC-3525 the balances come
  *       from the subgraph's {@code Erc3525OwnerSlotBalance} projection, summed over slots per
@@ -229,7 +229,7 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
         }
 
         // T3-17: active and removed rows are keyed separately. idx_holder_wallet is unique over
-        // active rows only (V11), so one wallet may have an active row and removed history rows;
+        // active rows only, so one wallet may have an active row and removed history rows;
         // a single map keyed by wallet would pick one of them nondeterministically.
         Map<String, AssetHolder> activeByWallet = new HashMap<>();
         Set<String> removedWallets = new TreeSet<>();

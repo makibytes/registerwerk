@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * H5 against a real database: V51 matches the entity mapping, the (block, deployment, wallet) row is unique, and the
+ * H5 against a real database: the table matches the entity mapping, the (block, deployment, wallet) row is unique, and the
  * targeted {@code on_chain_freeze_tx_hash} update never rewrites the block's status (a full-row save of a stale entity
  * would un-lift a block that was lifted concurrently).
  */

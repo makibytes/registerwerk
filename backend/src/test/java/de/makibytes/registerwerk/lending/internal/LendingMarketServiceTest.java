@@ -404,7 +404,7 @@ class LendingMarketServiceTest {
     @DisplayName("H11: an RPC error never promotes a legacy row that has no recorded successful verification")
     void rpcErrorKeepsLegacyRowUnverified() {
         LendingMarket market = registeredMarket(7500);
-        market.setBindingVerified(true); // what V31 gave every pre-existing row
+        market.setBindingVerified(true); // a verified market
         market.setBindingVerifiedAt(null);
         stubReverifyRpcDown(market);
 

@@ -51,7 +51,7 @@ public interface TokenTransferRepository extends JpaRepository<TokenTransfer, UU
     /**
      * Deduplication check for multi-contract / multi-row-per-transaction ingesters (Solana balance
      * deltas, Canton updates, Starknet events, Stellar operations): the emitting contract is part of
-     * the key, mirroring {@code uq_transfer_evm} (K2/V19).
+     * the key, mirroring {@code uq_transfer_evm} (K2).
      */
     boolean existsByChainConfigIdAndTxHashAndLogIndexAndContractAddress(
             UUID chainConfigId, String txHash, Integer logIndex, String contractAddress);

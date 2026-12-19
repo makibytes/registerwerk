@@ -23,7 +23,7 @@ public interface AssetHolderRepository extends JpaRepository<AssetHolder, UUID> 
 
     List<AssetHolder> findByAssetId(UUID assetId);
 
-    // No unfiltered findByAssetIdAndWalletAddress: since V11 idx_holder_wallet is unique over
+    // No unfiltered findByAssetIdAndWalletAddress: idx_holder_wallet is unique over
     // active rows only, so one wallet can have an active row plus removed history rows (T3-17).
 
     Optional<AssetHolder> findByIdAndAssetId(UUID id, UUID assetId);

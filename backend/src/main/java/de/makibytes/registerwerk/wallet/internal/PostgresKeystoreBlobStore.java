@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * {@link KeystoreBlobStore} backed by the {@code wallet_keystore_blob} table (V3 migration).
+ * {@link KeystoreBlobStore} backed by the {@code wallet_keystore_blob} table.
  * Selected via {@code registerwerk.wallet.storage-backend=POSTGRES} — makes the backend
  * horizontally scalable without a shared filesystem volume, since every replica already
  * shares the same Postgres instance. A single {@code INSERT ... ON CONFLICT} is atomic, so

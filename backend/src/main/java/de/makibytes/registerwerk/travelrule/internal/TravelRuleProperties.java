@@ -26,7 +26,7 @@ public class TravelRuleProperties {
      * off until the operator has signed it off.
      */
     private boolean registerInternalExempt = false;
-    /** Accept the pre-V42 shared inbox key (one release of grace; never combined with a trusted X-Vasp-Id). */
+    /** Accept the old shared inbox key (one release of grace; never combined with a trusted X-Vasp-Id). */
     private boolean legacySharedKey = false;
     /** Inbound HMAC freshness window. */
     private int inboundWindowSeconds = 300;

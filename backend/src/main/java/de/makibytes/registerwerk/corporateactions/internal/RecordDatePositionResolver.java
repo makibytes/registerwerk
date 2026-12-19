@@ -139,7 +139,7 @@ class RecordDatePositionResolver {
                         h.nominalAmount()));
             }
             if (backfilledUsed) {
-                String note = "record date precedes the position history (V13): off-chain positions changed "
+                String note = "record date precedes the position history: off-chain positions changed "
                         + "before the history existed are taken at their value when it was created";
                 notes.add(note);
                 log.warn("Snapshot for asset={} cutoff={}: {}", assetId, cutoff, note);
