@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +46,7 @@ class IdempotencyFilter extends OncePerRequestFilter {
     static final String HEADER = "Idempotency-Key";
     static final String CODE_REQUIRED = "IDEMPOTENCY_KEY_REQUIRED";
     static final String CODE_INVALID = "IDEMPOTENCY_KEY_INVALID";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     /** UUIDs, ULIDs, prefixed tokens; long enough that a hand-typed "1" cannot collide across actions. */
     private static final Pattern VALID_KEY = Pattern.compile("[A-Za-z0-9._:\\-]{8,255}");
@@ -150,7 +152,7 @@ class IdempotencyFilter extends OncePerRequestFilter {
         if (outcome instanceof IdempotencyService.Outcome.Conflict conflict) {
             response.setStatus(conflict.httpStatus());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"message\":\"" + conflict.message().replace("\"", "'") + "\"}");
+            JSON.writeValue(response.getWriter(), new ConflictBody(conflict.message()));
             return;
         }
 
@@ -220,10 +222,13 @@ class IdempotencyFilter extends OncePerRequestFilter {
                                String message) throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"status\":" + status + ",\"code\":\"" + code + "\",\"message\":\""
-                + message.replace("\"", "'") + "\",\"timestamp\":\"" + Instant.now() + "\",\"path\":\""
-                + request.getRequestURI().replace("\"", "") + "\"}");
+        JSON.writeValue(response.getWriter(),
+                new Refusal(status, code, message, Instant.now().toString(), request.getRequestURI()));
     }
+
+    private record ConflictBody(String message) {}
+
+    private record Refusal(int status, String code, String message, String timestamp, String path) {}
 
     private static String hash(String method, String path, byte[] body) {
         return Hashes.sha256().update(method).update((byte) '\n').update(path).update((byte) '\n').update(body).hex();
