@@ -94,8 +94,10 @@ Daten, die nach dem Wiederherstellungsziel (oder nach dem letzten archivierten S
 
 ### 2b. Wiederherstellung aus pg_dump (Fallback — RPO = letzter Dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# Die Zieldatenbank muss leer sein (falls vorhanden zuerst dropdb); --clean scheitert an den partitionierten Tabellen.
+# Die Rollen registerwerk und registerwerk_app müssen existieren (die zweite legt postgres-init/roles/ensure-runtime-role.sh an).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 

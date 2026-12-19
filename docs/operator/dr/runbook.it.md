@@ -94,8 +94,10 @@ I dati confermati dopo l'obiettivo di ripristino (o dopo l'ultimo segmento archi
 
 ### 2b. Ripristino da pg_dump (fallback — RPO = ultimo dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# Il database di destinazione deve essere vuoto (se esiste, prima dropdb); --clean fallisce sulle tabelle partizionate.
+# I ruoli registerwerk e registerwerk_app devono esistere (il secondo lo crea postgres-init/roles/ensure-runtime-role.sh).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 

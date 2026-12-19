@@ -159,9 +159,14 @@ started once, with the backend scaled to zero.
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+The dump goes into an empty database, so `dropdb` removes the old one first. Do not use `pg_restore --clean` on
+an existing schema: it cannot drop the inherited constraints of the partitioned tables and stops halfway.
 
 ### Testing backups
 

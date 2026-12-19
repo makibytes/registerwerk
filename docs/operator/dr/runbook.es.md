@@ -95,8 +95,10 @@ Se pierden los datos confirmados después del objetivo de recuperación (o despu
 
 ### 2b. Restaurar desde pg_dump (alternativa — RPO = último volcado) { #2b-restore-from-pgdump-fallback-rpo-last-dump }
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# La base de destino debe estar vacía (si existe, primero dropdb); --clean falla con las tablas particionadas.
+# Los roles registerwerk y registerwerk_app deben existir (el segundo lo crea postgres-init/roles/ensure-runtime-role.sh).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 

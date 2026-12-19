@@ -105,9 +105,15 @@ Para restaurar, obtenga el último volcado y cárguelo en la base de datos. Los 
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+El volcado se carga en una base de datos vacía, por eso `dropdb` elimina antes la anterior. No use
+`pg_restore --clean` sobre un esquema existente: no puede eliminar las restricciones heredadas de las tablas
+particionadas y se detiene a medias.
 
 ### Probar las copias de seguridad { #testing-backups }
 

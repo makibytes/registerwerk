@@ -108,9 +108,15 @@ Per ripristinare, recuperare l'ultimo dump e caricarlo nel database. I ruoli dev
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+Il dump viene caricato in un database vuoto, quindi `dropdb` rimuove prima quello vecchio. Non usare
+`pg_restore --clean` su uno schema esistente: non riesce a eliminare i vincoli ereditati delle tabelle partizionate
+e si interrompe a metà.
 
 ### Test dei backup { #testing-backups }
 

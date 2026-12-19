@@ -105,9 +105,15 @@ Pour restaurer, récupérez le dernier dump et chargez-le dans la base. Les rôl
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+Le dump est chargé dans une base vide ; `dropdb` supprime donc d'abord l'ancienne. N'utilisez pas
+`pg_restore --clean` sur un schéma existant : il ne peut pas supprimer les contraintes héritées des tables
+partitionnées et s'arrête en cours de route.
 
 ### Test des sauvegardes
 

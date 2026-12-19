@@ -93,8 +93,10 @@ Les données validées après la cible de récupération (ou après le dernier s
 
 ### 2b. Restaurer à partir de pg_dump (repli – RPO = dernier dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# La base cible doit être vide (dropdb d'abord si elle existe) ; --clean échoue sur les tables partitionnées.
+# Les rôles registerwerk et registerwerk_app doivent exister (postgres-init/roles/ensure-runtime-role.sh crée le second).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 

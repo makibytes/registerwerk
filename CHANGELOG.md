@@ -72,6 +72,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- The documented `pg_dump` restore failed on an existing schema (`--clean` cannot drop the partitioned tables’
+  inherited constraints). It now restores into an empty database.
 - RPC nodes without `eth_syncing` (Avalanche, Arbitrum) are no longer marked unhealthy.
 - Factory deployments failed with "event not found in receipt" (ERC-20 and the other factory standards, vaults,
   the confidential factory and the ERC-3643 suite), and so did confirming them: the backend searched for event

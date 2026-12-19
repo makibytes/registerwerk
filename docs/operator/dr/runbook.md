@@ -112,8 +112,10 @@ indexers.
 
 ### 2b. Restore from pg_dump (fallback — RPO = last dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# The target database must be empty (dropdb first if it exists); --clean fails on the partitioned tables.
+# The roles registerwerk and registerwerk_app must exist (postgres-init/roles/ensure-runtime-role.sh creates the second one).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 

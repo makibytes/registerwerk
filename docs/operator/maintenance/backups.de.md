@@ -108,9 +108,15 @@ Zur Wiederherstellung holen Sie den neuesten Dump und spielen ihn in die Datenba
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+Der Dump wird in eine leere Datenbank eingespielt, deshalb entfernt `dropdb` zuerst die alte. Verwenden Sie auf
+einem vorhandenen Schema nicht `pg_restore --clean`: Es kann die geerbten Constraints der partitionierten Tabellen
+nicht löschen und bricht mittendrin ab.
 
 ### Backups testen
 
