@@ -58,6 +58,19 @@ describe('TravelRulePeersComponent', () => {
     expect(service.enable).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [false, { vaspId: 'did:x:2' }],
+    [true, { vaspId: 'did:x:2', immediate: true }],
+  ])('register() with "stop the previous key" = %s approves and sends exactly that body', (immediate, body) => {
+    service.register.mockReturnValue(of({ peer: disabled, hmacKey: 'k' }));
+    const c = create(['REGISTRY_ADMIN']);
+    c.form = { vaspId: ' did:x:2 ', legalName: '', lei: '', immediate };
+    c.register();
+
+    expect(dialog.open.mock.calls[0][1].data.targetBody).toEqual(body);
+    expect(service.register).toHaveBeenCalledWith(body, { stepUpToken: 'su', dualControlToken: 'dc' });
+  });
+
   it('only registry administrators get the management actions', () => {
     expect(create(['COMPLIANCE_OFFICER']).canManage).toBe(false);
   });
