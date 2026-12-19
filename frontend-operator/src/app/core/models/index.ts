@@ -1159,6 +1159,23 @@ export type BlockType =
 /** EXPIRY_REVIEW: the stated expiry passed but the block keeps blocking until a confirmed lift (4-eyes). */
 export type BlockStatus = 'ACTIVE' | 'EXPIRY_REVIEW' | 'LIFTED' | 'EXPIRED' | 'SUPERSEDED';
 
+/** How far one block has arrived on one deployment (GET /holder-blocks/freezes). */
+export interface HolderBlockFreeze {
+  holderBlockId: string;
+  deploymentId: string;
+  assetName: string | null;
+  chain: string | null;
+  network: string | null;
+  walletAddress: string;
+  status: 'SUBMITTED' | 'CONFIRMED' | 'FAILED' | 'UNSUPPORTED_ON_CHAIN'
+    | 'RELEASE_SUBMITTED' | 'RELEASED' | 'RELEASE_FAILED';
+  detail: string | null;
+  txHash: string | null;
+  attempts: number;
+  updatedAt: string;
+  verifiedAt: string | null;
+}
+
 export interface HolderBlock {
   id: string;
   entityId: string | null;

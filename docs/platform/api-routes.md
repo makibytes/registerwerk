@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-664 routes in 116 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+665 routes in 117 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -661,6 +661,12 @@
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unfreeze` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unfreeze-partial` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unpause` | REGISTRY_ADMIN |  |
+
+### HolderBlockFreezeController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/holder-blocks/freezes` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 
 ### OnChainIdController
 
