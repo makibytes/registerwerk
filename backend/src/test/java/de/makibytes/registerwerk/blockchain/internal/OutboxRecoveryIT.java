@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * P4B-4 / P4B-5 against a real PostgreSQL: the fair dispatch page (poisoned rows do not starve other
- * signers), nonce-lease repair, the V22 active-nonce uniqueness, and reconciliation of a transaction
+ * signers), nonce-lease repair, the active-nonce uniqueness, and reconciliation of a transaction
  * that was marked TIMEOUT and then mined.
  */
 @SpringBootTest
@@ -209,7 +209,7 @@ class OutboxRecoveryIT {
     }
 
     @Test
-    @DisplayName("V22: only ACTIVE rows are unique per (chain, sender, nonce); a superseded row frees the nonce")
+    @DisplayName("only ACTIVE rows are unique per (chain, sender, nonce); a superseded row frees the nonce")
     void supersededRowFreesTheNonce() {
         UUID cfg = chain();
         String s = signer(0xE0);

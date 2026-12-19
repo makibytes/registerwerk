@@ -36,7 +36,7 @@ docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup up -d pg-backup
 ```
 
-El overlay sustituye la imagen por `registerwerk/postgres-wal:18.6` (`postgres-wal/`: la misma base `postgres:18.6-alpine` más WAL-G compilado desde una etiqueta fija, por lo que un volumen existente no necesita volcado/restauración) y establece `archive_mode=on`, `archive_command='wal-g wal-push %p'` y `archive_timeout`. Ajustes (entorno o `.env`):
+El overlay sustituye la imagen por `registerwerk/postgres-wal:18.7` (`postgres-wal/`: la misma base `postgres:18.7-alpine` más WAL-G compilado desde una etiqueta fija, por lo que un volumen existente no necesita volcado/restauración) y establece `archive_mode=on`, `archive_command='wal-g wal-push %p'` y `archive_timeout`. Ajustes (entorno o `.env`):
 
 | Variable | Por defecto | Significado |
 |---|---|---|
@@ -67,7 +67,7 @@ El chart principal declara en qué forma se apoya una release (`database.shape` 
 |---|---|---|---|
 | `managed` | Servicio gestionado con PITR (Cloud SQL mediante `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR del proveedor (archivo continuo de registros) | Producción |
 | `cnpg` | Clúster CloudNativePG con archivado WAL de Barman Cloud en almacenamiento de objetos, operado fuera de este chart; `postgresql.enabled=false` | Archivo WAL continuo (`archive_timeout` 300 s) | Producción |
-| `bundled` (por defecto) | Subchart de Bitnami, primario único | Último volcado diario (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
+| `bundled` (por defecto) | Una sola instancia de PostgreSQL 18 | Último volcado diario (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
 
 #### PostgreSQL gestionado con PITR (`database.shape: managed`)
 
@@ -105,9 +105,15 @@ Para restaurar, obtenga el último volcado y cárguelo en la base de datos. Los 
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+El volcado se carga en una base de datos vacía, por eso `dropdb` elimina antes la anterior. No use
+`pg_restore --clean` sobre un esquema existente: no puede eliminar las restricciones heredadas de las tablas
+particionadas y se detiene a medias.
 
 ### Probar las copias de seguridad { #testing-backups }
 
@@ -180,7 +186,7 @@ docker compose start backend
 
 ### Restauración a un punto en el tiempo (WAL-G, CloudNativePG, gestionado)
 
-El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su última copia base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` desde un pod con el PVC de datos montado, escalando antes el backend a cero).
+El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su último volcado diario (véase la sección de la base integrada más arriba).
 
 ### Objetivos de recuperación
 

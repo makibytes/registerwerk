@@ -8,7 +8,7 @@ package de.makibytes.registerwerk;
  * PostgreSQL-version-sensitive bug.
  */
 public final class TestPostgres {
-    public static final String IMAGE = "postgres:18.6-alpine";
+    public static final String IMAGE = "postgres:18.7-alpine";
 
     private TestPostgres() {
     }

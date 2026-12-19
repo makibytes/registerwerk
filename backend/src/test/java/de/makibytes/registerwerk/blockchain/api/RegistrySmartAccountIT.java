@@ -90,7 +90,7 @@ class RegistrySmartAccountIT {
     private static final BouncyCastleProvider BC = new BouncyCastleProvider();
 
     @Container
-    static GenericContainer<?> anvil = new GenericContainer<>("ghcr.io/foundry-rs/foundry:v1.10.1")
+    static GenericContainer<?> anvil = new GenericContainer<>("ghcr.io/foundry-rs/foundry:v1.11.0")
             .withCreateContainerCmdModifier(cmd -> cmd.withEntrypoint("anvil"))
             .withCommand("--host", "0.0.0.0", "--chain-id", Long.toString(CHAIN_ID), "--hardfork", "amsterdam",
                     "--gas-limit", "200000000")

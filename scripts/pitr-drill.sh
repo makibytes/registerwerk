@@ -37,7 +37,7 @@ set -euo pipefail
 # Requires: docker, perl. Report: ${PITR_REPORT_DIR:-$TMPDIR}/pitr-drill-report-<id>.json
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${PITR_IMAGE:-registerwerk/postgres-wal:18.6}"
+IMAGE="${PITR_IMAGE:-registerwerk/postgres-wal:18.7}"
 ARCHIVE_TIMEOUT=300
 REBUILD=false
 KEEP=false

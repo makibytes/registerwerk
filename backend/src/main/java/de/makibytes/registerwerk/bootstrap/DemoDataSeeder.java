@@ -1226,7 +1226,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
      * between DIRECT_RPC and CHAINCACHE on its own, e.g. after a transient probe failure). Keying
      * on {@code kind} previously meant exactly that kind of blip made this method fail to find
      * "the" chaincache node on the next boot and seed a second, duplicate row for the same URL —
-     * V16's unique index on {@code (chain_config_id, lower(url))} now also guards against that at
+     * The unique index on {@code (chain_config_id, lower(url))} now also guards against that at
      * the schema level.
      *
      * <p>For that same reason, an <em>existing</em> row found by URL never has its

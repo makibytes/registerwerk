@@ -88,9 +88,7 @@ class SolanaTokenValidatorIT {
         int rpcPort = freePort();
         Path log = ledger.resolve("validator.log");
         validator = new ProcessBuilder(binary, "--reset", "--quiet", "--ledger", ledger.resolve("data").toString(),
-                "--rpc-port", String.valueOf(rpcPort), "--faucet-port", String.valueOf(freePort()),
-                // Short slots, so that each transaction finalises within a few seconds.
-                "--ticks-per-slot", "8")
+                "--rpc-port", String.valueOf(rpcPort), "--faucet-port", String.valueOf(freePort()))
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         client = new RpcClient("http://127.0.0.1:" + rpcPort);
 
@@ -308,14 +306,18 @@ class SolanaTokenValidatorIT {
     /** Waits until the cluster has finalised the transaction, the commitment preflight and reads default to. */
     private static void await(String signature) throws RpcException {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(1));
+        String seen = "not seen by the cluster";
         while (Instant.now().isBefore(deadline)) {
             var status = client.getApi().getSignatureStatuses(List.of(signature), true).getValue().getFirst();
-            if (status != null && "finalized".equals(status.getConfirmationStatus())) {
-                return;
+            if (status != null) {
+                seen = status.getConfirmationStatus();
+                if ("finalized".equals(seen)) {
+                    return;
+                }
             }
             pause();
         }
-        throw new IllegalStateException("Transaction not finalised in time: " + signature);
+        throw new IllegalStateException("Transaction not finalised in time (" + seen + "): " + signature);
     }
 
     private static AccountInfo account(PublicKey address) throws RpcException {

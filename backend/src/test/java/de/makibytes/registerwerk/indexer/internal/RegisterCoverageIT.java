@@ -197,7 +197,7 @@ class RegisterCoverageIT {
     }
 
     @Test
-    @DisplayName("P4B-6: a full uint256 mint flows through token_transfer, asset_holder and the V13 history trigger")
+    @DisplayName("P4B-6: a full uint256 mint flows through token_transfer, asset_holder and the history trigger")
     void uint256AmountIsIndexedAndReconciled() {
         UUID chainId = chain("EVM", "http://graph");
         indexerState(chainId, "GRAPH_NODE", "ACTIVE", Instant.now());

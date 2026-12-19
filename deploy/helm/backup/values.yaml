@@ -18,9 +18,7 @@ backup:
 postgresql:
   # REQUIRED — this chart is installed as its own Helm release, separate from the main
   # registerwerk chart, so it has no template-level way to see that release's name at all.
-  # Set this to the Bitnami postgresql subchart's actual Service name from the main
-  # installation: "<main-chart-release-name>-postgresql" (its default naming convention
-  # when no fullnameOverride is set — confirm against your actual release).
+  # Set this to the database Service of the main installation: "<main-chart-release-name>-postgresql".
   # Previously this was derived as "{{ .Release.Namespace }}-postgresql", which is wrong on
   # both counts: it used this chart's own namespace, not the main chart's release name.
   host: ""
@@ -33,7 +31,7 @@ postgresql:
   port: 5432
   database: registerwerk
   # Image that provides pg_dump. Keep its major version equal to the server's (the main chart's postgresql.image).
-  image: bitnamilegacy/postgresql:16.4.0-debian-12-r14
+  image: postgres:18.7-alpine
 
 s3Credentials:
   # Preferred: leave this true and rely on IRSA/Workload Identity via the ServiceAccount's

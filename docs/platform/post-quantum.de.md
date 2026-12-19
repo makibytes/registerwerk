@@ -86,7 +86,7 @@ Seiten müssen sie unterstützen.
 | Backend zu einem SFTP-Server (aufsichtliche Meldungen) | hybrider SSH-Schlüsselaustausch (`sntrup761x25519`, `mlkem768x25519`) wird zuerst angeboten |
 | Zama-Relayer und andere Node-26-Dienste | Node bietet sie standardmäßig zuerst an |
 | Browser zu Ihrem TLS-Endpunkt | der Server braucht OpenSSL 3.5, BoringSSL oder Go 1.24 (oder neuer); aktuelle Browser bieten sie an |
-| Kong 3.9.4 (`:8443`) | **nicht verfügbar** (OpenSSL 3.2). Öffentliches TLS vor Kong terminieren |
+| Kong 3.9.5 (`:8443`) | **nicht verfügbar** (OpenSSL 3.2). Öffentliches TLS vor Kong terminieren |
 | PostgreSQL | **nur wenn konfiguriert**, siehe unten |
 | Zwischen den Containern eines Compose-Stacks oder Clusters | unverschlüsseltes HTTP; eine Verschlüsselung ist eine Entscheidung zum Service Mesh |
 

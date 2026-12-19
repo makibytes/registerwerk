@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.methods.response.EthSyncing;
 
 import org.springframework.lang.Nullable;
 
@@ -206,8 +207,8 @@ public class RpcNodeHealthService {
             if (node.getLastCheckedAt() == null) probes.firstProbe.add(node.getId());
             try {
                 // Check syncing status
-                boolean isSyncing = client.ethSyncing()
-                        .sendAsync().get(timeoutSeconds, TimeUnit.SECONDS).isSyncing();
+                boolean isSyncing = isSyncing(client.ethSyncing()
+                        .sendAsync().get(timeoutSeconds, TimeUnit.SECONDS));
                 node.setSyncing(isSyncing);
 
                 // Get latest block number
@@ -513,6 +514,15 @@ public class RpcNodeHealthService {
     /** Clears any backoff so a recovered node returns to the normal cadence immediately. */
     private void recordSuccess(RpcNode node) {
         skipTicks.remove(node.getId());
+    }
+
+    /**
+     * Some clients do not implement {@code eth_syncing} (Avalanche's coreth, Arbitrum) and answer with an error.
+     * That says nothing about the node, so it counts as not syncing and the block number and chain identity
+     * calls that follow decide whether the node is healthy.
+     */
+    static boolean isSyncing(EthSyncing response) {
+        return !response.hasError() && response.isSyncing();
     }
 
     /**

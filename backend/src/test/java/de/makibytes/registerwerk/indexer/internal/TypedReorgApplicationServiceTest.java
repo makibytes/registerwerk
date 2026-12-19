@@ -8,7 +8,7 @@ import de.makibytes.registerwerk.finality.api.ReorgObservation;
 import de.makibytes.registerwerk.indexer.api.IndexerState;
 import de.makibytes.registerwerk.indexer.api.IndexerStateRepository;
 import de.makibytes.registerwerk.indexer.api.TokenTransferRepository;
-import de.makibytes.registerwerk.indexer.api.TypedReorgCompensationException;
+import de.makibytes.registerwerk.blockchain.api.TypedReorgCompensationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

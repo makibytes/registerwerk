@@ -146,7 +146,7 @@ docker run -d --name "$TARGET_CONTAINER" \
   --network "$COMPOSE_NETWORK" \
   -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" -e POSTGRES_PASSWORD=drill \
   -p "127.0.0.1:${TARGET_PORT}:5432" \
-  postgres:18.6-alpine >/dev/null
+  postgres:18.7-alpine >/dev/null
 
 echo -n "   waiting for target readiness"
 # The official postgres image briefly starts a throwaway internal server to run its init

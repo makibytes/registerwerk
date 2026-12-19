@@ -94,7 +94,7 @@ jobs:
         run: |
           docker run --rm -e KONG_DATABASE=off \
             -v "$PWD/gateway/kong.yml:/kong.yml:ro" \
-            kong:3.9.4 kong config parse /kong.yml
+            kong:3.9.5 kong config parse /kong.yml
       # Must stay identical to gateway/kong.yml (Helm can only read files inside its own chart
       # directory, so this is a separate copy — see the SYNC NOTE at the top of the file).
       # The copy is a Helm template (the ip-restriction allow list is a `{{- range }}` over
@@ -107,7 +107,7 @@ jobs:
             | sed -n '/kong.yml: |-/,$p' | tail -n +2 | sed 's/^    //' > "$RUNNER_TEMP/helm-kong.yml"
           docker run --rm -e KONG_DATABASE=off \
             -v "$RUNNER_TEMP/helm-kong.yml:/kong.yml:ro" \
-            kong:3.9.4 kong config parse /kong.yml
+            kong:3.9.5 kong config parse /kong.yml
 
   helm:
     name: Helm Lint & Template
@@ -124,13 +124,13 @@ jobs:
       - name: Install kubeconform
         run: |
           curl -fsSL -o kubeconform.tar.gz \
-            "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz"
+            "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz"
           tar -xzf kubeconform.tar.gz kubeconform
           chmod +x kubeconform
           sudo mv kubeconform /usr/local/bin/kubeconform
           rm kubeconform.tar.gz
 
-      # No `helm dependency build` needed: charts/*.tgz (kong, postgresql) are already
+      # No `helm dependency build` needed: charts/*.tgz (kong) is already
       # vendored and committed, so lint/template resolve against them directly without touching a
       # chart repository.
       #
@@ -152,15 +152,15 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version 1.31.0
           helm template test . -f values.yaml -f values-production.yaml -f ci/test-values.yaml --set zamaRelayer.enabled=true \
             | kubeconform -strict -summary -kubernetes-version 1.31.0
-      # postgresql.host/pvcName are marked REQUIRED in values.yaml with a `fail` guard when
-      # unset (they're derived from the main chart's release name at install time, which this
+      # postgresql.host and existingSecret are REQUIRED in values.yaml with a `fail` guard when
+      # unset (they're derived from the main chart's release at install time, which this
       # chart deliberately can't compute on its own — see the comment in values.yaml) — set
       # placeholders here purely so the template step can render.
       - name: Lint & template & validate the backup chart
         working-directory: deploy/helm/backup
         run: |
-          helm lint . --set postgresql.host=placeholder --set postgresql.pvcName=placeholder --set postgresql.existingSecret=placeholder
-          helm template test . --set postgresql.host=placeholder --set postgresql.pvcName=placeholder --set postgresql.existingSecret=placeholder \
+          helm lint . --set postgresql.host=placeholder --set postgresql.existingSecret=placeholder
+          helm template test . --set postgresql.host=placeholder --set postgresql.existingSecret=placeholder \
             | kubeconform -strict -summary -kubernetes-version 1.31.0
 
       # Regression assertions for 7B-01 / 7B-02 / 8B-08 hooks on the rendered default chart.
@@ -221,17 +221,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: promtool check rules + config
         run: |
-          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.17.0 \
             check rules /m/alerts/registerwerk.yml /m/alerts/chaincache.yml /m/alerts/crypto.yml
-          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.17.0 \
             check config /m/prometheus.yml
       - name: promtool unit tests
         run: |
-          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.17.0 \
             test rules /m/alerts/tests/registerwerk.test.yml /m/alerts/tests/crypto.test.yml
       - name: amtool check-config
         run: |
-          docker run --rm --entrypoint amtool -v "$PWD/monitoring:/m:ro" prom/alertmanager:v0.28.1 \
+          docker run --rm --entrypoint amtool -v "$PWD/monitoring:/m:ro" prom/alertmanager:v0.35.1 \
             check-config /m/alertmanager.yml
       # Every registerwerk_* name in alerts, promtool tests, dashboards and the charts must be a meter
       # the backend registers (a gauge `x_total` is exposed as `x`; a counter `x` as `x_total`).

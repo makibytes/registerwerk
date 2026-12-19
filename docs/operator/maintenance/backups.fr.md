@@ -36,7 +36,7 @@ docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup up -d pg-backup
 ```
 
-Le overlay remplace l'image par `registerwerk/postgres-wal:18.6` (`postgres-wal/` : la même base `postgres:18.6-alpine` plus WAL-G construit depuis un tag figé, donc un volume existant n'a besoin d'aucun dump/restore) et définit `archive_mode=on`, `archive_command='wal-g wal-push %p'` et `archive_timeout`. Paramètres (environnement ou `.env`) :
+Le overlay remplace l'image par `registerwerk/postgres-wal:18.7` (`postgres-wal/` : la même base `postgres:18.7-alpine` plus WAL-G construit depuis un tag figé, donc un volume existant n'a besoin d'aucun dump/restore) et définit `archive_mode=on`, `archive_command='wal-g wal-push %p'` et `archive_timeout`. Paramètres (environnement ou `.env`) :
 
 | Variable | Défaut | Signification |
 |---|---|---|
@@ -67,7 +67,7 @@ Le chart principal déclare sur quelle forme repose une release (`database.shape
 |---|---|---|---|
 | `managed` | Service géré avec PITR (Cloud SQL via `cloudSqlProxy`, RDS, Azure Flexible Server, ...) ; `postgresql.enabled=false` | PITR du fournisseur (archive de journaux continue) | Production |
 | `cnpg` | Cluster CloudNativePG avec archivage WAL Barman Cloud vers un stockage objet, exploité hors de ce chart ; `postgresql.enabled=false` | Archive WAL continue (`archive_timeout` 300 s) | Production |
-| `bundled` (défaut) | Sous-chart Bitnami, primaire unique | Dernier dump quotidien (jusqu'à 24 h), pas de PITR | Dev/test uniquement |
+| `bundled` (défaut) | Une seule instance PostgreSQL 18 | Dernier dump quotidien (jusqu'à 24 h), pas de PITR | Dev/test uniquement |
 
 #### PostgreSQL géré avec PITR (`database.shape: managed`)
 
@@ -105,9 +105,15 @@ Pour restaurer, récupérez le dernier dump et chargez-le dans la base. Les rôl
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+Le dump est chargé dans une base vide ; `dropdb` supprime donc d'abord l'ancienne. N'utilisez pas
+`pg_restore --clean` sur un schéma existant : il ne peut pas supprimer les contraintes héritées des tables
+partitionnées et s'arrête en cours de route.
 
 ### Test des sauvegardes
 
@@ -180,7 +186,7 @@ docker compose start backend
 
 ### Restauration à un instant donné (WAL-G, CloudNativePG, géré)
 
-La procédure PITR pas à pas (PostgreSQL 18 : `recovery.signal` et `recovery_target_time` dans `postgresql.auto.conf`, pas de `recovery.conf`) figure dans le [runbook DR, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Pour CloudNativePG, utilisez le `Cluster` de récupération en bas de `examples/cnpg-cluster.yaml` ; pour un service géré, le clone à un instant donné du fournisseur. La base intégrée dev/test ne peut être restaurée qu'à sa dernière sauvegarde de base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` depuis un pod avec le PVC de données monté, après avoir mis le backend à zéro réplica).
+La procédure PITR pas à pas (PostgreSQL 18 : `recovery.signal` et `recovery_target_time` dans `postgresql.auto.conf`, pas de `recovery.conf`) figure dans le [runbook DR, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Pour CloudNativePG, utilisez le `Cluster` de récupération en bas de `examples/cnpg-cluster.yaml` ; pour un service géré, le clone à un instant donné du fournisseur. La base intégrée dev/test ne peut être restaurée qu'à son dernier dump quotidien (voir la section sur la base intégrée ci-dessus).
 
 ### Objectifs de récupération
 

@@ -21,6 +21,11 @@ spec:
     spec:
       backoffLimit: 2
       template:
+        metadata:
+          labels:
+            # The bundled database's NetworkPolicy admits these pods by this label.
+            app.kubernetes.io/name: registerwerk-backup
+            app.kubernetes.io/component: database-backup
         spec:
           serviceAccountName: registerwerk-backup
           restartPolicy: OnFailure
@@ -32,7 +37,7 @@ spec:
             - name: pg-dump
               image: {{ .Values.postgresql.image }}
               command:
-                - /bin/bash
+                - /bin/sh
                 - -c
                 - |
                   set -e
@@ -65,7 +70,7 @@ spec:
                   mountPath: /dump
           containers:
             - name: restic-backup
-              image: restic/restic:0.19.1
+              image: restic/restic:0.20.0
               command:
                 - /bin/sh
                 - -c

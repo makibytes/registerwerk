@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Map;
 
 /**
- * One-time backfill for subscriptions that pre-date V28 / the outbound URL policy (idempotent, safe to
+ * One-time backfill for subscriptions that pre-date the outbound URL policy (idempotent, safe to
  * run on every start and on several nodes at once):
  * <ol>
  *   <li>encrypts secrets still stored as plaintext ({@code enc:} prefix missing) — until then

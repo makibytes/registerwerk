@@ -23,7 +23,7 @@ import java.security.MessageDigest;
  * Registerwerk JWT) but every request must be authenticated as a registered peer (6-29):
  * {@code X-Vasp-Id}, {@code X-Registerwerk-Timestamp} (epoch seconds) and
  * {@code X-Registerwerk-Peer-Signature} = hex HMAC-SHA256(peerKey, timestamp|vaspId|sha256(body)). The
- * identity used downstream is the authenticated peer, never a free header. The pre-V42 shared key is only
+ * identity used downstream is the authenticated peer, never a free header. The old shared key is only
  * honoured when {@code registerwerk.travel-rule.legacy-shared-key=true} outside production mode.
  */
 @RestController

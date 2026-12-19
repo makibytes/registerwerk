@@ -114,7 +114,7 @@ public class TokenTransfer {
 
     /**
      * Canonical block/identity hash recorded at write time (EVM block hash, Starknet block
-     * hash). Null for chains/rows where no reorg primitive applies — see V4 migration comment.
+     * hash). Null for chains/rows where no reorg primitive applies — see the column comment in the baseline migration.
      */
     @Column(name = "block_hash", length = 128)
     private String blockHash;

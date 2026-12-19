@@ -42,6 +42,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
+  only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
+- The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
+  development build cannot be upgraded: recreate it (`docker compose down -v`).
 - Ethereum components target the Glamsterdam upgrade; deployment is enabled by default on Sepolia only.
 - ERC-3525 and ERC-7540 follow their specifications. The paymaster uses EntryPoint v0.9.
 - Solana Token-2022, Starknet (Cairo 2.22, RPC 0.10) and Canton 3.7 integrations were rewritten or upgraded.
@@ -56,6 +60,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
 - The test template starts without the unpublished Chaincache component.
+- Dependencies and images were brought up to date, among them Spring Boot 4.2 with Modulith 2.2, Angular 22.3,
+  Forge 1.11, PostgreSQL 18.7, Kong 3.9.5, Node 26.15 and Tempo 3.1. Tempo 3 cannot be rolled back to 2.x.
 
 ### Removed
 
@@ -66,6 +72,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- The documented `pg_dump` restore failed on an existing schema (`--clean` cannot drop the partitioned tables’
+  inherited constraints). It now restores into an empty database.
+- RPC nodes without `eth_syncing` (Avalanche, Arbitrum) are no longer marked unhealthy.
 - Factory deployments failed with "event not found in receipt" (ERC-20 and the other factory standards, vaults,
   the confidential factory and the ERC-3643 suite), and so did confirming them: the backend searched for event
   topics with a doubled `0x` prefix.

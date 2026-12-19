@@ -64,7 +64,7 @@ docker volume create pgdata-restore
 # 2. Fetch the base backup and write the recovery settings (what scripts/pitr-drill.sh does)
 docker run --rm -i --user postgres -e RECOVERY_TARGET='2026-01-01 12:00:00+00' \
   -v pgdata-restore:/var/lib/postgresql -v <project>_pgarchive:/wal-archive \
-  --entrypoint sh registerwerk/postgres-wal:18.6 -s <<'EOS'
+  --entrypoint sh registerwerk/postgres-wal:18.7 -s <<'EOS'
 set -eu
 . /usr/local/bin/walg-env.sh                 # PGDATA + the WALG_* archive location
 install -d -m 0700 "$PGDATA"
@@ -80,7 +80,7 @@ EOS
 # 3. Start Postgres on the restored volume and wait for recovery to finish
 docker run -d --name postgres-restore -e POSTGRES_USER=registerwerk -e POSTGRES_DB=registerwerk \
   -e POSTGRES_PASSWORD=<password> -v pgdata-restore:/var/lib/postgresql \
-  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.6
+  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.7
 docker logs -f postgres-restore 2>&1 | grep -E "recovery stopping|archive recovery complete|ready to accept"
 
 # 4. Validate
@@ -94,8 +94,10 @@ Daten, die nach dem Wiederherstellungsziel (oder nach dem letzten archivierten S
 
 ### 2b. Wiederherstellung aus pg_dump (Fallback — RPO = letzter Dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# Die Zieldatenbank muss leer sein (falls vorhanden zuerst dropdb); --clean scheitert an den partitionierten Tabellen.
+# Die Rollen registerwerk und registerwerk_app müssen existieren (die zweite legt postgres-init/roles/ensure-runtime-role.sh an).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 
@@ -110,30 +112,7 @@ scripts/pitr-drill.sh                                   # nur Drill
 scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # Drill + DORA-Eintrag
 ```
 
-### 2c. Promotion des Read-Replikats (Helm/Kubernetes, nur `values-production.yaml`)
-
-`values-production.yaml` betreibt optional ein Postgres-Streaming-Read-Replikat neben dem Primary (`postgresql.architecture: replication`) — ein Warm-Standby in Echtzeit, kein periodisches Backup. Es ist **kein** automatisches Failover: Nichts richtet die `DB_URL` des Backends auf das Replikat um, wenn der Primary ausfällt, und das Replikat bleibt schreibgeschützt, bis es ausdrücklich promotet wird. Ist der Primary verloren und das Replikat intakt, geht das schneller als eine vollständige WAL-G-Wiederherstellung (§2a):
-
-```bash
-# 1. Prüfen, ob die Replikationsverzögerung des Replikats niedrig genug ist, um den Datenverlust hinzunehmen
-kubectl exec -it <release-name>-postgresql-read-0 -- \
-  psql -U postgres -c "SELECT now() - pg_last_xact_replay_timestamp() AS replication_lag;"
-
-# 2. Das Replikat aus dem Recovery-Modus promoten
-kubectl exec -it <release-name>-postgresql-read-0 -- pg_ctl promote -D /bitnami/postgresql/data
-
-# 3. Das Backend auf die promotete Instanz zeigen lassen
-kubectl set env deployment/<release-name> \
-  DB_URL="jdbc:postgresql://<release-name>-postgresql-read:5432/registerwerk"
-
-# 4. Sobald der alte Primary wiederherstellbar ist, bauen Sie ihn entweder als neues Replikat neu auf (NICHT als Primary
-#    wieder einsteigen lassen — er und die promotete Instanz sind nun auseinandergelaufen) oder führen Sie ein frisches
-#    `helm upgrade` aus, damit das Subchart die Primary/Replikat-Topologie von Grund auf neu anlegt.
-```
-
-Jede Transaktion, die zum Zeitpunkt der Promotion noch nicht zum Replikat gestreamt war, geht verloren — das ist ein echtes RPO, nicht null; wie beim WAL-G-Pfad oben ist das RPO durch das begrenzt, was zuletzt erfasst wurde (hier: durch die Replikationsverzögerung, nicht durch das Archiv). Üben Sie diese Promotion in einem Nicht-Produktions-Namespace, bevor Sie sich in einem echten Vorfall darauf verlassen.
-
-### 2d. Zeilen in einer DEFAULT-Partition
+### 2c. Zeilen in einer DEFAULT-Partition
 
 `token_transfer`, `blockchain_transaction` und `audit_event` sind monatlich partitioniert. Eine Zeile mit `occurred_at` außerhalb der vorhandenen Partitionen (z. B. falsch getaktete Indexer-Quelle oder historischer Backfill) landet in `<tabelle>_default`; Postgres kann dann die Partition dieses Monats nicht mehr anlegen. Der Alert `PartitionDefaultRowsPresent` (`registerwerk_partition_default_rows`) löst aus. Default-Partition im Wartungsfenster aufteilen (Tabelle, Monat und Daten sind Beispiele):
 

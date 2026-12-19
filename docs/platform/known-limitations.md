@@ -60,7 +60,6 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Starknet and Stellar token operations | Tested with mocked clients and, opt-in, end to end against starknet-devnet and a local Stellar network (`STARKNET_DEVNET_IT`, `STELLAR_QUICKSTART_IT`); never against a public network |
 | Reinstatement tests | The reinstatement tests (customer state machine and migration) were written together with the code, so there is no red run against the unchanged code; a re-injection check is still owed |
 | Immediate-path idempotency | Idempotency of the immediate EVM send path is not de-duplicated at the nonce level (a design change to the nonce hot path); the `Idempotency-Key` is honoured at the API and on the outbox row |
-| Audit signatures | Audit signatures do not yet carry a domain-separation prefix |
 | Block-time evidence | Record-date freshness uses on-chain block time for EVM only (Graph Node or the [RPC fallback indexer](../operator/indexers/evm-rpc.md)); Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
 | RPC fallback indexer | Tested with a mocked JSON-RPC client and end to end on the demo's local Anvil chain, not against a public network or a rate-limiting RPC provider |
 | Browser verification | The headless-browser smoke checks are run as a separate release step against the built containers and are not part of this documentation |
@@ -74,7 +73,7 @@ This page lists, in one place, what you should not assume. It has three parts: [
 - The two portals must be served on distinct hostnames in production (the session cookie is shared per host). One-host deployments need the documented workaround.
 - The Helm chart is checked with `helm lint`, `helm template` and `kubeconform`, not installed on a cluster in CI: a manifest that is schema-valid but wrong at runtime (probes, volume permissions) is not caught. Install it on a test cluster before relying on a change.
 - A `helm upgrade` that changes the gateway configuration does not restart Kong, which reads it only at start: run `kubectl rollout restart deployment/<release>-kong`.
-- The Helm chart's bundled PostgreSQL (`postgresql.enabled=true`) is for development and tests only. Bitnami no longer publishes the versioned images the subchart pins, so the chart points it at the frozen `bitnamilegacy/postgresql:16.4.0` copy, which gets no security fixes and is two major versions behind the PostgreSQL 18 that Compose and the tests use. Use `database.shape=managed` or `cnpg` for anything that holds register data.
+- The Helm chart's bundled PostgreSQL (`postgresql.enabled=true`) is for development and tests only: one instance from the official image, no WAL archive and no standby. Use `database.shape=managed` or `cnpg` for anything that holds register data; the production overlay expects one of them. It does not upgrade the data of the Bitnami subchart it replaced.
 - The Helm backup chart covers the bundled (dev/test) PostgreSQL with a daily `pg_dump` only: there is no
   point-in-time recovery for it. The chart has been run once on a throwaway single-node k3s against MinIO, not
   against AWS S3.

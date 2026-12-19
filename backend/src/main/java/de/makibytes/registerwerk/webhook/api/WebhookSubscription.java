@@ -36,7 +36,7 @@ public class WebhookSubscription {
 
     /** HMAC-SHA256 signing secret, stored as {@code enc:v1:<b64>} (AES-256-GCM under a KEK-wrapped
      *  data key, AAD = subscription id). Generated server-side; the plaintext is returned once, in
-     *  the create / rotate-secret response, and never re-displayed. Rows from before V28 may still
+     *  the create / rotate-secret response, and never re-displayed. Rows from before encryption at rest may still
      *  hold legacy plaintext until the startup maintenance re-encrypts them. */
     @Column(nullable = false)
     private String secret;

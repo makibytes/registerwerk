@@ -155,7 +155,7 @@ public class CouponPaymentJob {
     }
 
     /**
-     * A row generated before V12 has no record/announcement date: derive them with the schedule
+     * A row generated without one has no record/announcement date: derive them with the schedule
      * defaults (record = payment − offset, announcement = record − lead, business days on the
      * bond's calendar) and persist them, so the row reads the same as a generated one.
      *

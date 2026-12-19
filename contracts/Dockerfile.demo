@@ -1,14 +1,14 @@
 # The Zama fhEVM Solidity library and its `encrypted-types` dependency are only published on npm (their
 # git sources are no longer public), so they are installed from the committed lockfile, which pins each
 # tarball by its sha512 integrity hash.
-FROM ghcr.io/foundry-rs/foundry:v1.10.1 AS dependencies
+FROM ghcr.io/foundry-rs/foundry:v1.11.0 AS dependencies
 
 # A Docker build context contains the checked-out files, not the contents of uninitialized git
 # submodules. Fetch the exact commits recorded by this repository's gitlinks so a clean clone and
 # CI build produce the same dependency tree as a developer checkout. `forge build <script>` only
 # follows that script's imports, but `forge script` performs a project-wide compilation before
 # execution, so every top-level submodule the sources import must be present in the runtime image.
-ARG FORGE_STD_REF=f3dae6e6ee381f25eb6a246f7da9b85c91a68219
+ARG FORGE_STD_REF=429be6ed31a005436cf769b5919680a53d3cefac
 ARG OPENZEPPELIN_CONTRACTS_REF=cab19933c33c2ad1d4c7a84864a3601dddfd16f3
 ARG OPENZEPPELIN_CONTRACTS_UPGRADEABLE_REF=14f52c54d3a1eefbda3d4071efba24d3c1e07e8a
 ARG ERC3643_REF=a708758313f7589c6709c29d003f73b6db24663a
@@ -25,7 +25,7 @@ RUN for dependency in forge-std openzeppelin-contracts openzeppelin-contracts-up
 
 # The npm-only packages (verified against the lockfile's integrity hashes) and the ERC-3643 copy with the
 # relaxed pragma that `@erc3643/` is remapped to.
-FROM node:26.12.0-alpine AS npm-dependencies
+FROM node:26.15.1-alpine AS npm-dependencies
 WORKDIR /contracts
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund
@@ -33,7 +33,7 @@ COPY tools ./tools
 COPY --from=dependencies /tmp/dependencies/erc3643/contracts ./lib/erc3643/contracts
 RUN node tools/prepare-trex.mjs
 
-FROM ghcr.io/foundry-rs/foundry:v1.10.1
+FROM ghcr.io/foundry-rs/foundry:v1.11.0
 
 ADD --chmod=755 https://github.com/ethereum/solidity/releases/download/v0.8.39/solc-static-linux /home/foundry/.local/share/svm/0.8.39/solc-0.8.39
 

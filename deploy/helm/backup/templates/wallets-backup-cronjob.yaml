@@ -21,12 +21,17 @@ spec:
     spec:
       backoffLimit: 2
       template:
+        metadata:
+          labels:
+            # The bundled database's NetworkPolicy admits these pods by this label.
+            app.kubernetes.io/name: registerwerk-backup
+            app.kubernetes.io/component: wallets-backup
         spec:
           serviceAccountName: registerwerk-backup
           restartPolicy: OnFailure
           containers:
             - name: restic-backup
-              image: restic/restic:0.19.1
+              image: restic/restic:0.20.0
               command:
                 - /bin/sh
                 - -c

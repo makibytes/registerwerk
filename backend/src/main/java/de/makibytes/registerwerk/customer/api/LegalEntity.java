@@ -57,7 +57,7 @@ public class LegalEntity {
      * Whether this customer's users are invited into the operator's own tenant (and their MFA is
      * therefore manageable from here) or federated to the customer's own tenant. One of
      * {@code WORKFORCE_MEMBER}, {@code WORKFORCE_GUEST}, {@code FEDERATED}, enforced by a CHECK
-     * constraint in V19.
+     * constraint in the baseline migration.
      *
      * <p>Deliberately a String rather than the {@code entra} module's {@code EntraIdentityModel}:
      * {@code entra} depends on {@code customer.api}, so typing it here would close a module cycle.

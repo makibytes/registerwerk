@@ -49,7 +49,7 @@ import java.util.function.Predicate;
  *
  * <p><strong>Why a durable lease table, not just the lock.</strong> The lock alone would only
  * serialize; it would not tell the second replica what nonce to use. {@code wallet_nonce_lease}
- * (V5 migration) holds a durable "next nonce" counter, but is deliberately treated as advisory,
+ * (wallet_nonce_lease) holds a durable "next nonce" counter, but is deliberately treated as advisory,
  * not authoritative: on every use it is reconciled against a fresh
  * {@code eth_getTransactionCount(address, PENDING)} read from the chain, and the higher of the
  * two wins. This matters because the chain read can lag behind reality (e.g. a load-balanced RPC

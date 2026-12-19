@@ -1,4 +1,4 @@
-package de.makibytes.registerwerk.indexer.api;
+package de.makibytes.registerwerk.blockchain.api;
 
 /**
  * Signals that indexer materialization for a typed routine reorg could not be compensated.

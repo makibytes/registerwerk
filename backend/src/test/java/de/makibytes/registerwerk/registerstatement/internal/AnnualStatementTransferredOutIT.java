@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * T3-07 against a real database: the annual §19 statement queue skips TRANSFERRED_OUT assets
  * (the successor registrar issues those now), and the asset row accepts the two handover statuses
- * (V14 - the V1 CHECK constraint never listed TRANSFERRED_OUT).
+ * (the CHECK constraint has to list TRANSFERRED_OUT).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Testcontainers
