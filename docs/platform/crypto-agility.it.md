@@ -19,8 +19,8 @@ che cosa resiste oggi al calcolo quantistico; questa pagina descrive il meccanis
     La **traccia di audit**, i **token** di Registerwerk, i **secret a riposo**, i **PDF del registro**, le firme della
     **Travel Rule** e i digest di ricerca memorizzati passano dal modulo. I **wallet del gestore** hanno ruoli e chiavi
     per chain; solo lo [smart account del registro](../operator/security/registry-smart-account.md) firma con due di
-    esse. La firma dei webhook chiama ancora HMAC da sé, e i digest di contenuto memorizzati non sono ancora etichettati
-    con il loro algoritmo. Per un uso non ancora migrato, cambiare un valore della policy non ha effetto
+    esse. Anche le firme dei webhook passano dal modulo, con HMAC-SHA-256 fissato dal loro schema `v1`. I digest di
+    contenuto memorizzati non sono ancora etichettati con il loro algoritmo. Per un uso non ancora migrato, cambiare un valore della policy non ha effetto
     ([che cosa non fa](#what-this-does-not-do)).
 
 ## Come si incastrano le parti { #how-it-fits-together }

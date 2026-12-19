@@ -48,7 +48,7 @@ class WebhookSubscriptionServiceTest {
 
     @BeforeEach
     void setUp() {
-        signingService = new WebhookSigningService();
+        signingService = new WebhookSigningService(de.makibytes.registerwerk.crypto.api.MacService.defaults());
         OutboundUrlPolicy policy = new OutboundUrlPolicy(new WebhookProperties(), false, host -> {
             try {
                 return InetAddress.getAllByName(host.equals("example.com") ? "93.184.216.34" : host);

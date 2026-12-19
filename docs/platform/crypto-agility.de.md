@@ -19,9 +19,9 @@ Mechanismus, mit dem sich die Wahl ändern lässt.
 !!! warning "Status"
     Der **Audit-Trail**, Registerwerks **Token**, **ruhende Secrets**, **Register-PDFs**, **Travel-Rule**-Signaturen und
     gespeicherte Such-Digests laufen über das Modul. **Betreiber-Wallets** halten Rollen und Schlüssel je Chain; nur das
-    [Registry-Smart-Account](../operator/security/registry-smart-account.md) signiert mit zweien davon. Die
-    Webhook-Signatur ruft HMAC weiterhin selbst auf, und gespeicherte Inhalts-Digests sind noch nicht mit ihrem
-    Algorithmus gekennzeichnet. Für eine noch nicht umgestellte Verwendung ändert eine Richtlinieneinstellung nichts
+    [Registry-Smart-Account](../operator/security/registry-smart-account.md) signiert mit zweien davon. Auch
+    Webhook-Signaturen laufen über das Modul, wobei ihr `v1`-Schema HMAC-SHA-256 festlegt. Gespeicherte Inhalts-Digests
+    sind noch nicht mit ihrem Algorithmus gekennzeichnet. Für eine noch nicht umgestellte Verwendung ändert eine Richtlinieneinstellung nichts
     ([was dies nicht leistet](#what-this-does-not-do)).
 
 ## Wie alles zusammenhängt { #how-it-fits-together }
