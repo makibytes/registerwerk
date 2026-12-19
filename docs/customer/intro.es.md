@@ -69,7 +69,7 @@ El registro admite varias blockchains, elegidas para cada emisión. Cada una tie
 | Familia | |
 |---|---|
 | **EVM** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism |
-| **EVM confidencial** | Fhenix, Inco — importes cifrados on-chain |
+| **EVM confidencial** | Ethereum y Polygon con el fhEVM de Zama — importes cifrados on-chain |
 | **Solana** | SPL y SPL-2022 |
 | **Canton** | Un libro privado en el que las contrapartes solo ven sus propias transacciones |
 | **Otras** | StarkNet, Stellar |

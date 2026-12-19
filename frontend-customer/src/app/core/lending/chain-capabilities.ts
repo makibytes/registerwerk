@@ -33,18 +33,6 @@ export const CHAIN_LENDING_CAPABILITIES: Record<Chain, ChainLendingCapability> =
   ARBITRUM: evm(),
   AVALANCHE: evm(),
   OPTIMISM: evm(),
-  FHENIX: {
-    lendingSupported: false,
-    sponsoredTxSupported: true,
-    maturity: 'PRODUCTION',
-    note: 'Confidential EVM: repo/lending markets aren’t deployed for confidential tokens yet — trade via the Trading Desk instead.',
-  },
-  INCO: {
-    lendingSupported: false,
-    sponsoredTxSupported: true,
-    maturity: 'PRODUCTION',
-    note: 'Confidential EVM: repo/lending markets aren’t deployed for confidential tokens yet — trade via the Trading Desk instead.',
-  },
   SOLANA: {
     lendingSupported: false,
     sponsoredTxSupported: false,
@@ -61,7 +49,7 @@ export const CHAIN_LENDING_CAPABILITIES: Record<Chain, ChainLendingCapability> =
     lendingSupported: false,
     sponsoredTxSupported: false,
     maturity: 'PLACEHOLDER',
-    note: 'Stellar support is a placeholder pending trustline/indexer work — this holding has no lending market yet.',
+    note: 'Stellar has no lending market, and registry operations beyond deployment are not yet wired in this holding\'s tooling.',
   },
   CANTON: {
     lendingSupported: false,

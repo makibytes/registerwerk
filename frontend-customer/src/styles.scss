@@ -25,6 +25,44 @@ html { @include mat.all-component-themes($light); }
 // ── Design Tokens ─────────────────────────────────────────────────────────────
 
 :root {
+  // Sign-in and registration pages: a fixed dark look that does not follow the light/dark theme, so these are
+  // not redefined under prefers-color-scheme. The -rgb tokens are channel lists: rgba(var(--…-rgb), 0.4).
+  --rw-auth-bg: #0F1A2E;
+  --rw-auth-bg-rgb: 15, 26, 46;
+  --rw-auth-black-rgb: 0, 0, 0;
+  --rw-auth-green-200: #BBF7D0;
+  --rw-auth-green-400-rgb: 74, 222, 128;
+  --rw-auth-green-900-rgb: 20, 83, 45;
+  --rw-auth-red-200: #FECACA;
+  --rw-auth-red-400-rgb: 248, 113, 113;
+  --rw-auth-red-900-rgb: 127, 29, 29;
+  --rw-auth-rose: #FDA4AF;
+  --rw-auth-rose-rgb: 190, 18, 60;
+  --rw-auth-slate-200: #E2E8F0;
+  --rw-auth-slate-300: #CBD5E1;
+  --rw-auth-slate-400: #94A3B8;
+  --rw-auth-slate-400-rgb: 148, 163, 184;
+  --rw-auth-slate-50: #F8FAFC;
+  --rw-auth-slate-800-rgb: 30, 41, 59;
+  --rw-auth-slate-900: #0F172A;
+  --rw-auth-slate-900-rgb: 15, 23, 42;
+  --rw-auth-teal: #2DD4BF;
+  --rw-auth-teal-500-rgb: 20, 184, 166;
+  --rw-auth-teal-dark: #0F766E;
+  --rw-auth-teal-deep: #0D9488;
+  --rw-auth-teal-deep-rgb: 13, 148, 136;
+  --rw-auth-teal-light: #5EEAD4;
+  --rw-auth-teal-pale: #CCFBF1;
+  --rw-auth-teal-rgb: 45, 212, 191;
+  --rw-auth-white: #FFFFFF;
+  --rw-auth-white-rgb: 255, 255, 255;
+  --rw-onboarding-error: #C62828;
+  --rw-onboarding-indigo: #1A237E;
+  --rw-onboarding-shadow-rgb: 2, 6, 23;
+  --rw-onboarding-success: #2E7D32;
+  --rw-onboarding-teal: #00695C;
+  --rw-onboarding-teal-pale: #E0F2F1;
+
   color-scheme: light;
 
   // Surfaces
@@ -110,6 +148,8 @@ html { @include mat.all-component-themes($light); }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    // The one onboarding colour that carries themed text: pale teal would swallow the light text of dark mode.
+    --rw-onboarding-teal-pale: rgba(13, 148, 136, 0.18);
     color-scheme: dark;
 
     --rw-bg:              #0D1117;

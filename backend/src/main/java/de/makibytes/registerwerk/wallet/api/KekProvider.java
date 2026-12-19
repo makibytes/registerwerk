@@ -2,12 +2,11 @@ package de.makibytes.registerwerk.wallet.api;
 
 /**
  * Port for Key-Encryption-Key (KEK) providers.
- * In production, wire one of: AwsKmsKekProvider, AzureKeyVaultKekProvider,
- * GcpKmsKekProvider, or Pkcs11HsmKekProvider.
+ * In production, wire one of: AwsKmsKekProvider, GcpKmsKekProvider or AzureKeyVaultKekProvider.
  * The current EnvVarKekProvider is dev-only and is rejected when
  * REGISTERWERK_PRODUCTION_MODE=true (see ProductionReadinessCheck).
  */
-public interface KekProvider extends de.makibytes.registerwerk.shared.EnvelopeCipher.KeyWrapper {
+public interface KekProvider extends de.makibytes.registerwerk.crypto.api.KeyWrapper {
 
     /** Human-readable name logged at startup. */
     String name();

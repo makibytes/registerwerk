@@ -173,7 +173,7 @@ claves, así que sin una comprobación de audiencia, un token emitido para *cual
 su tenant* se aceptaría aquí como una sesión de Registerwerk. `ProductionReadinessCheck` se niega a
 arrancar sin ella.
 
-El portal del operador no se ve afectado por nada de esto: conserva el inicio de sesión HS256
+El portal del operador no se ve afectado por nada de esto: conserva el inicio de sesión HS512
 integrado y el step-up local por TOTP, razón por la cual `JWT_DEV_SECRET` sigue siendo importante
 incluso en una implementación totalmente habilitada para Entra.
 

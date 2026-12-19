@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { downloadBlob } from '../../core/utils/download.util';
+import { downloadBlob } from '@registerwerk/ui';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -10,8 +10,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
-import { WalletService } from '../../core/api/wallet.service';
-import { OperatorWallet, WalletDefault } from '../../core/models';
+import { CantonPartyRequest, WalletService } from '../../core/api/wallet.service';
+import { OperatorWallet, WalletDefault, WalletRole, WalletKey, walletRoleLabel } from '../../core/models';
 import { AddressComponent } from '../../shared/components/address.component';
 import { DualControlTokens } from '../../core/api/dual-control-headers';
 import { StepUpDialogComponent, StepUpDialogResult } from '../../shared/components/step-up/step-up-dialog.component';
@@ -22,19 +22,22 @@ import { ExportDialogComponent } from './dialogs/export-dialog.component';
 import { SetDefaultDialogComponent } from './dialogs/set-default-dialog.component';
 import { AttachHsmDialogComponent } from './dialogs/attach-hsm-dialog.component';
 import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component';
+import { AttachKeyDialogComponent } from './dialogs/attach-key-dialog.component';
+import { AlgorithmBadgeComponent } from './algorithm-badge.component';
 
 @Component({
   selector: 'app-wallets-list',
   standalone: true,
   imports: [
     CommonModule, RouterLink, MatIconModule, MatButtonModule, MatMenuModule, MatTooltipModule,
-    MatSnackBarModule, MatDialogModule, MatChipsModule, AddressComponent,
+    MatSnackBarModule, MatDialogModule, MatChipsModule, AddressComponent, AlgorithmBadgeComponent,
   ],
   styles: [`
-    .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 24px; }
+    .page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
     .page-header h1 { font-size: 21px; font-weight: 700; color: var(--rw-text-primary); letter-spacing: -0.4px; margin: 0; }
     .page-subtitle { font-size: 13px; color: var(--rw-text-secondary); margin: 4px 0 0; }
-    .header-actions { display: flex; gap: 8px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .header-actions button { white-space: nowrap; }
 
     .content-card { background: var(--rw-surface); border: 1px solid var(--rw-border); border-radius: 10px; overflow-x: auto; }
 
@@ -50,6 +53,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
     .type-chip.evm { background: rgba(98,126,234,.12); color: #627EEA; }
     .type-chip.solana { background: rgba(153,69,255,.12); color: #9945FF; }
     .type-chip.canton { background: rgba(255,107,53,.12); color: #FF6B35; }
+    .type-chip.starknet, .type-chip.stellar { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
     .custody-chip { display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700;background:var(--rw-approved-bg);color:var(--rw-approved-fg); }
 
     .default-chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -68,7 +72,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
     <div class="page-header">
       <div>
         <h1>Wallets</h1>
-        <p class="page-subtitle">Operator signing wallets — one default per chain for gas fee payments</p>
+        <p class="page-subtitle">Operator signing wallets — one default wallet per chain and role (deployer, token owner, token agent, claim issuer …)</p>
       </div>
       <div class="header-actions">
         <button type="button" mat-stroked-button [matMenuTriggerFor]="importMenu">
@@ -83,6 +87,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
         </button>
         <button type="button" mat-stroked-button (click)="openAttachHsm()"><mat-icon>security</mat-icon> Attach HSM key</button>
         <button type="button" mat-stroked-button (click)="openAttachKms()"><mat-icon>cloud_lock</mat-icon> Attach KMS key</button>
+        <button type="button" mat-stroked-button (click)="openAttachKey()" matTooltip="Ed25519 key of a PKCS#11 token or cloud KMS, as a Solana or Stellar wallet"><mat-icon>vpn_key</mat-icon> Attach Ed25519 key</button>
       </div>
     </div>
 
@@ -111,6 +116,7 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
               <th>Name</th>
               <th>Type</th>
               <th>Address</th>
+              <th>Key</th>
               <th>Custody</th>
               <th>Default for chains</th>
               <th>Created</th>
@@ -121,13 +127,20 @@ import { AttachKmsDialogComponent } from './dialogs/attach-kms-dialog.component'
             @for (wallet of wallets(); track wallet.id) {
               <tr>
                 <td><a class="wallet-name-link" [routerLink]="['/wallets', wallet.id]">{{ wallet.name }}</a></td>
-                <td><span class="type-chip" [class.evm]="wallet.type === 'EVM'" [class.solana]="wallet.type === 'SOLANA'" [class.canton]="wallet.type === 'CANTON'">{{ wallet.type }}</span></td>
+                <td><span class="type-chip" [class.evm]="wallet.type === 'EVM'" [class.solana]="wallet.type === 'SOLANA'" [class.canton]="wallet.type === 'CANTON'" [class.starknet]="wallet.type === 'STARKNET'" [class.stellar]="wallet.type === 'STELLAR'">{{ wallet.type }}</span></td>
                 <td><app-address [address]="wallet.address" /></td>
-                <td><span class="custody-chip"><mat-icon style="font-size:14px;width:14px;height:14px">{{ wallet.custodyType === 'PKCS11' ? 'security' : wallet.custodyType === 'KMS' ? 'cloud_lock' : 'encrypted' }}</mat-icon>{{ wallet.custodyType }}</span></td>
+                <td>
+                  @if (primaryKey(wallet); as key) {
+                    <app-algorithm-badge [keyType]="key.keyType" [state]="key.algorithmState" [quantumResistant]="key.quantumResistant" />
+                  } @else {
+                    <span style="color: var(--rw-text-muted); font-size: 12px">Participant</span>
+                  }
+                </td>
+                <td><span class="custody-chip"><mat-icon style="font-size:14px;width:14px;height:14px">{{ wallet.custodyType === 'PKCS11' ? 'security' : wallet.custodyType === 'KMS' ? 'cloud_lock' : wallet.custodyType === 'PARTICIPANT' ? 'hub' : 'encrypted' }}</mat-icon>{{ wallet.custodyType }}</span></td>
                 <td>
                   <div class="default-chips">
                     @for (chainId of wallet.defaultForChains; track chainId) {
-                      <span class="default-chip">{{ chainLabel(chainId) }}</span>
+                      <span class="default-chip" [matTooltip]="rolesOnChain(wallet, chainId)">{{ chainLabel(chainId) }} · {{ roleCount(wallet, chainId) }} roles</span>
                     }
                     @if (wallet.defaultForChains.length === 0) {
                       <span style="color: var(--rw-text-muted); font-size: 12px">None</span>
@@ -186,6 +199,19 @@ export class WalletsListComponent implements OnInit {
     });
   }
 
+  /** The key that signs for the wallet, with the algorithm the crypto policy currently rates. */
+  primaryKey(wallet: OperatorWallet): WalletKey | undefined {
+    return wallet.keys.find(k => k.role === 'PRIMARY' && k.state === 'ACTIVE');
+  }
+
+  roleCount(wallet: OperatorWallet, chainId: string): number {
+    return wallet.roles.filter(r => r.chainConfigId === chainId).length;
+  }
+
+  rolesOnChain(wallet: OperatorWallet, chainId: string): string {
+    return wallet.roles.filter(r => r.chainConfigId === chainId).map(r => walletRoleLabel(r.role)).join(', ');
+  }
+
   chainLabel(chainId: string): string {
     const d = this.defaults().find(x => x.chainConfigId === chainId);
     return d ? d.chainIdentifier.replace('_', ' ').toLowerCase() : chainId.slice(0, 8) + '…';
@@ -194,6 +220,10 @@ export class WalletsListComponent implements OnInit {
   openGenerate() {
     this.dialog.open(GenerateWalletDialogComponent, { width: '440px' }).afterClosed().subscribe(r => {
       if (!r) return;
+      if (r.type === 'CANTON') {
+        this.registerCantonParty({ name: r.name, chainConfigId: r.chainConfigId });
+        return;
+      }
       this.withDualControl('WALLET_GENERATE', `Generate signing wallet "${r.name}"`, tokens => this.walletService.generate(r.name, r.type, tokens).subscribe({
         next: () => { this.load(); this.snackBar.open('Wallet generated', 'OK', { duration: 3000 }); },
         error: e => this.snackBar.open(e.error?.message ?? 'Failed to generate wallet', 'OK', { duration: 4000 }),
@@ -201,9 +231,21 @@ export class WalletsListComponent implements OnInit {
     });
   }
 
+  private registerCantonParty(body: CantonPartyRequest) {
+    this.withDualControl('WALLET_CANTON_PARTY', `Register Canton party wallet "${body.name}"`,
+      tokens => this.walletService.registerCantonParty(body, tokens).subscribe({
+        next: () => { this.load(); this.snackBar.open('Canton party registered', 'OK', { duration: 3000 }); },
+        error: e => this.snackBar.open(e.error?.message ?? 'Failed to register the Canton party', 'OK', { duration: 5000 }),
+      }), `POST /api/v1/admin/wallets/canton-party`, body);
+  }
+
   openImportRaw() {
     this.dialog.open(ImportRawDialogComponent, { width: '440px' }).afterClosed().subscribe(r => {
       if (!r) return;
+      if (r.type === 'CANTON') {
+        this.registerCantonParty({ name: r.name, partyId: r.partyId, chainConfigId: r.chainConfigId });
+        return;
+      }
       this.withDualControl('WALLET_IMPORT_RAW', `Import signing key "${r.name}"`, tokens => this.walletService.importRaw(r.name, r.type, r.privateKey, tokens).subscribe({
         next: () => { this.load(); this.snackBar.open('Wallet imported', 'OK', { duration: 3000 }); },
         error: e => this.snackBar.open(e.error?.message ?? 'Import failed', 'OK', { duration: 4000 }),
@@ -241,6 +283,16 @@ export class WalletsListComponent implements OnInit {
     });
   }
 
+  openAttachKey() {
+    this.dialog.open(AttachKeyDialogComponent, { width: '540px', maxWidth: '95vw' }).afterClosed().subscribe(r => {
+      if (!r) return;
+      this.withDualControl('WALLET_ATTACH_KEY', `Attach ${r.custodyType} Ed25519 key "${r.name}"`, tokens => this.walletService.attachKey(r, tokens).subscribe({
+        next: () => { this.load(); this.snackBar.open('Key verified and attached', 'OK', { duration: 3500 }); },
+        error: e => this.snackBar.open(e.error?.message ?? 'Key verification failed', 'OK', { duration: 5000 }),
+      }), `POST /api/v1/admin/wallets/attach-key`, r);
+    });
+  }
+
   exportKeystore(wallet: OperatorWallet) {
     this.dialog.open(ExportDialogComponent, { width: '400px', data: { wallet } }).afterClosed().subscribe(r => {
       if (!r) return;
@@ -255,22 +307,24 @@ export class WalletsListComponent implements OnInit {
   }
 
   openSetDefault(wallet: OperatorWallet) {
-    this.dialog.open(SetDefaultDialogComponent, { width: '460px', data: { wallet } }).afterClosed().subscribe(chainIds => {
-      if (!chainIds || (chainIds as string[]).length === 0) return;
-      // An approval is single-use and bound to one request, so every chain needs its own approval.
-      this.setDefaultFor(wallet, [...(chainIds as string[])]);
-    });
+    this.dialog.open(SetDefaultDialogComponent, { width: '520px', maxWidth: '95vw', data: { wallet } }).afterClosed()
+      .subscribe((result: { chainIds: string[]; role: WalletRole | null } | undefined) => {
+        if (!result || result.chainIds.length === 0) return;
+        // An approval is single-use and bound to one request, so every chain needs its own approval.
+        this.setDefaultFor(wallet, [...result.chainIds], result.role);
+      });
   }
 
-  private setDefaultFor(wallet: OperatorWallet, chainIds: string[]): void {
+  private setDefaultFor(wallet: OperatorWallet, chainIds: string[], role: WalletRole | null): void {
     const cid = chainIds.shift();
     if (!cid) { this.load(); this.snackBar.open('Defaults updated', 'OK', { duration: 2500 }); return; }
-    this.withDualControl('WALLET_DEFAULT_CHANGED', `Set "${wallet.name}" as chain default signer`, tokens => {
-      this.walletService.setDefault(cid, wallet.id, tokens).subscribe({
-        next: () => this.setDefaultFor(wallet, chainIds),
+    const what = role ? `the ${walletRoleLabel(role).toLowerCase()} role` : 'every role';
+    this.withDualControl('WALLET_DEFAULT_CHANGED', `Give "${wallet.name}" ${what} on a chain`, tokens => {
+      this.walletService.setDefault(cid, wallet.id, tokens, role ?? undefined).subscribe({
+        next: () => this.setDefaultFor(wallet, chainIds, role),
         error: e => this.snackBar.open(e.error?.message ?? 'Failed to update the default', 'OK', { duration: 3000 }),
       });
-    }, `PUT /api/v1/admin/wallet-defaults/${cid}`, { walletId: wallet.id });
+    }, `PUT /api/v1/admin/wallet-defaults/${cid}`, role ? { walletId: wallet.id, role } : { walletId: wallet.id });
   }
 
   rename(wallet: OperatorWallet) {

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.confidential;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
 import java.util.Arrays;
@@ -34,12 +35,9 @@ import de.makibytes.registerwerk.chain.api.ChainDescriptor;
  * {@code EwpgConfidentialFactory.deployConfidentialErc20(bytes32, string, string, address[])}.
  *
  * <p>Confidential tokens encrypt balances and transfer amounts with Fully
- * Homomorphic Encryption. The factory must be pre-deployed on a chain with real
- * Zama FHEVM host contracts configured (Ethereum/Sepolia today, or T-REX Chain
- * once it publishes its own FHEVM infrastructure addresses — NOT Fhenix or Inco,
- * which are separate, non-Zama confidential-EVM stacks with incompatible
- * libraries) and its address stored in
- * {@code registerwerk.contracts.confidential-factory.{chain-identifier}}.
+ * Homomorphic Encryption. The factory must be pre-deployed on a chain with Zama's
+ * fhEVM host contracts (Ethereum or Polygon, or their testnets) and its address stored
+ * in {@code registerwerk.contracts.confidential-factory.{chain-identifier}}.
  */
 @Service
 public class ConfidentialErc20Service {
@@ -72,7 +70,7 @@ public class ConfidentialErc20Service {
             String factoryAddress = contractAddressConfig.requireConfidentialFactory(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
-            EvmSigner signer = evmContractService.signer(chain);
+            EvmSigner signer = evmContractService.signer(chain, WalletRole.DEPLOYER);
 
             byte[] assetIdBytes = EvmUtils.uuidToBytes32(assetId);
 
@@ -105,7 +103,7 @@ public class ConfidentialErc20Service {
                     Collections.singletonList(new TypeReference<Address>() {})
             );
 
-            TransactionReceipt receipt = evmContractService.send(
+            TransactionReceipt receipt = evmContractService.sendDeployment(
                     evmContractService.chainConfigId(chain), web3j, signer, factoryAddress, deploy);
 
             String tokenAddress = ConfidentialTokenEvents.extractTokenAddress(receipt);

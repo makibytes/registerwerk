@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentService;
 import de.makibytes.registerwerk.asset.internal.AssetDeploymentCompletionWriter;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,6 +55,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -133,9 +136,11 @@ class AssetDeploymentServiceTest {
                             ? ChainConfig.ChainType.SOLANA : ChainConfig.ChainType.EVM);
                     config.setNetworkType(ChainConfig.NetworkType.TESTNET);
                     config.setEnabled(true);
+                    // Only meaningful for EVM chains; the non-EVM tests prove the gate ignores them.
+                    config.setSupportsAmsterdam(config.getChainType() == ChainConfig.ChainType.EVM);
                     return List.of(config);
                 });
-        lenient().when(walletSigner.chainAddressForWallet(any())).thenReturn("configured-owner");
+        lenient().when(walletSigner.chainAddressForWallet(any(), any())).thenReturn("configured-owner");
         assetDeploymentService = new AssetDeploymentService(
                 assetDeploymentRepository, assetRepository, eventPublisher, tokenDeploymentPort,
                 erc3643DeploymentPort, blockchainClientRegistry, evmContractService, completionWriter,
@@ -173,7 +178,7 @@ class AssetDeploymentServiceTest {
                 assetId, Chain.ETHEREUM, Network.TESTNET, UUID.randomUUID());
 
         assertThat(deployment.getChainConfigId()).isNotNull();
-        verify(walletSigner).chainAddressForWallet(deployment.getChainConfigId());
+        verify(walletSigner).chainAddressForWallet(deployment.getChainConfigId(), WalletRole.TOKEN_ADMIN);
         verify(tokenDeploymentPort, never()).deploy(any(), any(), any(), any(), any());
 
         TransactionSynchronizationManager.getSynchronizations()
@@ -188,7 +193,7 @@ class AssetDeploymentServiceTest {
     void deploy_recordsDeployedDecimalsOnTheRow() {
         for (Object[] c : new Object[][] {
                 {TokenStandard.ERC20, 0}, {TokenStandard.ERC3525, 0},
-                {TokenStandard.STARKNET_ERC20, 18}, {TokenStandard.ERC4626, null}}) {
+                {TokenStandard.STARKNET_ERC20, 0}, {TokenStandard.ERC4626, null}}) {
             TokenStandard standard = (TokenStandard) c[0];
             Integer expected = (Integer) c[1];
             UUID assetId = UUID.randomUUID();
@@ -230,7 +235,35 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should still allow standard ERC-20 deployments on newly added L2 chains")
+    @DisplayName("deploy refuses an EVM chain that is not confirmed to run Glamsterdam, before writing anything")
+    void deploy_refusesEvmChainWithoutAmsterdamSupport() {
+        UUID assetId = UUID.randomUUID();
+        Asset asset = new Asset();
+        asset.setId(assetId);
+        asset.setTokenStandard(TokenStandard.ERC20);
+        when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+        when(chainConfigRepository.findByIdentifierStartingWith("ARBITRUM_")).thenAnswer(invocation -> {
+            ChainConfig config = new ChainConfig();
+            config.setId(UUID.randomUUID());
+            config.setIdentifier("ARBITRUM_SEPOLIA");
+            config.setChainType(ChainConfig.ChainType.EVM);
+            config.setNetworkType(ChainConfig.NetworkType.TESTNET);
+            config.setEnabled(true);
+            return List.of(config);
+        });
+
+        assertThatThrownBy(() -> assetDeploymentService.deploy(
+                assetId, Chain.ARBITRUM, Network.TESTNET, UUID.randomUUID()))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("ARBITRUM_SEPOLIA")
+                .hasMessageContaining("Glamsterdam");
+
+        verify(assetDeploymentRepository, never()).save(any());
+        verifyNoInteractions(tokenDeploymentPort);
+    }
+
+    @Test
+    @DisplayName("deploy should still allow standard ERC-20 deployments on L2 chains confirmed for Glamsterdam")
     void deploy_shouldAllowStandardDeploymentsOnNewL2Chains() {
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();
@@ -278,11 +311,8 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should allow confidential tokens on real Zama-coprocessor chains (Ethereum, Base)")
+    @DisplayName("deploy should allow confidential tokens on a chain with Zama's fhEVM")
     void deploy_shouldAllowConfidentialTokensOnFhevmChains() {
-        // FHEVM_CHAINS previously listed FHENIX/INCO — separate, non-Zama FHE stacks that
-        // Registerwerk's ConfidentialERC20/ERC3643 (built against Zama's FHE library) cannot
-        // actually run on. Ethereum/Base are Zama's real, documented coprocessor chains.
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
@@ -308,15 +338,15 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should reject confidential tokens on Fhenix — a separate, non-Zama FHE stack")
-    void deploy_shouldRejectConfidentialTokensOnFhenix() {
+    @DisplayName("deploy should reject confidential tokens on a chain without Zama's fhEVM")
+    void deploy_shouldRejectConfidentialTokensWithoutFhevm() {
         UUID assetId = UUID.randomUUID();
         Asset asset = new Asset();
         asset.setId(assetId);
         asset.setTokenStandard(TokenStandard.CONF_ERC20);
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
 
-        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.FHENIX, Network.TESTNET, UUID.randomUUID()))
+        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.BASE, Network.TESTNET, UUID.randomUUID()))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
@@ -376,15 +406,15 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("deploy should route STELLAR_ASSET assets through TokenDeploymentPort")
-    void deploy_shouldRouteStellarAssetThroughStellarAssetService() {
+    @DisplayName("deploy should route SOROBAN_RWA assets through TokenDeploymentPort")
+    void deploy_shouldRouteSorobanRwaThroughTokenDeploymentPort() {
         UUID assetId = UUID.randomUUID();
         UUID deploymentId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
 
         Asset asset = new Asset();
         asset.setId(assetId);
-        asset.setTokenStandard(TokenStandard.STELLAR_ASSET);
+        asset.setTokenStandard(TokenStandard.SOROBAN_RWA);
 
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
         when(assetDeploymentRepository.save(any(AssetDeployment.class))).thenAnswer(invocation -> {
@@ -392,7 +422,7 @@ class AssetDeploymentServiceTest {
             deployment.setId(deploymentId);
             return deployment;
         });
-        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.STELLAR_ASSET), eq(Chain.STELLAR), eq(Network.TESTNET), any()))
+        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.SOROBAN_RWA), eq(Chain.STELLAR), eq(Network.TESTNET), any()))
                 .thenReturn(new CompletableFuture<>());
 
         AssetDeployment result = assetDeploymentService.deploy(
@@ -400,7 +430,7 @@ class AssetDeploymentServiceTest {
 
         assertThat(result.getChain()).isEqualTo(Chain.STELLAR);
         assertThat(result.getDeploymentStatus()).isEqualTo(AssetDeployment.DeploymentStatus.PENDING);
-        verify(tokenDeploymentPort).deploy(eq(assetId), eq(TokenStandard.STELLAR_ASSET), eq(Chain.STELLAR), eq(Network.TESTNET), eq("configured-owner"));
+        verify(tokenDeploymentPort).deploy(eq(assetId), eq(TokenStandard.SOROBAN_RWA), eq(Chain.STELLAR), eq(Network.TESTNET), eq("configured-owner"));
         verify(eventPublisher).publishEvent(any(Object.class));
     }
 
@@ -559,21 +589,26 @@ class AssetDeploymentServiceTest {
     }
 
     @Test
-    @DisplayName("generic CANTON_TOKEN is rejected until a registry-specific CIP-0056 adapter exists")
-    void deploy_rejectsFabricatedGenericCantonTokenCommands() {
+    @DisplayName("CANTON_TOKEN deploys on Canton and is refused on an EVM chain")
+    void deploy_cantonTokenOnlyOnCanton() {
         UUID assetId = UUID.randomUUID();
         Asset asset = new Asset();
         asset.setId(assetId);
         asset.setTokenStandard(TokenStandard.CANTON_TOKEN);
         when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+        when(assetDeploymentRepository.save(any(AssetDeployment.class))).thenAnswer(invocation -> {
+            AssetDeployment dep = invocation.getArgument(0);
+            dep.setId(UUID.randomUUID());
+            return dep;
+        });
+        when(tokenDeploymentPort.deploy(eq(assetId), eq(TokenStandard.CANTON_TOKEN), eq(Chain.CANTON), eq(Network.TESTNET), any()))
+                .thenReturn(new CompletableFuture<>());
 
-        assertThatThrownBy(() -> assetDeploymentService.deploy(
-                assetId, Chain.CANTON, Network.TESTNET, UUID.randomUUID()))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("does not support token standard CANTON_TOKEN");
+        AssetDeployment result = assetDeploymentService.deploy(assetId, Chain.CANTON, Network.TESTNET, UUID.randomUUID());
 
-        verify(assetDeploymentRepository, never()).save(any());
-        verify(tokenDeploymentPort, never()).deploy(any(), any(), any(), any(), any());
+        assertThat(result.getTokenDecimals()).isZero();
+        assertThatThrownBy(() -> assetDeploymentService.deploy(assetId, Chain.ETHEREUM, Network.TESTNET, UUID.randomUUID()))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -717,7 +752,7 @@ class AssetDeploymentServiceTest {
         receipt.setStatus("0x1"); // success — but no top-level contractAddress, since `to` was the factory
         receipt.setBlockNumber("0x64"); // block 100
         receipt.setBlockHash("0xblock100");
-        String topicSig = "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+        String topicSig = "0x6dbd710b12fc5c591558b1a7efe731f603e284d205a1ebd725bf875fb74b93e0";
         String tokenAddress = "0x" + "ab".repeat(20); // 20-byte address, 40 hex chars
         String tokenAddressTopic = "0x" + "0".repeat(24) + tokenAddress.substring(2); // left-padded to 32 bytes
         Log log = new Log();
@@ -771,7 +806,7 @@ class AssetDeploymentServiceTest {
         String vaultAddress = "0x" + "cd".repeat(20);
         Log log = new Log();
         log.setTopics(Arrays.asList(
-                "0x" + org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)"),
+                "0x6ecb33fa2b84d1b3c0a4fad78bf5bcc3284bfa6a8e3fcdcb41318f27ef86548c",
                 "0x" + "1".repeat(64), "0x" + "0".repeat(64),
                 "0x" + "0".repeat(24) + vaultAddress.substring(2)));
         receipt.setLogs(List.of(log));
@@ -819,7 +854,7 @@ class AssetDeploymentServiceTest {
         String tokenAddress = "0x" + "ab".repeat(20);
         Log log = new Log();
         log.setTopics(Arrays.asList(
-                "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)"),
+                "0x6dbd710b12fc5c591558b1a7efe731f603e284d205a1ebd725bf875fb74b93e0",
                 "0x" + "1".repeat(64), "0x" + "0".repeat(64),
                 "0x" + "0".repeat(24) + tokenAddress.substring(2)));
         receipt.setLogs(List.of(log));
@@ -1088,7 +1123,7 @@ class AssetDeploymentServiceTest {
 
         mockServer.expect(requestTo(STARKNET_RPC_URL))
                 .andRespond(withSuccess(
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\"}}",
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\",\"execution_status\":\"SUCCEEDED\"}}",
                         MediaType.APPLICATION_JSON));
 
         assetDeploymentService.syncFromChain(deploymentId);
@@ -1126,6 +1161,38 @@ class AssetDeploymentServiceTest {
         assertThat(deployment.getDeploymentStatus()).isEqualTo(AssetDeployment.DeploymentStatus.FAILED);
         verify(eventPublisher).publishEvent(any(DeploymentFailedEvent.class));
         mockServer.verify();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "reverted at {0} -> {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "ACCEPTED_ON_L1, FAILED",
+            "ACCEPTED_ON_L2, FAILED",
+            "PRE_CONFIRMED,  PENDING"})
+    @DisplayName("syncFromChain (Starknet): a REVERTED transaction deployed nothing and is never CONFIRMED")
+    void syncFromChain_starknetRevertedIsNeverConfirmed(String finality, AssetDeployment.DeploymentStatus expected) {
+        UUID deploymentId = UUID.randomUUID();
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setId(deploymentId);
+        deployment.setChain(Chain.STARKNET);
+        deployment.setNetwork(Network.TESTNET);
+        deployment.setDeployedByTx("0xstarknettx");
+        deployment.setContractAddress("0xudcaddress");
+        deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.PENDING);
+        when(assetDeploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
+        ChainConfig starknetChain = new ChainConfig();
+        starknetChain.setRpcUrl(STARKNET_RPC_URL);
+        starknetChain.setNetworkType(ChainConfig.NetworkType.TESTNET);
+        when(chainConfigRepository.findByChainTypeAndEnabledTrue(ChainConfig.ChainType.STARKNET))
+                .thenReturn(List.of(starknetChain));
+        mockServer.expect(requestTo(STARKNET_RPC_URL))
+                .andRespond(withSuccess("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\""
+                        + finality + "\",\"execution_status\":\"REVERTED\",\"failure_reason\":\"x\"}}",
+                        MediaType.APPLICATION_JSON));
+
+        assetDeploymentService.syncFromChain(deploymentId);
+
+        assertThat(deployment.getDeploymentStatus()).isEqualTo(expected);
+        verify(eventPublisher, org.mockito.Mockito.never()).publishEvent(any(DeploymentConfirmedEvent.class));
     }
 
     @Test
@@ -1191,7 +1258,7 @@ class AssetDeploymentServiceTest {
                 .thenReturn(List.of(starknetChain));
         mockServer.expect(requestTo(STARKNET_RPC_URL))
                 .andRespond(withSuccess(
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\"}}",
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"finality_status\":\"ACCEPTED_ON_L1\",\"execution_status\":\"SUCCEEDED\"}}",
                         MediaType.APPLICATION_JSON));
 
         assetDeploymentService.pollPendingDeploymentConfirmations();

@@ -2,24 +2,24 @@ import request from 'supertest';
 import { describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { createServer } from '../src/server.js';
-import { getFheInstance } from '../src/fheInstance.js';
+import { API_KEY, baseEnv } from './helpers/env.js';
+import { getFheSdk } from '../src/fheSdk.js';
 
-vi.mock('../src/fheInstance.js');
+vi.mock('../src/fheSdk.js');
 
-const mockedGetFheInstance = getFheInstance as MockedFunction<typeof getFheInstance>;
-const API_KEY = 'test-relayer-api-key';
+const mockedGetFheSdk = getFheSdk as MockedFunction<typeof getFheSdk>;
 const AUTH_HEADER = `Bearer ${API_KEY}`;
 
 describe('POST /v1/public-decrypt', () => {
-  const config = loadConfig({ RELAYER_API_KEY: API_KEY });
+  const config = loadConfig(baseEnv());
 
   it('decrypts a publicly-disclosed handle', async () => {
-    const publicDecrypt = vi.fn().mockResolvedValue({
+    const decryptPublicValues = vi.fn().mockResolvedValue({
       clearValues: { '0xhandle': 123456n },
       abiEncodedClearValues: '0x000000000000000000000000000000000000000000000000000000000001e240',
       decryptionProof: '0x01deadbeef',
     });
-    mockedGetFheInstance.mockResolvedValue({ publicDecrypt } as never);
+    mockedGetFheSdk.mockReturnValue({ decryption: { decryptPublicValues } } as never);
 
     const app = createServer(config);
     const res = await request(app).post('/v1/public-decrypt').set('Authorization', AUTH_HEADER).send({ ciphertextHandle: '0xhandle' });
@@ -30,7 +30,7 @@ describe('POST /v1/public-decrypt', () => {
       abiEncodedClearValues: '0x000000000000000000000000000000000000000000000000000000000001e240',
       decryptionProof: '0x01deadbeef',
     });
-    expect(publicDecrypt).toHaveBeenCalled();
+    expect(decryptPublicValues).toHaveBeenCalledWith(['0xhandle']);
   });
 
   it('rejects a missing ciphertextHandle', async () => {
@@ -40,12 +40,12 @@ describe('POST /v1/public-decrypt', () => {
   });
 
   it('surfaces a non-bigint result as an error rather than guessing', async () => {
-    const publicDecrypt = vi.fn().mockResolvedValue({
+    const decryptPublicValues = vi.fn().mockResolvedValue({
       clearValues: { '0xhandle': true },
       abiEncodedClearValues: '0x',
       decryptionProof: '0x',
     });
-    mockedGetFheInstance.mockResolvedValue({ publicDecrypt } as never);
+    mockedGetFheSdk.mockReturnValue({ decryption: { decryptPublicValues } } as never);
 
     const app = createServer(config);
     const res = await request(app).post('/v1/public-decrypt').set('Authorization', AUTH_HEADER).send({ ciphertextHandle: '0xhandle' });
@@ -53,7 +53,7 @@ describe('POST /v1/public-decrypt', () => {
   });
 
   it('surfaces an upstream failure as 502', async () => {
-    mockedGetFheInstance.mockRejectedValue(new Error('KMS down'));
+    mockedGetFheSdk.mockReturnValue({ decryption: { decryptPublicValues: vi.fn().mockRejectedValue(new Error('KMS down')) } } as never);
     const app = createServer(config);
     const res = await request(app).post('/v1/public-decrypt').set('Authorization', AUTH_HEADER).send({ ciphertextHandle: '0xhandle' });
     expect(res.status).toBe(502);

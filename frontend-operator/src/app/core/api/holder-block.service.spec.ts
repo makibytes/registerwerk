@@ -28,6 +28,13 @@ describe('HolderBlockService', () => {
         req.flush([]);
     });
 
+    it('listFreezes() GETs the on-chain state of the blocks in force', () => {
+        service.listFreezes().subscribe();
+        const req = httpMock.expectOne(`${base}/freezes`);
+        expect(req.request.method).toBe('GET');
+        req.flush([]);
+    });
+
     it('listByEntity() GETs blocks scoped to a legal entity', () => {
         service.listByEntity('entity-1').subscribe();
         const req = httpMock.expectOne(`${base}/entity/entity-1`);

@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Dual control: approver tokens and request binding (Wave 0a C1/C2)")
 class DualControlHardeningIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);

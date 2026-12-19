@@ -1,465 +1,298 @@
 package de.makibytes.registerwerk.blockchain.api;
 
-import com.daml.ledger.javaapi.data.Command;
-import com.daml.ledger.javaapi.data.CreateAndExerciseCommand;
+import com.daml.ledger.javaapi.data.DamlOptional;
+import com.daml.ledger.javaapi.data.DamlRecord;
 import com.daml.ledger.javaapi.data.ExerciseCommand;
-import de.makibytes.registerwerk.blockchain.events.CantonInstrumentCreatedEvent;
-import de.makibytes.registerwerk.blockchain.events.CantonTokensIssuedEvent;
-import de.makibytes.registerwerk.blockchain.events.CantonTransferEvent;
+import com.daml.ledger.javaapi.data.Numeric;
+import com.daml.ledger.javaapi.data.Party;
+import com.daml.ledger.javaapi.data.Text;
+import com.daml.ledger.javaapi.data.Value;
+import de.makibytes.registerwerk.blockchain.events.CantonBurnEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonForceTransferEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonHoldingLockedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonHoldingUnlockedEvent;
-import de.makibytes.registerwerk.blockchain.events.CantonBurnEvent;
+import de.makibytes.registerwerk.blockchain.events.CantonInstrumentCreatedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonInstrumentPausedEvent;
 import de.makibytes.registerwerk.blockchain.events.CantonInstrumentResumedEvent;
-import org.springframework.context.ApplicationEventPublisher;
-import de.makibytes.registerwerk.deployment.api.AssetDeployment;
+import de.makibytes.registerwerk.blockchain.events.CantonTokensIssuedEvent;
 import de.makibytes.registerwerk.chain.api.Network;
-import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
-import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
-import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
+import de.makibytes.registerwerk.deployment.api.AssetDeployment;
+import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
+import de.makibytes.registerwerk.deployment.api.RegisterUnits;
+import de.makibytes.registerwerk.kyc.api.HolderBlockGate;
+import de.makibytes.registerwerk.shared.ComplianceGateException;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
-import de.makibytes.registerwerk.chain.api.ChainConfig;
-import de.makibytes.registerwerk.wallet.api.WalletSigner;
-import de.makibytes.registerwerk.wallet.api.WalletStorage.CantonContext;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import de.makibytes.registerwerk.shared.RegisterFreeze;
+import de.makibytes.registerwerk.travelrule.api.TravelRuleGate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import de.makibytes.registerwerk.finality.api.ChainSubmissionExecutor;
+import java.util.function.BiFunction;
 
 /**
- * Reserved adapter surface for a future registry-specific Canton Token Standard (CIP-0056)
- * implementation. Every public operation currently fails through
- * {@link #requireRegistrySpecificAdapter()} before constructing or submitting a command.
+ * The registry's operations on a CIP-0056 instrument of Registerwerk's own Daml registry
+ * ({@code daml/daml/Registerwerk/Registry}).
  *
- * <p>Method signatures mirror {@link SolanaTokenService} so {@link
- * de.makibytes.registerwerk.application.asset.AssetDeploymentService} can route
- * symmetrically. All methods return {@link CompletableFuture}&lt;String&gt; carrying
- * the Ledger API update ID (analogous to an EVM tx hash or Solana signature).
- *
- * <h3>Provisional operation mapping (not executable)</h3>
- * <ul>
- *   <li>{@code createInstrument} → allocates a new {@code Instrument} contract</li>
- *   <li>{@code issue} → exercises {@code Issue} choice (mint to recipient holding)</li>
- *   <li>{@code transfer} → exercises {@code Transfer} choice between parties</li>
- *   <li>{@code forceTransfer} → exercises issuer's {@code ForceTransfer} admin choice</li>
- *   <li>{@code freezeHolding} / {@code unfreezeHolding} → exercises {@code Lock}/{@code Unlock}</li>
- *   <li>{@code burn} → exercises {@code Burn} choice on a holding</li>
- *   <li>{@code pause} / {@code unpause} → exercises {@code Pause}/{@code Resume} on the instrument</li>
- * </ul>
+ * <p>A request names a holding only by its contract id. Each operation therefore reads the holding from the
+ * ledger among the deployment's instrument, so a caller authorized for one asset cannot reach another asset's
+ * units, and the register's gates see the real owner.
  */
 @Service
 public class CantonTokenService implements CantonTokenOperations {
 
     private static final Logger log = LoggerFactory.getLogger(CantonTokenService.class);
 
-    /**
-     * Package ID of the Daml Token Standard on Canton Network.
-     * Override via canton token-standard package ID lookup at runtime if package hash changes.
-     */
-    public static final String TOKEN_STANDARD_PACKAGE = "#splice-api-token-holding-v1";
-
-    private static final String UNSUPPORTED_MESSAGE =
-            "CANTON_TOKEN requires a registry-specific CIP-0056 implementation and off-ledger "
-                    + "workflow adapter. CIP-0056 does not provide a universal InstrumentFactory "
-                    + "or issuer-admin Issue/ForceTransfer/Pause choices.";
-
-    private final BlockchainClientRegistry registry;
-    private final ChainConfigRepository chainConfigRepository;
-    private final AssetDeploymentRepository assetDeploymentRepository;
+    private final CantonLedgerAccess ledger;
+    private final AssetLookupPort assetLookupPort;
+    private final HolderBlockGate holderBlockGate;
+    private final TravelRuleGate travelRuleGate;
     private final ApplicationEventPublisher eventPublisher;
-    private final WalletSigner walletSigner;
-    private final ChainSubmissionExecutor submissions;
 
-    public CantonTokenService(
-            BlockchainClientRegistry registry,
-            ChainConfigRepository chainConfigRepository,
-            AssetDeploymentRepository assetDeploymentRepository,
-            ApplicationEventPublisher eventPublisher,
-            WalletSigner walletSigner,
-            ChainSubmissionExecutor submissions) {
-        this.registry                 = registry;
-        this.chainConfigRepository    = chainConfigRepository;
-        this.assetDeploymentRepository = assetDeploymentRepository;
-        this.eventPublisher            = eventPublisher;
-        this.walletSigner              = walletSigner;
-        this.submissions               = submissions;
+    CantonTokenService(CantonLedgerAccess ledger, AssetLookupPort assetLookupPort, HolderBlockGate holderBlockGate,
+                       TravelRuleGate travelRuleGate, ApplicationEventPublisher eventPublisher) {
+        this.ledger = ledger;
+        this.assetLookupPort = assetLookupPort;
+        this.holderBlockGate = holderBlockGate;
+        this.travelRuleGate = travelRuleGate;
+        this.eventPublisher = eventPublisher;
     }
 
-    // ── Instrument creation (= token deployment) ──────────────────────────────
-
-    /**
-     * Creates a new Daml Token Standard {@code Instrument} contract on Canton.
-     *
-     * @param assetId       Registerwerk asset UUID (used in the instrument metadata)
-     * @param network       MAINNET or TESTNET (determines which chain_config row to use)
-     * @param issuerPartyId Canton party ID of the issuing authority
-     * @param decimals      token decimal precision (e.g. 0 for whole units, 6 for micro-units)
-     * @return update ID of the committed transaction
-     */
-    public CompletableFuture<String> createInstrument(
-            UUID assetId, Network network, String issuerPartyId, int decimals, UUID actorId, String actorRole) {
-
-        requireRegistrySpecificAdapter();
-
-        return submitOnNetwork(network, chain -> {
-            CantonLedgerClient client = (CantonLedgerClient)
-                    registry.getCantonClientByIdentifier(chain.getIdentifier());
-
-            // Build InstrumentFactory.Create command using Daml Token Standard template.
-            // The instrument is created under the issuer's party authority.
-            // Template: lfdt.tokenstandard.instrument.InstrumentFactory
-            Command createCmd = new CreateAndExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE,
-                            "Lfdt.Tokenstandard.Instrument",
-                            "InstrumentFactory"),
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            new com.daml.ledger.javaapi.data.DamlRecord.Field("issuer",
-                                    new com.daml.ledger.javaapi.data.Party(issuerPartyId)),
-                            new com.daml.ledger.javaapi.data.DamlRecord.Field("assetId",
-                                    new com.daml.ledger.javaapi.data.Text(assetId.toString())),
-                            new com.daml.ledger.javaapi.data.DamlRecord.Field("decimals",
-                                    new com.daml.ledger.javaapi.data.Int64((long) decimals))
-                    )),
-                    "CreateInstrument",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of()));
-
-            String updateId = client.submitAndWait(issuerPartyId, List.of(createCmd));
+    @Override
+    public CompletableFuture<TokenDeploymentResult> createInstrument(
+            UUID assetId, Network network, String issuerPartyId, UUID actorId, String actorRole) {
+        AssetLookupPort.AssetInfo asset = requireAsset(assetId);
+        return ledger.onNewInstrument(network, target -> {
+            CantonInstrument instrument = CantonInstrument.of(target.registryParty(), assetId);
+            requireNoRules(target, instrument);
+            String updateId = target.client().submit(List.of(instrument.admin()),
+                    List.of(CantonRegistryModel.createRules(instrument, asset.name()))).getUpdateId();
             log.info("Canton instrument created: asset={} network={} updateId={}", assetId, network, updateId);
-
-            eventPublisher.publishEvent(new CantonInstrumentCreatedEvent(assetId, actorId, actorRole,
-                    Map.of("network", network.name(), "issuerPartyId", issuerPartyId, "decimals", decimals, "updateId", updateId)));
-            return updateId;
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("network", network.name());
+            details.put("instrument", instrument.address());
+            details.put("issuerPartyId", String.valueOf(issuerPartyId));
+            details.put("updateId", updateId);
+            eventPublisher.publishEvent(new CantonInstrumentCreatedEvent(assetId, actorId, actorRole, details));
+            return new TokenDeploymentResult(updateId, instrument.address());
         });
     }
 
-    // ── Issuance (mint) ───────────────────────────────────────────────────────
+    /** Refuses a second set of rules for an instrument: pause and transfers would no longer be unambiguous. */
+    static void requireNoRules(CantonLedgerAccess.NewInstrument target, CantonInstrument instrument) {
+        boolean exists = target.client()
+                .activeContracts(instrument.admin(), CantonRegistryModel.INSTRUMENT_RULES).stream()
+                .anyMatch(c -> CantonRegistryModel.isInstrument(
+                        c.arguments().getFieldsMap().get("instrumentId"), instrument));
+        if (exists) {
+            throw new InvalidStateTransitionException("The ledger already holds the rules of instrument "
+                    + instrument.address());
+        }
+    }
 
-    /**
-     * Issues tokens to a recipient party (equivalent to mint).
-     *
-     * @param deploymentId   Registerwerk deployment UUID (to look up the instrument contract ID)
-     * @param recipientPartyId Canton party receiving the new holding
-     * @param amount         token amount to issue
-     * @return update ID
-     */
+    @Override
     public CompletableFuture<String> issue(UUID deploymentId, String recipientPartyId, BigDecimal amount,
-                                            UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command issueCmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE,
-                            "Lfdt.Tokenstandard.Instrument",
-                            "Instrument"),
-                    deployment.getContractAddress(),
-                    "Issue",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("recipient", new com.daml.ledger.javaapi.data.Party(recipientPartyId)),
-                            field("amount",    new com.daml.ledger.javaapi.data.Numeric(amount))
-                    )));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(issueCmd));
-            log.info("Canton tokens issued: deployment={} recipient={} amount={} updateId={}",
+                                           UUID actorId, String actorRole) {
+        return ledger.onDeployment(deploymentId, target -> {
+            requireWholeAmount(amount);
+            RegisterUnits.requireWholeUnit(target.deployment(), "mint");
+            requireRegisterOpen(target.deployment(), "mint");
+            requireNotBlocked(recipientPartyId);
+            CantonInstrument instrument = target.instrument();
+            List<com.daml.ledger.javaapi.data.Command> commands = new ArrayList<>();
+            if (!isEligible(target, recipientPartyId)) {
+                commands.add(CantonRegistryModel.createEligibility(instrument, recipientPartyId));
+            }
+            commands.add(CantonRegistryModel.exercise(CantonRegistryModel.INSTRUMENT_RULES, target.rulesContractId(),
+                    "InstrumentRules_Mint",
+                    CantonRegistryModel.party("owner", recipientPartyId),
+                    CantonRegistryModel.amount("amount", amount)));
+            String updateId = target.client().submit(List.of(instrument.admin()), commands).getUpdateId();
+            log.info("Canton units issued: deployment={} recipient={} amount={} updateId={}",
                     deploymentId, recipientPartyId, amount, updateId);
-
             eventPublisher.publishEvent(new CantonTokensIssuedEvent(deploymentId, actorId, actorRole,
-                    Map.of("recipientPartyId", recipientPartyId, "amount", amount.toPlainString(), "updateId", updateId)));
+                    Map.of("recipientPartyId", recipientPartyId, "amount", amount.toPlainString(),
+                            "updateId", updateId)));
             return updateId;
         });
     }
 
-    // ── Transfer ──────────────────────────────────────────────────────────────
-
-    /**
-     * Transfers a holding from one party to another (requires sender's authority).
-     */
-    public CompletableFuture<String> transfer(
-            UUID deploymentId, String holdingContractId,
-            String fromParty, String toParty, BigDecimal amount, UUID actorId, String actorRole) {
-
-        requireRegistrySpecificAdapter();
-
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command transferCmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE,
-                            "Lfdt.Tokenstandard.Holding",
-                            "Holding"),
-                    holdingContractId,
-                    "Transfer",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("newOwner", new com.daml.ledger.javaapi.data.Party(toParty)),
-                            field("amount",   new com.daml.ledger.javaapi.data.Numeric(amount))
-                    )));
-
-            String updateId = client.submitAndWait(fromParty, List.of(transferCmd));
-            log.info("Canton transfer: deployment={} from={} to={} amount={} updateId={}",
-                    deploymentId, fromParty, toParty, amount, updateId);
-
-            eventPublisher.publishEvent(new CantonTransferEvent(deploymentId, actorId, actorRole,
-                    Map.of("from", fromParty, "to", toParty, "amount", amount.toPlainString(), "updateId", updateId)));
-            return updateId;
-        });
+    private boolean isEligible(CantonLedgerAccess.Deployed target, String holder) {
+        return target.client().activeContracts(target.instrument().admin(), CantonRegistryModel.ELIGIBILITY).stream()
+                .map(c -> c.arguments().getFieldsMap())
+                .anyMatch(fields -> CantonRegistryModel.isInstrument(fields.get("instrumentId"), target.instrument())
+                        && fields.get("holder") instanceof Party party && holder.equals(party.getValue()));
     }
 
-    // ── Forced transfer (issuer admin) ────────────────────────────────────────
-
-    /**
-     * Forced transfer exercised by the issuer (regulatory recovery / compliance action).
-     */
-    public CompletableFuture<String> forceTransfer(
-            UUID deploymentId, String holdingContractId,
-            String toParty, BigDecimal amount, String reason, UUID actorId, String actorRole) {
-
-        requireRegistrySpecificAdapter();
-
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE,
-                            "Lfdt.Tokenstandard.Instrument",
-                            "Instrument"),
-                    deployment.getContractAddress(),
-                    "ForceTransfer",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("holdingCid", new com.daml.ledger.javaapi.data.ContractId(holdingContractId)),
-                            field("newOwner",   new com.daml.ledger.javaapi.data.Party(toParty)),
-                            field("amount",     new com.daml.ledger.javaapi.data.Numeric(amount)),
-                            field("reason",     new com.daml.ledger.javaapi.data.Text(reason))
-                    )));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton force-transfer: deployment={} to={} amount={} reason='{}' updateId={}",
-                    deploymentId, toParty, amount, reason, updateId);
-
+    @Override
+    public CompletableFuture<String> forceTransfer(UUID deploymentId, String holdingContractId, String toParty,
+                                                   BigDecimal amount, String reason, UUID actorId, String actorRole) {
+        return onHolding(deploymentId, holdingContractId, (target, holding) -> {
+            requireWholeAmount(amount);
+            requireRegisterOpen(target.deployment(), "forceTransfer");
+            requireNotBlocked(holding.owner());
+            requireNotBlocked(toParty);
+            AssetLookupPort.AssetInfo asset = requireAsset(target.deployment().getAssetId());
+            travelRuleGate.enforceOutbound(new TravelRuleGate.TransferContext(
+                    asset.id(), holding.owner(), toParty, amount,
+                    EvmUtils.tokenSymbol(asset.name()), target.instrument().address()));
+            String updateId = exerciseHolding(target, holdingContractId, "RegisteredHolding_ForceTransfer",
+                    CantonRegistryModel.party("receiver", toParty),
+                    CantonRegistryModel.amount("transferAmount", amount),
+                    CantonRegistryModel.text("reason", reason));
             eventPublisher.publishEvent(new CantonForceTransferEvent(deploymentId, actorId, actorRole,
-                    Map.of("holdingContractId", holdingContractId, "to", toParty,
+                    Map.of("holdingContractId", holdingContractId, "fromParty", holding.owner(), "toParty", toParty,
                             "amount", amount.toPlainString(), "reason", reason, "updateId", updateId)));
             return updateId;
         });
     }
 
-    // ── Freeze / Unfreeze ─────────────────────────────────────────────────────
-
-    /**
-     * Freezes a holding (prevents the owner from transferring it).
-     * Equivalent to Solana {@code freezeTokenAccount}.
-     */
+    @Override
     public CompletableFuture<String> freezeHolding(UUID deploymentId, String holdingContractId,
-                                                    UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE, "Lfdt.Tokenstandard.Instrument", "Instrument"),
-                    deployment.getContractAddress(), "LockHolding",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("holdingCid",
-                                    new com.daml.ledger.javaapi.data.ContractId(holdingContractId)))));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton holding locked: deployment={} holding={} updateId={}",
-                    deploymentId, holdingContractId, updateId);
-
+                                                   UUID actorId, String actorRole) {
+        return onHolding(deploymentId, holdingContractId, (target, holding) -> {
+            String updateId = exerciseHolding(target, holdingContractId, "RegisteredHolding_Freeze",
+                    CantonRegistryModel.text("reason", "registry freeze"));
             eventPublisher.publishEvent(new CantonHoldingLockedEvent(deploymentId, actorId, actorRole,
-                    Map.of("holdingContractId", holdingContractId, "updateId", updateId)));
+                    Map.of("holdingContractId", holdingContractId, "owner", holding.owner(), "updateId", updateId)));
             return updateId;
         });
     }
 
-    /**
-     * Unfreezes a previously frozen holding.
-     * Equivalent to Solana {@code thawTokenAccount}.
-     */
+    @Override
     public CompletableFuture<String> unfreezeHolding(UUID deploymentId, String holdingContractId,
-                                                       UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE, "Lfdt.Tokenstandard.Instrument", "Instrument"),
-                    deployment.getContractAddress(), "UnlockHolding",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("holdingCid",
-                                    new com.daml.ledger.javaapi.data.ContractId(holdingContractId)))));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton holding unlocked: deployment={} holding={} updateId={}",
-                    deploymentId, holdingContractId, updateId);
-
+                                                     UUID actorId, String actorRole) {
+        return onHolding(deploymentId, holdingContractId, (target, holding) -> {
+            // No manual release under an active Sperrvermerk, as for EVM unfreeze (T3-16).
+            requireNotBlocked(holding.owner());
+            String updateId = exerciseHolding(target, holdingContractId, "RegisteredHolding_Unfreeze");
             eventPublisher.publishEvent(new CantonHoldingUnlockedEvent(deploymentId, actorId, actorRole,
-                    Map.of("holdingContractId", holdingContractId, "updateId", updateId)));
+                    Map.of("holdingContractId", holdingContractId, "owner", holding.owner(), "updateId", updateId)));
             return updateId;
         });
     }
 
-    // ── Burn ─────────────────────────────────────────────────────────────────
-
-    /**
-     * Burns tokens from a holding.
-     */
+    @Override
     public CompletableFuture<String> burn(UUID deploymentId, String holdingContractId, BigDecimal amount,
-                                           UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE, "Lfdt.Tokenstandard.Instrument", "Instrument"),
-                    deployment.getContractAddress(), "Burn",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of(
-                            field("holdingCid",
-                                    new com.daml.ledger.javaapi.data.ContractId(holdingContractId)),
-                            field("amount", new com.daml.ledger.javaapi.data.Numeric(amount)))));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton burn: deployment={} amount={} updateId={}", deploymentId, amount, updateId);
-
+                                          String reason, UUID actorId, String actorRole) {
+        return onHolding(deploymentId, holdingContractId, (target, holding) -> {
+            requireWholeAmount(amount);
+            requireRegisterOpen(target.deployment(), "burn");
+            String updateId = exerciseHolding(target, holdingContractId, "RegisteredHolding_Burn",
+                    CantonRegistryModel.amount("burnAmount", amount),
+                    CantonRegistryModel.text("reason", reason));
             eventPublisher.publishEvent(new CantonBurnEvent(deploymentId, actorId, actorRole,
-                    Map.of("holdingContractId", holdingContractId, "amount", amount.toPlainString(), "updateId", updateId)));
+                    Map.of("holdingContractId", holdingContractId, "owner", holding.owner(),
+                            "amount", amount.toPlainString(), "reason", reason, "updateId", updateId)));
             return updateId;
         });
     }
 
-    // ── Pause / Unpause ───────────────────────────────────────────────────────
-
-    /**
-     * Pauses the instrument — all transfers on this instrument are blocked.
-     */
+    @Override
     public CompletableFuture<String> pauseInstrument(UUID deploymentId, UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE, "Lfdt.Tokenstandard.Instrument", "Instrument"),
-                    deployment.getContractAddress(), "Pause",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of()));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton instrument paused: deployment={} updateId={}", deploymentId, updateId);
-
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = setPaused(target, true);
             eventPublisher.publishEvent(new CantonInstrumentPausedEvent(deploymentId, actorId, actorRole,
                     Map.of("updateId", updateId)));
             return updateId;
         });
     }
 
-    /**
-     * Resumes a paused instrument.
-     */
+    @Override
     public CompletableFuture<String> unpauseInstrument(UUID deploymentId, UUID actorId, String actorRole) {
-        requireRegistrySpecificAdapter();
-        return submitOnDeployment(deploymentId, deployment -> {
-            CantonLedgerClient client  = resolveClientForDeployment(deployment);
-            CantonContext ctx           = resolveContext(deployment);
-
-            Command cmd = new ExerciseCommand(
-                    new com.daml.ledger.javaapi.data.Identifier(
-                            TOKEN_STANDARD_PACKAGE, "Lfdt.Tokenstandard.Instrument", "Instrument"),
-                    deployment.getContractAddress(), "Resume",
-                    new com.daml.ledger.javaapi.data.DamlRecord(List.of()));
-
-            String updateId = client.submitAndWait(ctx.partyId(), List.of(cmd));
-            log.info("Canton instrument resumed: deployment={} updateId={}", deploymentId, updateId);
-
+        return ledger.onDeployment(deploymentId, target -> {
+            String updateId = setPaused(target, false);
             eventPublisher.publishEvent(new CantonInstrumentResumedEvent(deploymentId, actorId, actorRole,
                     Map.of("updateId", updateId)));
             return updateId;
         });
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private static void requireRegistrySpecificAdapter() {
-        throw new UnsupportedOperationException(UNSUPPORTED_MESSAGE);
+    private static String setPaused(CantonLedgerAccess.Deployed target, boolean pause) {
+        return target.client().submit(List.of(target.instrument().admin()), List.of(CantonRegistryModel.exercise(
+                CantonRegistryModel.INSTRUMENT_RULES, target.rulesContractId(), "InstrumentRules_SetPaused",
+                CantonRegistryModel.flag("pause", pause)))).getUpdateId();
     }
 
-    private String resolveIdentifier(Network network) {
-        return "CANTON_" + (network == Network.MAINNET ? "MAINNET" : "DEVNET");
+    @Override
+    public List<HoldingView> holdings(UUID deploymentId) {
+        return holdingsOf(ledger.read(deploymentId));
     }
 
-    private CantonLedgerClient resolveClientForDeployment(AssetDeployment deployment) {
-        ChainConfig chain = requireDeploymentChain(deployment);
-        return (CantonLedgerClient) registry.getCantonClientByIdentifier(chain.getIdentifier());
+    private static List<HoldingView> holdingsOf(CantonLedgerAccess.Deployed target) {
+        return target.client().activeContracts(target.instrument().admin(), CantonRegistryModel.HOLDING).stream()
+                .filter(c -> CantonRegistryModel.isInstrument(
+                        c.arguments().getFieldsMap().get("instrumentId"), target.instrument()))
+                .map(c -> holding(c.contractId(), c.arguments()))
+                .toList();
     }
 
-    private CantonContext resolveContext(AssetDeployment deployment) {
-        // Load the party ID + JWT from the chain_config-linked default wallet via WalletSigner —
-        // the same default-wallet mechanism every other chain (EVM, Solana) uses.
-        ChainConfig chainConfig = requireDeploymentChain(deployment);
-        return walletSigner.cantonContextForChain(chainConfig.getId());
-    }
-
-    private AssetDeployment loadDeployment(UUID deploymentId) {
-        return assetDeploymentRepository.findById(deploymentId)
-                .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", deploymentId));
-    }
-
-    private <T> CompletableFuture<T> submitOnNetwork(
-            Network network, Function<ChainConfig, T> submission) {
-        ChainConfig chain = requireChainConfig(network);
-        return CompletableFuture.supplyAsync(() -> submissions.execute(
-                chain.getId(), () -> submission.apply(chain)));
-    }
-
-    private <T> CompletableFuture<T> submitOnDeployment(
-            UUID deploymentId, Function<AssetDeployment, T> submission) {
-        AssetDeployment deployment = loadDeployment(deploymentId);
-        ChainConfig chain = requireDeploymentChain(deployment);
-        return CompletableFuture.supplyAsync(() -> submissions.execute(
-                chain.getId(), () -> submission.apply(deployment)));
-    }
-
-    private ChainConfig requireChainConfig(Network network) {
-        String identifier = resolveIdentifier(network);
-        return chainConfigRepository.findByIdentifier(identifier)
-                .filter(ChainConfig::isEnabled)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Enabled ChainConfig", "identifier", identifier));
-    }
-
-    private ChainConfig requireDeploymentChain(AssetDeployment deployment) {
-        if (deployment.getChainConfigId() == null) {
-            throw new IllegalStateException(
-                    "Canton deployment is missing chainConfigId: " + deployment.getId());
+    static HoldingView holding(String contractId, DamlRecord arguments) {
+        Map<String, Value> fields = arguments.getFieldsMap();
+        boolean frozen = false;
+        boolean locked = false;
+        if (fields.get("lock") instanceof DamlOptional lock && lock.getValue().orElse(null) instanceof DamlRecord held) {
+            frozen = held.getFieldsMap().get("context") instanceof DamlOptional context
+                    && context.getValue().orElse(null) instanceof Text text
+                    && CantonRegistryModel.FREEZE_CONTEXT.equals(text.getValue());
+            locked = !frozen;
         }
-        return chainConfigRepository.findById(deployment.getChainConfigId())
-                .filter(ChainConfig::isEnabled)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Enabled ChainConfig", deployment.getChainConfigId()));
+        return new HoldingView(contractId,
+                ((Party) fields.get("owner")).getValue(),
+                ((Numeric) fields.get("amount")).getValue().stripTrailingZeros(),
+                frozen, locked);
     }
 
-    private static com.daml.ledger.javaapi.data.DamlRecord.Field field(
-            String name, com.daml.ledger.javaapi.data.Value value) {
-        return new com.daml.ledger.javaapi.data.DamlRecord.Field(name, value);
+    private CompletableFuture<String> onHolding(
+            UUID deploymentId, String holdingContractId,
+            BiFunction<CantonLedgerAccess.Deployed, HoldingView, String> operation) {
+        return ledger.onDeployment(deploymentId, target -> {
+            HoldingView holding = holdingsOf(target).stream()
+                    .filter(h -> h.contractId().equals(holdingContractId))
+                    .findFirst()
+                    .orElseThrow(() -> new EntityNotFoundException(
+                            "Active Canton holding of this instrument", "contractId", holdingContractId));
+            return operation.apply(target, holding);
+        });
+    }
+
+    private static String exerciseHolding(CantonLedgerAccess.Deployed target, String contractId, String choice,
+                                          DamlRecord.Field... arguments) {
+        ExerciseCommand command =
+                CantonRegistryModel.exercise(CantonRegistryModel.HOLDING, contractId, choice, arguments);
+        return target.client().submit(List.of(target.instrument().admin()), List.of(command)).getUpdateId();
+    }
+
+    private AssetLookupPort.AssetInfo requireAsset(UUID assetId) {
+        return assetLookupPort.findById(assetId)
+                .orElseThrow(() -> new EntityNotFoundException("Asset", assetId));
+    }
+
+    private void requireRegisterOpen(AssetDeployment deployment, String operation) {
+        RegisterFreeze.requireOpen(requireAsset(deployment.getAssetId()).status(), deployment.getAssetId(),
+                operation);
+    }
+
+    private static void requireWholeAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("The register counts whole units: " + amount + " is not a positive "
+                    + "whole number");
+        }
+    }
+
+    private void requireNotBlocked(String party) {
+        if (holderBlockGate.isBlocked(null, party)) {
+            throw new ComplianceGateException("Party " + party + " is subject to an active §16 eWpG "
+                    + "Sperrvermerk (legal block) — operation refused.");
+        }
     }
 }

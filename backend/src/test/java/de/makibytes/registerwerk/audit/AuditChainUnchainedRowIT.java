@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * a database with tests that expect an intact/UP chain would make their outcome depend on
  * JUnit's (unspecified) method execution order within the class.
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")

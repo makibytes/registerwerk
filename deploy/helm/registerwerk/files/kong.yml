@@ -4,7 +4,7 @@
 #  — the Kong subchart ran its own stock defaults instead, silently
 # losing the admin-API scoping/header-stripping/rate-limiting verified in the Compose path.
 # Keep this file identical to the original whenever that one changes — the only deployment-
-# specific deltas are rate-limiting's redis.host and the ip-restriction allow list, which is
+# specific deltas are the upstream target, rate-limiting's redis.host (valkey.serviceName) and the ip-restriction allow list, which is
 # RENDERED from `kong.adminAllowCidrs` (this file is a template, tpl'd by kong-configmap.yaml;
 # infra.yml diffs the rendered result against gateway/kong.yml with that block normalised). The upstream target's
 # hostname is intentionally identical in both files — see that block's own comment for why.
@@ -25,7 +25,7 @@ _format_version: "3.0"
 # into this file only when running Kong Enterprise/Konnect. Never forward
 # identity headers from clients: the backend derives identity from the JWT.
 
-# routes through a Kong upstream (active + passive health checks) instead of a bare
+# The backend is reached through a Kong upstream (active + passive health checks) instead of a bare
 # `url:` pointing straight at the backend hostname. This is on top of, not instead of, whatever
 # L4 load balancing the deployment platform's own service discovery already does (a Docker
 # Compose service name round-robins DNS across replicas; a Kubernetes Service load-balances
@@ -34,13 +34,8 @@ _format_version: "3.0"
 # response codes) than waiting for a Kubernetes readiness probe to catch up, and this same
 # config works identically whether "backend" resolves to one container or many.
 #
-# target: kept identical to gateway/kong.yml's "backend:8080" as part of this sync, not something
-# introduced here — the actual in-cluster backend Service name is
-# {{ include "registerwerk.fullname" . }} (release-name-derived), so this target is only correct
-# for a values.yaml override that pins fullnameOverride to "backend" to match. Pre-existing
-# mismatch (this file already hardcoded "backend:8080" before this change), out of scope for the
-# Kong-replication work this sync is otherwise about — flagged here rather than silently carried
-# forward undocumented.
+# target: the one address that differs from gateway/kong.yml. Compose resolves the service name "backend"; here the
+# backend's Service is named after the release, so the target is rendered.
 upstreams:
   - name: registerwerk-backend-upstream
     healthchecks:
@@ -61,7 +56,7 @@ upstreams:
           http_failures: 5
           timeouts: 5
     targets:
-      - target: backend:8080
+      - target: {{ include "registerwerk.fullname" . }}:{{ .Values.service.port }}
         weight: 100
 
 services:
@@ -83,6 +78,16 @@ services:
           - /api/v1/onboarding/complete
         strip_path: false
         methods: [GET, POST]
+
+      # The SPAs' first call on every page load. It is the one public read the backend lets set the browser's
+      # own XSRF-TOKEN cookie (SpaCsrfConfig.CsrfCookieFilter), so it is routed on its own and NEVER cached:
+      # proxy-cache replays Set-Cookie verbatim, which would hand one token to every client. Kong prefers the
+      # longer path, so this wins over api-public for exactly this URL.
+      - name: api-public-bootstrap
+        paths:
+          - /api/v1/public/auth/config
+        strip_path: false
+        methods: [GET]
 
       # OpenAPI docs + liveness — no auth
       - name: api-docs
@@ -119,7 +124,8 @@ plugins:
       latency_metrics: true
       upstream_health_metrics: true
 
-  # Response caching — PUBLIC routes only. Caching authenticated registry data
+  # Response caching — PUBLIC routes only (never api-public-bootstrap, never a response that sets a cookie:
+  # the backend sends no Set-Cookie on cacheable public reads, see SpaCsrfConfig.CsrfCookieFilter). Caching authenticated registry data
   # at the gateway would serve stale compliance state (and, mis-keyed, another
   # user's responses); an eWpG register must always read current state.
   #
@@ -175,6 +181,14 @@ plugins:
           - X-Entity-Roles
 
   - name: request-transformer
+    route: api-public-bootstrap
+    config:
+      remove:
+        headers:
+          - X-Entity-Id
+          - X-Entity-Roles
+
+  - name: request-transformer
     route: api-docs
     config:
       remove:
@@ -182,14 +196,13 @@ plugins:
           - X-Entity-Id
           - X-Entity-Roles
 
-  # Rate limiting — Redis-backed so the per-minute/hour throttle is a real fleet-wide
+  # Rate limiting — Valkey-backed (Redis protocol) so the per-minute/hour throttle is a real fleet-wide
   # limit shared across every Kong replica, not a per-node counter. policy: local (the previous
   # default) counts independently on each node, so N Kong replicas silently multiplied the
   # effective limit by N — the throttle got weaker exactly when horizontal scale-out made it more
-  # important. redis.host below is this chart's Bitnami redis subchart Service name
-  # (values.yaml's redis.fullnameOverride pins it to this exact literal — see that comment for
-  # why a computed/release-templated name can't be used in a static file like this one); the
-  # Compose copy (../../../../gateway/kong.yml) points at Compose's "redis" service name instead.
+  # important. redis.host below is this chart's Valkey Service (valkey.serviceName in values.yaml,
+  # rendered by templates/valkey.yaml); the Compose copy (../../../../gateway/kong.yml) points at
+  # Compose's "valkey" service name instead.
   - name: rate-limiting
     service: registerwerk-backend
     config:
@@ -197,7 +210,7 @@ plugins:
       hour: 10000
       policy: redis
       redis:
-        host: registerwerk-redis-master
+        host: {{ .Values.valkey.serviceName }}
         port: 6379
       fault_tolerant: true
       hide_client_headers: false
@@ -265,6 +278,9 @@ plugins:
         - Authorization
         - Content-Type
         - X-Requested-With
+        # Sent by both portals on every money-/state-moving call that requires one (the idempotency
+        # interceptor in @registerwerk/ui); without it a preflight to Kong rejects those calls.
+        - Idempotency-Key
         # Second-approver token for 4-eyes (Vieraugenprinzip) endpoints — see
         # stepup/internal/StepUpEnforcementAspect. Without it the browser preflight
         # rejects every dual-control call routed through Kong.

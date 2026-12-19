@@ -94,6 +94,8 @@ The backend automatically provisions these topics when creating a new T-REX issu
 
 When an investor is onboarded, the backend deploys an ONCHAINID contract for them and registers it in the Identity Registry. This happens automatically when you whitelist an investor via the operator frontend.
 
+The identity is created with `createIdentityWithManagementKeys` on the chain's `IdFactory`, one per legal entity and chain, with the registry signer as its only management key. The factory links an identity to one wallet, so the backend links it to an anchor address derived from the entity id, which nobody holds a key for; the investor's own wallets are mapped to the identity in the Identity Registry. The factory's `createIdentity` calls are `onlyOwner`: **the chain's registry signer must own the `IdFactory`** (`transferOwnership` after deployment; the demo deployment does this). The address is configured as `ID_FACTORY_<CHAIN>_<NETWORK>`.
+
 Every registration needs an ISO 3166-1 numeric country. The operator dialog prefills it from the
 legal entity's KYC registration country, and the API rejects a missing country or country `0`.
 When any country is blocked for a token, `EwpgComplianceModule` rejects transfers to a wallet

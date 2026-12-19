@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Asset list filter integration tests")
 class AssetListFilterIT {
 
-    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final UUID ADMIN_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Container

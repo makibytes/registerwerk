@@ -24,7 +24,7 @@ AssetTokenFactory (CREATE2 factory)
         ├── ClaimTopicsRegistry
         └── TrustedIssuersRegistry
 
-ConfidentialERC3643 — Encrypted balances on Fhenix / Inco
+EwpgConfidentialFactory — ConfidentialERC20 / ConfidentialERC3643 (ERC-7984) on Ethereum / Polygon
 ```
 
 ## Build
@@ -105,9 +105,7 @@ forge script script/UpgradeCompliance.s.sol \
     `REGISTRY_WALLET_PRIVATE_KEY` and grants that same address `DEFAULT_ADMIN_ROLE` +
     `OPERATOR_ROLE` on `OrgRegistry`, `PermissionRegistry`, `EcosystemTrustedIssuersRegistry`,
     `PermissionOracle`, and `DappRegistry`, plus `Ownable` ownership of every token
-    `AssetTokenFactory` spawns — permanently, with **no transfer-away step**. `EwpgBondDesk`'s
-    `UpgradeCompliance.s.sol` is the sole exception: an optional `NEW_REGISTRY_WALLET` env var
-    that moves ownership of a freshly-deployed `WhitelistRegistry`, and nothing else. Shipping
+    `AssetTokenFactory` spawns — permanently, with **no transfer-away step**. Shipping
     to mainnet with a raw key that never migrates means one compromised laptop can freeze,
     force-transfer, or re-permission the entire registry.
 
@@ -140,6 +138,11 @@ renounceRole(DEFAULT_ADMIN_ROLE, deployerEoa);
 // For Ownable contracts (AssetTokenFactory-spawned tokens, EwpgBondDesk-style deployments):
 transferOwnership(safeAddress);
 ```
+
+`RegisterwerkDeploymentRegistry`, `EwpgTREXFactory` and `EwpgConfidentialFactory` hand over in two
+steps: after `transferOwnership(safeAddress)` the Safe must send `acceptOwnership()` before the move
+counts. Until then the deployer is still the owner, so a mistyped address cannot take the upgrade key
+or the deployment authority away. Check `owner()` afterwards, not just the transaction receipt.
 
 `AssetTokenFactory.registryWallet` is `immutable` — it cannot be repointed at the Safe after
 deployment. If the factory itself needs multisig control, the Safe must be the deployer of

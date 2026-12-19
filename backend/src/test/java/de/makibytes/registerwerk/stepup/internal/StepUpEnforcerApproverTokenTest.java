@@ -32,7 +32,7 @@ class StepUpEnforcerApproverTokenTest {
     }
 
     private static Jwt.Builder base() {
-        return Jwt.withTokenValue("t").header("alg", "HS256")
+        return Jwt.withTokenValue("t").header("alg", "HS512")
                 .subject(UUID.randomUUID().toString())
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300))
                 .claim("acr", "stepup");

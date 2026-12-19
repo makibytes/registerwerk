@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
@@ -78,7 +79,7 @@ public class Erc7540DeploymentService {
             String factoryAddress = contractAddressConfig.requireAssetTokenFactory(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
-            EvmSigner signer = evmContractService.signer(chain);
+            EvmSigner signer = evmContractService.signer(chain, WalletRole.DEPLOYER);
 
             // Idempotent: adopts our contract if it already sits at predictAddress (T1-17).
             TokenDeploymentResult result = factoryDeploymentSupport.deploy(chain, web3j, signer, factoryAddress,

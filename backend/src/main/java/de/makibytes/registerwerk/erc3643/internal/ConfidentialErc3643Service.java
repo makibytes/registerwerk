@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
 import java.util.Arrays;
@@ -76,10 +77,9 @@ public class ConfidentialErc3643Service {
             String chainId = chain.chain().name().toLowerCase() + "-" + chain.network().name().toLowerCase();
             String factoryAddress = contractAddressConfig.requireConfidentialFactory(chainId);
             String identityRegistryAddress = contractAddressConfig.requireConfidentialIdentityRegistry(chainId);
-            String complianceAddress = contractAddressConfig.confidentialComplianceOrZero(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
-            EvmSigner signer = evmContractService.signer(chain);
+            EvmSigner signer = evmContractService.signer(chain, WalletRole.DEPLOYER);
 
             byte[] assetIdBytes = EvmUtils.uuidToBytes32(assetId);
 
@@ -108,13 +108,12 @@ public class ConfidentialErc3643Service {
                             new Utf8String(asset.name()),
                             new Utf8String(EvmUtils.tokenSymbol(asset)),
                             new DynamicArray<>(Address.class, initialViewers),
-                            new Address(identityRegistryAddress),
-                            new Address(complianceAddress)
+                            new Address(identityRegistryAddress)
                     ),
                     Collections.singletonList(new TypeReference<Address>() {})
             );
 
-            TransactionReceipt receipt = evmContractService.send(
+            TransactionReceipt receipt = evmContractService.sendDeployment(
                     evmContractService.chainConfigId(chain), web3j, signer, factoryAddress, deploy);
 
             String tokenAddress = ConfidentialTokenEvents.extractTokenAddress(receipt);

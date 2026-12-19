@@ -63,7 +63,7 @@ class DualControlApproverInterceptorTest {
     }
 
     private void authenticate() {
-        Jwt jwt = new Jwt("t", Instant.now(), Instant.now().plusSeconds(60), Map.of("alg", "HS256"),
+        Jwt jwt = new Jwt("t", Instant.now(), Instant.now().plusSeconds(60), Map.of("alg", "HS512"),
                 Map.of("sub", "initiator"));
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(jwt, null, "ROLE_REGISTRY_ADMIN"));
     }

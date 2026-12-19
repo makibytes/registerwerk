@@ -124,6 +124,17 @@ describe('AssetService', () => {
         httpMock.match(() => true).forEach(req => req.flush({}));
     });
 
+    it('setWhitelisted() posts to the admin whitelist or unwhitelist route with both tokens', () => {
+        service.setWhitelisted('a-1', 'd-1', '0xabc', true, { stepUpToken: 'su', dualControlToken: 'dc' }).subscribe();
+        const add = httpMock.expectOne(`${base}/a-1/deployments/d-1/admin/whitelist`);
+        expect(add.request.body).toEqual({ address: '0xabc' });
+        expect(add.request.headers.get('X-Dual-Control-Token')).toBe('dc');
+        add.flush({ txId: 'tx-1' });
+
+        service.setWhitelisted('a-1', 'd-1', '0xabc', false, { stepUpToken: 'su', dualControlToken: 'dc' }).subscribe();
+        httpMock.expectOne(`${base}/a-1/deployments/d-1/admin/unwhitelist`).flush({ txId: 'tx-2' });
+    });
+
     it('mint() and burn() POST the correct issuer sub-paths with their bodies', () => {
         service.mint('a-1', 'd-1', { toAddress: '0xabc', amount: '100' },
           { stepUpToken: 'su', dualControlToken: 'dc' }).subscribe();

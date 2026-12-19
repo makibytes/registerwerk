@@ -41,12 +41,9 @@ contract EwpgERC3643 is Token {
     event EwpgAssetLinked(bytes32 indexed assetId);
 
     /// @notice Emitted after a registry-initiated forced approval override (see {forcedApprove}).
-    /// @dev Deliberately re-declared here rather than imported from
-    ///      {IEwpgAdminControls} (which every other Ewpg token contract implements via
-    ///      {EwpgCompliance}): that interface is pragma ^0.8.36, while this contract
-    ///      transitively pins to exactly solc 0.8.30 via T-REX's `Token.sol`
-    ///      (`pragma solidity 0.8.30;`) — an unsatisfiable combination if imported.
-    ///      The event signature (and therefore its topic hash / ABI decoding) is
+    /// @dev Declared here because this contract extends T-REX's `Token` instead of
+    ///      {EwpgCompliance}, through which every other Ewpg token contract implements
+    ///      {IEwpgAdminControls}. The event signature (and therefore its topic hash / ABI decoding) is
     ///      identical either way, so off-chain indexers and the backend decode it
     ///      the same regardless of which file declares it.
     event ForcedApprove(address indexed owner, address indexed spender, uint256 value, string legalBasis);

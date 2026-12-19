@@ -28,7 +28,6 @@ import de.makibytes.registerwerk.kyc.api.PartyEligibilityGate;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWallet;
 import de.makibytes.registerwerk.orgidentity.api.OrgMemberWalletRepository;
 import de.makibytes.registerwerk.shared.AddressNormalizer;
-import de.makibytes.registerwerk.shared.Money;
 import de.makibytes.registerwerk.shared.RegisterClock;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderCancelledEvent;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderRejectedEvent;
@@ -175,6 +174,14 @@ public class SubscriptionOrderService {
         return repository.findByAssetIdOrderBySubmittedAtDesc(assetId, pageable);
     }
 
+    /** Current legal names of the investors behind a page of orders, for the issuer's and operator's lists. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> investorNames(java.util.Collection<UUID> investorEntityIds) {
+        Map<UUID, String> names = new java.util.HashMap<>();
+        legalEntityRepository.findAllById(investorEntityIds).forEach(e -> names.put(e.getId(), e.getCurrentName()));
+        return names;
+    }
+
     @Transactional(readOnly = true)
     public List<SubscriptionOrder> listForInvestor(UUID investorEntityId) {
         return repository.findByInvestorEntityIdOrderBySubmittedAtDesc(investorEntityId);
@@ -208,12 +215,18 @@ public class SubscriptionOrderService {
         if (allocatedAmount.compareTo(order.getRequestedAmount()) > 0) {
             throw new IllegalArgumentException("allocatedAmount cannot exceed the requested amount");
         }
+        // The unit's value is needed to price the order (amount due) and to compare units with the issue
+        // size, which is a money amount - so an asset without it cannot be allocated at all.
+        AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
+        BigDecimal unitNominal = UnitNominal.require(asset, terms, "Allocation");
         if (asset.getIssueSize() != null) {
             BigDecimal alreadyAllocated = repository.sumAllocated(order.getAssetId());
-            if (alreadyAllocated.add(allocatedAmount).compareTo(asset.getIssueSize()) > 0) {
+            BigDecimal committed = alreadyAllocated.add(allocatedAmount).multiply(unitNominal);
+            if (committed.compareTo(asset.getIssueSize()) > 0) {
                 throw new IllegalArgumentException(
                         "Allocation would exceed the asset's issue size ("
-                                + alreadyAllocated + " already allocated of " + asset.getIssueSize() + ")");
+                                + alreadyAllocated + " units already allocated at " + unitNominal.toPlainString()
+                                + " each of an issue size of " + asset.getIssueSize().toPlainString() + ")");
             }
         }
         BigDecimal maxHolding = investorLimitService.effectiveMaxHolding(asset, order.getInvestorEntityId());
@@ -235,13 +248,10 @@ public class SubscriptionOrderService {
         order.setAllocatedAt(now);
         order.setAllocatedBy(actorId);
         order.setAllocationExpiresAt(paymentDeadline(asset));
-        // Bonds: tell the investor what to pay right away (allocated x face value x issue price).
-        AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
-        if (terms != null && terms.getFaceValue() != null) {
-            String currency = terms.getCurrencyIso() != null ? terms.getCurrencyIso() : asset.getCurrency();
-            order.setAmountDue(amountDue(order.getAllocatedAmount(), terms, currency));
-            order.setPaymentCurrency(currency);
-        }
+        // Tell the investor what to pay right away: allocated units x unit nominal x issue price.
+        String currency = UnitNominal.currency(asset, terms);
+        order.setAmountDue(UnitNominal.amountDue(order.getAllocatedAmount(), unitNominal, terms, currency));
+        order.setPaymentCurrency(currency);
         SubscriptionOrder saved = repository.save(order);
 
         events.publishEvent(new SubscriptionOrderAllocatedEvent(orderId, actorId, actorRole, Map.of(
@@ -344,18 +354,13 @@ public class SubscriptionOrderService {
         Asset asset = assetRepository.findById(order.getAssetId())
                 .orElseThrow(() -> new EntityNotFoundException("Asset", order.getAssetId()));
         AssetBondTerms terms = bondTermsRepository.findById(order.getAssetId()).orElse(null);
-        BigDecimal due;
-        String currency;
-        if (terms != null && terms.getFaceValue() != null) {
-            currency = terms.getCurrencyIso() != null ? terms.getCurrencyIso() : asset.getCurrency();
-            due = amountDue(order.getAllocatedAmount(), terms, currency);
-            if (paidAmount.compareTo(due) < 0) {
-                throw new IllegalArgumentException("Payment of " + paidAmount + " is below the amount due of " + due
-                        + " " + currency + " — an underpayment cannot be confirmed");
-            }
-        } else {
-            currency = asset.getCurrency();
-            due = paidAmount;
+        // Never take the paid amount as the amount due: without a unit value there is nothing to check it against.
+        BigDecimal unitNominal = UnitNominal.require(asset, terms, "Payment confirmation");
+        String currency = UnitNominal.currency(asset, terms);
+        BigDecimal due = UnitNominal.amountDue(order.getAllocatedAmount(), unitNominal, terms, currency);
+        if (paidAmount.compareTo(due) < 0) {
+            throw new IllegalArgumentException("Payment of " + paidAmount + " is below the amount due of " + due
+                    + " " + currency + " — an underpayment cannot be confirmed");
         }
         order.setAmountDue(due);
         order.setPaymentCurrency(currency);
@@ -381,15 +386,14 @@ public class SubscriptionOrderService {
         return saved;
     }
 
-    private static BigDecimal amountDue(BigDecimal allocated, AssetBondTerms terms, String currency) {
-        BigDecimal price = terms.getIssuePrice() != null ? terms.getIssuePrice() : BigDecimal.ONE;
-        return Money.round(allocated.multiply(terms.getFaceValue()).multiply(price), currency);
-    }
-
     /**
      * Settles a paid order: re-runs the compliance gates that trade settlement applies (asset open,
      * finality, KYC, sanctions screening, Sperrvermerk, target market, holding cap) and then issues the
      * units. Everything is checked before anything is written.
+     *
+     * <p>An ERC-20 admits only whitelisted wallets, and a first-time subscriber is not on the list: the mint is one
+     * {@code mintAndWhitelist} transaction. Because that grants transfer rights, settlement needs a second approver.
+     * (An ERC-3643 subscriber must already be in the token's identity registry.)
      *
      * <p>Wave 0b C7: on an asset with a confirmed deployment the mint is only SUBMITTED here - through the durable
      * outbox, which persists the signed transaction in this database transaction and broadcasts only AFTER it
@@ -451,7 +455,7 @@ public class SubscriptionOrderService {
                 throw new IllegalArgumentException("Allocated amount " + allocated.toPlainString()
                         + " is not a whole number of units and cannot be minted");
             }
-            if (asset.getTokenStandard() != TokenStandard.ERC20 && asset.getTokenStandard() != TokenStandard.ERC3643) {
+            if (!hasAutomatedMint(asset.getTokenStandard())) {
                 throw new InvalidStateTransitionException("No automated mint is wired for token standard "
                         + asset.getTokenStandard() + " — the units must be issued by an operator on the deployment "
                         + "(the order stays PAYMENT_CONFIRMED)");
@@ -461,8 +465,8 @@ public class SubscriptionOrderService {
             UUID actor = actorId != null ? actorId : SYSTEM_ACTOR;
             txId = asset.getTokenStandard() == TokenStandard.ERC3643
                     ? erc3643MintPort.mint(deployment.getId(), order.getWalletAddress(), allocated, actor, actorRole)
-                    : tokenAdminPort.mint(deployment.getId(), order.getWalletAddress(), allocated.toBigIntegerExact(),
-                            actor, actorRole);
+                    : tokenAdminPort.mintToSubscriber(deployment.getId(), order.getWalletAddress(),
+                            allocated.toBigIntegerExact(), actor, actorRole);
         } else {
             boolean consumer = investor.getClientCategory() == ClientCategory.RETAIL;
             holderId = holderService.creditPosition(asset.getId(), investorId, order.getWalletAddress(), allocated,
@@ -586,5 +590,14 @@ public class SubscriptionOrderService {
                     "Investor " + investorEntityId + " is outside this asset's MiFID target market "
                     + "(client category and/or knowledge/experience requirement not met).");
         }
+    }
+
+    /**
+     * The standards whose subscription mint the registry submits itself: the ERC-20 and ERC-3643 of the EVM chains, the
+     * Cairo ERC-20 on Starknet and the Soroban RWA token on Stellar (whitelist, then mint).
+     */
+    private static boolean hasAutomatedMint(TokenStandard standard) {
+        return standard == TokenStandard.ERC20 || standard == TokenStandard.ERC3643
+                || standard == TokenStandard.STARKNET_ERC20 || standard == TokenStandard.SOROBAN_RWA;
     }
 }

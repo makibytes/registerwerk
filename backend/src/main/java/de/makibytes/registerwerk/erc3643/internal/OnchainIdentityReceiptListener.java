@@ -18,6 +18,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.stereotype.Component;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.methods.response.EthGetTransactionReceipt;
+import org.web3j.crypto.Hash;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 
 import java.util.List;
@@ -25,7 +26,7 @@ import java.util.Optional;
 
 /**
  * Polls pending ONCHAINID identity deployments and updates their address once
- * the {@code deployIdentityProxy} transaction is confirmed on-chain.
+ * the {@code createIdentityWithManagementKeys} transaction is confirmed on-chain.
  *
  * A record is pending when its {@code identityAddress} starts with {@code 0x-PENDING-}
  * and {@code deployedByTx} is non-null. The deployed proxy address is read from
@@ -100,7 +101,7 @@ class OnchainIdentityReceiptListener {
 
         TransactionReceipt receipt = receiptOpt.get();
         if (!"0x1".equals(receipt.getStatus())) {
-            log.error("deployIdentityProxy tx={} failed for identity={}; marking address as FAILED",
+            log.error("createIdentityWithManagementKeys tx={} failed for identity={}; marking address as FAILED",
                     identity.getDeployedByTx(), identity.getId());
             identity.setIdentityAddress("0x-FAILED-" + identity.getDeployedByTx());
             identityRepository.save(identity);
@@ -134,16 +135,22 @@ class OnchainIdentityReceiptListener {
                 CompensationCategory.INVERSE_FLIP));
     }
 
-    private static String extractIdentityAddress(TransactionReceipt receipt) {
-        if (receipt.getContractAddress() != null && !receipt.getContractAddress().isBlank()) {
-            return receipt.getContractAddress();
-        }
+    /** {@code WalletLinked(address indexed wallet, address indexed identity)} of the ONCHAINID IdFactory. */
+    static final String WALLET_LINKED_TOPIC = Hash.sha3String("WalletLinked(address,address)");
+
+    /** The identity the factory linked: the second indexed argument of its {@code WalletLinked} event. */
+    static String extractIdentityAddress(TransactionReceipt receipt) {
         if (receipt.getLogs() != null) {
-            for (var log : receipt.getLogs()) {
-                if (log.getData() != null && log.getData().length() >= 66) {
-                    return "0x" + log.getData().substring(log.getData().length() - 40);
+            for (var entry : receipt.getLogs()) {
+                List<String> topics = entry.getTopics();
+                if (topics != null && topics.size() == 3 && WALLET_LINKED_TOPIC.equalsIgnoreCase(topics.get(0))) {
+                    String identity = topics.get(2);
+                    return "0x" + identity.substring(identity.length() - 40);
                 }
             }
+        }
+        if (receipt.getContractAddress() != null && !receipt.getContractAddress().isBlank()) {
+            return receipt.getContractAddress();
         }
         return null;
     }

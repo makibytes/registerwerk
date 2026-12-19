@@ -37,7 +37,7 @@ class KycNotificationListener {
     void on(KycApprovedEvent event) {
         String entityName = entityName(event.entityId());
         Object expiryDate = event.payload().get("expiryDate");
-        notifyCompanyAdmins(event.entityId(), "Registerwerk: KYC verification approved", "kyc-approved", Map.of(
+        notifyCompanyAdmins(event.entityId(), "Registerwerk: KYC verification approved", "email/kyc-approved", Map.of(
                 "entityName", entityName,
                 "expiryDate", expiryDate != null ? expiryDate : ""
         ));
@@ -49,7 +49,7 @@ class KycNotificationListener {
         // Tipping-off (GwG s.47): the e-mail carries only the fixed customer-facing category, never
         // the operator's free-text internal reason.
         Object reasonCode = event.payload().get("reasonCode");
-        notifyCompanyAdmins(event.entityId(), "Registerwerk: KYC verification rejected", "kyc-rejected", Map.of(
+        notifyCompanyAdmins(event.entityId(), "Registerwerk: KYC verification rejected", "email/kyc-rejected", Map.of(
                 "entityName", entityName,
                 "reasonCode", reasonCode != null ? reasonCode.toString() : KycRejectionCategory.CONTACT_SUPPORT.name()
         ));
@@ -61,7 +61,7 @@ class KycNotificationListener {
         boolean expired = "EXPIRED".equals(String.valueOf(event.payload().get("reason")));
         notifyCompanyAdmins(event.entityId(),
                 expired ? "Registerwerk: KYC verification expired" : "Registerwerk: KYC verification expiring soon",
-                "kyc-expiring", Map.of("entityName", entityName, "expired", expired));
+                "email/kyc-expiring", Map.of("entityName", entityName, "expired", expired));
     }
 
     private String entityName(UUID entityId) {

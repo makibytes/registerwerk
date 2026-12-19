@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
-import {euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {EwpgConfidentialBase} from "../../src/confidential/EwpgConfidentialBase.sol";
+import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {CoprocessorConfig} from "@fhevm/solidity/lib/Impl.sol";
+import {ERC7984Restricted} from
+    "@openzeppelin/confidential-contracts/token/ERC7984/extensions/ERC7984Restricted.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
+import {IERC7984HookModule} from "@openzeppelin/confidential-contracts/interfaces/IERC7984HookModule.sol";
+import {IERC7984Rwa} from "@openzeppelin/confidential-contracts/interfaces/IERC7984Rwa.sol";
+import {IERC165} from "@openzeppelin/contracts/interfaces/IERC165.sol";
+import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import "../helpers/FhevmMockSetup.sol";
 import "../../src/confidential/ConfidentialERC3643.sol";
 
@@ -14,70 +23,70 @@ contract MockIdentityRegistry {
     }
 }
 
-/// @dev A compliance module that records the hooks the token calls.
-contract MockConfidentialCompliance {
+/// @dev An ERC-7984 hook module that approves or vetoes every transfer and counts the post-transfer calls.
+contract MockHookModule is IERC7984HookModule {
     bool public allow = true;
-    uint256 public transferredCalls;
-    uint256 public createdCalls;
-    uint256 public destroyedCalls;
+    uint256 public postCalls;
     address public lastFrom;
     address public lastTo;
+
+    constructor(EwpgConfidentialBase.FhevmInfra memory infra) {
+        FHE.setCoprocessor(CoprocessorConfig(infra.aclAddress, infra.coprocessorAddress, infra.kmsVerifierAddress));
+    }
 
     function setAllow(bool allowed) external {
         allow = allowed;
     }
 
-    function canTransfer(address, address) external view returns (bool) {
-        return allow;
+    function preTransfer(address, address, euint64) external returns (ebool result) {
+        result = FHE.asEbool(allow);
+        FHE.allowTransient(result, msg.sender);
     }
 
-    function transferred(address from, address to, euint64) external {
-        ++transferredCalls;
+    function postTransfer(address from, address to, euint64) external {
+        ++postCalls;
         lastFrom = from;
         lastTo = to;
     }
 
-    function created(address, euint64) external {
-        ++createdCalls;
-    }
+    function onInstall(bytes calldata) external {}
 
-    function destroyed(address, euint64) external {
-        ++destroyedCalls;
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id == type(IERC7984HookModule).interfaceId || id == type(IERC165).interfaceId;
     }
 }
 
 /// @notice Tests for the confidential ERC-3643 security token on the cleartext FHEVM mocks (see
-///         test/mocks/MockFhevm.sol). They used to self-skip unless run against a real fhEVM network and,
-///         where they ran, could only show that a call sequence did not revert; now balances, ACL grants
-///         and the compliance hooks are asserted.
+///         test/mocks/MockFhevm.sol): identity eligibility, agent controls, hook modules and the registry's
+///         forced corrections.
 contract ConfidentialERC3643Test is FhevmMockSetup {
     ConfidentialERC3643 token;
     MockIdentityRegistry identity;
-    MockConfidentialCompliance compliance;
+    MockHookModule module;
+    EwpgConfidentialBase.FhevmInfra infra;
 
     address owner = makeAddr("owner");
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
     address spender = makeAddr("spender");
     address agent = makeAddr("agent");
+    address stranger = makeAddr("stranger");
     address operatorViewer = makeAddr("operatorViewer");
     address auditorViewer = makeAddr("auditorViewer");
     bytes32 assetId = keccak256("conf-erc3643");
 
     function setUp() public {
-        ConfidentialERC20.FhevmInfra memory infra = _deployFhevmMocks();
+        infra = _deployFhevmMocks();
         identity = new MockIdentityRegistry();
-        compliance = new MockConfidentialCompliance();
+        module = new MockHookModule(infra);
         identity.setVerified(alice, true);
         identity.setVerified(bob, true);
 
         address[] memory viewers = new address[](2);
         viewers[0] = operatorViewer;
         viewers[1] = auditorViewer;
-        vm.prank(owner);
         token = new ConfidentialERC3643(
-            assetId, "Confidential Security Token", "cSEC", infra, viewers,
-            address(identity), address(compliance), owner
+            assetId, "Confidential Security Token", "cSEC", infra, viewers, address(identity), owner
         );
     }
 
@@ -91,308 +100,275 @@ contract ConfidentialERC3643Test is FhevmMockSetup {
         return _clear(token.confidentialBalanceOf(who));
     }
 
-    // ── Metadata / wiring ──────────────────────────────────────────────────
+    function _transfer(address from, address to, uint256 amount) internal returns (euint64) {
+        (externalEuint64 handle, bytes memory proof) = _input(amount);
+        vm.prank(from);
+        return token.confidentialTransfer(to, handle, proof);
+    }
 
-    function test_metadataAndWiring() public view {
+    function _installModule() internal {
+        vm.prank(owner);
+        token.installModule(address(module), "");
+    }
+
+    // ── Metadata and roles ─────────────────────────────────────────────────
+
+    function test_metadataRolesAndInterfaces() public view {
         assertEq(token.assetId(), assetId);
         assertEq(token.name(), "Confidential Security Token");
         assertEq(token.symbol(), "cSEC");
-        assertEq(token.decimals(), 6);
-        assertEq(token.identityRegistry(), address(identity));
-        assertEq(token.compliance(), address(compliance));
+        assertEq(token.decimals(), 0);
+        assertEq(address(token.identityRegistry()), address(identity));
         assertFalse(token.paused());
+        assertTrue(token.isAdmin(owner));
         assertTrue(token.isAgent(owner));
+        assertTrue(token.supportsInterface(type(IERC7984).interfaceId));
+        assertTrue(token.supportsInterface(type(IERC7984Rwa).interfaceId));
     }
 
-    // ── Pause / unpause ────────────────────────────────────────────────────
+    function test_constructorRequiresAnIdentityRegistry() public {
+        address[] memory none = new address[](0);
+        vm.expectRevert(ConfidentialERC3643.IdentityRegistryRequired.selector);
+        new ConfidentialERC3643(assetId, "x", "X", infra, none, address(0), owner);
+    }
 
-    function test_pause_unpause() public {
+    function test_agentsAreManagedByTheAdmin() public {
         vm.prank(owner);
+        token.addAgent(agent);
+        vm.prank(agent);
         token.pause();
         assertTrue(token.paused());
         vm.prank(owner);
-        token.unpause();
-        assertFalse(token.paused());
-    }
-
-    function test_onlyAgent_canPauseAndUnpause() public {
-        vm.prank(address(0x99));
-        vm.expectRevert(ConfidentialERC3643.NotAgent.selector);
-        token.pause();
-
-        vm.prank(owner);
-        token.pause();
-        vm.prank(address(0x99));
-        vm.expectRevert(ConfidentialERC3643.NotAgent.selector);
+        token.removeAgent(agent);
+        assertFalse(token.isAgent(agent));
+        vm.prank(agent);
+        vm.expectRevert();
         token.unpause();
     }
 
-    // ── Mint / burn ────────────────────────────────────────────────────────
+    function test_agentAndAdminFunctionsRefuseOutsiders() public {
+        (externalEuint64 handle, bytes memory proof) = _input(1);
+        vm.startPrank(stranger);
+        vm.expectRevert();
+        token.confidentialMint(alice, handle, proof);
+        vm.expectRevert();
+        token.confidentialBurn(alice, handle, proof);
+        vm.expectRevert();
+        token.forceConfidentialBurn(alice, handle, proof);
+        vm.expectRevert();
+        token.forceConfidentialTransferFrom(alice, bob, handle, proof);
+        vm.expectRevert();
+        token.pause();
+        vm.expectRevert();
+        token.blockUser(alice);
+        vm.expectRevert();
+        token.setIdentityRegistry(address(identity));
+        vm.expectRevert();
+        token.installModule(address(module), "");
+        vm.expectRevert();
+        token.addViewer(stranger);
+        vm.expectRevert();
+        token.requestSupplyDisclosure();
+        vm.stopPrank();
+    }
 
-    function test_mint_toAVerifiedInvestorNotifiesCompliance() public {
+    // ── Eligibility ────────────────────────────────────────────────────────
+
+    function test_mintToAVerifiedInvestor() public {
         _mint(alice, 1_000);
         assertEq(_balance(alice), 1_000);
         assertEq(_clear(token.confidentialTotalSupply()), 1_000);
-        assertEq(compliance.createdCalls(), 1);
         assertTrue(_persistAllowed(token.confidentialBalanceOf(alice), alice));
         assertTrue(_persistAllowed(token.confidentialBalanceOf(alice), operatorViewer));
     }
 
-    function test_mint_revertsForAnUnverifiedRecipient() public {
-        address stranger = makeAddr("stranger");
+    function test_mintRefusesAnUnverifiedRecipient() public {
         (externalEuint64 handle, bytes memory proof) = _input(1);
         vm.prank(owner);
-        vm.expectRevert(ConfidentialERC3643.RecipientNotVerified.selector);
+        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC3643.RecipientNotVerified.selector, stranger));
         token.confidentialMint(stranger, handle, proof);
     }
 
-    function test_burn_reducesBalanceAndNotifiesCompliance() public {
-        _mint(alice, 1_000);
-        (externalEuint64 handle, bytes memory proof) = _input(300);
-        vm.prank(owner);
-        token.confidentialBurn(alice, handle, proof);
-        assertEq(_balance(alice), 700);
-        assertEq(_clear(token.confidentialTotalSupply()), 700);
-        assertEq(compliance.destroyedCalls(), 1);
-    }
-
-    function test_onlyAgent_canMintAndBurn() public {
-        (externalEuint64 handle, bytes memory proof) = _input(1);
-        vm.prank(address(0x99));
-        vm.expectRevert(ConfidentialERC3643.NotAgent.selector);
-        token.confidentialMint(alice, handle, proof);
-        vm.prank(address(0x99));
-        vm.expectRevert(ConfidentialERC3643.NotAgent.selector);
-        token.confidentialBurn(alice, handle, proof);
-    }
-
-    // ── Confidential transfer ──────────────────────────────────────────────
-
-    function test_transfer_betweenVerifiedInvestorsMovesTheAmountAndNotifiesCompliance() public {
-        _mint(alice, 1_000);
-        (externalEuint64 handle, bytes memory proof) = _input(250);
-        vm.prank(alice);
-        token.confidentialTransfer(bob, handle, proof);
-        assertEq(_balance(alice), 750);
-        assertEq(_balance(bob), 250);
-        assertEq(compliance.transferredCalls(), 1);
-        assertEq(compliance.lastFrom(), alice);
-        assertEq(compliance.lastTo(), bob);
-    }
-
-    function test_transfer_revertsWhenPaused() public {
+    function test_transferRequiresBothPartiesVerified() public {
         _mint(alice, 10);
-        vm.prank(owner);
-        token.pause();
-        (externalEuint64 handle, bytes memory proof) = _input(1);
-        vm.prank(alice);
-        vm.expectRevert(ConfidentialERC3643.TransferPaused.selector);
-        token.confidentialTransfer(bob, handle, proof);
-    }
-
-    function test_transfer_revertsForAFrozenOrUnverifiedOrRejectedParty() public {
-        _mint(alice, 10);
-        (externalEuint64 handle, bytes memory proof) = _input(1);
-
-        vm.prank(owner);
-        token.setAddressFrozen(bob, true);
-        vm.prank(alice);
-        vm.expectRevert(ConfidentialERC3643.AddressIsFrozen.selector);
-        token.confidentialTransfer(bob, handle, proof);
-        vm.prank(owner);
-        token.setAddressFrozen(bob, false);
+        _transfer(alice, bob, 4);
+        assertEq(_balance(bob), 4);
 
         identity.setVerified(bob, false);
+        (externalEuint64 handle, bytes memory proof) = _input(1);
         vm.prank(alice);
-        vm.expectRevert(ConfidentialERC3643.RecipientNotVerified.selector);
+        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC3643.RecipientNotVerified.selector, bob));
         token.confidentialTransfer(bob, handle, proof);
         identity.setVerified(bob, true);
         identity.setVerified(alice, false);
         vm.prank(alice);
-        vm.expectRevert(ConfidentialERC3643.SenderNotVerified.selector);
-        token.confidentialTransfer(bob, handle, proof);
-        identity.setVerified(alice, true);
-
-        compliance.setAllow(false);
-        vm.prank(alice);
-        vm.expectRevert(ConfidentialERC3643.ComplianceRejected.selector);
+        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC3643.SenderNotVerified.selector, alice));
         token.confidentialTransfer(bob, handle, proof);
     }
 
-    // ── Allowance path (must be gated exactly like a direct transfer) ──────
-
-    /// confidentialTransferFrom must decrement the allowance by what actually moved and re-grant the
-    /// spender on the new allowance handle (a subtraction yields a fresh ciphertext with no grant).
-    function test_transferFrom_consumesTheAllowanceAndRegrantsTheSpender() public {
-        _mint(alice, 1_000);
-        (externalEuint64 ah, bytes memory ap) = _input(300);
-        vm.prank(alice);
-        token.confidentialApprove(spender, ah, ap);
-
-        (externalEuint64 th, bytes memory tp) = _input(100);
-        vm.prank(spender);
-        token.confidentialTransferFrom(alice, bob, th, tp);
-
-        assertEq(_balance(bob), 100);
-        euint64 remaining = token.confidentialAllowance(alice, spender);
-        assertEq(_clear(remaining), 200);
-        assertTrue(_persistAllowed(remaining, spender));
-    }
-
-    /// Regression: the base confidentialTransferFrom was not `virtual` and the 3643 token never
-    /// overrode it, so an approved spender could move tokens with no compliance enforcement at all.
-    function test_transferFrom_isGatedByPauseFreezeIdentityAndCompliance() public {
+    /// An operator-initiated transfer is subject to the same rules as a direct one.
+    function test_operatorTransferIsGatedLikeADirectOne() public {
         _mint(alice, 100);
-        (externalEuint64 ah, bytes memory ap) = _input(50);
         vm.prank(alice);
-        token.confidentialApprove(spender, ah, ap);
-        (externalEuint64 th, bytes memory tp) = _input(1);
+        token.setOperator(spender, uint48(block.timestamp + 1 days));
+        (externalEuint64 handle, bytes memory proof) = _input(1);
 
         vm.prank(owner);
         token.pause();
         vm.prank(spender);
-        vm.expectRevert(ConfidentialERC3643.TransferPaused.selector);
-        token.confidentialTransferFrom(alice, bob, th, tp);
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        token.confidentialTransferFrom(alice, bob, handle, proof);
         vm.prank(owner);
         token.unpause();
 
         vm.prank(owner);
-        token.setAddressFrozen(alice, true);
+        token.blockUser(alice);
         vm.prank(spender);
-        vm.expectRevert(ConfidentialERC3643.AddressIsFrozen.selector);
-        token.confidentialTransferFrom(alice, bob, th, tp);
+        vm.expectRevert(abi.encodeWithSelector(ERC7984Restricted.UserRestricted.selector, alice));
+        token.confidentialTransferFrom(alice, bob, handle, proof);
         vm.prank(owner);
-        token.setAddressFrozen(alice, false);
+        token.unblockUser(alice);
 
         identity.setVerified(bob, false);
         vm.prank(spender);
-        vm.expectRevert(ConfidentialERC3643.RecipientNotVerified.selector);
-        token.confidentialTransferFrom(alice, bob, th, tp);
+        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC3643.RecipientNotVerified.selector, bob));
+        token.confidentialTransferFrom(alice, bob, handle, proof);
     }
 
-    // ── Forced transfer ─────────────────────────────────────────────────────
-
-    /// A regulatory override bypasses pause and freeze, still needs a verified recipient, and still
-    /// tells the compliance module (as T-REX's Token.forcedTransfer does) so its counters do not drift.
-    function test_forcedTransfer_bypassesPauseAndFreezeButNotifiesCompliance() public {
-        _mint(alice, 500);
-        vm.startPrank(owner);
-        token.pause();
-        token.setAddressFrozen(alice, true);
-        vm.stopPrank();
-
-        (externalEuint64 handle, bytes memory proof) = _input(200);
+    function test_blockedAddressCannotReceiveOrBurn() public {
+        _mint(alice, 10);
         vm.prank(owner);
-        token.forcedTransfer(alice, bob, handle, proof);
+        token.blockUser(bob);
+        (externalEuint64 handle, bytes memory proof) = _input(1);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(ERC7984Restricted.UserRestricted.selector, bob));
+        token.confidentialTransfer(bob, handle, proof);
+
+        vm.prank(owner);
+        token.blockUser(alice);
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ERC7984Restricted.UserRestricted.selector, alice));
+        token.confidentialBurn(alice, handle, proof);
+    }
+
+    // ── Hook modules ───────────────────────────────────────────────────────
+
+    /// A module veto is silent (ERC-7984): the transfer moves zero.
+    function test_hookModuleCanVetoAndIsToldAfterwards() public {
+        _mint(alice, 100);
+        _installModule();
+        _transfer(alice, bob, 10);
+        assertEq(_balance(bob), 10);
+        assertEq(module.postCalls(), 1);
+
+        module.setAllow(false);
+        euint64 moved = _transfer(alice, bob, 10);
+        assertEq(_clear(moved), 0);
+        assertEq(_balance(bob), 10);
+    }
+
+    // ── Forced corrections (eWpG) ──────────────────────────────────────────
+
+    /// Pause, block, amount freeze and a vetoing module must not stop a court-ordered transfer; the module
+    /// is still told so its bookkeeping stays right.
+    function test_forcedTransferBypassesEveryTokenRestriction() public {
+        _mint(alice, 500);
+        _installModule();
+        module.setAllow(false);
+        (externalEuint64 frozen, bytes memory frozenProof) = _input(500);
+        vm.startPrank(owner);
+        token.setConfidentialFrozen(alice, frozen, frozenProof);
+        token.blockUser(alice);
+        token.pause();
+        (externalEuint64 handle, bytes memory proof) = _input(200);
+        token.forceConfidentialTransferFrom(alice, bob, handle, proof);
+        vm.stopPrank();
 
         assertEq(_balance(alice), 300);
         assertEq(_balance(bob), 200);
-        assertEq(compliance.transferredCalls(), 1);
+        assertEq(module.postCalls(), 1, "told about the forced transfer");
+        assertTrue(token.paused(), "the pause stays");
+        assertFalse(token.canTransact(alice), "the block stays");
     }
 
-    function test_forcedTransfer_stillRequiresAVerifiedRecipientAndAnAgent() public {
+    function test_forcedTransferStillNeedsAVerifiedRecipient() public {
         _mint(alice, 5);
+        identity.setVerified(bob, false);
         (externalEuint64 handle, bytes memory proof) = _input(1);
-        identity.setVerified(bob, false);
         vm.prank(owner);
-        vm.expectRevert(ConfidentialERC3643.RecipientNotVerified.selector);
-        token.forcedTransfer(alice, bob, handle, proof);
-
-        vm.prank(address(0x99));
-        vm.expectRevert(ConfidentialERC3643.NotAgent.selector);
-        token.forcedTransfer(alice, bob, handle, proof);
+        vm.expectRevert(abi.encodeWithSelector(ConfidentialERC3643.RecipientNotVerified.selector, bob));
+        token.forceConfidentialTransferFrom(alice, bob, handle, proof);
     }
 
-    // ── Agent management and admin setters ─────────────────────────────────
-
-    function test_addAndRemoveAgent() public {
-        vm.prank(owner);
-        token.addAgent(agent);
-        assertTrue(token.isAgent(agent));
-
-        // an agent may now pause
-        vm.prank(agent);
+    function test_forcedBurnBypassesPauseBlockFreezeAndRestoresThem() public {
+        _mint(alice, 100);
+        _installModule();
+        module.setAllow(false);
+        (externalEuint64 frozen, bytes memory frozenProof) = _input(100);
+        vm.startPrank(owner);
+        token.setConfidentialFrozen(alice, frozen, frozenProof);
+        token.blockUser(alice);
         token.pause();
-        assertTrue(token.paused());
+        (externalEuint64 handle, bytes memory proof) = _input(60);
+        euint64 burned = token.forceConfidentialBurn(alice, handle, proof);
+        vm.stopPrank();
 
+        assertEq(_clear(burned), 60);
+        assertEq(_balance(alice), 40);
+        assertEq(_clear(token.confidentialTotalSupply()), 40);
+        assertTrue(token.paused(), "restored");
+        assertFalse(token.canTransact(alice), "restored");
+    }
+
+    /// Nothing of a forced burn's exemptions carries over to the following calls.
+    function test_forcedBurnExemptionsEndWithTheCall() public {
+        _mint(alice, 100);
+        _installModule();
+        (externalEuint64 handle, bytes memory proof) = _input(10);
         vm.prank(owner);
-        token.removeAgent(agent);
-        assertFalse(token.isAgent(agent));
+        token.forceConfidentialBurn(alice, handle, proof);
+        module.setAllow(false);
+        assertEq(_clear(_transfer(alice, bob, 10)), 0, "ordinary transfers are vetoed again");
     }
 
-    function test_setIdentityRegistryAndComplianceAreOwnerOnly() public {
-        vm.startPrank(owner);
-        token.setIdentityRegistry(address(0x20));
-        token.setCompliance(address(0x21));
-        vm.stopPrank();
-        assertEq(token.identityRegistry(), address(0x20));
-        assertEq(token.compliance(), address(0x21));
-
-        vm.startPrank(address(0x99));
-        vm.expectRevert();
-        token.setIdentityRegistry(address(0x22));
-        vm.expectRevert();
-        token.setCompliance(address(0x22));
-        vm.stopPrank();
+    function test_recoverAddressMovesTheBalanceToAVerifiedWallet() public {
+        _mint(alice, 70);
+        vm.prank(owner);
+        token.blockUser(alice);
+        vm.prank(owner);
+        token.recoverAddress(alice, bob);
+        assertEq(_balance(bob), 70);
+        assertEq(_balance(alice), 0);
+        assertFalse(token.canTransact(bob), "the restriction follows the holder");
     }
 
-    function test_zeroRegistryAndComplianceDisableTheirChecks() public {
-        vm.startPrank(owner);
-        token.setIdentityRegistry(address(0));
-        token.setCompliance(address(0));
-        vm.stopPrank();
-        identity.setVerified(bob, false);
-        compliance.setAllow(false);
-
+    /// A forced burn through multicall carries its own selector, so it is exempt there too.
+    function test_forcedBurnWorksThroughMulticallWhilePaused() public {
         _mint(alice, 10);
-        (externalEuint64 handle, bytes memory proof) = _input(4);
-        vm.prank(alice);
-        token.confidentialTransfer(bob, handle, proof);
-        assertEq(_balance(bob), 4);
+        vm.prank(owner);
+        token.pause();
+        (externalEuint64 handle, bytes memory proof) = _input(10);
+        bytes[] memory calls = new bytes[](1);
+        calls[0] = abi.encodeCall(token.forceConfidentialBurn, (alice, handle, proof));
+        vm.prank(owner);
+        token.multicall(calls);
+        assertEq(_balance(alice), 0);
     }
 
-    // ── Viewer ACL registry ─────────────────────────────────────────────────
-    // The isolation guarantee (an investor can only decrypt their OWN balance, never another holder's)
-    // plus operator/auditor/issuer full visibility comes from this viewer set - see ConfidentialERC20's
-    // class-level "Viewer ACL model" note.
+    // ── Viewers ────────────────────────────────────────────────────────────
 
-    function test_initialViewersGrantedAtConstruction() public view {
-        assertTrue(token.isViewer(operatorViewer));
-        assertTrue(token.isViewer(auditorViewer));
+    function test_viewersAreAdminManagedAndIdempotent() public {
         assertEq(token.viewers().length, 2);
-    }
-
-    function test_addViewer_ownerCanAddAndIsIdempotent() public {
         address issuerWallet = makeAddr("issuerWallet");
-        vm.prank(owner);
+        vm.startPrank(owner);
         token.addViewer(issuerWallet);
-        assertTrue(token.isViewer(issuerWallet));
-        assertEq(token.viewers().length, 3);
-
-        vm.prank(owner);
         token.addViewer(operatorViewer);
         assertEq(token.viewers().length, 3);
-    }
-
-    function test_addViewer_revertsForNonOwner() public {
-        vm.prank(address(0x99));
-        vm.expectRevert();
-        token.addViewer(address(0x60));
-    }
-
-    function test_removeViewer() public {
-        vm.prank(owner);
         token.removeViewer(operatorViewer);
+        token.removeViewer(stranger);
+        vm.stopPrank();
+        assertEq(token.viewers().length, 2);
+        assertTrue(token.isViewer(issuerWallet));
         assertFalse(token.isViewer(operatorViewer));
-        assertEq(token.viewers().length, 1);
-        assertTrue(token.isViewer(auditorViewer));
-
-        vm.prank(owner);
-        token.removeViewer(address(0x61)); // unknown viewer: no-op
-        assertEq(token.viewers().length, 1);
-
-        vm.prank(address(0x99));
-        vm.expectRevert();
-        token.removeViewer(auditorViewer);
     }
 }

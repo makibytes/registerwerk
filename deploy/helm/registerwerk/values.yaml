@@ -181,6 +181,8 @@ wallets:
     healthCheckTimeout: 10s # startup reachability probe
   persistence:
     enabled: false
+    # Empty = the cluster's default StorageClass. "-" = no provisioning, for a volume you created by hand (also keep "-"
+    # when upgrading a release that already bound such a volume).
     storageClass: ""
     size: 5Gi
     accessMode: ReadWriteOnce
@@ -233,7 +235,7 @@ terminationGracePeriodSeconds: 60
 # Database durability shape (T7-04). Declares how THIS release gets point-in-time recovery (PITR) so the
 # chart can refuse inconsistent combinations and NOTES.txt can say what is and is not covered. It installs
 # nothing by itself. Target: RPO <= rpoTargetMinutes via continuous WAL archiving (archive_timeout 300 s).
-#   bundled  Bitnami subchart below (postgresql.enabled=true). DEV/TEST shape: no WAL archive, so recovery
+#   bundled  The single instance below (postgresql.enabled=true). DEV/TEST shape: no WAL archive, so recovery
 #            stops at the last daily base backup of the companion deploy/helm/backup chart (RPO up to 24 h,
 #            no PITR). Do not use for production.
 #   managed  A managed PostgreSQL with PITR switched on (Cloud SQL via cloudSqlProxy.enabled, RDS, Azure
@@ -241,12 +243,19 @@ terminationGracePeriodSeconds: 60
 #   cnpg     CloudNativePG cluster with Barman Cloud WAL archiving to object storage, operated OUTSIDE this
 #            chart. Example: deploy/helm/registerwerk/examples/cnpg-cluster.yaml. Set postgresql.enabled=false
 #            and point env.DB_URL / extraEnv at the cluster's -rw Service.
+# TLS to the database is part of env.DB_URL (?sslmode=verify-full&sslrootcert=<mounted CA>); the bundled and
+# Cloud SQL proxy shapes set DB_URL themselves and connect without it (the proxy encrypts beyond the pod).
 database:
   shape: bundled
   rpoTargetMinutes: 15
 
 postgresql:
   enabled: true
+  # DEV/TEST ONLY: one instance, no WAL archive, no standby (templates/postgresql.yaml). Anything that holds register
+  # data uses database.shape=managed or cnpg (see database above), as the production overlay does.
+  image:
+    repository: postgres
+    tag: "18.7-alpine"
   auth:
     database: registerwerk
     # Schema OWNER / migrator login: used only by Flyway (SPRING_FLYWAY_USER/PASSWORD).
@@ -257,25 +266,24 @@ postgresql:
     # out of band like `password`; production mode refuses published defaults).
     runtimeUsername: registerwerk_app
     existingSecret: registerwerk-postgres-secret
-    # Matches the Bitnami postgresql subchart's own default (values.yaml:
-    # auth.secretKeys.userPasswordKey) — spelled out here, rather than left to that subchart's
-    # internal default, so templates/deployment.yaml's DB_PASSWORD secretKeyRef (which reads
-    # this same key from the same existingSecret) stays correct if you ever override it.
     secretKeys:
       userPasswordKey: password
       runtimePasswordKey: runtime-password
-  primary:
-    persistence:
-      enabled: true
-      size: 50Gi
-    resources:
-      requests:
-        memory: 1Gi
-        cpu: 500m
+      # The superuser's password: used to initialise the database and by the init container that creates roles.
+      adminPasswordKey: postgres-password
+  persistence:
+    enabled: true
+    size: 50Gi
+    # Empty: the cluster's default StorageClass. "-": no class (a pre-provisioned volume).
+    storageClass: ""
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 500m
 
 # One-shot role provisioning for the bundled PostgreSQL (postgresql.enabled): any image that ships psql.
 dbRoles:
-  image: postgres:18.6-alpine
+  image: postgres:18.7-alpine
   resources:
     requests:
       cpu: 10m
@@ -306,7 +314,7 @@ auditAnchor:
 # serviceAccount.automountServiceAccountToken=true.
 cloudSqlProxy:
   enabled: false
-  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.25.0
+  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.3
   instanceConnectionName: ""
   privateIp: false
   autoIamAuthn: false
@@ -329,6 +337,20 @@ cloudSqlProxy:
 
 kong:
   enabled: true
+  # The subchart's default image is kong:3.6 (its chart 2.38; even the newest 2.x chart only pins the floating
+  # "3.9"), years behind what gateway/kong.yml is written against and what Compose runs and the gateway checks
+  # exercise. Pinned to the same patch release as docker-compose.yml; keep the two in step.
+  image:
+    repository: kong
+    tag: "3.9.5"
+  # Without these the pods run unbounded (the subchart sets none). Same ceiling as docker-compose.yml's kong.
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
   # The chart's own default (true) runs Kong as a Kubernetes Ingress Controller instead of a
   # plain declarative-config gateway — and silently suppresses ALL of its dbless auto-env
   # logic when true (see charts/kong templates/_helpers.tpl's "KONG_DECLARATIVE_CONFIG"
@@ -402,6 +424,11 @@ chaincache:
 
 networkPolicy:
   enabled: true
+  # The backend may reach PostgreSQL, DNS and ports 443/8080. Add rules for anything else it has to reach, e.g. mail
+  # (587), SFTP report submission (22) or a self-hosted chain node:
+  #   extraEgress:
+  #     - ports: [{port: 587, protocol: TCP}]
+  extraEgress: []
   # The API ingress terminates on Kong (templates/ingress.yaml), so the ingress controller is
   # admitted to Kong's proxy ports only (templates/kong-networkpolicy.yaml) and NOT to the backend
   # — except when kong.enabled=false and ingress.backendService names the backend explicitly
@@ -424,32 +451,29 @@ networkPolicy:
         - protocol: TCP
           port: 8080
 
-# backs Kong's rate-limiting plugin (policy: redis, files/kong.yml) so the
-# per-minute/hour request throttle is a real fleet-wide limit shared across every Kong replica —
-# see the Chart.yaml dependency comment. Deliberately minimal: no persistence (rate-limit
-# counters are inherently ephemeral/self-healing — a restart just resets the window early, which
-# is a harmless direction to fail in), no auth (only reachable from inside the cluster network,
-# same trust boundary as Kong's own admin API).
-redis:
+# Kong's rate-limiting counters (policy: redis, files/kong.yml): a real fleet-wide per-minute/hour
+# throttle shared across every Kong replica, instead of N independent per-node counters. Rendered by
+# templates/valkey.yaml (Valkey speaks the Redis protocol, so Kong's `redis` policy is unchanged); it
+# replaced the Bitnami redis subchart, whose image tags no longer exist. Deliberately minimal: no persistence
+# (the counters are ephemeral, a restart just resets the windows early), no auth (only reachable from
+# inside the cluster, and templates/valkey.yaml's NetworkPolicy admits nothing but Kong).
+valkey:
   enabled: true
-  # Fixed (not release-name-derived): files/kong.yml's redis config block is a static file
-  # (.Files.Get, not tpl'd — see kong-configmap.yaml's own comment on the same constraint for
-  # dblessConfig.configMap) and must agree with this subchart's real Service name by literal
-  # string, same "one registerwerk release per namespace" assumption already made there.
-  fullnameOverride: registerwerk-redis
-  architecture: standalone
-  auth:
-    enabled: false
-  master:
-    persistence:
-      enabled: false
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        cpu: 500m
-        memory: 256Mi
+  # The Service name files/kong.yml's rate-limiting host is rendered from. Fixed rather than
+  # release-derived: it must agree with the Kong subchart's static configuration, same "one registerwerk
+  # release per namespace" assumption as the Kong ConfigMap name.
+  serviceName: registerwerk-valkey
+  image:
+    repository: valkey/valkey
+    tag: "9.2.2-alpine"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
 
 # ─── Operator Frontend ──────────────────────────────────────────────────────
 # gives the Helm chart the same deployment coverage docker-compose.yml already has for
@@ -499,16 +523,18 @@ frontendOperator:
     limits:
       cpu: 250m
       memory: 128Mi
-  # nginx:1.30.4-alpine's master process binds :80 (a privileged port, <1024) before ever reading
+  # nginx:1.30.9-alpine's master process binds :80 (a privileged port, <1024) before ever reading
   # the `user` directive that drops worker processes to non-root — without NET_BIND_SERVICE, a
   # non-root runAsUser here makes that bind(2) fail with EACCES and the pod crash-loops before
   # serving a single request. 101 is the nginx image's own built-in "nginx" uid/gid (`id nginx`
-  # inside nginx:1.30.4-alpine), used instead of an arbitrary uid so ownership of files already
+  # inside nginx:1.30.9-alpine), used instead of an arbitrary uid so ownership of files already
   # baked into the image (/usr/share/nginx/html) lines up without also having to chown at build time.
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 101
     fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
   securityContext:
     allowPrivilegeEscalation: false
     capabilities:
@@ -581,13 +607,15 @@ frontendCustomer:
       cpu: 250m
       memory: 128Mi
   # See frontendOperator.podSecurityContext/securityContext above for the full rationale — the
-  # customer frontend image is built from the identical nginx:1.30.4-alpine base with the same
+  # customer frontend image is built from the identical nginx:1.30.9-alpine base with the same
   # `worker_processes 2` patch, so the same NET_BIND_SERVICE / uid 101 / read-only-root reasoning
   # applies unchanged.
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 101
     fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
   securityContext:
     allowPrivilegeEscalation: false
     capabilities:
@@ -612,7 +640,7 @@ frontendCustomer:
 
 # ─── Zama Relayer Sidecar ───────────────────────────────────────────────────
 # docker-compose.yml gates this behind `profiles: [confidential]` — opt-in even in the local/demo
-# stack, because OPERATOR_DECRYPT_PRIVATE_KEY has to be registered as a viewer on whatever
+# stack, because the operator decrypt key has to be registered as a viewer on whatever
 # confidential token it's meant to reconcile, which most environments (and most `helm install`s of
 # this chart) will not have set up. enabled: false mirrors that same opt-in default here; nothing
 # below renders (see the {{- if .Values.zamaRelayer.enabled }} guards throughout
@@ -637,7 +665,7 @@ zamaRelayer:
     limits:
       cpu: 500m
       memory: 512Mi
-  # node:24.19.0-alpine's runtime stage already runs as `USER node` (uid/gid 1000) at the
+  # node:26.15.1-alpine's runtime stage already runs as `USER node` (uid/gid 1000) at the
   # Dockerfile level — unlike the two nginx-based frontends above, nothing here binds a privileged
   # port (PORT defaults to 3001), so no NET_BIND_SERVICE capability is needed and runAsNonRoot only
   # has to agree with the image's own default user.
@@ -645,6 +673,8 @@ zamaRelayer:
     runAsNonRoot: true
     runAsUser: 1000
     fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
   securityContext:
     allowPrivilegeEscalation: false
     capabilities:
@@ -674,14 +704,13 @@ zamaRelayer:
     initialDelaySeconds: 20
   terminationGracePeriodSeconds: 30
   # Every key here is docker-compose.yml's own zama-relayer environment block (lines ~330-350)
-  # minus the two genuine secrets (OPERATOR_DECRYPT_PRIVATE_KEY, RELAYER_API_KEY — see
+  # minus the genuine secrets (the wrapped operator key and its KEK, RELAYER_API_KEY — see
   # existingSecret below and templates/zama-relayer-deployment.yaml) and PORT (set unconditionally
   # from zamaRelayer.service.port above, not duplicated here). All blank by default, same as
   # Compose's own `${VAR:-}` fallbacks — a cluster operator turning zamaRelayer.enabled on must
   # also fill these in, same values ETH_SEPOLIA_RPC/ZAMA_* would get in a real .env.
   env:
-    # true in the chart (off in Compose): refuses the ENV_VAR KEK provider and the plaintext
-    # OPERATOR_DECRYPT_PRIVATE_KEY at startup, and requires an explicit decrypt-authorisation
+    # true in the chart (off in Compose): refuses the ENV_VAR KEK provider at startup, and requires an explicit decrypt-authorisation
     # duration (see zama-relayer/src/config.ts). Acknowledge a deliberate exception with
     # RELAYER_ALLOW_ENV_KEK: "true" (logged as a WARN) until a KMS provider is wired (T7-05/T7-07).
     RELAYER_PRODUCTION_MODE: "true"
@@ -693,8 +722,8 @@ zamaRelayer:
     OPERATOR_DECRYPT_DURATION_DAYS: ""
     ZAMA_CONFIG_PRESET: "sepolia"
     CHAIN_ID: "11155111"
-    SEPOLIA_NETWORK_RPC_URL: ""
-    NETWORK_RPC_URL: ""
+    NETWORK_RPC_URL: ""  # required: RPC endpoint of the configured network
+    FHE_RELAYER_API_KEY: ""  # only for hosted Zama relayers that authenticate
     RELAYER_URL: ""
     GATEWAY_CHAIN_ID: ""
     ACL_CONTRACT_ADDRESS: ""
@@ -702,7 +731,8 @@ zamaRelayer:
     INPUT_VERIFIER_CONTRACT_ADDRESS: ""
     VERIFYING_CONTRACT_ADDRESS_DECRYPTION: ""
     VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION: ""
-  # Must contain both OPERATOR_DECRYPT_PRIVATE_KEY and RELAYER_API_KEY — see
+  # Must contain RELAYER_API_KEY and, for operator decrypt, OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED and
+  # RELAYER_KEK_MASTER_KEY — see
   # templates/secret.yaml for the exact `kubectl create secret` command and
   # templates/zama-relayer-deployment.yaml for how each key is consumed. Never point this at
   # registerwerk-secrets (the backend's own Secret): RELAYER_API_KEY is read from THIS Secret by

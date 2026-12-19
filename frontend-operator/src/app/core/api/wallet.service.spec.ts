@@ -40,14 +40,16 @@ describe('WalletService', () => {
         req.flush({});
     });
 
-    it('importRaw() includes partyId and jwt only when provided', () => {
-        service.importRaw('Canton Wallet', 'CANTON', '0xkey', tokens, 'party-1', 'jwt-1').subscribe();
-        const req = httpMock.expectOne(`${base}/import-raw`);
-        expect(req.request.body).toEqual({ name: 'Canton Wallet', type: 'CANTON', privateKey: '0xkey', partyId: 'party-1', jwt: 'jwt-1' });
+    it('registerCantonParty() posts the party to its own endpoint with the dual-control tokens', () => {
+        service.registerCantonParty({ name: 'Registry', partyId: 'Registry::1220ab' }, tokens).subscribe();
+        const req = httpMock.expectOne((r) => r.url.endsWith('/admin/wallets/canton-party'));
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body).toEqual({ name: 'Registry', partyId: 'Registry::1220ab' });
+        expect(req.request.headers.get('X-Dual-Control-Token')).toBeTruthy();
         req.flush({});
     });
 
-    it('importRaw() omits partyId/jwt when not provided', () => {
+    it('importRaw() sends only name, type and key', () => {
         service.importRaw('EVM Wallet', 'EVM', '0xkey', tokens).subscribe();
         const req = httpMock.expectOne(`${base}/import-raw`);
         expect(req.request.body).toEqual({ name: 'EVM Wallet', type: 'EVM', privateKey: '0xkey' });
@@ -144,6 +146,33 @@ describe('WalletService', () => {
         const req = httpMock.expectOne(`${defaultsBase}/chain-1`);
         expect(req.request.method).toBe('PUT');
         expect(req.request.body).toEqual({ walletId: 'wallet-1' });
+        req.flush([]);
+    });
+
+    it('setDefault() with a role PUTs the role beside the walletId', () => {
+        service.setDefault('chain-1', 'wallet-1', tokens, 'CLAIM_ISSUER').subscribe();
+        const req = httpMock.expectOne(`${defaultsBase}/chain-1`);
+        expect(req.request.body).toEqual({ walletId: 'wallet-1', role: 'CLAIM_ISSUER' });
+        req.flush([]);
+    });
+
+    it('attachKey() POSTs to attach-key with the dual-control headers', () => {
+        service.attachKey({ name: 'sol', type: 'SOLANA', custodyType: 'KMS', keyReference: 'projects/p/k/1' }, tokens).subscribe();
+        const req = httpMock.expectOne(`${base}/attach-key`);
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body.type).toBe('SOLANA');
         req.flush({});
+    });
+
+    it('listKeys(), registerKey() and retireKey() use the keys sub-resource', () => {
+        service.listKeys('w1').subscribe();
+        expect(httpMock.expectOne(`${base}/w1/keys`).request.method).toBe('GET');
+        service.registerKey('w1', { keyType: 'ml-dsa-65', custodyType: 'EXTERNAL', publicKey: '0xab', role: 'RECOVERY' }, tokens).subscribe();
+        const register = httpMock.expectOne(`${base}/w1/keys`);
+        expect(register.request.method).toBe('POST');
+        expect(register.request.body.role).toBe('RECOVERY');
+        service.retireKey('w1', 'k1', true, tokens).subscribe();
+        const retire = httpMock.expectOne(`${base}/w1/keys/k1/retire`);
+        expect(retire.request.body).toEqual({ compromised: true });
     });
 });

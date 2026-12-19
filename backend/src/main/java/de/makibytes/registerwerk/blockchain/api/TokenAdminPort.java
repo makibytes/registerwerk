@@ -44,6 +44,15 @@ public interface TokenAdminPort {
     UUID mint(UUID deploymentId, String toAddress, BigInteger amount, UUID actorId, String actorRole);
 
     /**
+     * Settles a primary-market subscription on an ERC-20: one {@code mintAndWhitelist} transaction admits the
+     * subscriber's wallet to the token's whitelist and mints to it, because a first-time subscriber holds nothing and
+     * is not on the list yet. Atomic on chain. The caller must have a second approver: this grants transfer rights.
+     *
+     * @return a blockchain-transaction tracking UUID (poll {@code GET /api/v1/transactions/{txId}})
+     */
+    UUID mintToSubscriber(UUID deploymentId, String toAddress, BigInteger amount, UUID actorId, String actorRole);
+
+    /**
      * Freezes {@code walletAddress} on the given deployment - AWG §17, GwG §40; MiCAR Art. 36. Covers ERC-20/721/1155,
      * the ERC-4626/7540 vault shares ({@code EwpgCompliance.freezeAddress}) and the confidential ERC-3643
      * ({@code setAddressFrozen}); ERC-3525 has {@code Erc3525AdminPort}, plain ERC-3643 {@code Erc3643LifecycleService}.
@@ -61,4 +70,17 @@ public interface TokenAdminPort {
      * listener itself verifies that no other ACTIVE block still covers the wallet.
      */
     UUID unfreezeAfterBlockLift(UUID deploymentId, String walletAddress);
+
+    /** Forced transfer under eWpG §24 (ERC-20/721 and the native Starknet and Stellar tokens), whole units. */
+    UUID forcedTransfer(UUID deploymentId, String from, String to, BigInteger value, String legalBasis,
+                        UUID actorId, String actorRole);
+
+    /** Admits a wallet to the token's transfer whitelist. Refused for a destination that is not eligible. */
+    UUID whitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole);
+
+    /** Takes a wallet off the token's transfer whitelist. */
+    UUID unwhitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole);
+
+    /** Pauses every transfer of the token (ERC-20/721/1155). */
+    UUID pause(UUID deploymentId, UUID actorId, String actorRole);
 }

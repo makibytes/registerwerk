@@ -13,6 +13,9 @@ Le changement paraît mineur. Il ne l'est pas. Une fois le papier disparu, toute
 
 ---
 
+!!! tip "Voir d'abord"
+    [Une émission de bout en bout](intro/walkthrough.md) suit une obligation, du brouillon de l'émetteur aux positions de deux investisseurs, avec vidéo et captures.
+
 ## Choisissez votre porte d'entrée
 
 <div class="grid cards" markdown>
@@ -128,7 +131,7 @@ Le point le plus important de ce schéma : **c'est le backend qui décide de tou
 |---|---|
 | **Juridictions modélisées** | Allemagne (eWpG), Luxembourg (CSSF), France (AMF), Liechtenstein (TVTG) |
 | **Normes de jetons** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, obligations DAML, ainsi que les variantes confidentielles |
-| **Chaînes** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — mainnet et testnet |
+| **Chaînes** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — mainnet et testnet |
 | **Cadres réglementaires touchés** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · RGPD |
 
 ---

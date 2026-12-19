@@ -3,17 +3,20 @@ package de.makibytes.registerwerk.chain.web;
 import de.makibytes.registerwerk.chain.api.ChainConfigService;
 import de.makibytes.registerwerk.chain.internal.RpcNodeService;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.chain.web.dto.ChainAmsterdamSupportRequest;
 import de.makibytes.registerwerk.chain.web.dto.ChainConfigCreateRequest;
 import de.makibytes.registerwerk.chain.web.dto.ChainConfigResponse;
 import de.makibytes.registerwerk.chain.web.dto.ChainHealthResponse;
 import de.makibytes.registerwerk.chain.web.dto.ChainConfigUpdateRequest;
-import de.makibytes.registerwerk.chain.web.ChainConfigMapper;
+import de.makibytes.registerwerk.shared.SecurityUtils;
+import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -101,6 +104,21 @@ public class ChainConfigController {
         }
 
         ChainConfig updated = chainConfigService.update(id, patch);
+        return ResponseEntity.ok(chainConfigMapper.toResponse(updated));
+    }
+
+    /**
+     * Confirms or withdraws that an EVM chain runs the Glamsterdam rules. Contract deployment to an
+     * unconfirmed EVM chain is refused.
+     */
+    @PutMapping("/{id}/amsterdam-support")
+    @RequiresStepUp(reason = "CHAIN_AMSTERDAM_SUPPORT")
+    public ResponseEntity<ChainConfigResponse> setAmsterdamSupport(
+            @PathVariable UUID id,
+            @RequestBody @Valid ChainAmsterdamSupportRequest request,
+            Authentication auth) {
+        ChainConfig updated = chainConfigService.setAmsterdamSupport(id, request.supported(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
         return ResponseEntity.ok(chainConfigMapper.toResponse(updated));
     }
 

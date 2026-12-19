@@ -62,9 +62,9 @@ public class EvmFactoryDeploymentSupport {
     private static final Logger log = LoggerFactory.getLogger(EvmFactoryDeploymentSupport.class);
 
     static final String TOKEN_DEPLOYED_TOPIC =
-            "0x" + Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+            Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
     static final String VAULT_DEPLOYED_TOPIC =
-            "0x" + Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
+            Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
 
     private final EvmContractService evmContractService;
 
@@ -101,7 +101,7 @@ public class EvmFactoryDeploymentSupport {
 
         TransactionReceipt receipt;
         try {
-            receipt = evmContractService.send(
+            receipt = evmContractService.sendDeployment(
                     evmContractService.chainConfigId(chain), web3j, signer, factoryAddress, deployCall);
         } catch (RuntimeException sendFailure) {
             // A lost response or a front-runner may have put our contract there in the meantime.

@@ -37,7 +37,6 @@ fixedBondCouponsThenRedeem = script do
       regulatorObserver = registry
       terms = bondTerms assetId
       couponRate = 0.05
-      status = "ACTIVE"
 
   c1 <- submit registry do
     exerciseCmd c0 FixedBond.PayCoupon with
@@ -72,7 +71,6 @@ floatingBondFixThenCoupon = script do
       referenceRate = "EURIBOR_3M"
       spread = 0.01
       latestFixedRate = None
-      status = "ACTIVE"
 
   c1 <- submit registry do
     exerciseCmd c0 FixRate with fixingDate = date 2027 Jun 28; rate = 0.031

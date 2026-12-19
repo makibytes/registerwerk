@@ -89,10 +89,11 @@ El ERC-3643 confidencial extiende el estándar T-REX con cifrado totalmente homo
 - Adecuado para casos institucionales en los que el tamaño de las posiciones debe permanecer confidencial
 
 **Inconvenientes**
-- Disponible solo en las redes Fhenix e Inco
+- Disponible solo en Ethereum y Polygon con el fhEVM de Zama; en el portal, actualmente en sus testnets
 - Mayor coste de gas por el cálculo FHE
-- Soporte de monederos y herramientas más limitado que en el ERC-3643 estándar
-- Los inversores necesitan herramientas de monedero compatibles con FHE para interactuar
+- Soporte limitado en monederos y exploradores: los saldos solo se pueden leer mediante una solicitud de
+  descifrado
+- Una transferencia que el saldo no cubre no mueve nada, en lugar de fallar
 
 **Idóneo para**: valores institucionales en los que la confidencialidad de las tenencias es un requisito regulatorio o comercial.
 

@@ -13,6 +13,8 @@ import org.web3j.abi.datatypes.Utf8String;
 import org.web3j.protocol.core.Response;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.chain.api.ChainDescriptor;
@@ -77,6 +79,9 @@ public class EvmContractService {
     // register call that creates a few slots needs well over the former 500k, and a per-asset token
     // deployment (8-16 KB of code) 13-25M gas, not 5M. Unused gas is refunded.
     private static final BigInteger CALL_GAS_LIMIT   = BigInteger.valueOf(1_500_000L);
+    /** Fallback for a call that creates contracts (a factory or suite deployment) when the node cannot
+     *  estimate: under EIP-8037 a token deployment costs up to ~35M gas, so {@link #CALL_GAS_LIMIT} would
+     *  be sure to run out of gas. */
     private static final BigInteger DEPLOY_GAS_LIMIT = BigInteger.valueOf(40_000_000L);
     private static final int        RECEIPT_POLL_ATTEMPTS = 60;
 
@@ -126,6 +131,34 @@ public class EvmContractService {
         this.transactionManager = transactionManager;
     }
 
+    private RegistryAccountClient registryAccounts;
+
+    @Autowired(required = false)
+    void setRegistryAccounts(RegistryAccountClient registryAccounts) {
+        this.registryAccounts = registryAccounts;
+    }
+
+    /**
+     * What has to be sent to make {@code signer} call {@code to} with {@code data}. An externally owned account sends
+     * the call itself. A smart account signs it and its chain's gas payer sends the signed execution to the account.
+     */
+    private RegistryAccountClient.Execution outgoing(UUID chainConfigId, Web3j web3j, EvmSigner signer,
+            String to, String data) {
+        if (!(signer instanceof SmartAccountSigner account)) {
+            return new RegistryAccountClient.Execution(signer, to, data);
+        }
+        return smartAccountExecution(chainConfigId, web3j, account,
+                List.of(new RegistryAccountClient.EncodedCall(to, data)));
+    }
+
+    private RegistryAccountClient.Execution smartAccountExecution(UUID chainConfigId, Web3j web3j,
+            SmartAccountSigner account, List<RegistryAccountClient.EncodedCall> calls) {
+        if (registryAccounts == null) {
+            throw new IllegalStateException("Smart account submissions are not wired in this context");
+        }
+        return registryAccounts.execution(chainConfigId, web3j, account, calls);
+    }
+
     /** Without audit/metrics wiring and with default settings (unit tests, tooling). */
     public EvmContractService(BlockchainClientRegistry clientRegistry,
                                ChainConfigRepository chainConfigRepository,
@@ -138,22 +171,30 @@ public class EvmContractService {
 
     // ── Credential helpers ────────────────────────────────────────────────────
 
-    /** Returns credentials for the default wallet of the given chain config. */
-    public EvmSigner signer(UUID chainConfigId) {
-        return walletSigner.evmSignerForChain(chainConfigId);
+    /** Returns credentials for the wallet that holds {@code role} on the given chain config. */
+    public EvmSigner signer(UUID chainConfigId, WalletRole role) {
+        return walletSigner.evmSignerForChain(chainConfigId, role);
     }
 
-    /** Returns credentials for the default wallet of the given chain descriptor. */
-    public EvmSigner signer(ChainDescriptor descriptor) {
-        return signer(chainConfigId(descriptor));
+    /** Returns credentials for the wallet that holds {@code role} on the given chain descriptor. */
+    public EvmSigner signer(ChainDescriptor descriptor, WalletRole role) {
+        return signer(chainConfigId(descriptor), role);
     }
 
     /**
-     * Returns credentials from any configured EVM default wallet.
+     * Returns the credentials of {@code role} from any EVM chain that has a wallet for it.
      * Used for chain-agnostic operations and as a fallback.
      */
-    public EvmSigner signer() {
-        return walletSigner.evmSignerForAnyEvm();
+    public EvmSigner signer(WalletRole role) {
+        return walletSigner.evmSignerForAnyEvm(role);
+    }
+
+    /**
+     * The signer on the chain whose address is {@code address}: for work that continues what that sender already
+     * did, such as replacing a stuck transaction.
+     */
+    public EvmSigner signerForAddress(UUID chainConfigId, String address) {
+        return walletSigner.evmSignerForAddress(chainConfigId, address);
     }
 
     // ── Client helpers ────────────────────────────────────────────────────────
@@ -200,22 +241,6 @@ public class EvmContractService {
     // ── Transaction sending ───────────────────────────────────────────────────
 
     /**
-     * Encodes {@code function}, submits a signed raw transaction to {@code contractAddress},
-     * and returns the transaction hash immediately <em>without</em> waiting for a receipt.
-     *
-     * <p>Use this for fire-and-track admin operations. The caller should persist a
-     * {@link de.makibytes.registerwerk.domain.blockchain.BlockchainTransaction} record and let
-     * {@link de.makibytes.registerwerk.application.blockchain.BlockchainTransactionService}
-     * poll for the receipt asynchronously.
-     *
-     * @return EVM transaction hash (0x-prefixed, 66 characters)
-     */
-    @Deprecated(forRemoval = true)
-    public String submit(Web3j web3j, EvmSigner signer, String contractAddress, Function function) {
-        throw new IllegalStateException("chainConfigId is required for quarantine-safe EVM submission");
-    }
-
-    /**
      * Chain-aware immediate submission boundary. The chain row lock is retained through the
      * RPC call, making submission and quarantine activation strictly ordered across replicas.
      */
@@ -228,13 +253,18 @@ public class EvmContractService {
         });
     }
 
-    /**
-     * Submits a raw ABI-encoded call to {@code contractAddress} and returns the transaction hash.
-     */
-    @Deprecated(forRemoval = true)
-    public String submit(Web3j web3j, EvmSigner signer, String contractAddress,
-                         String encodedData, BigInteger gasLimit) {
-        throw new IllegalStateException("chainConfigId is required for quarantine-safe EVM submission");
+    /** {@link #submit(UUID, Web3j, EvmSigner, String, Function)} for a call that deploys contracts. */
+    public String submitDeployment(UUID chainConfigId, Web3j web3j, EvmSigner signer,
+            String factoryAddress, Function function) {
+        return submit(chainConfigId, web3j, signer, factoryAddress, FunctionEncoder.encode(function),
+                DEPLOY_GAS_LIMIT);
+    }
+
+    /** {@link #send(UUID, Web3j, EvmSigner, String, Function)} for a call that deploys contracts. */
+    public TransactionReceipt sendDeployment(UUID chainConfigId, Web3j web3j, EvmSigner signer,
+            String factoryAddress, Function function) {
+        return send(chainConfigId, web3j, signer, factoryAddress, FunctionEncoder.encode(function),
+                DEPLOY_GAS_LIMIT);
     }
 
     public String submit(UUID chainConfigId, Web3j web3j, EvmSigner signer, String contractAddress,
@@ -250,19 +280,21 @@ public class EvmContractService {
         try {
             SigningContext ctx = signingContext(chainConfigId, web3j);
             long chainId = ctx.chainId();
+            var out = outgoing(chainConfigId, web3j, signer, contractAddress, encodedData);
+            EvmSigner sender = out.sender();
             BigInteger effectiveGasLimit = boundedGasLimit(ctx,
-                    estimateGasLimit(web3j, signer.address(), contractAddress, encodedData, gasLimit));
+                    estimateGasLimit(web3j, sender.address(), out.to(), out.data(), gasLimit));
             Fees fees = resolveFees(web3j, ctx);
             // Fleet-wide nonce coordination (NonceCoordinator): two concurrent submissions —
             // whether on this instance or another replica — would otherwise read the same
             // pending nonce and one transaction would silently replace the other.
-            EthSendTransaction sent = nonceCoordinator.withNonce(chainId, signer.address(),
-                    nonceSource(web3j, ctx.identifier(), signer.address()),
+            EthSendTransaction sent = nonceCoordinator.withNonce(chainId, sender.address(),
+                    nonceSource(web3j, ctx.identifier(), sender.address()),
                     nonce -> {
                         RawTransaction tx = buildTransaction(
-                                chainId, nonce, effectiveGasLimit, contractAddress, encodedData, fees);
-                        byte[] signed = signer.signTransaction(tx, chainId);
-                        registerDirect(chainId, signer.address(), nonce, signed, "SUBMIT");
+                                chainId, nonce, effectiveGasLimit, out.to(), out.data(), fees);
+                        byte[] signed = sender.signTransaction(tx, chainId);
+                        registerDirect(chainId, sender.address(), nonce, signed, "SUBMIT");
                         EthSendTransaction result = web3j
                                 .ethSendRawTransaction(Numeric.toHexString(signed))
                                 .send();
@@ -296,22 +328,45 @@ public class EvmContractService {
     public PreparedRawTransaction prepareDurable(UUID chainConfigId, Web3j web3j, EvmSigner signer,
             String contractAddress, Function function) {
         chainQuarantine.requireSubmissionAllowed(chainConfigId);
+        return prepare(chainConfigId, web3j,
+                () -> outgoing(chainConfigId, web3j, signer, contractAddress, FunctionEncoder.encode(function)));
+    }
+
+    /**
+     * {@link #prepareDurable} for several calls that take effect together or not at all, which only a smart account
+     * can do: one signed execution carries them.
+     */
+    @Transactional
+    public PreparedRawTransaction prepareDurableBatch(UUID chainConfigId, Web3j web3j, SmartAccountSigner account,
+            List<ContractCall> calls) {
+        chainQuarantine.requireSubmissionAllowed(chainConfigId);
+        List<RegistryAccountClient.EncodedCall> encoded = calls.stream()
+                .map(c -> new RegistryAccountClient.EncodedCall(
+                        c.contractAddress(), FunctionEncoder.encode(c.function())))
+                .toList();
+        return prepare(chainConfigId, web3j, () -> smartAccountExecution(chainConfigId, web3j, account, encoded));
+    }
+
+    private PreparedRawTransaction prepare(UUID chainConfigId, Web3j web3j,
+            Supplier<RegistryAccountClient.Execution> what) {
         try {
-            String encodedData = FunctionEncoder.encode(function);
             SigningContext ctx = signingContext(chainConfigId, web3j);
             long chainId = ctx.chainId();
+            // Built after the chain id is verified, so a smart account never signs for a node that fails the check.
+            RegistryAccountClient.Execution out = what.get();
+            EvmSigner sender = out.sender();
             BigInteger effectiveGasLimit = boundedGasLimit(ctx,
-                    estimateGasLimit(web3j, signer.address(), contractAddress, encodedData, CALL_GAS_LIMIT));
+                    estimateGasLimit(web3j, sender.address(), out.to(), out.data(), CALL_GAS_LIMIT));
             Fees fees = resolveFees(web3j, ctx);
-            return nonceCoordinator.withReservedNonce(chainId, signer.address(),
-                    nonceSource(web3j, ctx.identifier(), signer.address()), nonce -> {
+            return nonceCoordinator.withReservedNonce(chainId, sender.address(),
+                    nonceSource(web3j, ctx.identifier(), sender.address()), nonce -> {
                         RawTransaction tx = buildTransaction(
-                                chainId, nonce, effectiveGasLimit, contractAddress, encodedData, fees);
-                        byte[] signed = signer.signTransaction(tx, chainId);
+                                chainId, nonce, effectiveGasLimit, out.to(), out.data(), fees);
+                        byte[] signed = sender.signTransaction(tx, chainId);
                         String payload = Numeric.toHexString(signed);
                         String txHash = Numeric.toHexString(Hash.sha3(signed));
                         return new PreparedRawTransaction(
-                                txHash, payload, chainId, signer.address(), nonce);
+                                txHash, payload, chainId, sender.address(), nonce);
                     });
         } catch (RuntimeException e) {
             throw e;
@@ -431,19 +486,6 @@ public class EvmContractService {
         }
     }
 
-    /**
-     * Encodes {@code function}, sends a signed raw transaction to {@code contractAddress},
-     * and waits for the receipt.
-     *
-     * @return mined {@link TransactionReceipt}
-     * @throws RuntimeException wrapping any IO or timeout error
-     */
-    @Deprecated(forRemoval = true)
-    public TransactionReceipt send(Web3j web3j, EvmSigner signer, String contractAddress,
-                                   Function function) {
-        throw new IllegalStateException("chainConfigId is required for quarantine-safe EVM submission");
-    }
-
     /** Chain-aware synchronous submission retaining the quarantine lock through its receipt. */
     public TransactionReceipt send(UUID chainConfigId, Web3j web3j, EvmSigner signer,
             String contractAddress, Function function) {
@@ -452,15 +494,6 @@ public class EvmContractService {
             return sendEncoded(chainConfigId, web3j, signer, contractAddress,
                     FunctionEncoder.encode(function), CALL_GAS_LIMIT);
         });
-    }
-
-    /**
-     * Sends a raw ABI-encoded call to {@code contractAddress} with a custom gas limit.
-     */
-    @Deprecated(forRemoval = true)
-    public TransactionReceipt send(Web3j web3j, EvmSigner signer, String contractAddress,
-                                   String encodedData, BigInteger gasLimit) {
-        throw new IllegalStateException("chainConfigId is required for quarantine-safe EVM submission");
     }
 
     public TransactionReceipt send(UUID chainConfigId, Web3j web3j, EvmSigner signer,
@@ -476,16 +509,18 @@ public class EvmContractService {
         try {
             SigningContext ctx = signingContext(chainConfigId, web3j);
             long chainId = ctx.chainId();
+            var out = outgoing(chainConfigId, web3j, signer, contractAddress, encodedData);
+            EvmSigner sender = out.sender();
             BigInteger effectiveGasLimit = boundedGasLimit(ctx,
-                    estimateGasLimit(web3j, signer.address(), contractAddress, encodedData, gasLimit));
+                    estimateGasLimit(web3j, sender.address(), out.to(), out.data(), gasLimit));
             Fees fees = resolveFees(web3j, ctx);
-            EthSendTransaction sent = nonceCoordinator.withNonce(chainId, signer.address(),
-                    nonceSource(web3j, ctx.identifier(), signer.address()),
+            EthSendTransaction sent = nonceCoordinator.withNonce(chainId, sender.address(),
+                    nonceSource(web3j, ctx.identifier(), sender.address()),
                     nonce -> {
                         RawTransaction tx = buildTransaction(
-                                chainId, nonce, effectiveGasLimit, contractAddress, encodedData, fees);
-                        byte[] signed = signer.signTransaction(tx, chainId);
-                        registerDirect(chainId, signer.address(), nonce, signed, "SEND");
+                                chainId, nonce, effectiveGasLimit, out.to(), out.data(), fees);
+                        byte[] signed = sender.signTransaction(tx, chainId);
+                        registerDirect(chainId, sender.address(), nonce, signed, "SEND");
                         EthSendTransaction result = web3j
                                 .ethSendRawTransaction(Numeric.toHexString(signed))
                                 .send();
@@ -507,69 +542,6 @@ public class EvmContractService {
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("EVM transaction error: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Deploys a contract from raw creation bytecode + ABI-encoded constructor arguments.
-     *
-     * @param binary             hex-encoded contract bytecode (with or without "0x" prefix)
-     * @param encodedConstructor ABI-encoded constructor arguments (may be null for no-arg)
-     * @return address of the newly deployed contract
-     */
-    @Deprecated(forRemoval = true)
-    public String deploy(Web3j web3j, EvmSigner signer, String binary,
-                         String encodedConstructor) {
-        throw new IllegalStateException("chainConfigId is required for quarantine-safe EVM deployment");
-    }
-
-    public String deploy(UUID chainConfigId, Web3j web3j, EvmSigner signer, String binary,
-                         String encodedConstructor) {
-        return withImmediateSlot("deploy", () -> {
-            chainQuarantine.requireSubmissionAllowed(chainConfigId);
-            return deployEncoded(chainConfigId, web3j, signer, binary, encodedConstructor);
-        });
-    }
-
-    private String deployEncoded(UUID chainConfigId, Web3j web3j, EvmSigner signer, String binary,
-                         String encodedConstructor) {
-        String data = Numeric.cleanHexPrefix(binary)
-                + (encodedConstructor != null ? Numeric.cleanHexPrefix(encodedConstructor) : "");
-        try {
-            SigningContext ctx = signingContext(chainConfigId, web3j);
-            long chainId = ctx.chainId();
-            BigInteger effectiveGasLimit = boundedGasLimit(ctx,
-                    estimateDeployGasLimit(web3j, signer.address(), data, DEPLOY_GAS_LIMIT));
-            Fees fees = resolveFees(web3j, ctx);
-            EthSendTransaction sent = nonceCoordinator.withNonce(chainId, signer.address(),
-                    nonceSource(web3j, ctx.identifier(), signer.address()),
-                    nonce -> {
-                        // "" (empty, not null) signals contract creation to RawTransaction's RLP
-                        // encoding — the same convention RawTransaction.createContractTransaction
-                        // uses internally for the legacy path.
-                        RawTransaction tx = buildTransaction(chainId, nonce, effectiveGasLimit, "", data, fees);
-                        byte[] signed = signer.signTransaction(tx, chainId);
-                        registerDirect(chainId, signer.address(), nonce, signed, "DEPLOY");
-                        EthSendTransaction result = web3j
-                                .ethSendRawTransaction(Numeric.toHexString(signed))
-                                .send();
-                        if (result.hasError()) {
-                            throw new RuntimeException("Deploy failed: " + result.getError().getMessage());
-                        }
-                        return result;
-                    });
-
-            TransactionReceipt receipt = waitForReceipt(web3j, sent.getTransactionHash());
-            String contractAddress = receipt.getContractAddress();
-            if (contractAddress == null) {
-                throw new RuntimeException(
-                        "Receipt missing contractAddress for tx=" + receipt.getTransactionHash());
-            }
-            return contractAddress;
-        } catch (RuntimeException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new RuntimeException("Contract deployment error: " + e.getMessage(), e);
         }
     }
 
@@ -600,8 +572,8 @@ public class EvmContractService {
     }
 
     /**
-     * Pre-flight: runs {@code function} as an {@code eth_call} from the chain's default signer
-     * (the account a subsequent {@code submit} would send from) and reports whether it would
+     * Pre-flight: runs {@code function} as an {@code eth_call} from the chain's token agent
+     * (the account a subsequent {@code submit} of a token operation would send from) and reports whether it would
      * revert. Only a UX/pre-check aid — the on-chain execution stays authoritative.
      *
      * @return the revert reason (the RPC error message, which carries the contract's
@@ -611,7 +583,7 @@ public class EvmContractService {
     public Optional<String> simulateRevert(UUID chainConfigId, String contractAddress, Function function) {
         try {
             Web3j web3j = evmClient(chainConfigId);
-            String from = signer(chainConfigId).address();
+            String from = signer(chainConfigId, WalletRole.TOKEN_AGENT).address();
             EthCall result = web3j.ethCall(
                     Transaction.createEthCallTransaction(from, contractAddress, FunctionEncoder.encode(function)),
                     DefaultBlockParameterName.LATEST).send();
@@ -812,13 +784,6 @@ public class EvmContractService {
     private BigInteger estimateGasLimit(Web3j web3j, String from, String to, String data, BigInteger fallback) {
         return estimate("call", fallback, () -> web3j.ethEstimateGas(
                 Transaction.createFunctionCallTransaction(from, null, null, null, to, data)).send());
-    }
-
-    /** Same as {@link #estimateGasLimit} but for contract creation (no {@code to} address). */
-    private BigInteger estimateDeployGasLimit(Web3j web3j, String from, String initCode, BigInteger fallback) {
-        return estimate("deploy", fallback, () -> web3j.ethEstimateGas(
-                Transaction.createContractTransaction(from, null, null, null, BigInteger.ZERO, initCode))
-                .send());
     }
 
     @FunctionalInterface

@@ -43,9 +43,16 @@ contract EwpgERC7540DealingCutoffTest is Test {
         uint256 id = _requestDeposit(alice, 100_000e6);
         vm.prank(registry);
         vault.fulfillDepositRequest(id);
+        _claimDeposit(alice);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
+
+    function _claimDeposit(address who) internal {
+        uint256 claimable = vault.maxDeposit(who);
+        vm.prank(who);
+        vault.deposit(claimable, who, who);
+    }
 
     function _configure() internal {
         vm.prank(registry);
@@ -125,6 +132,7 @@ contract EwpgERC7540DealingCutoffTest is Test {
         assertEq(vault.dealingPointOf(id), 0);
         vm.prank(registry);
         vault.fulfillDepositRequest(id);
+        _claimDeposit(bob);
         assertEq(vault.balanceOf(bob), 10_000e6);
     }
 
@@ -148,6 +156,7 @@ contract EwpgERC7540DealingCutoffTest is Test {
         _strike(1.06e18);
         vm.prank(registry);
         vault.fulfillDepositRequest(id);
+        _claimDeposit(bob);
         assertEq(vault.balanceOf(bob), uint256(10_000e6) * 1e18 / 1.06e18);
     }
 
@@ -177,6 +186,7 @@ contract EwpgERC7540DealingCutoffTest is Test {
         _strike(1.09e18);
         vm.prank(registry);
         vault.fulfillDepositRequest(id);
+        _claimDeposit(bob);
         assertEq(vault.balanceOf(bob), uint256(10_000e6) * 1e18 / 1.09e18);
     }
 
@@ -218,6 +228,9 @@ contract EwpgERC7540DealingCutoffTest is Test {
         uint256 before = usdc.balanceOf(alice);
         vm.prank(registry);
         vault.fulfillRedeemRequest(id);
+        uint256 claimable = vault.maxRedeem(alice);
+        vm.prank(alice);
+        vault.redeem(claimable, alice, alice);
         assertEq(usdc.balanceOf(alice) - before, 11_000e6);
     }
 

@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-170 annotated routes, 135 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+198 annotated routes, 159 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -27,9 +27,16 @@ Columns:
 
 | Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
 |---|---|---|---|---|---|---|
+| `DELETE /api/v1/admin/crypto/algorithm-overrides/{id}` | `CRYPTO_ALGORITHM_OVERRIDE_REVOKE` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.revokeOverride` |
 | `DELETE /api/v1/admin/users/{userId}` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.delete` |
 | `DELETE /api/v1/admin/users/{userId}/entra/methods/{type}/{methodId}` | `ENTRA_AUTH_METHOD_DELETE` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserEntraController.deleteMethod` |
 | `PATCH /api/v1/admin/users/{userId}/roles` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.updateRoles` |
+| `POST /api/v1/admin/crypto/algorithm-overrides` | `CRYPTO_ALGORITHM_OVERRIDE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.grantOverride` |
+| `POST /api/v1/admin/crypto/keys/{kid}/activate` | `CRYPTO_KEY_ACTIVATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.activate` |
+| `POST /api/v1/admin/crypto/keys/{kid}/certificate` | `CRYPTO_KEY_CERTIFICATE` | 10 | yes | yes | REGISTRY_ADMIN | `CryptoAdminController.attachCertificate` |
+| `POST /api/v1/admin/crypto/keys/{kid}/compromise` | `CRYPTO_KEY_COMPROMISE` | 10 | yes | yes | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `CryptoAdminController.compromise` |
+| `POST /api/v1/admin/crypto/keys/{kid}/csr` | `CRYPTO_KEY_CSR` | 10 | no | n/a | REGISTRY_ADMIN | `CryptoAdminController.certificateRequest` |
+| `POST /api/v1/admin/crypto/keys/generate` | `CRYPTO_KEY_GENERATE` | 10 | no | n/a | REGISTRY_ADMIN | `CryptoAdminController.generate` |
 | `POST /api/v1/admin/users` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.invite` |
 | `POST /api/v1/admin/users/{userId}/disable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.disableUser` |
 | `POST /api/v1/admin/users/{userId}/enable` | `OPERATOR_USER_ADMIN` | 10 | no | n/a | REGISTRY_ADMIN | `OperatorUserController.enableUser` |
@@ -56,6 +63,8 @@ Columns:
 | `POST /api/v1/assets/{assetId}/token-admin-grants/{grantId}/revoke` | `ASSET_TOKEN_ADMIN_REVOKE` | 10 | yes | yes | REGISTRY_ADMIN | `AssetTokenAdminGrantController.revoke` |
 | `POST /api/v1/assets/{id}/redeem` | `ASSET_REDEMPTION` | 10 | yes | yes | REGISTRY_ADMIN | `AssetController.redeemAsset` |
 | `POST /api/v1/deployments/{depId}/dealing-cutoff` | `VAULT_DEALING_CUTOFF` | 10 | yes | yes | REGISTRY_ADMIN | `VaultController.setDealingCutoff` |
+| `POST /api/v1/deployments/{depId}/holders/unwhitelist` | `WHITELIST_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.unwhitelistHolder` |
+| `POST /api/v1/deployments/{depId}/holders/whitelist` | `WHITELIST_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.whitelistHolder` |
 | `POST /api/v1/deployments/{depId}/slots` | `ERC3525_SLOT_CREATE` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.createSlot` |
 | `POST /api/v1/deployments/{depId}/slots/{slotId}/mint` | `ERC3525_SLOT_MINT` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.mintIntoSlot` |
 | `POST /api/v1/deployments/{depId}/tokens/{tokenId}/forced-value-transfer` | `ERC3525_FORCED_VALUE_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `Erc3525SlotController.forcedValueTransfer` |
@@ -64,7 +73,7 @@ Columns:
 | `POST /api/v1/entities/{entityId}/token-admin-grants/{grantId}/revoke` | `ASSET_TOKEN_ADMIN_REVOKE` | 10 | yes | yes | REGISTRY_ADMIN | `EntityTokenAdminGrantController.revoke` |
 | `POST /api/v1/orders/{orderId}/confirm-payment` | `SUBSCRIPTION_PAYMENT_CONFIRM` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.confirmPayment` |
 | `POST /api/v1/orders/{orderId}/release` | `SUBSCRIPTION_RELEASE` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.release` |
-| `POST /api/v1/orders/{orderId}/settle` | `SUBSCRIPTION_SETTLE` | 10 | no | n/a | REGISTRY_ADMIN | `SubscriptionOrderController.settle` |
+| `POST /api/v1/orders/{orderId}/settle` | `SUBSCRIPTION_SETTLE` | 10 | yes | yes | REGISTRY_ADMIN | `SubscriptionOrderController.settle` |
 
 ## blockchain
 
@@ -72,6 +81,7 @@ Columns:
 |---|---|---|---|---|---|---|
 | `POST /api/v1/admin/chains/{chainConfigId}/outbox/{id}/cancel` | `EVM_OUTBOX_CANCEL` | 10 | yes | yes | REGISTRY_ADMIN | `OutboxAdminController.cancel` |
 | `POST /api/v1/admin/chains/{chainConfigId}/outbox/{id}/reprice` | `EVM_OUTBOX_REPRICE` | 10 | yes | yes | REGISTRY_ADMIN | `OutboxAdminController.reprice` |
+| `POST /api/v1/admin/starknet/chains/{chainConfigId}/account/deploy` | `STARKNET_ACCOUNT_DEPLOY` | 10 | yes | yes | REGISTRY_ADMIN | `StarknetAccountController.deploy` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/burn-holding` | `FORCE_BURN_EWG26` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.burnHolding` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-add-viewer` | `CONFIDENTIAL_VIEWER_GRANT` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.confidentialAddViewer` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-forced-transfer` | `FORCED_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `TokenAdminController.confidentialForcedTransfer` |
@@ -96,6 +106,7 @@ Columns:
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/issuer/mint-confidential` | `ISSUER_MINT_CONFIDENTIAL` | 10 | yes | yes | REGISTRY_ADMIN | `IssuerTokenController.mintConfidential` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/force-burn` | `FORCE_BURN_EWG26` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.forceBurn` |
 | `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/forced-transfer` | `FORCED_TRANSFER_EWG24` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.forcedTransfer` |
+| `POST /api/v1/assets/{assetId}/deployments/{depId}/solana-admin/thaw` | `UNFREEZE` | 10 | yes | yes | REGISTRY_ADMIN | `SolanaTokenAdminController.thaw` |
 
 ## chain
 
@@ -107,7 +118,9 @@ Columns:
 | `POST /api/v1/admin/chains/{chainId}/nodes/{nodeId}/enable` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.enable` |
 | `POST /api/v1/admin/chains/{chainId}/nodes/{nodeId}/exclusive` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.setExclusive` |
 | `POST /api/v1/admin/chains/{chainId}/nodes/genesis-pin/reset` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.resetGenesisPin` |
+| `PUT /api/v1/admin/chain-capabilities/{id}` | `CHAIN_CAPABILITY_UPDATE` | 10 | no | n/a | REGISTRY_ADMIN | `ChainCapabilityController.update` |
 | `PUT /api/v1/admin/chains/{chainId}/nodes/{nodeId}` | `RPC_NODE_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `RpcNodeController.updateNode` |
+| `PUT /api/v1/admin/chains/{id}/amsterdam-support` | `CHAIN_AMSTERDAM_SUPPORT` | 10 | no | n/a | REGISTRY_ADMIN | `ChainConfigController.setAmsterdamSupport` |
 
 ## corporateactions
 
@@ -232,7 +245,12 @@ Columns:
 
 | Endpoint | Reason | Max age | Second approver | Body bound | Roles | Handler |
 |---|---|---|---|---|---|---|
+| `POST /api/v1/holder-key-migrations/{id}/execute` | `HOLDER_KEY_MIGRATION` | 10 | yes | yes | REGISTRY_ADMIN | `HolderKeyMigrationController.execute` |
+| `POST /api/v1/holder-key-migrations/{id}/identity` | `HOLDER_KEY_MIGRATION_IDENTITY` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `HolderKeyMigrationController.verifyIdentity` |
+| `POST /api/v1/holder-key-migrations/{id}/items/{itemId}/transfer` | `HOLDER_KEY_MIGRATION` | 10 | yes | yes | REGISTRY_ADMIN | `HolderKeyMigrationController.recordTransfer` |
+| `POST /api/v1/holder-key-migrations/{id}/reject` | `HOLDER_KEY_MIGRATION_REJECT` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `HolderKeyMigrationController.reject` |
 | `POST /api/v1/portfolio-migrations/{migrationId}/onchain-transfer` | `PORTFOLIO_MIGRATION_ONCHAIN_TRANSFER` | 10 | yes | yes | REGISTRY_ADMIN | `PortfolioMigrationController.recordOnchainTransfer` |
+| `POST /api/v1/register-divergences/{id}/resolve` | `REGISTER_DIVERGENCE_RESOLVE` | 10 | no | n/a | REGISTRY_ADMIN, COMPLIANCE_OFFICER | `RegisterDivergenceController.resolve` |
 | `POST /api/v1/register-transfers/{transferId}/complete` | `REGISTER_TRANSFER_COMPLETE` | 10 | yes | yes | REGISTRY_ADMIN | `RegisterTransferController.complete` |
 | `POST /api/v1/register-transfers/{transferId}/onchain-handover` | `REGISTER_TRANSFER_ONCHAIN_HANDOVER` | 10 | yes | yes | REGISTRY_ADMIN | `RegisterTransferController.recordOnchainHandover` |
 
@@ -285,10 +303,20 @@ Columns:
 | `POST /api/v1/admin/kek/rewrap` | `KEK_REWRAP` | 10 | yes | yes | REGISTRY_ADMIN | `KekController.rewrap` |
 | `POST /api/v1/admin/kek/versions/{version}/retire` | `KEK_VERSION_RETIRE` | 10 | yes | yes | REGISTRY_ADMIN | `KekController.retire` |
 | `POST /api/v1/admin/wallets/{id}/export-keystore` | `WALLET_KEYSTORE_EXPORT` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.exportKeystore` |
+| `POST /api/v1/admin/wallets/{id}/keys` | `WALLET_KEY_REGISTER` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.registerKey` |
+| `POST /api/v1/admin/wallets/{id}/keys/{keyId}/retire` | `WALLET_KEY_RETIRE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.retireKey` |
+| `POST /api/v1/admin/wallets/{id}/recovery/cancel` | `WALLET_RECOVERY_CANCEL` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.cancelRecovery` |
+| `POST /api/v1/admin/wallets/{id}/recovery/execute` | `WALLET_RECOVERY_EXECUTE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.executeRecovery` |
+| `POST /api/v1/admin/wallets/{id}/recovery/key` | `WALLET_RECOVERY_KEY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.setRecoveryKey` |
+| `POST /api/v1/admin/wallets/{id}/recovery/propose` | `WALLET_RECOVERY_PROPOSE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.proposeRecovery` |
 | `POST /api/v1/admin/wallets/{id}/restore` | `WALLET_RESTORE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.restore` |
+| `POST /api/v1/admin/wallets/{id}/rotate-account-keys` | `WALLET_ROTATE_SMART_ACCOUNT` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.rotateAccountKeys` |
 | `POST /api/v1/admin/wallets/{id}/rotate-kek` | `WALLET_KEK_ROTATION` | 10 | no | n/a | REGISTRY_ADMIN | `WalletController.rotateKek` |
 | `POST /api/v1/admin/wallets/attach-hsm` | `WALLET_ATTACH_HSM` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachHsm` |
+| `POST /api/v1/admin/wallets/attach-key` | `WALLET_ATTACH_KEY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachKey` |
 | `POST /api/v1/admin/wallets/attach-kms` | `WALLET_ATTACH_KMS` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachKms` |
+| `POST /api/v1/admin/wallets/attach-smart-account` | `WALLET_ATTACH_SMART_ACCOUNT` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.attachSmartAccount` |
+| `POST /api/v1/admin/wallets/canton-party` | `WALLET_CANTON_PARTY` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.registerCantonParty` |
 | `POST /api/v1/admin/wallets/generate` | `WALLET_GENERATE` | 10 | yes | yes | REGISTRY_ADMIN | `WalletController.generate` |
 | `POST /api/v1/admin/wallets/import-keystore` | `WALLET_IMPORT_KEYSTORE` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.importKeystore` |
 | `POST /api/v1/admin/wallets/import-raw` | `WALLET_IMPORT_RAW` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `WalletController.importRaw` |

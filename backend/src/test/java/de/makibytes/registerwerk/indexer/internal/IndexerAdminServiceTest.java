@@ -97,10 +97,25 @@ class IndexerAdminServiceTest {
         verify(solanaMintCursors).clearPositions(solana.getChainConfigId());
 
         IndexerState stellar = stuckState();
-        stellar.setIndexerType(IndexerState.IndexerType.STELLAR_HORIZON);
+        stellar.setIndexerType(IndexerState.IndexerType.STELLAR_RPC);
         when(repository.findById(stellar.getId())).thenReturn(Optional.of(stellar));
         service.reset(stellar.getId(), UUID.randomUUID(), "REGISTRY_ADMIN", true);
         verify(deploymentCursors).clearPositions(stellar.getChainConfigId());
+    }
+
+    @Test
+    @DisplayName("a full resync of the RPC indexer clears its per-deployment positions")
+    void reset_fullResync_clearsRpcIndexerPositions() {
+        IndexerState rpc = new IndexerState();
+        rpc.setChainConfigId(UUID.randomUUID());
+        rpc.setIndexerType(IndexerState.IndexerType.EVM_RPC);
+        UUID id = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(java.util.Optional.of(rpc));
+        when(repository.save(rpc)).thenReturn(rpc);
+
+        service.reset(id, UUID.randomUUID(), "REGISTRY_ADMIN", true);
+
+        verify(deploymentCursors).clearPositions(rpc.getChainConfigId());
     }
 
     @Test

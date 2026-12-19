@@ -5,9 +5,9 @@ description: When and how to re-wrap wallet, TOTP, webhook and Travel Rule secre
 
 # KEK rotation runbook
 
-Software wallets keep their private key encrypted under a per-wallet **data key** (DEK). The DEK is stored wrapped by the platform **key-encryption key** (KEK) held by the configured provider (`REGISTERWERK_WALLET_KEK_PROVIDER`: `AWS_KMS`, `AZURE_KEY_VAULT` or `GCP_KMS`; `ENV_VAR` is development only and is refused in production mode). Four more kinds of secret are wrapped by the same KEK: operator **TOTP secrets**, **webhook signing secrets** (current and previous), **Travel Rule peer keys**, and the **secure links** (invite and password-reset) that sit in an undelivered event publication. *Rotating the KEK* re-wraps every DEK under the KEK version that is currently active. It changes **no key material**: the wallet keys, TOTP and webhook secrets, their addresses and the contract roles granted to them stay as they are; only the wrapped data key is replaced, and no secret is decrypted or returned by the re-wrap.
+Software wallets keep their private key encrypted under a per-wallet **data key** (DEK). The DEK is stored wrapped by the platform **key-encryption key** (KEK) held by the configured provider (`REGISTERWERK_WALLET_KEK_PROVIDER`: `AWS_KMS`, `AZURE_KEY_VAULT` or `GCP_KMS`; `ENV_VAR` is development only and is refused in production mode). Four more kinds of secret are wrapped by the same KEK: operator **TOTP secrets**, **webhook signing secrets** (current and previous), **Travel Rule peer keys** (current and, during a rotation overlap, previous), and the **secure links** (invite and password-reset) that sit in an undelivered event publication. *Rotating the KEK* re-wraps every DEK under the KEK version that is currently active. It changes **no key material**: the wallet keys, TOTP and webhook secrets, their addresses and the contract roles granted to them stay as they are; only the wrapped data key is replaced, and no secret is decrypted or returned by the re-wrap.
 
-Wallets whose key is in a PKCS#11 HSM or in a cloud-KMS signer have no software key and are skipped, and so are legacy keystores that predate envelope encryption (no wrapped DEK).
+Wallets whose keys the application does not hold (PKCS#11 HSM, cloud-KMS signer, Canton participant) are skipped. Every software keystore has the same envelope (an AEAD, AES-256-GCM by default, format 3: the cipher and the KEK are recorded and the keystore's type and path are authenticated); format 2 keystores are still read and are rewritten as format 3 by the re-wrap, and keystores of earlier formats are refused at start-up.
 
 ## When to run it
 
@@ -28,6 +28,7 @@ Wallets whose key is in a PKCS#11 HSM or in a cloud-KMS signer have no software 
 {"rewrapped": 7, "failed": 0, "byType": {"TOTP_SECRET": {"rewrapped": 2, "failed": 0}, "WEBHOOK_SECRET": {"rewrapped": 4, "failed": 0}}}
 ```
 
+- **It also upgrades the format.** A secret stored as `enc:v1:` (no header) is rewritten as `enc:v2:` (the cipher, KEK provider and version recorded) even when its data key is already on the active version, and a format 2 wallet keystore becomes format 3; the first is a re-framing, the second decrypts and seals the wallet key again. After an upgrade the nightly job does this by itself; `registerwerk.crypto.envelope-write-format=v1` keeps writing `enc:v1:` for as long as a node that cannot read `v2` is still running.
 - **Idempotent and resumable.** A second call finds nothing left to do (`rewrapped: 0`). Rows are read in pages and each is its own transaction, so an interrupted run loses nothing and the next call carries on. One run at a time across all nodes (a concurrent call answers 409).
 - **A failing row does not stop the batch.** It is counted in `failed` and in `registerwerk_kek_rewrap_failures_total{type}`; the log names the row id, never a secret. The usual cause is a ciphertext that no configured KEK version can open any more.
 - **Secure links are counted, not rewritten.** They live inside the Spring Modulith event publication until the mail is sent, and editing that record would strand the publication. They drain when the publication completes or the link expires.
@@ -36,6 +37,8 @@ Wallets whose key is in a PKCS#11 HSM or in a cloud-KMS signer have no software 
 - **See where things stand.** `GET /api/v1/admin/kek/status` lists, per secret type, how many ciphertexts are on each KEK version label. The gauge `registerwerk_kek_secrets_on_old_version{type}` is the number that are not on the active version; the `KekSecretsOnOldVersion` alert fires when it stays above zero for 36 hours and `KekRewrapFailures` when a re-wrap failed.
 
 `POST /api/v1/admin/kek/versions/{version}/retire` (step-up and a second approver, reason `KEK_VERSION_RETIRE`) is the guarded way to retire an old version. It answers **409** while any ciphertext of any type still references that version, naming the counts (for example `TOTP_SECRET=2, WEBHOOK_SECRET=1`); it also refuses the active version, and fails closed (409) when an inventory cannot be read. When nothing references the version it is audited (`KEK_VERSION_RETIRED`). Where the provider allows it, the version also stops being used in the running process (the development env-var provider); for cloud KMS the application cannot disable a version, so **disable or destroy it in the provider console only after this call succeeded**.
+
+The key id stored next to a TOTP secret or a Travel Rule key is the provider and version in use (`ENV_VAR_KEK:v2`, `AWS_KMS:<key id>`), and the re-wrap updates it with the value. A ciphertext whose header names a **different provider** than the configured one is listed as `foreign:<provider>:<version>`: the re-wrap counts it as failed, because only that provider can open it. Switching provider (for example from the development key to a KMS) is not a re-wrap; do it before real secrets exist.
 
 How a ciphertext is attributed to a version depends on the provider:
 
@@ -63,14 +66,14 @@ The endpoints re-wrap **under the key the backend is configured with**. How that
 |---|---|---|
 | `GCP_KMS` (`registerwerk.wallet.kms.key-id` is the key, without a version) | Decrypt, then encrypt under the key's primary version | Make a new version primary and re-wrap; disable the old version only after the retire call succeeded |
 | `AWS_KMS` | `ReEncrypt` to the configured key id | Enable automatic key rotation in KMS, or re-encrypt to another key by changing `key-id` only if the old key can still decrypt the existing DEKs during the run. Test first |
-| `AZURE_KEY_VAULT` (`key-id` includes a key version) | Unwrap and wrap with the same configured key version | The endpoint cannot move DEKs to a different key version: the configured version is the only one used to unwrap. Rotate the Azure key version through a planned migration, not through these endpoints |
+| `AZURE_KEY_VAULT` (a Managed HSM AES-256 key; `key-id` includes its version) | Unwrap and wrap with the same configured key version (`A256KW`) | The endpoint cannot move DEKs to a different key version: the configured version is the only one used to unwrap. Rotate the Azure key version through a planned migration, not through these endpoints |
 
 ## Runbook: whole fleet
 
 1. **Announce and freeze.** Pick a quiet window. There is no downtime, but a failed run should not coincide with a deployment or a register handover.
 2. **Back up.** Take a backup of the wallet storage (`FILESYSTEM` directory or the Postgres keystore store; see [Backups](../maintenance/backups.md)). Keep it: if the rotation goes wrong the old wrapped DEKs are in it.
 3. **Prepare the provider.** Create or activate the new KEK version in the provider. Keep the **old version enabled** until step 7.
-4. **Run it.** `POST /api/v1/admin/wallets/rotate-kek-all` with step-up and the second approver. Compare `rotatedCount` with the number of software wallets you expect; the rest are HSM, KMS or legacy wallets. (`POST /api/v1/admin/kek/rewrap` below does the same for wallets and everything else at once.)
+4. **Run it.** `POST /api/v1/admin/wallets/rotate-kek-all` with step-up and the second approver. Compare `rotatedCount` with the number of software wallets you expect; the rest are HSM, KMS or Canton participant wallets. (`POST /api/v1/admin/kek/rewrap` below does the same for wallets and everything else at once.)
 5. **Handle a failed run.** A wallet that cannot be re-wrapped aborts the call with an error naming the keystore; the wallets before it were already re-wrapped. Fix the cause (provider permissions, unreachable KMS) and call again, which re-wraps all of them again.
 6. **Verify.** Sign something with a software wallet on a testnet (or run any registry action that signs); watch the audit log for one `WalletKekRotatedEvent` per re-wrapped wallet.
 7. **Re-wrap the other secrets.** Wait for the nightly job or call `POST /api/v1/admin/kek/rewrap`; check that `failed` is 0 and that `GET /api/v1/admin/kek/status` shows every count on the active version (only an undelivered secure link may remain for a short while).

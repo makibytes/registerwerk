@@ -39,6 +39,8 @@ Des trois espaces de travail, c'est celui qui porte le plus de responsabilité. 
 
     Nom, ISIN, juridiction et l'économie de l'instrument. Pour une obligation : valeur nominale, devise, dates d'émission et d'échéance, taux de coupon, convention de décompte des jours, fréquence de paiement, possibilité de remboursement anticipé, et prix d'émission en fraction du nominal.
 
+    **Taille de l'émission et coupure.** La taille de l'émission est le nominal total dans la devise de l'émission. Indiquez avec elle la valeur d'une unité (la coupure) : le registre compte des unités entières, la taille doit donc en être un multiple entier, et le formulaire montre combien d'unités cela fait.
+
     **Le prix d'émission** compte pour les obligations à coupon zéro : elles ne versent pas d'intérêts et rémunèrent l'investisseur en étant vendues sous le pair — acheter à 800 €, recevoir 1 000 € à l'échéance. La valeur par défaut est `1.0`.
 
     **La convention de décompte des jours** (ACT/360, ACT/365, 30/360…) décide comment une année partielle devient une fraction dans le calcul des intérêts. C'est ingrat, et cela change l'argent.
@@ -108,6 +110,19 @@ Un actif peut porter les deux formes en même temps.
     Une erreur ici n'est pas un mauvais chiffre dans un rapport — ce sont de vrais titres entre de mauvaises mains.
 
     Des règles de contrôle peuvent plafonner ce qu'une adresse pourra jamais recevoir, l'action exige une [authentification renforcée](../../compliance/step-up-mfa.md), et chaque création est journalisée avec un acteur nommé.
+
+---
+
+## Ordres de souscription
+
+*Émissions → l'émission → Subscription orders.* Dès qu'une émission est `APPROVED` ou `ISSUED`, la carte liste ses ordres avec l'investisseur, les unités demandées et allouées, le montant dû et le statut.
+
+- **Allouer** donne à l'investisseur un nombre d'unités entières, en totalité ou de façon réduite. Les unités sont plafonnées par la taille de l'émission (unités × valeur d'une unité, soit la valeur nominale de l'obligation, à défaut la coupure) et par la détention maximale de l'investisseur.
+- **Confirmer le paiement** enregistre le montant reçu, la référence et la date de valeur. Le montant dû est fixé à l'allocation (unités × valeur d'une unité × prix d'émission) et un paiement insuffisant est refusé.
+- **Régler** émet les unités. Il faut une [authentification step-up](../../compliance/step-up-mfa.md) **et un second approbateur** : le portail dépose la demande, un opérateur l'approuve dans sa boîte de réception, puis vous récupérez l'approbation et envoyez le règlement.
+- **Rejeter** et **Libérer** terminent un ordre ou rendent une allocation.
+
+Les montants suivent les [unités du registre](../../platform/register-units.md#units-and-nominal) : la carte affiche les unités et, à côté, la valeur nominale lorsque l'émission a une coupure.
 
 ---
 

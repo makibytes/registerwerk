@@ -38,7 +38,7 @@ services:
   # Port 8545 remains private to the Compose network. The host uses 48545 by default so this
   # disposable node cannot collide with a real node listening on the conventional port.
   anvil:
-    image: ghcr.io/foundry-rs/foundry:v1.8.5
+    image: ghcr.io/foundry-rs/foundry:v1.11.0
     logging: *default-logging
     entrypoint: ["anvil"]
     command:
@@ -214,7 +214,7 @@ services:
     build:
       context: ./contracts
       dockerfile: Dockerfile.demo
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     image: registerwerk-contracts-demo:local
     logging: *default-logging
     command:
@@ -369,7 +369,7 @@ services:
     # script only runs against a genuinely fresh/empty volume — an existing deployment upgrading
     # from a separate chaincache-postgres container needs its own explicit migration step, see
     # docs/operator/installation/docker.md.
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     logging: *default-logging
     environment:
       POSTGRES_DB: registerwerk
@@ -404,7 +404,7 @@ services:
   # that login on every `up` (works on a fresh AND an existing data volume; postgres-init/ only runs on a
   # fresh one); the baseline migration (V1__initial_schema.sql) grants it its privileges. Re-running it also rotates the password.
   db-roles:
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     logging: *default-logging
     depends_on:
       postgres:
@@ -426,9 +426,9 @@ services:
   # COMPOSE_PROFILES) and set REGISTERWERK_AUDIT_ANCHOR_SINK=s3 plus the REGISTERWERK_AUDIT_ANCHOR_S3_*
   # variables from .env.example. GOVERNANCE retention + create-bucket keep the demo bucket disposable;
   # production uses COMPLIANCE on a bucket provisioned with Object Lock. The official minio/minio images
-  # are no longer published, so this pins the last Bitnami repack (MinIO RELEASE.2025-05-24). Demo only.
+  # are no longer published, so this pins the last Bitnami repack (MinIO RELEASE.2025-07-23). Demo only.
   minio:
-    image: bitnamilegacy/minio:2025.5.24
+    image: bitnamilegacy/minio:2025.7.23
     profiles: [audit-anchor]
     logging: *default-logging
     environment:
@@ -450,7 +450,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     logging: *default-logging
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/registerwerk
@@ -494,7 +494,9 @@ services:
       REGISTERWERK_AUTH_TRUSTED_PROXIES: ${REGISTERWERK_AUTH_TRUSTED_PROXIES:-172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+|127\.\d+\.\d+\.\d+|0:0:0:0:0:0:0:1|::1}
       DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-}
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-}
-      JWT_DEV_SECRET: ${JWT_DEV_SECRET:-registerwerk-dev-jwt-secret-change-in-production!!}
+      JWT_DEV_SECRET: ${JWT_DEV_SECRET:-registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!}
+      # Old secrets that only verify while tokens they signed expire (docs/operator/security/token-key-rotation.md).
+      JWT_PREVIOUS_SECRETS: ${JWT_PREVIOUS_SECRETS:-}
       # Microsoft Entra ID. All blank by default, which is what keeps this a local/demo stack:
       # ENTRA_ENABLED=false means built-in login, and ENTRA_SUPPORT_ENABLED=false means nothing
       # here ever reaches out to Microsoft Graph. See docs/platform/entra-setup.md.
@@ -523,6 +525,31 @@ services:
       BASE_SEPOLIA_RPC: ${BASE_SEPOLIA_RPC}
       SOLANA_MAINNET_RPC: ${SOLANA_MAINNET_RPC}
       SOLANA_DEVNET_RPC: ${SOLANA_DEVNET_RPC}
+      # SPL_2022_CONFIDENTIAL refuses to deploy without the auditor's 32-byte ElGamal public key (hex).
+      SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY: ${SOLANA_CONFIDENTIAL_AUDITOR_ELGAMAL_PUBKEY:-}
+      STARKNET_ERC20_CLASS_HASH: ${STARKNET_ERC20_CLASS_HASH:-}
+      STARKNET_ERC3525_CLASS_HASH: ${STARKNET_ERC3525_CLASS_HASH:-}
+      STARKNET_ACCOUNT_CLASS_HASH: ${STARKNET_ACCOUNT_CLASS_HASH:-}
+      STARKNET_MAX_FEE_FRI: ${STARKNET_MAX_FEE_FRI:-50000000000000000000}
+      STELLAR_TOKEN_WASM_HASH: ${STELLAR_TOKEN_WASM_HASH:-}
+      STELLAR_ALLOWLIST_WASM_HASH: ${STELLAR_ALLOWLIST_WASM_HASH:-}
+      STELLAR_COMPLIANCE_WASM_HASH: ${STELLAR_COMPLIANCE_WASM_HASH:-}
+      STELLAR_MAX_FEE_STROOPS: ${STELLAR_MAX_FEE_STROOPS:-500000000}
+      # Canton participant (indexer/canton for development). A blank synchronizer lets the participant choose.
+      CANTON_DEVNET_LEDGER_URL: ${CANTON_DEVNET_LEDGER_URL:-}
+      CANTON_DEVNET_SYNCHRONIZER: ${CANTON_DEVNET_SYNCHRONIZER:-}
+      CANTON_DEVNET_TOKEN: ${CANTON_DEVNET_TOKEN:-}
+      CANTON_MAINNET_LEDGER_URL: ${CANTON_MAINNET_LEDGER_URL:-}
+      CANTON_MAINNET_SYNCHRONIZER: ${CANTON_MAINNET_SYNCHRONIZER:-}
+      CANTON_MAINNET_TOKEN: ${CANTON_MAINNET_TOKEN:-}
+      CANTON_USER_ID: ${CANTON_USER_ID:-registerwerk}
+      # Audit signing (blank = unsigned chain). ENV_VAR is for development; see docs/platform/audit-log.md.
+      REGISTERWERK_AUDIT_SIGNING_PROVIDER: ${REGISTERWERK_AUDIT_SIGNING_PROVIDER:-}
+      REGISTERWERK_AUDIT_SIGNING_SEED: ${REGISTERWERK_AUDIT_SIGNING_SEED:-}
+      REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION: ${REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION:-}
+      REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION: ${REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION:-}
+      REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID:-}
+      REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID:-}
       ARBITRUM_MAINNET_RPC: ${ARBITRUM_MAINNET_RPC:-https://arbitrum.publicnode.com}
       ARBITRUM_SEPOLIA_RPC: ${ARBITRUM_SEPOLIA_RPC:-https://sepolia-rollup.arbitrum.io/rpc}
       AVALANCHE_MAINNET_RPC: ${AVALANCHE_MAINNET_RPC:-https://api.avax.network/ext/bc/C/rpc}
@@ -579,6 +606,11 @@ services:
       REGISTERWERK_LENDING_ENABLED: ${REGISTERWERK_LENDING_ENABLED:-true}
       REGISTERWERK_LENDING_RELEASE_APPROVED: ${REGISTERWERK_LENDING_RELEASE_APPROVED:-true}
       REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE: /demo-onchain/demo.env
+      # Index EVM chains that have no Graph Node or Chaincache over RPC (the demo's local chain). Off in a
+      # production-shaped .env (see .env.example).
+      REGISTERWERK_INDEXER_EVM_RPC_ENABLED: ${REGISTERWERK_INDEXER_EVM_RPC_ENABLED:-true}
+      # Minutes between holder syncs, which credit the register from indexed transfers. 1 for the demo.
+      SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-1}
       REGISTERWERK_REPO_DESK_ENABLED: ${REGISTERWERK_REPO_DESK_ENABLED:-true}
       REGISTERWERK_REPO_DESK_RELEASE_APPROVED: ${REGISTERWERK_REPO_DESK_RELEASE_APPROVED:-true}
       REGISTERWERK_TRADING_ENABLED: ${REGISTERWERK_TRADING_ENABLED:-true}
@@ -677,13 +709,14 @@ services:
     build:
       context: ./zama-relayer
       dockerfile: Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
     logging: *default-logging
     environment:
       ZAMA_CONFIG_PRESET: ${ZAMA_CONFIG_PRESET:-sepolia}
       CHAIN_ID: ${ZAMA_CHAIN_ID:-11155111}
-      SEPOLIA_NETWORK_RPC_URL: ${ETH_SEPOLIA_RPC}
-      NETWORK_RPC_URL: ${ZAMA_NETWORK_RPC_URL:-}
+      NETWORK_RPC_URL: ${ZAMA_NETWORK_RPC_URL:-${ETH_SEPOLIA_RPC}}
+      # Only for hosted Zama relayers that authenticate (for example mainnet).
+      FHE_RELAYER_API_KEY: ${ZAMA_FHE_RELAYER_API_KEY:-}
       RELAYER_URL: ${ZAMA_RELAYER_UPSTREAM_URL:-}
       GATEWAY_CHAIN_ID: ${ZAMA_GATEWAY_CHAIN_ID:-}
       ACL_CONTRACT_ADDRESS: ${ZAMA_ACL_CONTRACT_ADDRESS:-}
@@ -696,11 +729,8 @@ services:
       # Its public address must be registered as a viewer (addViewer / deploy-time
       # initialViewers) on any confidential token the operator needs to reconcile.
       #
-      # : prefer the envelope-encrypted pair below over the plaintext
-      # ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY — produce ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED with
+      # Only accepted envelope-encrypted. Produce ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED with
       # `cd zama-relayer && RELAYER_KEK_MASTER_KEY=<master-key> npm run wrap-operator-key -- <rawKeyHex>`.
-      # The plaintext var still works (logs a startup warning) for local/dev convenience.
-      OPERATOR_DECRYPT_PRIVATE_KEY: ${ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY:-}
       OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED: ${ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED:-}
       RELAYER_KEK_MASTER_KEY: ${ZAMA_RELAYER_KEK_MASTER_KEY:-}
       # : shared secret every /v1/* caller must present — see auth.ts. Same
@@ -728,7 +758,7 @@ services:
     build:
       context: .
       dockerfile: frontend-operator/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BUILD_CONFIG: ${FRONTEND_BUILD_ENV:-production}
     logging: *default-logging
@@ -757,7 +787,7 @@ services:
     build:
       context: .
       dockerfile: frontend-customer/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BUILD_CONFIG: ${FRONTEND_BUILD_ENV:-production}
     logging: *default-logging
@@ -794,15 +824,17 @@ services:
   # Backs Kong's rate-limiting plugin (policy: redis, gateway/kong.yml) so the per-minute/hour
   # request throttle is a real limit shared across every Kong worker/replica rather than a
   # per-node counter (see gateway/kong.yml's own comment on why policy: local silently multiplies
-  # the effective limit). Not exposed to the host — only reachable on the compose network, same
-  # trust boundary as Kong's own admin API. No persistence: rate-limit counters are inherently
-  # ephemeral/self-healing, so a restart just resets the window early, a harmless failure mode.
-  redis:
-    image: redis:7.4-alpine
+  # the effective limit). Valkey (BSD-3, the Linux Foundation's Redis fork) speaks the Redis
+  # protocol, so Kong's `redis` policy is unchanged. Not exposed to the host — only reachable on
+  # the compose network, same trust boundary as Kong's own admin API. No persistence: rate-limit
+  # counters are inherently ephemeral/self-healing, so a restart just resets the window early, a
+  # harmless failure mode.
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
     logging: *default-logging
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -815,7 +847,7 @@ services:
           memory: 256m
 
   kong:
-    image: kong:3.9.3
+    image: kong:3.9.5
     logging: *default-logging
     environment:
       KONG_DATABASE: "off"
@@ -852,7 +884,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-      redis:
+      valkey:
         condition: service_healthy
     ports:
       - "${KONG_BIND_ADDR:-0.0.0.0}:${KONG_PROXY_HOST_PORT:-48000}:8000"
@@ -865,7 +897,7 @@ services:
       # process, loads the Kong Lua runtime and parses kong.conf just to stat a pidfile — running
       # forever, plus once per retry during boot.
       #
-      # The image ships no curl, wget, nc or busybox (verified against kong:3.9.3), but it does
+      # The image ships no curl, wget, nc or busybox (verified against kong:3.9.5), but it does
       # ship bash, so a real HTTP round trip costs exactly one bash: /dev/tcp opens the socket and
       # `head -c 12` reads just the status line. Kong answers `HTTP/1.1 404` for an unrouted `/`,
       # which is a perfectly good liveness signal — it proves the proxy port is listening and the
@@ -906,7 +938,7 @@ services:
     build:
       context: .
       dockerfile: docs/Dockerfile
-      network: host
+      network: ${DOCKER_BUILD_NETWORK:-default}
       args:
         BACKEND_URL: ${BACKEND_URL:-http://localhost:48080}
         DOCS_SITE_URL: ${DOCS_SITE_URL:-http://localhost:48003/}

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.asset.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.asset.events.AssetDeploymentInitiatedEvent;
 import de.makibytes.registerwerk.asset.events.DeploymentConfirmedEvent;
 import de.makibytes.registerwerk.asset.events.DeploymentFailedEvent;
@@ -63,17 +64,12 @@ import java.util.concurrent.CompletableFuture;
 public class AssetDeploymentService {
 
     private static final Logger log = LoggerFactory.getLogger(AssetDeploymentService.class);
-    private static final EnumSet<Chain> TRACKING_ONLY_CHAINS = EnumSet.noneOf(Chain.class);
     /**
-     * Chains where Zama's fhEVM coprocessor is (or will be) actually deployed — Ethereum and
-     * Base today, per Zama's own "fhEVM Coprocessor: Run FHE smart contracts on Ethereum, Base,
-     * and other EVM chains" announcement. Deliberately excludes {@code FHENIX}/{@code INCO} —
-     * both real chains but running their OWN, separate, non-Zama FHE stacks with incompatible
-     * libraries; Registerwerk's confidential contracts (ConfidentialERC20/ERC3643) are built
-     * specifically against Zama's FHE library (fhevm-solidity 0.14) and will not function against either.
+     * The chains Zama has deployed its fhEVM host contracts to ({@code ZamaConfig}: Ethereum and Polygon, with
+     * their testnets). Registerwerk's confidential contracts are built on Zama's FHE library and run nowhere
+     * else. The Glamsterdam gate applies on top.
      */
-    private static final EnumSet<Chain> FHEVM_CHAINS =
-            EnumSet.of(Chain.ETHEREUM, Chain.BASE);
+    private static final EnumSet<Chain> FHEVM_CHAINS = EnumSet.of(Chain.ETHEREUM, Chain.POLYGON);
 
     private final AssetDeploymentRepository assetDeploymentRepository;
     private final AssetRepository assetRepository;
@@ -142,6 +138,7 @@ public class AssetDeploymentService {
         validateDeploymentSupport(chain, standard);
         validateStarknetErc3525Gate(standard, network);
         ChainConfig chainConfig = resolveEnabledChainConfig(chain, network);
+        chainConfig.requireAmsterdam();
         // T3-19: one live attempt per (asset, chain). A second PENDING row used to start a second
         // factory call (orphan suite / "assetId already deployed" revert); a FAILED row may retry.
         if (assetDeploymentRepository.existsByAssetIdAndChainConfigIdAndDeploymentStatusIn(assetId,
@@ -151,7 +148,7 @@ public class AssetDeploymentService {
                     + "deployment on " + chainConfig.getIdentifier() + "; wait for it to confirm or fail before "
                     + "deploying again");
         }
-        String ownerAddress = walletSigner.chainAddressForWallet(chainConfig.getId());
+        String ownerAddress = walletSigner.chainAddressForWallet(chainConfig.getId(), WalletRole.TOKEN_ADMIN);
         if (ownerAddress == null || ownerAddress.isBlank()) {
             throw new IllegalStateException(
                     "Default wallet has no chain address for " + chainConfig.getIdentifier());
@@ -232,10 +229,6 @@ public class AssetDeploymentService {
     }
 
     private void validateDeploymentSupport(Chain chain, TokenStandard standard) {
-        if (TRACKING_ONLY_CHAINS.contains(chain)) {
-            throw new UnsupportedOperationException(
-                    chain + " is registered for tracking but issuance is not yet implemented");
-        }
         if (isConfidentialStandard(standard) && !FHEVM_CHAINS.contains(chain)) {
             throw new UnsupportedOperationException(
                     "Confidential token deployment is not supported on " + chain
@@ -250,8 +243,9 @@ public class AssetDeploymentService {
             case STARKNET -> EnumSet.of(
                     TokenStandard.STARKNET_ERC20,
                     TokenStandard.STARKNET_ERC3525).contains(standard);
-            case STELLAR -> standard == TokenStandard.STELLAR_ASSET;
+            case STELLAR -> standard == TokenStandard.SOROBAN_RWA;
             case CANTON -> EnumSet.of(
+                    TokenStandard.CANTON_TOKEN,
                     TokenStandard.DAML_BOND_FIXED,
                     TokenStandard.DAML_BOND_FLOATING,
                     TokenStandard.DAML_BOND_ZERO).contains(standard);
@@ -645,9 +639,10 @@ public class AssetDeploymentService {
      * instead the deployment tx's own {@code finality_status} (via
      * {@code starknet_getTransactionStatus}) is the source of truth, exactly as
      * {@link de.makibytes.registerwerk.indexer.internal.StarknetTransferSyncService} already
-     * does for token transfers. Only ACCEPTED_ON_L1 is treated as final; REJECTED marks the
-     * deployment FAILED; every other status (RECEIVED, ACCEPTED_ON_L2, or the RPC call itself
-     * failing) leaves the deployment PENDING for the next poll.
+     * does for token transfers. A transaction can be accepted and still have <em>reverted</em>
+     * ({@code execution_status}), in which case nothing was deployed: REVERTED once accepted on L2 or
+     * L1, or REJECTED, marks the deployment FAILED. Only a SUCCEEDED transaction accepted on L1 is
+     * CONFIRMED; every other status (or the RPC call itself failing) leaves it PENDING for the next poll.
      */
     private void syncStarknetDeployment(AssetDeployment deployment) {
         UUID deploymentId = deployment.getId();
@@ -666,15 +661,34 @@ public class AssetDeploymentService {
                 return;
             }
 
-            String finalityStatus = fetchStarknetTxFinalityStatus(chain.getRpcUrl(), txHash);
-            if (finalityStatus == null) {
-                log.debug("syncFromChain: could not determine Starknet finality_status for tx={} "
+            StarknetTxStatus status = fetchStarknetTxStatus(chain.getRpcUrl(), txHash);
+            if (status == null) {
+                log.debug("syncFromChain: could not determine the Starknet status of tx={} "
                         + "deploymentId={} — will retry next poll", txHash, deploymentId);
+                return;
+            }
+            String finalityStatus = status.finality();
+            if ("REVERTED".equals(status.execution())) {
+                if (!"ACCEPTED_ON_L2".equals(finalityStatus) && !"ACCEPTED_ON_L1".equals(finalityStatus)) {
+                    return; // pre-confirmation results are not final
+                }
+                deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.FAILED);
+                assetDeploymentRepository.save(deployment);
+                log.warn("syncFromChain: Starknet deploymentId={} tx={} REVERTED; marking FAILED",
+                        deploymentId, txHash);
+                eventPublisher.publishEvent(new DeploymentFailedEvent(
+                        deploymentId, null, null, "Starknet transaction reverted: " + txHash));
                 return;
             }
 
             switch (finalityStatus) {
                 case "ACCEPTED_ON_L1" -> {
+                    if (!"SUCCEEDED".equals(status.execution())) {
+                        log.warn("syncFromChain: Starknet tx={} deploymentId={} is accepted without a "
+                                + "SUCCEEDED execution status ({}); not confirming", txHash, deploymentId,
+                                status.execution());
+                        return;
+                    }
                     deployment.setDeployedAt(Instant.now());
                     deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.CONFIRMED);
                     assetDeploymentRepository.save(deployment);
@@ -700,8 +714,11 @@ public class AssetDeploymentService {
         }
     }
 
+    /** {@code starknet_getTransactionStatus}; {@code execution} is null before execution. */
+    private record StarknetTxStatus(String finality, String execution) {}
+
     @SuppressWarnings("unchecked")
-    private String fetchStarknetTxFinalityStatus(String rpcUrl, String txHash) {
+    private StarknetTxStatus fetchStarknetTxStatus(String rpcUrl, String txHash) {
         Map<String, Object> requestBody = Map.of(
                 "jsonrpc", "2.0", "id", 1, "method", "starknet_getTransactionStatus",
                 "params", List.of(txHash));
@@ -715,9 +732,11 @@ public class AssetDeploymentService {
             return null;
         }
         Object result = response.get("result");
-        if (result instanceof Map<?, ?> map) {
-            Object status = ((Map<String, Object>) map).get("finality_status");
-            return status instanceof String s ? s : null;
+        if (result instanceof Map<?, ?> map
+                && ((Map<String, Object>) map).get("finality_status") instanceof String finality) {
+            return new StarknetTxStatus(finality,
+                    ((Map<String, Object>) map).get("execution_status") instanceof String execution
+                            ? execution : null);
         }
         return null;
     }
@@ -734,11 +753,11 @@ public class AssetDeploymentService {
             EnumSet.of(TokenStandard.ERC4626, TokenStandard.ERC7540);
 
     private static final String TOKEN_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
+            org.web3j.crypto.Hash.sha3String("TokenDeployed(bytes32,uint8,address)");
     private static final String VAULT_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
+            org.web3j.crypto.Hash.sha3String("VaultDeployed(bytes32,uint8,address,address)");
     private static final String REGISTERWERK_SUITE_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("EwpgSuiteDeployed(bytes32,address,address,address)");
+            org.web3j.crypto.Hash.sha3String("EwpgSuiteDeployed(bytes32,address,address,address)");
 
     private Optional<String> extractDeployedAddress(TransactionReceipt receipt, TokenStandard standard) {
         if (TOKEN_DEPLOYED_STANDARDS.contains(standard)) {

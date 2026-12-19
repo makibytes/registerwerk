@@ -188,10 +188,9 @@ public class CorrectionCapabilityService {
             // Delegate / freeze authority can do).
             case SPL, SPL_2022, SPL_2022_BOND, SPL_2022_CONFIDENTIAL ->
                     List.of(FREEZE_SPL, FORCED_TRANSFER_SPL, FORCE_BURN_SPL);
-            // StarknetTokenService.freezeAccount/unfreezeAccount and StellarAssetService's
-            // clawbackAsset/setAuthorizationFlags exist but neither has controller wiring yet —
-            // listed as empty here for the same reason as SPL above, not an oversight.
-            case STARKNET_ERC20, STELLAR_ASSET -> List.of();
+            // No corrections are wired: the Cairo ERC-20 and the Soroban RWA token have forced entry points,
+            // but no backend operation calls them.
+            case STARKNET_ERC20, SOROBAN_RWA -> List.of();
         };
     }
 }

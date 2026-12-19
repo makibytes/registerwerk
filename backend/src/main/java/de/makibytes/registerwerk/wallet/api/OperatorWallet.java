@@ -16,9 +16,28 @@ import java.util.UUID;
 @org.hibernate.annotations.SQLRestriction("deleted_at IS NULL")
 public class OperatorWallet {
 
-    public enum WalletType { EVM, SOLANA, STARKNET, STELLAR, CANTON }
+    public enum WalletType {
+        EVM, SOLANA, STARKNET, STELLAR, CANTON;
+
+        /** The wallet type that signs on a chain of {@code chainType}. */
+        public static WalletType forChain(de.makibytes.registerwerk.chain.api.ChainConfig.ChainType chainType) {
+            return switch (chainType) {
+                case EVM -> EVM;
+                case STARKNET -> STARKNET;
+                case STELLAR -> STELLAR;
+                case SOLANA -> SOLANA;
+                case CANTON -> CANTON;
+            };
+        }
+
+        /** The chain type whose chains a first wallet of this type becomes the default of. */
+        public de.makibytes.registerwerk.chain.api.ChainConfig.ChainType primaryChainType() {
+            return de.makibytes.registerwerk.chain.api.ChainConfig.ChainType.valueOf(name());
+        }
+    }
     public enum CustodyType {
-        SOFTWARE, PKCS11, KMS;
+        /** {@code PARTICIPANT}: a Canton party; its Canton participant holds the keys. */
+        SOFTWARE, PKCS11, KMS, PARTICIPANT;
 
         /** Opaque custody: the private key never exists in this process, so it can never be exported. */
         public boolean isOpaque() { return this != SOFTWARE; }
@@ -36,8 +55,13 @@ public class OperatorWallet {
     @Column(nullable = false, length = 10)
     private WalletType type;
 
+    /** How the wallet is an account on its chain; an EOA until a chain ships smart accounts. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_model", nullable = false, length = 30)
+    private AccountModel accountModel;
+
     /** Checksummed EVM address (0x…), base58 Solana address, or Canton party ID (Name::fingerprint). */
-    @Column(nullable = false, length = 300)
+    @Column(nullable = false, length = 255)
     private String address;
 
     /** Path to the encrypted keystore file, relative to the configured storage root. */
@@ -53,6 +77,10 @@ public class OperatorWallet {
     @Column(name = "key_reference", length = 255)
     private String keyReference;
 
+    /** The chain a smart account is deployed on; null for every other account model. */
+    @Column(name = "account_chain_config_id")
+    private UUID accountChainConfigId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -65,6 +93,13 @@ public class OperatorWallet {
     @PreUpdate
     void onUpdate() { this.updatedAt = Instant.now(); }
 
+    @PrePersist
+    void onCreate() {
+        if (accountModel == null && type != null) {
+            accountModel = AccountModel.nativeFor(type);
+        }
+    }
+
     // ── Getters & Setters ─────────────────────────────────────────────────────
 
     public UUID getId() { return id; }
@@ -74,6 +109,12 @@ public class OperatorWallet {
 
     public WalletType getType() { return type; }
     public void setType(WalletType type) { this.type = type; }
+
+    /** The account model; a wallet that names none is the native account of its type. */
+    public AccountModel getAccountModel() {
+        return accountModel != null ? accountModel : AccountModel.nativeFor(type);
+    }
+    public void setAccountModel(AccountModel accountModel) { this.accountModel = accountModel; }
 
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
@@ -86,6 +127,9 @@ public class OperatorWallet {
 
     public String getKeyReference() { return keyReference; }
     public void setKeyReference(String keyReference) { this.keyReference = keyReference; }
+
+    public UUID getAccountChainConfigId() { return accountChainConfigId; }
+    public void setAccountChainConfigId(UUID accountChainConfigId) { this.accountChainConfigId = accountChainConfigId; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

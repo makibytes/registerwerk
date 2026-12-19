@@ -65,7 +65,7 @@ Registerwerk stellt einen eigenen `EwpgERC20`-Vertrag bereit, der den Standard-E
 
 ## Vertrauliche Variante { #confidential-variant }
 
-`CONF_ERC20` stellt eine [Zama-fhEVM](confidential.md)-vertrauliche Variante auf den Fhenix- oder
-Inco-Netzwerken bereit, bei der Guthaben und Transferbeträge mittels vollständig homomorpher
+`CONF_ERC20` stellt einen [vertraulichen ERC-7984-Token](confidential.md) auf Ethereum oder Polygon mit
+Zamas fhEVM bereit, bei dem Guthaben und Transferbeträge mittels vollständig homomorpher
 Verschlüsselung verschlüsselt werden. Verwenden Sie diese, wenn der Emittent Vertraulichkeit der
 Anlegerpositionen benötigt.

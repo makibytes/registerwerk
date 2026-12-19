@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.admin.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.admin.events.OperatorUserInvitedEvent;
 import de.makibytes.registerwerk.admin.events.OperatorUserRolesUpdatedEvent;
 import de.makibytes.registerwerk.admin.events.OperatorUserDisabledEvent;
@@ -41,14 +42,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.TreeSet;
 import java.util.List;
@@ -510,11 +508,6 @@ public class OperatorUserService {
     }
 
     private static String sha256Hex(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(input.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return Hashes.sha256Hex(input);
     }
 }

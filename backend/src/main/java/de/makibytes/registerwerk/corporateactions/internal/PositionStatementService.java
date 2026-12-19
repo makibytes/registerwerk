@@ -9,7 +9,7 @@ import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
 import de.makibytes.registerwerk.customer.api.LegalEntity;
 import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -32,8 +32,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Generates investor position statements (Depotauszug) as PDFs, PAdES-B-B signed when
- * {@code registerwerk.docsig.*} is configured (see {@link DocumentSigningService}).
+ * Generates investor position statements (Depotauszug) as PDFs, PAdES signed when
+ * {@code registerwerk.docsig.*} is configured (see {@link DocumentSigner}).
  * Uses Apache PDFBox 3.x.
  * Endpoint: GET /api/v1/me/statements (customer), GET /api/v1/customers/{id}/statements (operator)
  */
@@ -46,13 +46,13 @@ public class PositionStatementService {
     private final AssetHolderRepository holderRepository;
     private final AssetRepository assetRepository;
     private final LegalEntityRepository entityRepository;
-    private final DocumentSigningService signingService;
+    private final DocumentSigner signingService;
     private final RegisterClock registerClock;
 
     PositionStatementService(AssetHolderRepository holderRepository,
                               AssetRepository assetRepository,
                               LegalEntityRepository entityRepository,
-                              DocumentSigningService signingService,
+                              DocumentSigner signingService,
                               RegisterClock registerClock) {
         this.registerClock = registerClock;
         this.holderRepository = holderRepository;
@@ -258,9 +258,9 @@ public class PositionStatementService {
     }
 
     private static void writeFooter(PDPageContentStream content, PDType1Font fontRegular,
-                                    LegalEntity entity, DocumentSigningService signingService) throws IOException {
+                                    LegalEntity entity, DocumentSigner signingService) throws IOException {
         String signatureClaim = signingService.isConfigured()
-                ? "Dieses Dokument wird digital signiert (PAdES-B-B, CMS/PKCS#7)."
+                ? "Dieses Dokument wird digital signiert (" + signingService.claim() + ")."
                 : "Dieses Dokument ist NICHT digital signiert (kein Signaturzertifikat konfiguriert).";
         PdfHelper.writeText(content, MARGIN, MARGIN + 20, fontRegular, 8,
                 "Dieses Dokument wurde elektronisch erstellt. " + signatureClaim + " " +

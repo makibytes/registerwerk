@@ -330,7 +330,7 @@ sont semés comme fiches de démonstration `PUBLISHED` sur la marketplace par
 | Contrats | `contracts/src/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility,MockStablecoin}.sol`, `contracts/src/settlement/DvpSettlement.sol` |
 | Tests | `contracts/test/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility}.t.sol`, `contracts/test/settlement/DvpSettlementTest.t.sol` |
 | Assistant d'amorçage T-REX | `contracts/test/helpers/TrexSuiteDeployer.sol` — la mise en place complète de T-REX + ONCHAINID (autorité d'implémentation, fabrique d'identités, module de conformité), réutilisée par le test et le script de déploiement du bond desk |
-| Scripts de déploiement | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, plus `EwpgPaymaster` — conservé dans un script séparé car les deux sont en pragma `^0.8.36` et ne peuvent pas partager une unité de compilation avec les contrats dépendants d'erc3643 ci-dessus ; voir la NatSpec propre à ce script) |
+| Scripts de déploiement | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, plus `EwpgPaymaster` — conservé dans un script séparé car aucun des deux n'a besoin de la suite ERC-3643) |
 | Manifestes | `backend/src/main/resources/demo/dapps/{boardroom,bond-desk,repo-facility}.manifest.json` — également lus directement par le semeur de données de démo (`registerwerk.seed-demo-data=true`), qui publie les trois comme fiches marketplace actives avec des signatures réelles, vérifiables de façon indépendante |
 | Guides | `examples/dapps/{boardroom,bond-desk,repo-facility}/README.md` |
 
@@ -338,20 +338,3 @@ Exécutez `forge test --match-path 'test/examples/*'` pour voir les trois exerc�
 compris — pour le bond desk — de véritables identités ONCHAINID et des claims KYC/AML signés par
 ECDSA via un `ClaimIssuer` onchain-id.
 
-Deux contrats supplémentaires illustrent le pont `NOMINEE_POOL` et le motif AMM-pour-stablecoins de
-[Interopérabilité DeFi](./defi-interoperability.md) — contrairement aux trois dApps ci-dessus, ils
-ne sont livrés qu'en Solidity testé (pas de manifeste, non semés comme fiches marketplace actives) :
-
-- `contracts/src/examples/CompliantSecondaryMarket.sol` — un guichet de marché secondaire
-  nominee/omnibus conditionné par `secondary-market.trade` + le sujet de claim `NOMINEE` (4) ;
-  règle chaque transaction via le `DvpSettlement` ci-dessus, non modifié et sans autorisation
-  préalable, et ses exécutions servent aussi de flux de prix pour
-  `EwpgRepoFacility.updatePrice`. Tests : `contracts/test/examples/CompliantSecondaryMarket.t.sol`.
-  Chaque instance du guichet est liée à son organisation opératrice (`operatorOrg`, un argument du
-  constructeur) : une autre organisation nominee détenant la même autorisation
-  `secondary-market.trade` échoue avec `WrongOperatingOrg` sur cette instance.
-  `reclaimExpired(tradeId)` rend au pool un séquestre d'inventaire expiré et non réglé, puisque le
-  contrat du guichet est la partie qui a verrouillé.
-- `contracts/src/examples/StablecoinAmm.sol` — un AMM minimal à produit constant, restreint aux
-  paires stablecoin uniquement, délibérément **pas** `RegisterwerkGated` (voir sa NatSpec pour
-  savoir pourquoi). Tests : `contracts/test/examples/StablecoinAmm.t.sol`.

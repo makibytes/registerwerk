@@ -146,46 +146,26 @@ aprobación del contrato inteligente:
 - **El interés se basa en la utilización** (`liquidityIndex`/`borrowIndex` al estilo Aave, escalados en
   WAD), de modo que ambos lados liquidan en O(1) con independencia del número de participantes, y los
   depositantes ven un rendimiento transparente y determinado por el mercado en lugar de un tipo fijo.
-- Igual que `CompliantSecondaryMarket`, la propia dirección de la facilidad agrupa la garantía de muchos
+- La propia dirección de la facilidad agrupa la garantía de muchos
   prestatarios detrás de una sola dirección, así que cualquier activo de garantía `EwpgERC3643` necesita
   el mismo indicador `EwpgComplianceModule.setNomineePool(token, address(facility), true)` antes de que
   puedan efectuarse pignoraciones que superen el límite individual del primer inversor.
 
-### Mecanismo de negociación, según el tipo de par { #trading-mechanism-split-by-pair-type }
+### Mecanismo de negociación { #trading-mechanism }
 
-- **Patas de token de valor: casamiento RFQ/bilateral sobre `DvpSettlement`**
-  (`contracts/src/examples/CompliantSecondaryMarket.sol`). Sin curva de bonding compartida — las
-  cotizaciones se casan fuera de cadena (o mediante una simple función de publicación de cotizaciones en
-  cadena) y se liquidan en una única transacción exitosa mediante las primitivas ya existentes
-  `lockAsset`/`lockPayment`/`settle`. El comportamiento de pata exacta presupone tokens sin comisiones de
-  transferencia ni rebases; la finalidad y el asiento en el registro legal son cuestiones aparte. Esto
-  evita la exposición a pérdida impermanente y a manipulación de oráculo en un bono con precio de NAV y
-  potencialmente ilíquido — la misma razón por la que los centros de negociación regulados reales (SDX,
-  los MTF del régimen piloto DLT de la UE) usan fijación de precios por libro de órdenes/RFQ en lugar de
-  curvas de producto constante para valores. **Su función se entiende hoy mejor como descubrimiento de
-  precios que alimenta `EwpgRepoFacility.updatePrice`** (la última ejecución es una marca de garantía
-  legítima) que como el centro de liquidez principal — exactamente igual que la negociación secundaria de
-  bonos en TradFi sirve sobre todo al descubrimiento de precios mientras el repo hace el trabajo pesado de
-  liquidez. Varios operadores nominados en competencia pueden desplegar cada uno su propia instancia y
-  quedar marcados en el mismo token, de modo que esto es una competencia al estilo dealer-to-client entre
-  creadores de mercado, no una mesa monopolística única.
-  Los identificadores de operación se derivan de la mesa y de su `clientRef`, y el inversor liquida
-  con `settle(tradeId, expectedTermsHash)` sobre los términos pactados, de modo que una operación
-  ocupada o alterada no puede mover sus fondos. Los depósitos expirados y no liquidados vuelven al
-  pool mediante `reclaimExpired`.
-- **Patas exclusivamente en stablecoin: un AMM simple de producto constante**
-  (`contracts/src/examples/StablecoinAmm.sol`). Reservado para pares en los que ninguna de las patas es un
-  valor (por ejemplo, AUEUR/USDC, ambas declaradas mediante el catálogo de vías
-  `PaymentRailType.STABLECOIN` del módulo `payment`) — el único caso en el que un AMM nativo de DeFi
-  habitual es realmente la opción de menor riesgo, ya que no existe ninguna preocupación de integridad de
-  precio propia de los valores.
+Los tokens de valores se negocian bilateralmente a través de `DvpSettlement`: las cotizaciones se acuerdan
+fuera de la cadena y cada operación se liquida en una sola transacción mediante
+`lockAsset`/`lockPayment`/`settle`, lo que evita la exposición a la pérdida impermanente y a la
+manipulación del oráculo de una curva de producto constante sobre un valor con precio de NAV y
+potencialmente ilíquido (por la misma razón, centros regulados como SDX o los MTF del régimen piloto DLT
+de la UE usan libro de órdenes/RFQ). El comportamiento de pata exacta presupone tokens sin comisiones de
+transferencia ni rebases; la finalidad y el asiento en el registro legal son cuestiones aparte. Una
+ejecución es una marca de garantía legítima para `EwpgRepoFacility.updatePrice`.
 
 Las tres dApps de referencia heredan `RegisterwerkGated` de la misma manera que `BoardroomGovernance`/
 `EwpgBondDesk`. `EwpgRepoFacility` incluye además un manifiesto completo, un README y sembrado de
 demostración como los otros dos ejemplos insignia — véase
 [dapp-development.md § dApps de ejemplo de referencia](./dapp-development.md#reference-example-dapps).
-`CompliantSecondaryMarket` y `StablecoinAmm` siguen siendo solo Solidity con pruebas (sin manifiesto, no
-sembrados como listados de mercado).
 
 ## `EwpgRepoMarket` / `EwpgRepoVault` — la evolución hacia mercados aislados { #ewpgrepomarket-ewpgrepovault-the-isolated-market-evolution }
 

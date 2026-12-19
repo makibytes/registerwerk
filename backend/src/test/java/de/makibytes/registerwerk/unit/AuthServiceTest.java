@@ -35,7 +35,7 @@ class AuthServiceTest {
     @Mock private AppUserRepository users;
     @Mock private PasswordEncoder encoder;
     @Mock private JwtMintingService minter;
-    // LoginAttemptLimiter is now DB-backed (V4 migration) — mocked here since these tests
+    // LoginAttemptLimiter is now DB-backed (login_attempt) — mocked here since these tests
     // exercise AuthService's login/lockout INTERACTION with the limiter, not the limiter's
     // own SQL. Default mock behaviour (isBlocked=false, no-op record*) matches the
     // happy-path "not currently locked out" case these tests need.
@@ -229,5 +229,34 @@ class AuthServiceTest {
         assertThatThrownBy(() -> service.login("ghost@local", "x", "203.0.113.9")).isInstanceOf(InvalidCredentialsException.class);
 
         verify(attemptLimiter).recordFailure("ghost@local", "203.0.113.9");
+    }
+
+    @Test
+    @DisplayName("2f: a hash that is not in the current scheme is replaced after a successful login, compare-and-set")
+    void loginUpgradesAStaleHash() {
+        AppUser user = buildUser();
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(user));
+        when(encoder.matches("secret", "hash")).thenReturn(true);
+        when(encoder.upgradeEncoding("hash")).thenReturn(true);
+        when(encoder.encode("secret")).thenReturn("{argon2}fresh");
+        when(users.replacePasswordHash(user.getId(), "hash", "{argon2}fresh")).thenReturn(1);
+        when(minter.mint(user)).thenReturn("jwt-token");
+
+        service.login("admin@local", "secret", "10.0.0.1");
+
+        verify(users).replacePasswordHash(user.getId(), "hash", "{argon2}fresh");
+        assertThat(user.getPasswordHash()).isEqualTo("{argon2}fresh");
+    }
+
+    @Test
+    @DisplayName("2f: a failing hash upgrade never fails the login")
+    void upgradeFailureDoesNotFailLogin() {
+        AppUser user = buildUser();
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(user));
+        when(encoder.matches("secret", "hash")).thenReturn(true);
+        when(encoder.upgradeEncoding("hash")).thenThrow(new IllegalStateException("boom"));
+        when(minter.mint(user)).thenReturn("jwt-token");
+
+        assertThat(service.login("admin@local", "secret", "10.0.0.1").token()).isEqualTo("jwt-token");
     }
 }

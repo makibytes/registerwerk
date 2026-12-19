@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.webhook.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.webhook.api.WebhookDelivery;
 import de.makibytes.registerwerk.webhook.api.WebhookDeliveryRepository;
@@ -38,7 +39,7 @@ class WebhookSubscriptionServiceTest {
     @Mock private WebhookDeliveryRepository deliveryRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
 
-    private final WebhookSecretCipher cipher = new WebhookSecretCipher(WebhookSecretCipherTest.XOR_KEK);
+    private final WebhookSecretCipher cipher = new WebhookSecretCipher(EnvelopeCipherFactory.defaults(), WebhookSecretCipherTest.XOR_KEK);
     private WebhookSigningService signingService;
     private WebhookSubscriptionService service;
 
@@ -47,7 +48,7 @@ class WebhookSubscriptionServiceTest {
 
     @BeforeEach
     void setUp() {
-        signingService = new WebhookSigningService();
+        signingService = new WebhookSigningService(de.makibytes.registerwerk.crypto.api.MacService.defaults());
         OutboundUrlPolicy policy = new OutboundUrlPolicy(new WebhookProperties(), false, host -> {
             try {
                 return InetAddress.getAllByName(host.equals("example.com") ? "93.184.216.34" : host);
@@ -74,12 +75,12 @@ class WebhookSubscriptionServiceTest {
     }
 
     @Test
-    @DisplayName("create stores the secret encrypted (enc:v1:), returns the plaintext once, and audits")
+    @DisplayName("create stores the secret encrypted (enc:v2:), returns the plaintext once, and audits")
     void create_encryptsSecretAtRest() {
         var result = service.create(entityId, "https://example.com/hook", Set.of(WebhookEventType.TRADE_EXECUTED), UUID.randomUUID());
 
         assertThat(result.secret()).isNotBlank();
-        assertThat(result.subscription().getSecret()).startsWith("enc:v1:").doesNotContain(result.secret());
+        assertThat(result.subscription().getSecret()).startsWith("enc:v2:").doesNotContain(result.secret());
         assertThat(cipher.decrypt(result.subscription().getSecret(), result.subscription().getId())).isEqualTo(result.secret());
         assertThat(result.subscription().getEventTypes()).containsExactly(WebhookEventType.TRADE_EXECUTED);
         verify(eventPublisher).publishEvent(any(WebhookSubscriptionChangedEvent.class));

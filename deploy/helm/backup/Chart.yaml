@@ -1,9 +1,9 @@
 apiVersion: v2
 name: registerwerk-backup
 description: >-
-  Backup CronJobs for Registerwerk (eWpRV §6 + DORA Art. 12): PostgreSQL via WAL-G, and the
+  Backup CronJobs for Registerwerk (eWpRV §6 + DORA Art. 12): PostgreSQL as a pg_dump logical backup, and the
   wallet-keystore volume (on-chain deployer wallets) via restic — losing the latter with no
   backup means permanent loss of the ability to administer already-deployed on-chain assets.
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "0.1.0"

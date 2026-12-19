@@ -24,12 +24,16 @@ import java.util.Optional;
  */
 final class Erc7540Events {
 
-    static final Event DEPOSIT_REQUESTED = new Event("DepositRequested", List.of(
-            new TypeReference<Uint256>(true) {}, new TypeReference<Address>(true) {},
-            new TypeReference<Address>(true) {}, new TypeReference<Uint256>(false) {}));
-    static final Event REDEEM_REQUESTED = new Event("RedeemRequested", List.of(
-            new TypeReference<Uint256>(true) {}, new TypeReference<Address>(true) {},
-            new TypeReference<Address>(true) {}, new TypeReference<Uint256>(false) {}));
+    /** EIP-7540 {@code DepositRequest(controller, owner, requestId, sender, assets)}. */
+    static final Event DEPOSIT_REQUEST = new Event("DepositRequest", List.of(
+            new TypeReference<Address>(true) {}, new TypeReference<Address>(true) {},
+            new TypeReference<Uint256>(true) {}, new TypeReference<Address>(false) {},
+            new TypeReference<Uint256>(false) {}));
+    /** EIP-7540 {@code RedeemRequest(controller, owner, requestId, sender, shares)}. */
+    static final Event REDEEM_REQUEST = new Event("RedeemRequest", List.of(
+            new TypeReference<Address>(true) {}, new TypeReference<Address>(true) {},
+            new TypeReference<Uint256>(true) {}, new TypeReference<Address>(false) {},
+            new TypeReference<Uint256>(false) {}));
     /** data: assets, shares, navAtFulfill. */
     static final Event DEPOSIT_FULFILLED = new Event("DepositRequestFulfilled", List.of(
             new TypeReference<Uint256>(true) {}, new TypeReference<Uint256>(false) {},
@@ -44,16 +48,22 @@ final class Erc7540Events {
             new TypeReference<Uint256>(true) {}, new TypeReference<Address>(true) {},
             new TypeReference<Utf8String>(false) {}));
 
-    static final String DEPOSIT_REQUESTED_TOPIC = EventEncoder.encode(DEPOSIT_REQUESTED);
-    static final String REDEEM_REQUESTED_TOPIC = EventEncoder.encode(REDEEM_REQUESTED);
+    static final Event FORCED_CLAIMABLE_RELEASE = new Event("ForcedClaimableRelease", List.of(
+            new TypeReference<Uint256>(true) {}, new TypeReference<Address>(true) {},
+            new TypeReference<Utf8String>(false) {}));
+
+    static final String DEPOSIT_REQUEST_TOPIC = EventEncoder.encode(DEPOSIT_REQUEST);
+    static final String REDEEM_REQUEST_TOPIC = EventEncoder.encode(REDEEM_REQUEST);
+    static final String FORCED_CLAIMABLE_RELEASE_TOPIC = EventEncoder.encode(FORCED_CLAIMABLE_RELEASE);
     static final String DEPOSIT_FULFILLED_TOPIC = EventEncoder.encode(DEPOSIT_FULFILLED);
     static final String REDEEM_FULFILLED_TOPIC = EventEncoder.encode(REDEEM_FULFILLED);
     static final String REQUEST_CANCELLED_TOPIC = EventEncoder.encode(REQUEST_CANCELLED);
     static final String FORCED_REQUEST_CANCELLED_TOPIC = EventEncoder.encode(FORCED_REQUEST_CANCELLED);
 
     static final List<String> ALL_TOPICS = List.of(
-            DEPOSIT_REQUESTED_TOPIC, REDEEM_REQUESTED_TOPIC, DEPOSIT_FULFILLED_TOPIC,
-            REDEEM_FULFILLED_TOPIC, REQUEST_CANCELLED_TOPIC, FORCED_REQUEST_CANCELLED_TOPIC);
+            DEPOSIT_REQUEST_TOPIC, REDEEM_REQUEST_TOPIC, DEPOSIT_FULFILLED_TOPIC,
+            REDEEM_FULFILLED_TOPIC, REQUEST_CANCELLED_TOPIC, FORCED_REQUEST_CANCELLED_TOPIC,
+            FORCED_CLAIMABLE_RELEASE_TOPIC);
 
     /** On-chain NAV is 1e18 fixed-point (see {@code Erc4626AdminService#strikeNav}). */
     private static final int NAV_DECIMALS = 18;

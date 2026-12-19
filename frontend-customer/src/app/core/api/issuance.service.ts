@@ -111,8 +111,9 @@ export class IssuanceService {
     return this.http.get<HolderChangeRequest[]>(`${this.base}/${assetId}/holders/change-requests`);
   }
 
-  getLiveHolders(assetId: string, depId: string): Observable<LiveHolder[]> {
-    return this.http.get<LiveHolder[]>(`${this.base}/${assetId}/holders/${depId}/live`);
+  /** null (204): no live view — not an EVM deployment, or the amounts are encrypted. */
+  getLiveHolders(assetId: string, depId: string): Observable<LiveHolder[] | null> {
+    return this.http.get<LiveHolder[] | null>(`${this.base}/${assetId}/holders/${depId}/live`);
   }
 
   refreshHolders(assetId: string): Observable<{ status: string; message: string }> {

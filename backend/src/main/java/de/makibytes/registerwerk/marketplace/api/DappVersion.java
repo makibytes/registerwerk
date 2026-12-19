@@ -39,7 +39,7 @@ public class DappVersion {
     @Column(name = "manifest_hash", length = 66)
     private String manifestHash;
 
-    @Column(name = "manifest_signature", length = 200)
+    @Column(name = "manifest_signature", columnDefinition = "text")
     private String manifestSignature;
 
     @Column(name = "signer_wallet", length = 66)

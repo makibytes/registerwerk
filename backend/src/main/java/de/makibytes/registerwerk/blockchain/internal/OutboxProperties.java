@@ -66,7 +66,8 @@ public class OutboxProperties {
     /** Prefixes of function names that are regulatory operations (never auto re-priced). */
     public static final List<String> REGULATORY_PREFIXES = List.of(
             "forced", "forceBurn", "burn", "batchBurn", "batchForced", "freeze", "unfreeze",
-            "setAddressFrozen", "recovery", "confidentialBurn", "confidentialForced", "pause", "unpause");
+            "setAddressFrozen", "blockUser", "unblockUser", "recovery", "confidentialBurn", "confidentialForce",
+            "confidentialSetAddressFrozen", "confidentialPause", "confidentialUnpause", "pause", "unpause");
 
     public boolean mayAutoReprice(String methodName) {
         if (methodName == null) {

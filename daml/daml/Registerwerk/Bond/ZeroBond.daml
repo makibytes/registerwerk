@@ -14,10 +14,11 @@ template ZeroCouponBond with
     regulatorObserver : Party
     terms             : EwpgBondTerms
     issuePrice        : Decimal  -- ^ Issue price as fraction of face value (e.g. 0.80 for 80%)
-    status            : Text
   where
-    signatory registryAdmin, issuer
-    observer regulatorObserver
+    -- The registry keeps the record, as it does the positions (Registerwerk.Registry.Holding);
+    -- positions in this bond are holdings of the instrument whose id is `assetId`.
+    signatory registryAdmin
+    observer issuer, regulatorObserver
 
     ensure terms.assetId == assetId
 
@@ -27,7 +28,6 @@ template ZeroCouponBond with
         with redemptionDate : Date
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot redeem" (status == "ACTIVE")
         assertMsg "Redemption date must be on or after maturity" (redemptionDate >= terms.maturityDate)
         return ()
 
@@ -36,19 +36,7 @@ template ZeroCouponBond with
         with callDate : Date; callPrice : Decimal
         controller registryAdmin
       do
-        assertMsg "Bond is not ACTIVE — cannot call" (status == "ACTIVE")
         assertMsg "Bond terms do not permit early call" terms.callable
         assertMsg "callDate/callPrice do not match an entry in the call schedule"
           (any (\c -> c.callDate == callDate && c.callPrice == callPrice) terms.callSchedule)
         return ()
-
-    -- | Regulatory suspension.
-    choice SuspendInstrument : ContractId ZeroCouponBond
-        controller registryAdmin
-      do
-        create this with status = "SUSPENDED"
-
-    choice ResumeInstrument : ContractId ZeroCouponBond
-        controller registryAdmin
-      do
-        create this with status = "ACTIVE"

@@ -68,7 +68,7 @@
 | **Legal basis** | Legal obligation (Art. 6(1)(c)) — eWpG §15, eWpRV §6, DORA Art. 9 |
 | **Data categories** | Actor ID, actor role, event type, subject ID/type, payload (may include entity names) |
 | **Retention** | 10 years (eWpG §15(3)); append-only, cannot be deleted |
-| **Security measures** | SHA-256 hash chain; WORM DB trigger; daily anchor to public blockchain; restricted DB role |
+| **Security measures** | SHA-384 hash chain with hybrid Ed25519 + ML-DSA-65 signatures; WORM DB trigger; daily signed anchor (optionally to S3 Object Lock); restricted DB role |
 
 ## 6. Operator User Management
 

@@ -59,7 +59,7 @@ class AuditAnchorServiceSinkTest {
     void sinkFailureDoesNotBlockAnchoring() {
         FakeSink sink = new FakeSink();
         sink.failFirst = 1;
-        AuditAnchorService svc = new AuditAnchorService(jdbc(List.of()), Optional.empty(), Optional.of(sink));
+        AuditAnchorService svc = new AuditAnchorService(jdbc(List.of()), Optional.empty(), Optional.of(sink), org.mockito.Mockito.mock(AuditSignatures.class));
         assertThatCode(svc::anchorNow).doesNotThrowAnyException();
         assertThat(svc.anchorNow()).isTrue();
         assertThat(sink.published).hasSize(1);
@@ -71,7 +71,7 @@ class AuditAnchorServiceSinkTest {
         FakeSink sink = new FakeSink();
         sink.latest = anchor("2026-10-01");
         AuditAnchorService svc = new AuditAnchorService(
-                jdbc(List.of(anchor("2026-10-03"), anchor("2026-10-02"))), Optional.empty(), Optional.of(sink));
+                jdbc(List.of(anchor("2026-10-03"), anchor("2026-10-02"))), Optional.empty(), Optional.of(sink), org.mockito.Mockito.mock(AuditSignatures.class));
         assertThat(svc.publishPending(sink)).isEqualTo(2);
         assertThat(sink.published).extracting(AuditAnchor::anchorDate)
                 .containsExactly(LocalDate.parse("2026-10-02"), LocalDate.parse("2026-10-03"));
@@ -83,7 +83,7 @@ class AuditAnchorServiceSinkTest {
         FakeSink sink = new FakeSink();
         sink.failFirst = 1;
         AuditAnchorService svc = new AuditAnchorService(
-                jdbc(List.of(anchor("2026-10-03"), anchor("2026-10-02"))), Optional.empty(), Optional.of(sink));
+                jdbc(List.of(anchor("2026-10-03"), anchor("2026-10-02"))), Optional.empty(), Optional.of(sink), org.mockito.Mockito.mock(AuditSignatures.class));
         assertThat(svc.publishPending(sink)).isZero();
         assertThat(sink.published).isEmpty();
     }

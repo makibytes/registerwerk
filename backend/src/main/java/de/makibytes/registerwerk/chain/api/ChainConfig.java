@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.chain.api;
 
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.Arrays;
@@ -99,9 +100,9 @@ public class ChainConfig {
     @Column(name = "graph_subgraph_name", length = 200)
     private String graphSubgraphName;
 
-    /** Canton: application ID registered with the participant (e.g. "registerwerk"). */
-    @Column(name = "application_id", length = 255)
-    private String applicationId;
+    /** Canton: participant user that commands are submitted as (e.g. "registerwerk"). */
+    @Column(name = "user_id", length = 255)
+    private String userId;
 
     /** Canton: synchronizer/domain alias (e.g. "global-synchronizer" for public CN). */
     @Column(name = "synchronizer_id", length = 255)
@@ -144,6 +145,11 @@ public class ChainConfig {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** Operator-confirmed: this EVM chain runs the Glamsterdam (Amsterdam) rules the registry's contracts are
+     *  compiled for. Meaningless for non-EVM chains. See {@link #requireAmsterdam()}. */
+    @Column(name = "supports_amsterdam", nullable = false)
+    private boolean supportsAmsterdam;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -156,6 +162,22 @@ public class ChainConfig {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Refuses contract deployment to an EVM chain that has not been confirmed to run Glamsterdam: the
+     * registry's bytecode relies on EIP-7954's 64 KiB code limit and its gas budgets on EIP-8037/8038.
+     * Non-EVM chains are not affected.
+     *
+     * @throws InvalidStateTransitionException (HTTP 409) for an unconfirmed EVM chain
+     */
+    public void requireAmsterdam() {
+        if (chainType == ChainType.EVM && !supportsAmsterdam) {
+            throw new InvalidStateTransitionException("Chain " + identifier + " is not confirmed to run the "
+                    + "Glamsterdam (Amsterdam) EVM rules this registry's contracts are built for. Once the "
+                    + "network has activated Glamsterdam, a registry administrator can confirm it on the chain "
+                    + "configuration page.");
+        }
+    }
 
     /**
      * Returns fallback RPC URLs as a parsed list. Never null.
@@ -221,14 +243,17 @@ public class ChainConfig {
     public String getGraphSubgraphName() { return graphSubgraphName; }
     public void setGraphSubgraphName(String graphSubgraphName) { this.graphSubgraphName = graphSubgraphName; }
 
-    public String getApplicationId() { return applicationId; }
-    public void setApplicationId(String applicationId) { this.applicationId = applicationId; }
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
 
     public String getSynchronizerId() { return synchronizerId; }
     public void setSynchronizerId(String synchronizerId) { this.synchronizerId = synchronizerId; }
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+
+    public boolean isSupportsAmsterdam() { return supportsAmsterdam; }
+    public void setSupportsAmsterdam(boolean supportsAmsterdam) { this.supportsAmsterdam = supportsAmsterdam; }
 
     public FinalityModel getFinalityModel() { return finalityModel; }
     public void setFinalityModel(FinalityModel finalityModel) { this.finalityModel = finalityModel; }

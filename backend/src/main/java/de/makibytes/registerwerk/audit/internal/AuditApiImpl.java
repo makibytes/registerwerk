@@ -20,10 +20,15 @@ class AuditApiImpl implements AuditApi {
     private final AuditEventRepository repository;
     private final AuditChainVerificationService chainVerificationService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final AuditEvidenceRenewalService renewalService;
+    private final AuditEvidenceRenewals renewals;
 
     AuditApiImpl(AuditEventRepository repository, AuditChainVerificationService chainVerificationService,
-                 org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                 org.springframework.jdbc.core.JdbcTemplate jdbc, AuditEvidenceRenewalService renewalService,
+                 AuditEvidenceRenewals renewals) {
         this.jdbc = jdbc;
+        this.renewalService = renewalService;
+        this.renewals = renewals;
         this.repository = repository;
         this.chainVerificationService = chainVerificationService;
     }
@@ -93,6 +98,22 @@ class AuditApiImpl implements AuditApi {
     @Override
     public ChainVerificationView verifyChainNow() {
         return toView(chainVerificationService.verifyNow());
+    }
+
+    @Override
+    public java.util.List<de.makibytes.registerwerk.audit.api.EvidenceRenewalView> evidenceRenewals() {
+        return renewalService.list();
+    }
+
+    /** No surrounding transaction: the chain scan, the TSA call and the one INSERT each stand alone. */
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public de.makibytes.registerwerk.audit.api.EvidenceRenewalView renewEvidenceNow() {
+        long renewalNo = renewalService.renew(AuditEvidenceRenewalService.Reason.MANUAL).renewalNo();
+        return renewals.coverage().renewals().stream().filter(s -> s.renewal().renewalNo() == renewalNo)
+                .findFirst().map(AuditEvidenceRenewalService::view)
+                .orElseThrow(() -> new IllegalStateException("Renewal " + renewalNo + " was stored but does not verify"));
     }
 
     @Override

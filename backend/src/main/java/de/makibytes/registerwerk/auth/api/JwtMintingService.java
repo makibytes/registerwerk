@@ -1,6 +1,6 @@
 package de.makibytes.registerwerk.auth.api;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.SecurityContext;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -10,7 +10,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,7 +22,7 @@ public class JwtMintingService {
 
     /**
      * The {@code iss} stamped on every locally minted token (session, impersonation, step-up).
-     * The HS256 decoder pins to it, so possession of {@code JWT_DEV_SECRET} alone is not enough
+     * The HS512 decoder pins to it, so possession of {@code JWT_DEV_SECRET} alone is not enough
      * to forge a token this API will accept — it must also claim to come from here. Changing
      * this value invalidates every token currently in circulation.
      */
@@ -77,16 +76,26 @@ public class JwtMintingService {
     private final NimbusJwtEncoder encoder;
     private final long tokenTtlSeconds;
     private final String audience;
+    private final TokenKeyRing keyRing;
+
+    /** HMAC-SHA-512 needs a key at least as long as its output (RFC 7518 §3.2). */
+    public static final int MIN_SECRET_BYTES = TokenKeyRing.MIN_SECRET_BYTES;
 
     public JwtMintingService(RegisterwerkAuthProperties props) {
-        byte[] keyBytes = props.getDevSecret().getBytes(StandardCharsets.UTF_8);
-        this.encoder = new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(keyBytes));
+        this.keyRing = TokenKeyRing.from(props);
+        // The encoder only ever sees the active secret: a previous one verifies, it never signs.
+        this.encoder = new NimbusJwtEncoder(new ImmutableJWKSet<SecurityContext>(keyRing.signingKeys()));
         this.tokenTtlSeconds = props.getTokenTtlSeconds();
         this.audience = props.getAudience();
     }
 
+    /** The secrets tokens are signed with and verified against. */
+    public TokenKeyRing keyRing() {
+        return keyRing;
+    }
+
     /**
-     * The single place a registerwerk-issued HS256 token is assembled: stamps {@code iss}/{@code
+     * The single place a registerwerk-issued HS512 token is assembled: stamps {@code iss}/{@code
      * aud}/{@code iat}/{@code exp} so the issuer pin ({@link #LOCAL_ISSUER}) and the audience pin
      * ({@code JWT_AUDIENCE}, consulted by both {@code JwtDecoderFactory} branches) can never drift
      * apart between token kinds — session, impersonation and step-up all mint through this.
@@ -94,7 +103,7 @@ public class JwtMintingService {
      */
     public String mintLocal(String subject, long ttlSeconds, Map<String, Object> claims) {
         Instant now = Instant.now();
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS512).keyId(keyRing.activeKid()).build();
         JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
             .issuer(LOCAL_ISSUER)
             .subject(subject)

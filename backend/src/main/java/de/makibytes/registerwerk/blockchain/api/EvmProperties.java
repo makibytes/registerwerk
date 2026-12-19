@@ -19,8 +19,6 @@ public class EvmProperties {
     private Map<String, ChainNetworkProps> ethereum;
     private Map<String, ChainNetworkProps> polygon;
     private Map<String, ChainNetworkProps> base;
-    private Map<String, ChainNetworkProps> fhenix;
-    private Map<String, ChainNetworkProps> inco;
     private Map<String, ChainNetworkProps> arbitrum;
     private Map<String, ChainNetworkProps> avalanche;
     private Map<String, ChainNetworkProps> optimism;
@@ -30,8 +28,6 @@ public class EvmProperties {
         putIfConfigured(result, "ethereum", ethereum);
         putIfConfigured(result, "polygon", polygon);
         putIfConfigured(result, "base", base);
-        putIfConfigured(result, "fhenix", fhenix);
-        putIfConfigured(result, "inco", inco);
         putIfConfigured(result, "arbitrum", arbitrum);
         putIfConfigured(result, "avalanche", avalanche);
         putIfConfigured(result, "optimism", optimism);
@@ -49,10 +45,6 @@ public class EvmProperties {
     public void setPolygon(Map<String, ChainNetworkProps> polygon) { this.polygon = polygon; }
     public Map<String, ChainNetworkProps> getBase() { return base; }
     public void setBase(Map<String, ChainNetworkProps> base) { this.base = base; }
-    public Map<String, ChainNetworkProps> getFhenix() { return fhenix; }
-    public void setFhenix(Map<String, ChainNetworkProps> fhenix) { this.fhenix = fhenix; }
-    public Map<String, ChainNetworkProps> getInco() { return inco; }
-    public void setInco(Map<String, ChainNetworkProps> inco) { this.inco = inco; }
     public Map<String, ChainNetworkProps> getArbitrum() { return arbitrum; }
     public void setArbitrum(Map<String, ChainNetworkProps> arbitrum) { this.arbitrum = arbitrum; }
     public Map<String, ChainNetworkProps> getAvalanche() { return avalanche; }

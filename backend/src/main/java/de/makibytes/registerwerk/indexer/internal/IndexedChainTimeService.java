@@ -14,8 +14,9 @@ import java.util.Collection;
 import java.util.Optional;
 
 /**
- * Block-time evidence from {@code indexer_state.last_synced_block_time}, written by the Graph Node (EVM) indexer on
- * every successful tick. Other chain types record none, so a deployment on one of them yields no evidence and the
+ * Block-time evidence from {@code indexer_state.last_synced_block_time}, written by the Graph Node indexer on every
+ * successful tick, and by the RPC fallback indexer when every deployment it covers on the chain is complete (EVM
+ * only; for the latter it counts only for a deployment that indexer covers). Other chain types record none, so a deployment on one of them yields no evidence and the
  * freshness gate falls back to its wall-clock rule for that asset (documented limitation, not silently "fresh").
  */
 @Component
@@ -24,7 +25,11 @@ class IndexedChainTimeService implements IndexedChainTime {
     private final ChainConfigRepository chainConfigRepository;
     private final IndexerStateRepository indexerStateRepository;
 
-    IndexedChainTimeService(ChainConfigRepository chainConfigRepository, IndexerStateRepository indexerStateRepository) {
+    private final EvmRpcIndexingPolicy evmRpc;
+
+    IndexedChainTimeService(ChainConfigRepository chainConfigRepository, IndexerStateRepository indexerStateRepository,
+                            EvmRpcIndexingPolicy evmRpc) {
+        this.evmRpc = evmRpc;
         this.chainConfigRepository = chainConfigRepository;
         this.indexerStateRepository = indexerStateRepository;
     }
@@ -58,8 +63,15 @@ class IndexedChainTimeService implements IndexedChainTime {
         if (chain.isEmpty() || chain.get().getChainType() != ChainConfig.ChainType.EVM) {
             return null;
         }
+        IndexerState.IndexerType indexer = IndexerState.IndexerType.GRAPH_NODE;
+        if (evmRpc.indexes(chain.get())) {
+            if (evmRpc.gap(deployment).isPresent()) {
+                return null;
+            }
+            indexer = IndexerState.IndexerType.EVM_RPC;
+        }
         return indexerStateRepository
-                .findByChainConfigIdAndIndexerType(chain.get().getId(), IndexerState.IndexerType.GRAPH_NODE)
+                .findByChainConfigIdAndIndexerType(chain.get().getId(), indexer)
                 .map(IndexerState::getLastSyncedBlockTime)
                 .orElse(null);
     }

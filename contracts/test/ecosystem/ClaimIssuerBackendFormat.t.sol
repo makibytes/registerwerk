@@ -176,4 +176,61 @@ contract ClaimIssuerBackendFormatTest is Test {
         assertTrue(claimIssuer.keyHasPurpose(keccak256(abi.encode(signer)), 3));
         assertFalse(claimIssuer.keyHasPurpose(keccak256(abi.encode(address(0xBEEF))), 3));
     }
+
+    // ── OnChainIdService: the identity of a legal entity (the backend called a function the factory lacks) ──
+
+    string constant ENTITY_SALT = "rw-123e4567-e89b-12d3-a456-426614174000";
+
+    /// OnChainIdService.getOrCreate: createIdentityWithManagementKeys(anchor wallet, "rw-<entity id>", [signer key]).
+    /// The anchor wallet and the key encoding are the vectors pinned in the backend's OnChainIdentityCallTest.
+    function test_registryIdentityCreation_matchesTheBackendCall() public {
+        address anchor = address(uint160(uint256(
+            keccak256(bytes("registerwerk.onchainid.anchor:123e4567-e89b-12d3-a456-426614174000")))));
+        assertEq(anchor, 0x3dcE55f6Abb8f8D184B329DaccCE9D5Bf50A6dF5);
+        assertEq(keccak256(abi.encode(address(0x70997970C51812dc3A010C7d01b50e0d17dc79C8))),
+            0x7ceb58780fb137bb02223b79c88bc6404f736f8bb4d1f0895d9884122804fb73);
+
+        bytes32 signerKey = keccak256(abi.encode(signer));
+        bytes32[] memory keys = new bytes32[](1);
+        keys[0] = signerKey;
+
+        vm.recordLogs();
+        vm.prank(signer); // the factory is onlyOwner: the registry signer must own it
+        address id = trex.idFactory.createIdentityWithManagementKeys(anchor, ENTITY_SALT, keys);
+
+        // The receipt listener reads the identity from WalletLinked(address indexed wallet, address indexed identity).
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        address linked;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length == 3 && logs[i].topics[0] == keccak256("WalletLinked(address,address)")) {
+                assertEq(address(uint160(uint256(logs[i].topics[1]))), anchor);
+                linked = address(uint160(uint256(logs[i].topics[2])));
+            }
+        }
+        assertEq(linked, id);
+        assertEq(trex.idFactory.getIdentity(anchor), id);
+
+        // The registry signer is the only management key; the factory's own key is gone.
+        assertTrue(Identity(id).keyHasPurpose(signerKey, 1));
+        assertFalse(Identity(id).keyHasPurpose(keccak256(abi.encode(address(trex.idFactory))), 1));
+    }
+
+    /// A retry cannot create a second identity: the factory refuses the same salt, and a stranger cannot call it.
+    function test_registryIdentityCreation_isIdempotentAndOwnerOnly() public {
+        address anchor = address(uint160(uint256(keccak256(bytes("anchor-a")))));
+        bytes32[] memory keys = new bytes32[](1);
+        keys[0] = keccak256(abi.encode(signer));
+
+        vm.prank(signer);
+        trex.idFactory.createIdentityWithManagementKeys(anchor, ENTITY_SALT, keys);
+
+        address otherAnchor = address(uint160(uint256(keccak256(bytes("anchor-b")))));
+        vm.prank(signer);
+        vm.expectRevert(); // salt taken
+        trex.idFactory.createIdentityWithManagementKeys(otherAnchor, ENTITY_SALT, keys);
+
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(); // onlyOwner
+        trex.idFactory.createIdentityWithManagementKeys(otherAnchor, "rw-other", keys);
+    }
 }

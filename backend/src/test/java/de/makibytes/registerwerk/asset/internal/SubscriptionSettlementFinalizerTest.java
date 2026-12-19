@@ -4,6 +4,8 @@ import de.makibytes.registerwerk.asset.events.SubscriptionOrderSettledEvent;
 import de.makibytes.registerwerk.asset.events.SubscriptionOrderSettlementFailedEvent;
 import de.makibytes.registerwerk.blockchain.BlockchainApi;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionView;
+import de.makibytes.registerwerk.deployment.api.AssetHolder;
+import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
 import de.makibytes.registerwerk.blockchain.events.BlockchainTxStatusEvent;
 import de.makibytes.registerwerk.deployment.api.IndexedTransferLookup;
 import de.makibytes.registerwerk.deployment.api.IndexedTransferLookup.IndexedTransfer;
@@ -45,6 +47,7 @@ class SubscriptionSettlementFinalizerTest {
     private final BlockchainApi blockchain = mock(BlockchainApi.class);
     private final IndexedTransferLookup indexed = mock(IndexedTransferLookup.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final AssetHolderRepository holders = mock(AssetHolderRepository.class);
     private SubscriptionSettlementFinalizer finalizer;
 
     private final UUID orderId = UUID.randomUUID();
@@ -54,7 +57,8 @@ class SubscriptionSettlementFinalizerTest {
     @BeforeEach
     void setUp() {
         finalizer = new SubscriptionSettlementFinalizer(orders, blockchain, indexed, events,
-                new IsolatedTransactionExecutor(mock(PlatformTransactionManager.class)), new SimpleMeterRegistry());
+                new IsolatedTransactionExecutor(mock(PlatformTransactionManager.class)), new SimpleMeterRegistry(),
+                holders);
         order = new SubscriptionOrder();
         order.setAssetId(UUID.randomUUID());
         order.setInvestorEntityId(UUID.randomUUID());
@@ -67,7 +71,11 @@ class SubscriptionSettlementFinalizerTest {
     }
 
     private static BlockchainTransactionView tx(UUID id, String status, String error) {
-        return new BlockchainTransactionView(id, TX_HASH, status, "mint", "ETHEREUM", "TESTNET", "0xtoken",
+        return tx(id, status, error, "mint");
+    }
+
+    private static BlockchainTransactionView tx(UUID id, String status, String error, String method) {
+        return new BlockchainTransactionView(id, TX_HASH, status, method, "ETHEREUM", "TESTNET", "0xtoken",
                 UUID.randomUUID(), UUID.randomUUID(), "op", "REGISTRY_ADMIN", Map.of(), null, null, error,
                 Instant.now(), null, null, null, null, null, null, null, null, "TIMEOUT".equals(status));
     }
@@ -92,6 +100,26 @@ class SubscriptionSettlementFinalizerTest {
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLED);
         assertThat(order.getSettledAt()).isNotNull();
         verify(events).publishEvent(any(SubscriptionOrderSettledEvent.class));
+    }
+
+    @Test
+    @DisplayName("a final mintAndWhitelist marks the register row as whitelisted; a plain mint leaves it alone")
+    void finalSubscriptionMintMarksTheHolderWhitelisted() {
+        AssetHolder holder = new AssetHolder();
+        UUID holderId = UUID.randomUUID();
+        order.setResultingHolderId(holderId);
+        when(holders.findById(holderId)).thenReturn(Optional.of(holder));
+        givenIndexedMint(WALLET, "800");
+        givenTx("SUCCESS", null);
+        finalizer.reconcile(orderId);
+        assertThat(holder.getWhitelisted()).isNotEqualTo(Boolean.TRUE);
+
+        order.setStatus(SubscriptionOrder.Status.SETTLEMENT_PENDING);
+        when(blockchain.findTransaction(txId)).thenReturn(Optional.of(tx(txId, "SUCCESS", null, "mintAndWhitelist")));
+        finalizer.reconcile(orderId);
+
+        assertThat(holder.getWhitelisted()).isTrue();
+        verify(holders).save(holder);
     }
 
     @Test

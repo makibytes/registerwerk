@@ -25,13 +25,19 @@ All configuration is done via environment variables. Copy `.env.example` to `.en
 | `ENTRA_ENABLED` | `false` | `false` → username/password form in operator FE; `true` → Microsoft button |
 | `DEFAULT_ADMIN_EMAIL` | — | Email of the seeded admin user (built-in mode only) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Plaintext password hashed with BCrypt when the admin is created; used only if no `REGISTRY_ADMIN` exists, never re-applied to an existing account |
-| `JWT_DEV_SECRET` | built-in | HS256 signing key used in dev/demo mode; leave unset for local, override in staging |
+| `JWT_DEV_SECRET` | built-in | HS512 signing key of Registerwerk's own tokens, at least 64 bytes; leave unset for local, override anywhere else |
+| `JWT_PREVIOUS_SECRETS` | — | Comma-separated old secrets that only verify while tokens they signed expire; see [token secret rotation](../security/token-key-rotation.md) |
+| `REGISTERWERK_CRYPTO_PKCS11_ENABLED` / `_LIBRARY` / `_TOKEN_LABEL` / `_PIN` | `false` / — | Signing keys of the crypto module in a PKCS#11 3.2 token (ML-DSA, SLH-DSA, Ed25519, ECDSA), see [PKCS#11 signing keys](../security/pkcs11-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_KMS_AWS_ENABLED` / `REGISTERWERK_CRYPTO_KMS_GCP_ENABLED` | `false` | Signing keys of the crypto module in AWS KMS or Cloud KMS for any purpose (ML-DSA, SLH-DSA on GCP, Ed25519, ECDSA), see [KMS signing keys](../security/kms-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | Length of a break-glass window that lets an algorithm declared `BROKEN` keep signing on chain |
+| `REGISTERWERK_DOCSIG_KEYSTORE_PATH`, `REGISTERWERK_DOCSIG_TSA_URL`, `REGISTERWERK_DOCSIG_LEVEL` | — | PAdES signatures on register PDFs (key in a PKCS#12 file, or in the HSM/KMS through the key registry with its certificate; RFC 3161 timestamps; B-B up to B-LTA), see [signed register documents](../security/document-signing.md) |
+| `REGISTERWERK_AUTH_PASSWORD_HASH` | `bcrypt` | Scheme new password hashes are written in (`bcrypt` or `argon2`); stored hashes name their scheme and are re-hashed at the next successful login, see [crypto-agility](../../platform/crypto-agility.md#passwords-and-the-second-factor) |
 
 ### OAuth2 / OIDC (production)
 
 | Variable | Description |
 |---|---|
-| `JWT_ISSUER_URI` | OIDC issuer URL — leave blank for HS256 dev mode; set for production (e.g. `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | OIDC issuer URL — leave blank for local (HS512) login only; set for production (e.g. `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | Client id of the API app registration; used with the secret for app-only Microsoft Graph access (two-factor status, support console). Not used by Kong, which does no OIDC |
 | `ENTRA_CLIENT_SECRET` | Client secret of the API app registration (app-only Graph credential; required when `ENTRA_SUPPORT_ENABLED=true`) |
 

@@ -9,8 +9,13 @@ import org.mockito.Mockito;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectLockConfigurationResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.ObjectLockConfiguration;
+import software.amazon.awssdk.services.s3.model.ObjectLockEnabled;
 import software.amazon.awssdk.services.s3.model.ObjectLockMode;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Clock;
@@ -66,6 +71,28 @@ class S3ObjectLockAuditAnchorSinkTest {
         assertThatThrownBy(() -> sink("NONE")).isInstanceOf(IllegalStateException.class).hasMessageContaining("COMPLIANCE or GOVERNANCE");
         assertThatThrownBy(() -> new S3ObjectLockAuditAnchorSink(s3, " ", "p", "COMPLIANCE", 1, false, CLOCK, registry))
                 .hasMessageContaining("bucket");
+    }
+
+    @Test
+    @DisplayName("with create-bucket on, a missing bucket is created and the write repeated once; without it the error surfaces")
+    void missingBucketIsCreatedOnDemandWhenAllowed() {
+        Mockito.when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(NoSuchBucketException.builder().statusCode(404).message("no bucket").build())
+                .thenReturn(PutObjectResponse.builder().build());
+        Mockito.when(s3.getObjectLockConfiguration(any(java.util.function.Consumer.class)))
+                .thenReturn(GetObjectLockConfigurationResponse.builder().objectLockConfiguration(
+                        ObjectLockConfiguration.builder().objectLockEnabled(ObjectLockEnabled.ENABLED).build()).build());
+        new S3ObjectLockAuditAnchorSink(s3, "anchors", "p", "GOVERNANCE", 1, true, CLOCK, registry).publish(ANCHOR);
+        Mockito.verify(s3, Mockito.times(2)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+        Mockito.verify(s3).createBucket(any(java.util.function.Consumer.class));
+        assertThat(failures("publish")).isZero();
+
+        Mockito.reset(s3);
+        Mockito.when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(NoSuchBucketException.builder().statusCode(404).message("no bucket").build());
+        assertThatThrownBy(() -> sink("GOVERNANCE").publish(ANCHOR)).isInstanceOf(NoSuchBucketException.class);
+        Mockito.verify(s3, Mockito.never()).createBucket(any(java.util.function.Consumer.class));
+        assertThat(failures("publish")).isEqualTo(1.0);
     }
 
     @Test

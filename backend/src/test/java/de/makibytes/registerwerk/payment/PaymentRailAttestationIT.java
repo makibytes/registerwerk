@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Payment rail attestation controls (5A-11)")
 class PaymentRailAttestationIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final String TOKEN_A = "0x" + "aa".repeat(20);
     private static final String TOKEN_B = "0x" + "bb".repeat(20);
 

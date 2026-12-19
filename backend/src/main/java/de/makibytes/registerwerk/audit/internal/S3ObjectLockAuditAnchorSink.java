@@ -23,6 +23,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.ObjectLockEnabled;
 import software.amazon.awssdk.services.s3.model.ObjectLockMode;
@@ -188,14 +189,17 @@ class S3ObjectLockAuditAnchorSink implements AuditAnchorSink {
         String key = keyFor(anchor.anchorDate());
         try {
             Instant retainUntil = clock.instant().plus(retentionDays, ChronoUnit.DAYS);
-            s3.putObject(PutObjectRequest.builder()
-                            .bucket(bucket).key(key)
-                            .contentType("application/json")
-                            .objectLockMode(mode)
-                            .objectLockRetainUntilDate(retainUntil)
-                            .ifNoneMatch("*")
-                            .build(),
-                    RequestBody.fromString(toJson(anchor)));
+            try {
+                put(anchor, key, retainUntil);
+            } catch (NoSuchBucketException missing) {
+                if (!createBucket) {
+                    throw missing;
+                }
+                // The start-up creation can lose a race with an object store that is still coming up; it is the
+                // demo's convenience, so repeat it here instead of failing every anchor from then on.
+                verifyBucket();
+                put(anchor, key, retainUntil);
+            }
             lastSuccessEpochSeconds.set(clock.instant().getEpochSecond());
             log.info("Audit anchor {} (sequence_no={}) written to s3://{}/{} ({} until {})", anchor.anchorDate(),
                     anchor.sequenceNo(), bucket, key, mode, retainUntil);
@@ -212,6 +216,17 @@ class S3ObjectLockAuditAnchorSink implements AuditAnchorSink {
             publishFailures.increment();
             throw e;
         }
+    }
+
+    private void put(AuditAnchor anchor, String key, Instant retainUntil) {
+        s3.putObject(PutObjectRequest.builder()
+                        .bucket(bucket).key(key)
+                        .contentType("application/json")
+                        .objectLockMode(mode)
+                        .objectLockRetainUntilDate(retainUntil)
+                        .ifNoneMatch("*")
+                        .build(),
+                RequestBody.fromString(toJson(anchor)));
     }
 
     @Override

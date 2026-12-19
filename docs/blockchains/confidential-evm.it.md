@@ -1,39 +1,44 @@
 ---
 title: EVM confidenziale (Zama fhEVM)
-description: Quali blockchain eseguono davvero i contratti confidenziali di Registerwerk e di quale infrastruttura hanno bisogno.
+description: Su quali chain girano davvero i contratti confidenziali di Registerwerk e di quale infrastruttura hanno bisogno.
 ---
 
-# EVM confidenziale (Zama fhEVM)
+# EVM confidenziale (Zama fhEVM) { #confidential-evm-zama-fhevm }
 
-I contratti confidenziali di Registerwerk (`ConfidentialERC20`, `ConfidentialERC3643`) sono
-sviluppati sull'fhEVM di **Zama** — nello specifico sulla libreria `FHE` di fhevm-solidity 0.14, inclusa come
-submodule `contracts/lib/fhevm` (il monorepo `zama-ai/fhevm`; la sua directory `library-solidity`, più il submodule
-`encrypted-types` che importa) sul lato contratti, e
-sul pacchetto reale `@zama-fhe/relayer-sdk` sia sul lato backend (sidecar `zama-relayer`) sia sul
-lato browser (`frontend-customer`/`frontend-operator`).
+I contratti confidenziali di Registerwerk (`ConfidentialERC20`, `ConfidentialERC3643`) implementano
+**ERC-7984** sul fhEVM di **Zama**. Versioni fissate:
+
+| Componente | Pacchetto | Versione |
+|---|---|---|
+| Libreria FHE per Solidity | `@fhevm/solidity` (con `encrypted-types` 0.0.4) | 0.13.4 |
+| Contratti base dei token | `@openzeppelin/confidential-contracts` | 0.5.3 |
+| SDK del sidecar e del browser | `@zama-fhe/sdk` | 3.9.0 |
+
+I pacchetti dei contratti sono fissati tramite hash di integrità in `contracts/package-lock.json`; esegui
+`npm ci` in `contracts/` prima di compilare. `@zama-fhe/sdk` sostituisce `@zama-fhe/relayer-sdk`, che Zama
+non supporta più.
 
 ---
 
-## Ambito delle blockchain configurato
+## Ambito di chain configurato { #configured-chain-scope }
 
-| Blockchain | Comportamento di Registerwerk |
+| Chain | Comportamento di Registerwerk |
 |---|---|
-| Ethereum | Il deployment confidenziale è accettato se la factory specifica della rete è configurata. |
-| Base | Il deployment confidenziale è accettato se la factory specifica della rete è configurata. |
+| Ethereum, Polygon (e le relative testnet) | Un deployment confidenziale è accettato quando la factory della rete è configurata e la chain supera il [controllo Glamsterdam](../platform/glamsterdam.md). |
 | Altri valori di `Chain` | Il deployment confidenziale viene rifiutato. |
 
-`AssetDeploymentService.FHEVM_CHAINS` è la lista consentita autorevole. Fhenix e Inco restano
-normali voci EVM nell'enum `Chain`, ma non sono destinazioni valide per deployment confidenziali.
+La allowlist che fa fede è `AssetDeploymentService.FHEVM_CHAINS`. L'FHE lato browser dei portali funziona
+solo su Sepolia e Polygon Amoy: il relayer mainnet di Zama richiede una chiave API, che deve restare su un
+server.
 
 ---
 
-## Configurazione dell'infrastruttura
+## Configurare l'infrastruttura { #configuring-the-infrastructure }
 
-Ogni indirizzo dei contratti host FHEVM viene iniettato, mai scritto in modo fisso per singola
-blockchain:
+Ogni indirizzo dei contratti host FHEVM viene iniettato:
 
 ```solidity
-// ConfidentialERC20.FhevmInfra — passed to the constructor via EwpgConfidentialFactory
+// EwpgConfidentialBase.FhevmInfra — passed to each token by EwpgConfidentialFactory
 struct FhevmInfra {
     address aclAddress;
     address coprocessorAddress;   // the FHEVMExecutor
@@ -41,65 +46,66 @@ struct FhevmInfra {
 }
 ```
 
-Il Gateway e il contratto di pagamento del precedente FHEVM (0.6) non fanno più parte di questa struttura: da
-FHEVM 0.9 il Gateway vive su una propria blockchain e un contratto della blockchain host non comunica più con
-esso, e le operazioni FHE non vengono più pagate tramite un contratto di pagamento sulla blockchain host.
-
-1. Fai il deployment di `EwpgConfidentialFactory` (o riutilizzane uno) sulla blockchain di
-   destinazione, chiamando `setFhevmInfra` con gli indirizzi Zama reali di quella blockchain.
-2. Imposta `registerwerk.contracts.confidential-factory.<chain-identifier>` sull'indirizzo della
-   factory.
-3. Per `CONF_ERC3643`, imposta
-   `registerwerk.contracts.confidential-identity-registry.<chain-identifier>` su un
-   `IdentityRegistry` T-REX reale e già predisposto — è obbligatorio; la factory fa revert del
-   deployment se non è impostato, invece di eseguire silenziosamente il deployment con un identity
-   registry a indirizzo zero.
+1. Distribuisci `EwpgConfidentialFactory` con `script/DeployConfidentialFactory.s.sol`, che legge gli
+   indirizzi della chain di destinazione dallo `ZamaConfig` di Zama. `setFhevmInfra` li modifica in
+   seguito.
+2. Imposta `registerwerk.contracts.confidential-factory.<chain-identifier>` sull'indirizzo della factory
+   (`ethereum-testnet`, `polygon-mainnet`, …).
+3. Per `CONF_ERC3643`, imposta `registerwerk.contracts.confidential-identity-registry.<chain-identifier>`
+   su un `IdentityRegistry` T-REX già predisposto. La factory va in revert se è l'indirizzo zero.
 4. Imposta `registerwerk.contracts.confidential-operator-viewer.<chain-identifier>` e
-   `.confidential-auditor-viewer.<chain-identifier>` sugli indirizzi viewer dedicati, abilitati alla
-   sola decifratura, dell'operatore e di un auditor — vedi il modello ACL dei viewer più sotto.
-   Questi vengono passati come `initialViewers` al momento del deployment, così ogni token
-   confidenziale su quella blockchain li autorizza fin dal primo blocco.
+   `.confidential-auditor-viewer.<chain-identifier>` sugli indirizzi viewer dedicati, di sola decifratura,
+   dell'operatore e di un revisore. Diventano viewer di ogni token confidenziale distribuito su quella
+   chain fin dal primo blocco.
 
 ---
 
-## Chi può decifrare — il modello ACL dei viewer
+## Chi può decifrare: il modello ACL dei viewer { #who-can-decrypt-the-viewer-acl-model }
 
-Vedi [Token confidenziali](../token-standards/confidential.md#who-can-decrypt-what-the-viewer-acl-model)
-per la spiegazione completa. In breve: ogni titolare può decifrare solo il proprio handle di saldo;
-un piccolo insieme di "viewer" (operatore/auditor/emittente) può decifrare qualsiasi handle. Tutto
-questo vive interamente in `isViewer`/`addViewer`/`removeViewer` di `ConfidentialERC20` — nessun
-contratto separato per singolo investitore.
+Vedi [Token confidenziali](../token-standards/confidential.md#who-can-decrypt-what-the-viewer-acl-model).
+In breve: un titolare può decifrare il proprio saldo; un ristretto insieme di viewer del registro può
+decifrare ogni handle creato mentre è viewer. È implementato una sola volta, in `EwpgConfidentialBase`.
 
 ---
 
-## Decifratura — tre percorsi, tutti reali
+## Decifratura: tre percorsi { #decryption-three-paths }
 
-- **Decifratura utente** (un titolare che rivela il proprio saldo, oppure un viewer che rivela un
-  saldo qualsiasi): interamente lato client. Il wallet connesso firma il payload EIP-712
-  `UserDecryptRequestVerification` del KMS e l'istanza di `@zama-fhe/relayer-sdk` del browser stesso
-  completa `userDecrypt` direttamente contro il relayer di Zama — vedi il `FheClientService` di
-  `frontend-customer`/`frontend-operator`. In questo percorso il backend non vede mai il valore in
-  chiaro.
-- **Decifratura headless dell'operatore** (report/riconciliazione, senza browser coinvolto): il
-  sidecar `zama-relayer` del backend detiene una chiave dedicata abilitata alla sola decifratura
-  (`OPERATOR_DECRYPT_PRIVATE_KEY` — deliberatamente NON un wallet on-chain per la firma di
-  transazioni) e autofirma la stessa richiesta EIP-712, per poi completare `userDecrypt` in un solo
-  round trip. Vedi `ConfidentialBalanceReconciliationService` e
-  `ZamaRelayerClient.requestOperatorDecrypt`.
-- **Decifratura pubblica/oracolo** (`ConfidentialERC20.requestSupplyDisclosure`): è il contratto
-  stesso a chiedere al Gateway di decifrare un valore (ad esempio la supply totale) e a ricevere il
-  testo in chiaro tramite una callback firmata. L'implementazione nel repository e i test Foundry
-  sono presenti, ma l'integrazione con un coprocessore live e la maturità per la produzione restano
-  non verificate.
+- La **decifratura da parte dell'utente** (un titolare che rivela il proprio saldo, o un viewer che ne
+  rivela uno qualsiasi) avviene interamente sul client. Il wallet collegato firma un permesso di
+  decifratura e l'istanza `@zama-fhe/sdk` del browser comunica con il relayer di Zama (`FheClientService`
+  in entrambi i portali). Il risultato viaggia cifrato verso una coppia di chiavi di trasporto **ML-KEM**
+  (post-quantistica) che il browser conserva solo in memoria, al massimo per un giorno. Il backend non vede
+  mai il testo in chiaro.
+- **Decifratura dell'operatore senza browser** (riconciliazione): il sidecar `zama-relayer` detiene una
+  chiave viewer dedicata di sola decifratura, mai un wallet che firma transazioni. Vedi
+  `ConfidentialBalanceReconciliationService`.
+- **Decifratura pubblica** (`requestSupplyDisclosure` / `fulfillSupplyDisclosure`): il registro contrassegna
+  l'handle dell'offerta totale come decifrabile pubblicamente; chiunque recupera dal relayer il testo in
+  chiaro e la prova del KMS e li invia entrambi, e il contratto verifica le firme del KMS con
+  `FHE.checkSignatures`. I test Foundry usano mock in chiaro dei contratti host
+  (`contracts/test/mocks/MockFhevm.sol`, che firmano un digest semplificato e non quello reale EIP-712).
 
-`zama-relayer` (nella radice del repository, `zama-relayer/`) è un sidecar sviluppato da
-Registerwerk che incapsula la build Node del vero `@zama-fhe/relayer-sdk` — esiste solo perché Zama
-non pubblica alcun client Java/JVM; tutti i flussi avviati dal browser descritti sopra parlano
-direttamente con Zama e non toccano mai questo sidecar. Attivalo con
-`docker compose --profile confidential up`; per la configurazione vedi i commenti nel codice
-sorgente di `zama-relayer` e la sezione "Confidential tokens" di `.env.example`.
+I testi cifrati FHE e il trasporto della decifratura sono basati su reticoli. Le **firme** del wallet, della
+prova di input e del KMS restano secp256k1 e non sono resistenti ai computer quantistici.
 
-Vedi [Token confidenziali](../token-standards/confidential.md) per la matrice di stato completa e
-[SPL-2022 Confidential Transfer](../token-standards/spl-2022.md) per l'equivalente Solana, basato su
-ElGamal e non correlato — i due sono facili da confondere, ma usano crittografie diverse e non hanno
-alcun codice in comune.
+---
+
+## Il sidecar { #the-sidecar }
+
+`zama-relayer/` è il servizio Node proprio di Registerwerk attorno a `@zama-fhe/sdk`; esiste perché Zama non
+pubblica un client per la JVM. I portali comunicano direttamente con Zama e non lo usano mai. Attivalo con
+`docker compose --profile confidential up`; le variabili sono documentate nella sezione «Confidential
+tokens» di `.env.example`.
+
+### Content-Security-Policy del browser { #browser-content-security-policy }
+
+I portali consentono `connect-src` esattamente verso due host Zama: il relayer di testnet
+(`relayer.testnet.zama.org`) e il bucket S3 a cui rimanda per la chiave pubblica FHE e la CRS. Se Zama
+sposta quel bucket, la cifratura nel browser smette di funzionare finché non si aggiorna la configurazione
+di nginx (`v2/keyurl` sul relayer indica quello attuale). Al primo utilizzo l'SDK verifica la
+disponibilità di worker `blob:` e richieste `data:`. La policy rifiuta entrambi, l'SDK ripiega su
+un'altra via e la console del browser mostra due messaggi CSP: è previsto.
+
+Per la matrice di stato vedi [Token confidenziali](../token-standards/confidential.md); per l'equivalente
+Solana, che usa una crittografia diversa e non condivide codice con questo, vedi
+[SPL-2022 Confidential Transfer](../token-standards/spl-2022.md).

@@ -30,7 +30,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * T3-08 against a real database (V15 schema, JPA mapping, unique wallet index): the full off-chain
+ * T3-08 against a real database (schema, JPA mapping, unique wallet index): the full off-chain
  * flow SUBMITTED -> ALLOCATED -> accepted -> PAYMENT_CONFIRMED -> SETTLED, a top-up on the same wallet
  * (which used to hit the unique index), and the lapse job's query.
  */
@@ -158,6 +158,8 @@ class SubscriptionSettlementIT {
         a.setName("Subscription IT");
         a.setTokenStandard(TokenStandard.ERC20);
         a.setStatus(AssetStatus.ISSUED);
+        a.setCurrency("EUR");
+        a.setDenomination(BigDecimal.ONE); // one unit = 1 EUR, so the amount paid equals the units
         return assets.saveAndFlush(a);
     }
 }

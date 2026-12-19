@@ -5,7 +5,7 @@ description: JWT-Authentifizierung, OIDC-Integration, Rollendurchsetzung und Pro
 
 # Sicherheit und Authentifizierung { #security-authentication }
 
-Registerwerk betreibt ein duales Authentifizierungsmodell: ein integriertes HS256-JWT-Login für
+Registerwerk betreibt ein duales Authentifizierungsmodell: ein integriertes HS512-JWT-Login für
 das Operator-Frontend und Microsoft Entra ID (oder einen beliebigen OIDC-Provider) für das
 Kunden-Frontend in der Produktion.
 
@@ -22,7 +22,7 @@ Modus aktiv ist:
 
 | `ENTRA_ENABLED` | `JWT_ISSUER_URI` | Authentifizierungsmodus |
 |---|---|---|
-| `false` | (leer) | Integriertes HS256 – Benutzername-/Passwort-Login für beide Portale |
+| `false` | (leer) | Integriertes HS512 – Benutzername-/Passwort-Login für beide Portale |
 | `true` | Auf OIDC-Aussteller gesetzt | Entra-Anmeldung für Kunden; Betreiber behalten die integrierte Anmeldung |
 
 Die beiden Flags hängen zusammen, sind aber unterschiedlich: `ENTRA_ENABLED` entscheidet, wie sich
@@ -35,7 +35,7 @@ Beide Portale rufen dieselben URLs auf (`/api/v1/wallets`, `/api/v1/holder-block
 pfadbezogene Filterketten sie nicht trennen können. `DelegatingJwtDecoder` leitet stattdessen
 anhand des JWS-`alg`-Headers weiter:
 
-- **HS256** → der lokale Decoder, für Sitzungs-, Impersonation- und Step-up-Token, die
+- **HS512** → der lokale Decoder, für Sitzungs-, Impersonation- und Step-up-Token, die
   Registerwerk selbst geprägt hat.
 - **alles andere** → der JWKS-Decoder für den konfigurierten OIDC-Aussteller.
 
@@ -46,7 +46,7 @@ beide Zweige gepinnt:
 
 | Zweig | Gepinnt durch |
 |---|---|
-| Lokal HS256 | `iss` muss `registerwerk-local` entsprechen, sodass die Kenntnis von `JWT_DEV_SECRET` allein nicht ausreicht, um ein akzeptiertes Token zu fälschen |
+| Lokal HS512 | `iss` muss `registerwerk-local` entsprechen, sodass die Kenntnis von `JWT_DEV_SECRET` allein nicht ausreicht, um ein akzeptiertes Token zu fälschen |
 | OIDC | Aussteller, Ablauf **und `aud`** müssen mit `JWT_AUDIENCE` übereinstimmen – ohne das würde hier ein Token akzeptiert, das Entra für eine beliebige andere App im selben Mandanten ausgestellt hat |
 
 Das ermöglicht es, in einer Bereitstellung die Entra-Anmeldung für Kunden zu betreiben, während
@@ -63,7 +63,7 @@ Betreiber eine Rolle entziehen kann, ohne auf den Ablauf eines Tokens warten zu 
 
 ---
 
-## Operator-Frontend – direkte HS256-Anmeldung { #operator-frontend-direct-hs256-login }
+## Operator-Frontend – direkte HS512-Anmeldung { #operator-frontend-direct-hs512-login }
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +74,7 @@ sequenceDiagram
     OperatorFE->>Nginx: POST /api/v1/public/auth/login { email, password }
     Nginx->>Backend: (direct proxy)
     Backend->>Backend: Verify bcrypt(password) against app_user
-    Backend->>Backend: Mint HS256 JWT (HMAC-SHA256 with JWT_DEV_SECRET)
+    Backend->>Backend: Mint HS512 JWT (HMAC-SHA512 with JWT_DEV_SECRET)
     Backend-->>OperatorFE: { accessToken, expiresIn }
     OperatorFE->>Nginx: GET /api/v1/... Authorization: Bearer <jwt>
     Nginx->>Backend: (direct proxy)
@@ -139,7 +139,7 @@ dann für Browser-JavaScript sichtbar ist, wenn ihn jeder Proxy-Hop weiterreicht
 
 **Zieladress-Gate.** Whitelist, Mint, Forced Transfer (einzeln, Batch, Canton, Solana, vertraulich) und Forced Approve akzeptieren nur eine Zieladresse, die **aktiver Registerhalter desselben Assets** ist, dessen Rechtsträger ACTIVE und KYC-genehmigt ist, kein ungeklärtes Sanktionsscreening-Ergebnis (Rechtsträger oder wirtschaftlich Berechtigte) hat und keinem §16-eWpG-Sperrvermerk unterliegt. Andernfalls antwortet die API mit `403` und der Begründung; es gibt keinen Ausnahmepfad – die neue Partei wird zuerst als Halter onboardet. Gemischt geschriebene EVM-Adressen müssen die EIP-55-Prüfsumme bestehen. Die Antworten von Whitelist und Mint geben den aufgelösten Halternamen zurück (`destinationHolder`). Schalter: `registerwerk.chain.destination-gate.enabled` (Standard `true`; nur in einem Demo-Profil deaktivieren). Zwangsmaßnahmen erfordern eine `legalBasis` mit mindestens 10 Zeichen; ein optionaler Header `X-Case-Reference` wird mit der Transaktion gespeichert.
 
-**Vier-Augen-Nachweis.** `/whitelist`, `/unwhitelist` und der Emittenten-`/mint` erfordern Step-up plus einen zweiten Freigeber (REGISTRY_ADMIN oder COMPLIANCE_OFFICER; der Auslöser kann nicht selbst freigeben). Für jede Vier-Augen-Anfrage schreibt der Step-up-Aspekt *vor* der Aktion ein Audit-Ereignis `DUAL_CONTROL_APPROVED` (Auslöser, Freigeber, Aktion, Pfad); schlägt dieses Schreiben fehl, wird die Aktion nicht ausgeführt. Die Freigeber-ID steht zusätzlich in `blockchain_transaction.approver_id` und im fachlichen Audit-Ereignis.
+**Vier-Augen-Nachweis.** `/whitelist`, `/unwhitelist`, die Abwicklung einer Zeichnung (`/orders/{orderId}/settle`, die beim Minting die Wallet eines ERC-20-Zeichners auf die Whitelist setzt) und der Emittenten-`/mint` erfordern Step-up plus einen zweiten Freigeber (REGISTRY_ADMIN oder COMPLIANCE_OFFICER; der Auslöser kann nicht selbst freigeben). Für jede Vier-Augen-Anfrage schreibt der Step-up-Aspekt *vor* der Aktion ein Audit-Ereignis `DUAL_CONTROL_APPROVED` (Auslöser, Freigeber, Aktion, Pfad); schlägt dieses Schreiben fehl, wird die Aktion nicht ausgeführt. Die Freigeber-ID steht zusätzlich in `blockchain_transaction.approver_id` und im fachlichen Audit-Ereignis.
 
 **Claims.** KYC- und AML-Claims werden nur für einen Rechtsträger ausgestellt, dessen KYC APPROVED ist und der weder einen ungeklärten Screening-Treffer noch eine Sperre hat. Ihr Ablauf entspricht dem nächsten periodischen Überprüfungsdatum (fehlt es, wird abgelehnt). `registerwerk.claims.allow-unapproved-in-nonprod=true` lockert dies ausschließlich außerhalb von Produktionsprofilen.
 
@@ -202,7 +202,7 @@ setzen die zweite Hälfte durch:
 
 ## Sitzungswächter, Widerruf und Operator-Impersonation { #session-guard }
 
-Eine gültige Signatur genügt nicht. Jede authentifizierte Anfrage (integriertes HS256 ebenso wie Entra/OIDC) wird gegen das Konto geprüft:
+Eine gültige Signatur genügt nicht. Jede authentifizierte Anfrage (integriertes HS512 ebenso wie Entra/OIDC) wird gegen das Konto geprüft:
 
 - das Konto muss existieren und **aktiviert** sein, die zugehörige Entität darf nicht CLOSED oder DISSOLVED sein;
 - lokal ausgestellte Token dürfen nicht älter sein als `app_user.tokens_valid_after`; dieser Wert wird bei Deaktivierung/Reaktivierung sowie bei Änderung von Rollen, Entität oder Passwort und bei explizitem Widerruf vorgesetzt;
@@ -242,29 +242,8 @@ Die Quelladresse ist `request.getRemoteAddr()`. Hinter einem Proxy ersetzt Tomca
 
 ## Fail-Fast-Schutz für die Produktion { #production-fail-fast-guard }
 
-!!! danger "Standard-JWT-Geheimnis in der Produktion"
-    Startet die Anwendung mit leerem `JWT_ISSUER_URI` UND entspricht `JWT_DEV_SECRET` dem im
-    Repository ausgelieferten Standardwert (`registerwerk-dev-jwt-secret-change-in-production!!`)
-    UND ist das aktive Spring-Profil `prod`, **wirft die Anwendung beim Start eine
-    `IllegalStateException`** und verweigert den Start.
-
-Dieser Schutz ist in `SecurityConfig.@PostConstruct` implementiert:
-
-```java
-@PostConstruct
-void validateProductionConfig() {
-    boolean isDevProfile = Arrays.asList(environment.getActiveProfiles()).contains("dev")
-                        || Arrays.asList(environment.getActiveProfiles()).contains("test");
-    if (!StringUtils.hasText(jwtIssuerUri)
-            && DEFAULT_DEV_SECRET.equals(devSecret)
-            && !isDevProfile) {
-        throw new IllegalStateException(
-            "SECURITY: JWT_ISSUER_URI is not set and JWT_DEV_SECRET is the default. " +
-            "This configuration must not be used in production. " +
-            "Either set JWT_ISSUER_URI (OIDC mode) or set a unique JWT_DEV_SECRET.");
-    }
-}
-```
+!!! danger "Das JWT-Geheimnis"
+    `JWT_DEV_SECRET` ist der HS512-Schlüssel jedes Tokens, den Registerwerk ausstellt. Er muss in jedem Modus mindestens **64 Bytes** lang sein, sonst startet das Backend nicht (`openssl rand -base64 64 | tr -d '\n'`). Bleibt `JWT_ISSUER_URI` leer, wird der veröffentlichte Standardwert außerhalb der Entwicklung und im [Produktionsmodus](../operator/security/production-mode.md) abgelehnt.
 
 ---
 

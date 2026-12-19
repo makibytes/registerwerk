@@ -83,6 +83,20 @@ The repository does not implement jurisdiction-specific DORA authority routing, 
 schemas, authenticated transmission, delivery receipts, corrections, rejection handling, or
 authority acceptance. Recording that an incident was reported is not filing evidence.
 
+## Cryptographic controls and keys
+
+DORA's risk-management standard (Commission Delegated Regulation (EU) 2024/1774, Articles 6 and 7) asks for a policy on
+encryption and cryptographic controls, including updating the technology on the basis of developments in cryptanalysis,
+and for managing cryptographic keys through their life cycle. The repository offers engineering material an operator can
+draw on for that. It is not the operator's policy, and nothing here has been assessed against those articles.
+
+| Topic | Material |
+|---|---|
+| What is protected by which algorithm, and what is not | [Post-quantum cryptography](../platform/post-quantum.md), the generated [inventory and CBOM](crypto-inventory.md) |
+| Changing an algorithm, switching one off | [Crypto-agility](../platform/crypto-agility.md) |
+| Key life cycle and rotation | [Rotating keys and secrets](../platform/crypto-agility.md#rotating-keys-and-secrets) |
+| Reacting to a broken algorithm | [Playbook](../operator/security/algorithm-break-playbook.md) |
+
 ## Incident controls (Phase 6)
 
 - **Awareness time**: `awarenessAt` is entered at creation (default now, never in the future) and is immutable; the 24 h and 1-month clocks run from it.

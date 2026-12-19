@@ -36,16 +36,15 @@ import java.util.UUID;
 /**
  * Verifies what a confirmed confidential forced operation actually moved (review finding T1-16).
  *
- * <p>{@code ConfidentialERC3643.forcedTransfer} and {@code confidentialBurn} compute
- * {@code select(le(amount, balance), amount, 0)}: if the holder's encrypted balance is below the
- * ordered amount the contract moves 0 and the transaction still succeeds. A SUCCESS row in
+ * <p>ERC-7984 amounts fail silently: if the holder's encrypted balance is below the ordered amount, a
+ * forced transfer or burn moves 0 and the transaction still succeeds. A SUCCESS row in
  * {@code blockchain_transaction} is therefore not evidence that the court-ordered correction was
- * executed. This verifier reads the {@code ConfidentialTransfer(from,to,handle)} /
- * {@code ConfidentialBurn(from,handle)} log from the receipt, decrypts the moved-amount handle via
- * the registry's already-provisioned operator-viewer ACL ({@code _grantHandleAcl} grants every
- * viewer on that handle; {@link ZamaRelayerClient#requestOperatorDecrypt}), compares it with the
- * ordered amount recorded in the tx params and records the verdict on the tx row plus a
- * {@link ConfidentialForcedOpOutcomeEvent} audit entry.
+ * executed. This verifier reads the {@code ConfidentialTransfer(from,to,amount)} log from the receipt (a
+ * burn is a transfer to the zero address), decrypts the moved-amount handle via the registry's
+ * operator-viewer ACL (the tokens grant every viewer on each transferred-amount handle;
+ * {@link ZamaRelayerClient#requestOperatorDecrypt}), compares it with the ordered amount recorded in the
+ * tx params and records the verdict on the tx row plus a {@link ConfidentialForcedOpOutcomeEvent} audit
+ * entry.
  *
  * <p>No on-chain Gateway decryption: an async callback state machine with KMS expiry in the
  * correction path was vetoed in favour of this off-chain check, which needs no contract change.
@@ -66,14 +65,14 @@ class ConfidentialForcedOpVerifier {
     static final Set<String> METHODS = Set.of(FORCED_TRANSFER, FORCE_BURN);
 
     /**
-     * euint64 is {@code type euint64 is bytes32} in fhevm-solidity 0.14 (the encrypted-types library), so the
-     * ABI type of the handle is bytes32 and the topic0 differs from the {@code uint256} of FHEVM 0.6.
+     * ERC-7984 {@code ConfidentialTransfer(address indexed from, address indexed to, euint64 indexed amount)};
+     * {@code euint64} is {@code bytes32} (the encrypted-types library). A burn is a transfer to the zero
+     * address.
      */
     static final String TRANSFER_TOPIC = EventEncoder.encode(new Event("ConfidentialTransfer", List.of(
             new TypeReference<Address>(true) {}, new TypeReference<Address>(true) {},
-            new TypeReference<Bytes32>() {})));
-    static final String BURN_TOPIC = EventEncoder.encode(new Event("ConfidentialBurn", List.of(
-            new TypeReference<Address>(true) {}, new TypeReference<Bytes32>() {})));
+            new TypeReference<Bytes32>(true) {})));
+    private static final String ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
     static final int MAX_ATTEMPTS = 8;
     static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
@@ -149,7 +148,7 @@ class ConfidentialForcedOpVerifier {
         }
         if (handle.isEmpty()) {
             close(tx, Outcome.UNVERIFIED_INCONSISTENT, ordered, null,
-                    "Receipt carries no " + (transfer ? "ConfidentialTransfer" : "ConfidentialBurn")
+                    "Receipt carries no " + (transfer ? "ConfidentialTransfer" : "ConfidentialTransfer (burn)")
                             + " log from the token contract for this holder");
             return;
         }
@@ -188,21 +187,15 @@ class ConfidentialForcedOpVerifier {
         TransactionReceipt receipt = evmContractService.evmClient(tx.getChainConfigId())
                 .ethGetTransactionReceipt(tx.getTxHash()).send().getTransactionReceipt()
                 .orElseThrow(() -> new IllegalStateException("receipt for " + tx.getTxHash() + " not returned"));
-        String topic0 = transfer ? TRANSFER_TOPIC : BURN_TOPIC;
+        String expectedTo = transfer ? to : ZERO_ADDRESS;
         for (Log l : receipt.getLogs()) {
             List<String> topics = l.getTopics();
-            if (topics == null || topics.isEmpty() || !topic0.equalsIgnoreCase(topics.get(0))
-                    || tx.getContractAddress() == null || !tx.getContractAddress().equalsIgnoreCase(l.getAddress())) {
+            if (topics == null || topics.size() < 4 || !TRANSFER_TOPIC.equalsIgnoreCase(topics.get(0))
+                    || tx.getContractAddress() == null || !tx.getContractAddress().equalsIgnoreCase(l.getAddress())
+                    || !sameAddress(topics.get(1), from) || !sameAddress(topics.get(2), expectedTo)) {
                 continue;
             }
-            if (topics.size() < (transfer ? 3 : 2) || !sameAddress(topics.get(1), from)
-                    || (transfer && !sameAddress(topics.get(2), to))) {
-                continue;
-            }
-            if (l.getData() == null || Numeric.cleanHexPrefix(l.getData()).length() < 64) {
-                continue;
-            }
-            return Optional.of(Numeric.toBigInt(Numeric.cleanHexPrefix(l.getData()).substring(0, 64)));
+            return Optional.of(Numeric.toBigInt(topics.get(3)));
         }
         return Optional.empty();
     }

@@ -1,0 +1,42 @@
+# Opt-in TLS for the bundled PostgreSQL, with a hybrid post-quantum key exchange:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.pgtls.yml up --build
+#
+# A one-shot job writes a private CA and a server certificate into a volume. The server offers X25519MLKEM768 first
+# (PostgreSQL 18 offers only classical groups unless ssl_groups says otherwise) and the backend, Flyway included,
+# checks certificate and host name. Other clients of this database keep their own settings; the monitoring stack
+# needs MONITORING_DB_SSLMODE=require. Combines with docker-compose.wal.yml.
+# Production uses the certificates of the database provider or cluster: docs/platform/post-quantum.md.
+services:
+  pg-certs:
+    build:
+      context: ./postgres-tls
+      network: ${DOCKER_BUILD_NETWORK:-default}
+    volumes:
+      - pgtls:/pg-tls
+
+  postgres:
+    depends_on:
+      pg-certs:
+        condition: service_completed_successfully
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/pg-tls/server.crt
+      - -c
+      - ssl_key_file=/pg-tls/server.key
+      - -c
+      - ssl_groups=X25519MLKEM768:X25519:prime256v1
+    volumes:
+      - pgtls:/pg-tls:ro
+
+  backend:
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/registerwerk?sslmode=verify-full&sslrootcert=/pg-tls/ca.crt
+    volumes:
+      - pgtls:/pg-tls:ro
+
+volumes:
+  pgtls:

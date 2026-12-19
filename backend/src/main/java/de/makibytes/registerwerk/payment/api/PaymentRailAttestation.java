@@ -1,9 +1,7 @@
 package de.makibytes.registerwerk.payment.api;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,12 +39,7 @@ public final class PaymentRailAttestation {
                 field(rail.getWhitePaperUrl()),
                 Boolean.toString(rail.isRedemptionAtPar()),
                 addresses);
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashes.sha256Hex(canonical);
     }
 
     /** chainConfigId to token address map of a rail's stored addresses. */

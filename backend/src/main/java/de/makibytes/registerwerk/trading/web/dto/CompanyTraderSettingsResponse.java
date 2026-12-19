@@ -6,6 +6,5 @@ import java.util.List;
 
 public record CompanyTraderSettingsResponse(
         PaymentOption defaultPaymentOption,
-        boolean immediateSettlementEnabled,
         List<CompanyTraderWalletDefaultResponse> walletDefaults) {
 }

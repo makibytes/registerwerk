@@ -25,6 +25,19 @@ html { @include mat.all-component-themes($light); }
 // ── Design Tokens ─────────────────────────────────────────────────────────────
 
 :root {
+  // Sign-in and registration pages: a fixed dark look that does not follow the light/dark theme, so these are
+  // not redefined under prefers-color-scheme. The -rgb tokens are channel lists: rgba(var(--…-rgb), 0.4).
+  --rw-auth-amber: #F59E0B;
+  --rw-auth-amber-deep: #D97706;
+  --rw-auth-amber-light: #FCD34D;
+  --rw-auth-amber-light-rgb: 252, 211, 77;
+  --rw-auth-amber-rgb: 245, 158, 11;
+  --rw-auth-bg: #07091A;
+  --rw-auth-bg-raised: #0F1535;
+  --rw-auth-panel: #0D1020;
+  --rw-auth-white: #FFFFFF;
+  --rw-auth-white-rgb: 255, 255, 255;
+
   color-scheme: light;
 
   // Surfaces
@@ -476,6 +489,11 @@ code {
   &.status-final,
   &.status-finalized     { background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
   &.status-orphaned      { background: var(--rw-rejected-bg); color: var(--rw-rejected-fg); }
+  // Requests between two parties (connections).
+  &.status-requested     { background: var(--rw-pending-bg);  color: var(--rw-pending-fg); }
+  &.status-accepted      { background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
+  &.status-declined      { background: var(--rw-rejected-bg); color: var(--rw-rejected-fg); }
+  &.status-withdrawn     { background: var(--rw-border-subtle); color: var(--rw-text-muted); }
 }
 
 // ── Registry overview ──────────────────────────────────────────────────────────

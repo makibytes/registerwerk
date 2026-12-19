@@ -7,7 +7,7 @@ import de.makibytes.registerwerk.corporateactions.api.CorporateActionEntryReposi
 import de.makibytes.registerwerk.corporateactions.api.CorporateActionRepository;
 import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -37,7 +37,7 @@ class CorporateActionConfirmationServiceTest {
     @Mock private CorporateActionEntryRepository entryRepository;
     @Mock private AssetRepository assetRepository;
     @Mock private LegalEntityRepository entityRepository;
-    @Mock private DocumentSigningService signingService;
+    @Mock private DocumentSigner signingService;
     @Mock private FinalityGate finalityGate;
 
     @InjectMocks

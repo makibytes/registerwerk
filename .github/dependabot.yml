@@ -1,0 +1,15 @@
+# Moves the commit-hash pins of third-party actions (hash and version comment together); nothing else updates them.
+# Dependabot reads this file from the default branch; its pull requests go to develop, where work is integrated.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # "/" covers .github/workflows; the composite actions have to be named.
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

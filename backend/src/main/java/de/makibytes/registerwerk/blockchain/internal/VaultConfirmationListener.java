@@ -107,6 +107,14 @@ class VaultConfirmationListener {
                 log.warn("Failed to resolve cancellation for VaultRequest={}: {}", request.getId(), e.getMessage());
             }
         }
+        for (VaultRequest request : vaultRequestRepository
+                .findByRequestStatusAndReleaseTxIsNotNull(VaultRequestStatus.FULFILLED)) {
+            try {
+                isolatedTransactions.run(() -> resolveRelease(request));
+            } catch (Exception e) {
+                log.warn("Failed to resolve forced release for VaultRequest={}: {}", request.getId(), e.getMessage());
+            }
+        }
         for (AssetVaultState state : vaultStateRepository.findByDepositCapTxHashIsNotNull()) {
             try {
                 isolatedTransactions.run(() -> resolveDepositCap(state));
@@ -259,6 +267,35 @@ class VaultConfirmationListener {
         chainEffectRecorder.recordFinalized(ChainEffectDescriptor.of(
                 location.get().chainConfigId(), location.get().blockNumber(), location.get().blockHash(), txHash,
                 "blockchain", VaultRequestFulfillmentRevertCompensator.EFFECT_TYPE,
+                "VaultRequest", request.getId(), request.getAssetId(),
+                CompensationCategory.INVERSE_FLIP));
+    }
+
+    /** A forced release of a claimable position: the row stays FULFILLED until the release is final. */
+    private void resolveRelease(VaultRequest request) {
+        String txHash = request.getReleaseTx();
+        if (blockchainTransactionService.isConfirmedFailure(txHash)) {
+            log.warn("VaultRequest={} release tx={} failed on-chain; clearing so it can be resubmitted.",
+                    request.getId(), txHash);
+            request.setReleaseTx(null);
+            request.setForcedToAddr(null);
+            request.setLegalBasis(null);
+            vaultRequestRepository.save(request);
+            return;
+        }
+        Optional<BlockchainTransactionService.ConfirmedTxLocation> location =
+                blockchainTransactionService.confirmedLocation(txHash);
+        if (location.isEmpty() || chainMismatch(request, location.get())) {
+            return;
+        }
+        request.setRequestStatus(VaultRequestStatus.FORCE_RELEASED);
+        request.setReleaseBlockNumber(location.get().blockNumber());
+        request.setReleaseBlockHash(location.get().blockHash());
+        vaultRequestRepository.save(request);
+
+        chainEffectRecorder.recordFinalized(ChainEffectDescriptor.of(
+                location.get().chainConfigId(), location.get().blockNumber(), location.get().blockHash(), txHash,
+                "blockchain", VaultRequestReleaseRevertCompensator.EFFECT_TYPE,
                 "VaultRequest", request.getId(), request.getAssetId(),
                 CompensationCategory.INVERSE_FLIP));
     }

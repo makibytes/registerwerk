@@ -12,7 +12,7 @@ Some operations need two people: the initiator, who has the right to do the thin
 
 ## Who can approve
 
-An approver must be a **different** user from the initiator, still **enabled**, and hold `REGISTRY_ADMIN` or `COMPLIANCE_OFFICER`. There is no separate approver role. The approver must have TOTP enrolled, because approving asks for a fresh six-digit code. In Entra mode the approver's session must also satisfy the step-up authentication context; an HS256 operator session then receives the normal claims challenge.
+An approver must be a **different** user from the initiator, still **enabled**, and hold `REGISTRY_ADMIN` or `COMPLIANCE_OFFICER`. There is no separate approver role. The approver must have TOTP enrolled, because approving asks for a fresh six-digit code. In Entra mode the approver's session must also satisfy the step-up authentication context; an HS512 operator session then receives the normal claims challenge.
 
 Self-approval is impossible: the database refuses a row whose approver equals its requester.
 

@@ -56,10 +56,6 @@ class ConfidentialBalanceReconciliationServiceTest {
     private SimpleMeterRegistry meterRegistry;
 
     private static final UUID ASSET_ID = UUID.randomUUID();
-    // ConfidentialERC20.decimals() = 6 — decrypted on-chain amounts are raw base units; register's
-    // nominalAmount is already human-readable. : reconcileOne must scale before
-    // comparing, so test mocks must supply realistically-scaled raw values, not bare unit counts.
-    private static final BigInteger SCALE = BigInteger.TEN.pow(6);
 
     @BeforeEach
     void setUp() {
@@ -140,7 +136,7 @@ class ConfidentialBalanceReconciliationServiceTest {
         when(evmContractService.call(any(), eq(dep.getContractAddress()), any()))
                 .thenReturn(List.of((Type) new Uint256(BigInteger.valueOf(42))));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), eq(dep.getContractAddress())))
-                .thenReturn(BigInteger.valueOf(1000).multiply(SCALE));
+                .thenReturn(BigInteger.valueOf(1000));
 
         ReconciliationReport report = service.reconcile(ASSET_ID);
 
@@ -171,14 +167,14 @@ class ConfidentialBalanceReconciliationServiceTest {
         when(evmContractService.call(any(), eq(dep.getContractAddress()), any()))
                 .thenReturn(List.of((Type) new Uint256(BigInteger.valueOf(42))));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), eq(dep.getContractAddress())))
-                .thenReturn(BigInteger.valueOf(999).multiply(SCALE)); // mismatch vs. register's 1000
+                .thenReturn(BigInteger.valueOf(999)); // mismatch vs. register's 1000
 
         ReconciliationReport report = service.reconcile(ASSET_ID);
 
         assertThat(report.allMatch()).isFalse();
         HolderReconciliation result = report.holders().get(0);
         assertThat(result.matches()).isFalse();
-        assertThat(result.onchainAmount()).isEqualTo(BigInteger.valueOf(999).multiply(SCALE));
+        assertThat(result.onchainAmount()).isEqualTo(BigInteger.valueOf(999));
         var captor = org.mockito.ArgumentCaptor.forClass(ConfidentialReconciliationCompletedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().mismatchCount()).isEqualTo(1);
@@ -199,7 +195,7 @@ class ConfidentialBalanceReconciliationServiceTest {
         when(evmContractService.call(any(), eq(dep.getContractAddress()), any()))
                 .thenReturn(List.of((Type) new Uint256(BigInteger.valueOf(42))));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), eq(dep.getContractAddress())))
-                .thenReturn(BigInteger.valueOf(1000).multiply(SCALE));
+                .thenReturn(BigInteger.valueOf(1000));
 
         UUID actorId = UUID.randomUUID();
         service.reconcile(ASSET_ID, actorId, "REGISTRY_ADMIN");
@@ -265,7 +261,7 @@ class ConfidentialBalanceReconciliationServiceTest {
         when(evmContractService.call(any(), eq(dep.getContractAddress()), any()))
                 .thenReturn(List.of((Type) new Uint256(BigInteger.valueOf(42))));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), eq(dep.getContractAddress())))
-                .thenReturn(BigInteger.valueOf(1000).multiply(SCALE));
+                .thenReturn(BigInteger.valueOf(1000));
 
         service.reconcileAll();
 
@@ -314,7 +310,7 @@ class ConfidentialBalanceReconciliationServiceTest {
         when(evmContractService.call(any(), eq(dep.getContractAddress()), any()))
                 .thenReturn(List.of((Type) new Uint256(BigInteger.valueOf(42))));
         when(zamaRelayerClient.requestOperatorDecrypt(anyString(), eq(dep.getContractAddress())))
-                .thenReturn(BigInteger.valueOf(999).multiply(SCALE)); // mismatch vs. register's 1000
+                .thenReturn(BigInteger.valueOf(999)); // mismatch vs. register's 1000
 
         assertThat(gauge("registerwerk_confidential_reconciliation_mismatch_total")).isZero();
         assertThat(gauge("registerwerk_confidential_reconciliation_last_run_timestamp_seconds")).isZero();

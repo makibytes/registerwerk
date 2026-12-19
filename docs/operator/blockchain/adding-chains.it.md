@@ -11,7 +11,7 @@ e una destinazione di distribuzione supportata con origini contratto esplicite.
 
 | Tipo | Esempi |
 |---|---|
-| `EVM` | Ethereum, Polygon, Base, Arbitrum, Fhenix, Inco, qualsiasi rete compatibile con EVM |
+| `EVM` | Ethereum, Polygon, Base, Arbitrum, qualsiasi rete compatibile con EVM che [supporta Amsterdam](../../platform/glamsterdam.md) |
 | `SOLANA` | Solana Mainnet, Devnet |
 
 ## Aggiunta di una catena EVM (procedura dettagliata completa) { #adding-an-evm-chain-full-walkthrough }

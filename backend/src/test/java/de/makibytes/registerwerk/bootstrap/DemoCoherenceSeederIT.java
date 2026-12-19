@@ -50,7 +50,7 @@ class DemoCoherenceSeederIT {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "");
-        registry.add("registerwerk.auth.dev-secret", () -> "integration-test-jwt-secret-32-bytes!!");
+        registry.add("registerwerk.auth.dev-secret", () -> "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!");
         registry.add("registerwerk.auth.default-admin.email", () -> "admin@test.local");
         registry.add("registerwerk.auth.default-admin.password", () -> "Sup3rSecret!Pass");
     }

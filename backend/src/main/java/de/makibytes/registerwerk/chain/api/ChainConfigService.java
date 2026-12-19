@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.chain.api;
 
 import de.makibytes.registerwerk.chain.events.ChainAddedEvent;
+import de.makibytes.registerwerk.chain.events.ChainAmsterdamSupportChangedEvent;
 import de.makibytes.registerwerk.chain.events.ChainUpdatedEvent;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
@@ -105,6 +106,25 @@ public class ChainConfigService {
         ChainConfig saved = chainConfigRepository.save(existing);
         eventPublisher.publishEvent(new ChainUpdatedEvent(saved.getId(), null, null));
         log.info("Updated ChainConfig: id={}, identifier={}", saved.getId(), saved.getIdentifier());
+        return saved;
+    }
+
+    /**
+     * Records whether an EVM chain runs the Glamsterdam rules, which allows or refuses contract
+     * deployment to it (see {@link ChainConfig#requireAmsterdam()}).
+     *
+     * @throws IllegalArgumentException for a non-EVM chain
+     */
+    public ChainConfig setAmsterdamSupport(UUID id, boolean supported, UUID actorId, String actorRole) {
+        ChainConfig config = getById(id);
+        if (config.getChainType() != ChainConfig.ChainType.EVM) {
+            throw new IllegalArgumentException("Glamsterdam support only applies to EVM chains");
+        }
+        config.setSupportsAmsterdam(supported);
+        ChainConfig saved = chainConfigRepository.save(config);
+        eventPublisher.publishEvent(new ChainAmsterdamSupportChangedEvent(
+                saved.getId(), saved.getIdentifier(), supported, actorId, actorRole));
+        log.info("ChainConfig {} supportsAmsterdam={}", saved.getIdentifier(), supported);
         return saved;
     }
 

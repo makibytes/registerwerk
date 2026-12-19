@@ -5,23 +5,7 @@
     "inputs": [
       { "name": "from",   "type": "address", "indexed": true },
       { "name": "to",     "type": "address", "indexed": true },
-      { "name": "handle", "type": "bytes32", "indexed": false }
-    ]
-  },
-  {
-    "type": "event",
-    "name": "ConfidentialMint",
-    "inputs": [
-      { "name": "to",     "type": "address", "indexed": true },
-      { "name": "handle", "type": "bytes32", "indexed": false }
-    ]
-  },
-  {
-    "type": "event",
-    "name": "ConfidentialBurn",
-    "inputs": [
-      { "name": "from",   "type": "address", "indexed": true },
-      { "name": "handle", "type": "bytes32", "indexed": false }
+      { "name": "amount", "type": "bytes32", "indexed": true }
     ]
   }
 ]

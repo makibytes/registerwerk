@@ -122,7 +122,7 @@ Le blocage de la couche registre (base de données) est la source de vérité de
 | ERC-20 confidentiel | Non | le contrat n'a pas de fonction de gel |
 | Solana (SPL, Token-2022 et préréglages d'extensions) | Non | `FreezeAccount` agit par compte de jeton et reste une action manuelle de l'opérateur |
 | Starknet (ERC-20, ERC-3525) | Non | les contrats Cairo ont `freeze_address`, mais ce n'est qu'un appel manuel de l'opérateur : les invokes Starknet ne passent pas par l'outbox durable et leurs reçus ne sont pas suivis, aucun résultat ne pourrait donc être confirmé |
-| Stellar | Non | un gel est une modification de l'autorisation de trustline, une action manuelle de l'opérateur |
+| Stellar | Non | le jeton Soroban peut geler une adresse, mais aucune opération du backend ne l'appelle : une action manuelle de l'opérateur |
 | Canton / Daml | Non | pas de gel au niveau du titulaire que le registre puisse piloter |
 
 Chaque gel passe par l'outbox durable des transactions (signé dans la transaction de base de données, diffusé après validation) et son résultat est lu dans le statut de la transaction. `holder_block_freeze` conserve une ligne par bloc, déploiement et wallet :

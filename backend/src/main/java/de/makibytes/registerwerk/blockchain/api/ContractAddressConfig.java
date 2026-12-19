@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.chain.api.ChainConfig;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -39,15 +40,12 @@ public class ContractAddressConfig {
      *  address, deploying a "regulated" security token with no KYC gate at all. */
     private Map<String, String> confidentialIdentityRegistry = new HashMap<>();
 
-    /** Shared confidential compliance-module address per chain identifier (optional — the
-     *  contract accepts the zero address here, meaning no additional transfer-rule module). */
-    private Map<String, String> confidentialCompliance = new HashMap<>();
 
     /** Registry operator's dedicated decrypt-only viewer address per chain identifier — passed as
      *  one of every confidential token's {@code initialViewers} at deploy (see
      *  {@code ConfidentialERC20}'s viewer-ACL note). Deliberately NOT an on-chain
      *  transaction-signing wallet; corresponds to {@code zama-relayer}'s
-     *  {@code OPERATOR_DECRYPT_PRIVATE_KEY}. */
+     *  {@code OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED}. */
     private Map<String, String> confidentialOperatorViewer = new HashMap<>();
 
     /** Auditor's viewer address per chain identifier — same role as
@@ -83,6 +81,11 @@ public class ContractAddressConfig {
      *  routed through that key. An EOA cannot be used as issuer: {@code Identity.addClaim} calls
      *  {@code isClaimValid} on it. */
     private Map<String, String> claimIssuer = new HashMap<>();
+
+    /** The SLH-DSA-SHA2-128s ERC-7913 verifier per chain identifier: the only contract a registry smart account may
+     *  use for its post-quantum signer. An account that names another verifier is refused, because a verifier that
+     *  accepts anything would make that signature worthless. */
+    private Map<String, String> slhDsaVerifier = new HashMap<>();
 
     /** EwpgRepoMarketFactory address per chain identifier — the provenance anchor of lending markets. */
     private Map<String, String> repoMarketFactory = new HashMap<>();
@@ -134,16 +137,6 @@ public class ContractAddressConfig {
      */
     public String requireConfidentialIdentityRegistry(String chainIdentifier) {
         return require(confidentialIdentityRegistry, chainIdentifier, "Confidential ERC-3643 IdentityRegistry");
-    }
-
-    /**
-     * Returns the shared confidential-ERC-3643 compliance-module address for the given chain
-     * identifier, or the zero address if none is configured (compliance is optional).
-     */
-    public String confidentialComplianceOrZero(String chainIdentifier) {
-        String normalized = chainIdentifier.toLowerCase().replace('_', '-');
-        String address = confidentialCompliance.get(normalized);
-        return address == null || address.isBlank() ? "0x0000000000000000000000000000000000000000" : address;
     }
 
     /**
@@ -221,6 +214,77 @@ public class ContractAddressConfig {
         return address == null || address.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(address);
     }
 
+    /** As {@link #requireTrexFactory(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireTrexFactory(ChainConfig chain) {
+        return require(trexFactory, chain, "EwpgTREXFactory");
+    }
+
+    /** As {@link #requireIdFactory(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireIdFactory(ChainConfig chain) {
+        return require(idFactory, chain, "IdFactory");
+    }
+
+    /** As {@link #requireClaimIssuer(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireClaimIssuer(ChainConfig chain) {
+        return require(claimIssuer, chain, "ClaimIssuer");
+    }
+
+    /** As {@link #requireOrgRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireOrgRegistry(ChainConfig chain) {
+        return require(orgRegistry, chain, "OrgRegistry");
+    }
+
+    /** As {@link #requirePermissionRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requirePermissionRegistry(ChainConfig chain) {
+        return require(permissionRegistry, chain, "PermissionRegistry");
+    }
+
+    /** As {@link #requireDappRegistry(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireDappRegistry(ChainConfig chain) {
+        return require(dappRegistry, chain, "DappRegistry");
+    }
+
+    /** As {@link #requireEcosystemTir(String)}, also finding an entry keyed {@code <chain>-<network>} (see {@link #keysOf}). */
+    public String requireEcosystemTir(ChainConfig chain) {
+        return require(ecosystemTir, chain, "EcosystemTrustedIssuersRegistry");
+    }
+
+    /** The configured SLH-DSA verifier of a chain, see {@link #getSlhDsaVerifier()}. */
+    public String requireSlhDsaVerifier(ChainConfig chain) {
+        return require(slhDsaVerifier, chain, "SLH-DSA verifier");
+    }
+
+    /**
+     * The keys under which an address can be configured for a chain, most specific first: its identifier
+     * ({@code ETHEREUM_SEPOLIA} becomes {@code ethereum-sepolia}), then {@code <chain>-<network>}
+     * ({@code ethereum-testnet}), the form {@code application.yml} and the token deployment services use. Without the
+     * second key, an address configured the documented way is never found for a chain named after its testnet.
+     */
+    public static List<String> keysOf(ChainConfig chain) {
+        String identifier = chain.getIdentifier();
+        List<String> keys = new ArrayList<>();
+        keys.add(identifier.toLowerCase().replace('_', '-'));
+        int split = identifier.lastIndexOf('_');
+        if (split > 0 && chain.getNetworkType() != null) {
+            keys.add(identifier.substring(0, split).toLowerCase().replace('_', '-') + "-"
+                    + chain.getNetworkType().name().toLowerCase());
+        }
+        return keys;
+    }
+
+    private String require(Map<String, String> map, ChainConfig chain, String contractName) {
+        List<String> keys = keysOf(chain);
+        for (String key : keys) {
+            String address = map.get(key);
+            if (address != null && !address.isBlank()) {
+                return address;
+            }
+        }
+        throw new IllegalStateException(contractName + " address not configured for chain: " + chain.getIdentifier()
+                + " (looked under " + keys + "). Set the corresponding environment variable "
+                + "(e.g. TREX_FACTORY_ETH_TESTNET).");
+    }
+
     private String require(Map<String, String> map, String key, String contractName) {
         // Normalise: "ETHEREUM_TESTNET" → "ethereum-testnet"
         String normalized = key.toLowerCase().replace('_', '-');
@@ -234,6 +298,9 @@ public class ContractAddressConfig {
     }
 
     // ── Getters / Setters (required by @ConfigurationProperties) ─────────────
+
+    public Map<String, String> getSlhDsaVerifier() { return slhDsaVerifier; }
+    public void setSlhDsaVerifier(Map<String, String> m) { this.slhDsaVerifier = m; }
 
     public Map<String, String> getRepoMarketFactory() { return repoMarketFactory; }
     public void setRepoMarketFactory(Map<String, String> m) { this.repoMarketFactory = m; }
@@ -252,9 +319,6 @@ public class ContractAddressConfig {
 
     public Map<String, String> getConfidentialIdentityRegistry() { return confidentialIdentityRegistry; }
     public void setConfidentialIdentityRegistry(Map<String, String> m) { this.confidentialIdentityRegistry = m; }
-
-    public Map<String, String> getConfidentialCompliance() { return confidentialCompliance; }
-    public void setConfidentialCompliance(Map<String, String> m) { this.confidentialCompliance = m; }
 
     public Map<String, String> getConfidentialOperatorViewer() { return confidentialOperatorViewer; }
     public void setConfidentialOperatorViewer(Map<String, String> m) { this.confidentialOperatorViewer = m; }

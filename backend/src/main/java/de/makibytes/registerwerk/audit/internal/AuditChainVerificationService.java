@@ -3,6 +3,7 @@ package de.makibytes.registerwerk.audit.internal;
 import de.makibytes.registerwerk.audit.api.AuditAnchor;
 import de.makibytes.registerwerk.audit.api.AuditAnchorSink;
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -28,8 +29,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Verifies the SHA-256 hash chain of the audit_event table (see AuditEventRecorder,
- * which appends to it). Exposes a /actuator/health contributor so broken chains surface
+ * Verifies the hash chain of the audit_event table (see AuditEventRecorder, which appends to it): SHA-384
+ * with hybrid signatures from {@link AuditEvent#HYBRID_CANON_VERSION}, SHA-256 and Ed25519 before it. Exposes a /actuator/health contributor so broken chains surface
  * as DOWN. Recomputes every row's entry_hash from its stored content using the same
  * {@link AuditCanonicalJson} the write path uses, so both a broken prev_hash pointer
  * (row reordering/deletion — though the WORM trigger already blocks that at the SQL
@@ -41,6 +42,7 @@ public class AuditChainVerificationService implements HealthIndicator {
 
     private static final Logger log = LoggerFactory.getLogger(AuditChainVerificationService.class);
     private static final int BATCH_SIZE = 2000;
+    private static final int SHA_384_LENGTH = 48;
 
     record VerificationResult(boolean valid, long rowsChecked, Long firstBrokenSeq, Instant checkedAt, String reason) {
         VerificationResult(boolean valid, long rowsChecked, Long firstBrokenSeq, Instant checkedAt) {
@@ -52,7 +54,9 @@ public class AuditChainVerificationService implements HealthIndicator {
     private final JdbcTemplate jdbc;
     private final AuditCanonicalJson canonicalJson;
     private final Optional<SigningKeyProvider> signingKeyProvider;
+    private final AuditSignatures signatures;
     private final Optional<AuditAnchorSink> anchorSink;
+    private final AuditEvidenceRenewals renewals;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     /** Persisted verdict as seen by this pod, cached 15 s (7B-04); invalidated by every local run/ack. */
@@ -83,7 +87,10 @@ public class AuditChainVerificationService implements HealthIndicator {
                                   Optional<SigningKeyProvider> signingKeyProvider, Optional<AuditAnchorSink> anchorSink,
                                   MeterRegistry meterRegistry,
                                   org.springframework.context.ApplicationEventPublisher events,
-                                  org.springframework.transaction.PlatformTransactionManager txManager) {
+                                  org.springframework.transaction.PlatformTransactionManager txManager,
+                                  AuditSignatures signatures, AuditEvidenceRenewals renewals) {
+        this.signatures = signatures;
+        this.renewals = renewals;
         this.events = events;
         this.persistTx = new org.springframework.transaction.support.TransactionTemplate(txManager);
         this.persistTx.setPropagationBehavior(
@@ -283,9 +290,13 @@ public class AuditChainVerificationService implements HealthIndicator {
         byte[] expectedPrev;
         boolean sawAny;
         boolean afterLegacyGap;
+        /** A SHA-384, hybrid-signed row was seen: no older row version may follow it. */
+        boolean hybridEra;
         byte[] lastHash;
         Long lastSeq;
         long count;
+        /** Up to here an evidence renewal carries signatures that verify but no longer count; -1 for none. */
+        long carriedUpTo = -1;
     }
 
     private record Break(Long seq, String reason) {}
@@ -295,7 +306,13 @@ public class AuditChainVerificationService implements HealthIndicator {
         Scan scan = new Scan();
         Long signingFrom = jdbc.queryForObject("SELECT signing_from_seq FROM audit_chain_meta WHERE id = TRUE", Long.class);
         byte[] archivedAnchor = archivedAnchorHash();
+        scan.hybridEra = archivedAnchor != null && archivedAnchor.length == SHA_384_LENGTH;
         Break broken = null;
+        AuditEvidenceRenewals.Coverage coverage = renewals.coverage();
+        if (coverage.problem() != null) {
+            broken = new Break(coverage.problemSeq(), "evidence renewal: " + coverage.problem());
+        }
+        scan.carriedUpTo = coverage.carriedUpTo();
 
         for (int page = 0; broken == null; page++) {
             Slice<AuditEvent> batch = repository.findAllSliceBy(
@@ -345,7 +362,7 @@ public class AuditChainVerificationService implements HealthIndicator {
         }
         for (var a : jdbc.queryForList("SELECT sequence_no, entry_hash, sig FROM audit_chain_anchor WHERE kind = 'DAILY'")) {
             long seq = ((Number) a.get("sequence_no")).longValue();
-            Break b = checkAnchor(seq, (byte[]) a.get("entry_hash"), (byte[]) a.get("sig"), "anchor");
+            Break b = checkAnchor(seq, (byte[]) a.get("entry_hash"), (byte[]) a.get("sig"), "anchor", scan);
             if (b != null) {
                 return b;
             }
@@ -355,13 +372,22 @@ public class AuditChainVerificationService implements HealthIndicator {
             if (ext.isPresent()) {
                 var h = java.util.HexFormat.of();
                 return checkAnchor(ext.get().sequenceNo(), h.parseHex(ext.get().entryHashHex()),
-                        ext.get().sigHex() != null ? h.parseHex(ext.get().sigHex()) : null, "external anchor");
+                        ext.get().sigHex() != null ? h.parseHex(ext.get().sigHex()) : null, "external anchor", scan);
             }
         }
         return null;
     }
 
-    private Break checkAnchor(long seq, byte[] hash, byte[] sig, String what) {
+    /**
+     * A signature counts when it is evidence by itself, or when it verifies but no longer counts (broken algorithm,
+     * key marked compromised since) and an evidence renewal covers its place in the chain.
+     */
+    private static boolean counts(AuditSignatures.Check check, Long seq, Scan scan) {
+        return check.evidence() || (check.standing() == AuditSignatures.Standing.NOT_EVIDENCE
+                && seq != null && seq <= scan.carriedUpTo);
+    }
+
+    private Break checkAnchor(long seq, byte[] hash, byte[] sig, String what, Scan scan) {
         var rows = jdbc.queryForList("SELECT entry_hash FROM audit_event WHERE sequence_no = ?", byte[].class, seq);
         if (rows.isEmpty()) {
             return new Break(seq, what + " references sequence_no " + seq + " which is missing (tail truncated or partition dropped)");
@@ -369,9 +395,12 @@ public class AuditChainVerificationService implements HealthIndicator {
         if (!Arrays.equals(rows.get(0), hash)) {
             return new Break(seq, what + " hash differs from the row at sequence_no " + seq + " (history rewritten)");
         }
-        if (sig != null && signingKeyProvider.isPresent()
-                && !signingKeyProvider.get().verify(AuditAnchorService.anchorDigest(seq, hash), sig)) {
-            return new Break(seq, what + " signature invalid at sequence_no " + seq);
+        if (sig != null && signingKeyProvider.isPresent()) {
+            AuditSignatures.Check check = signatures.check(CryptoPurpose.AUDIT_ANCHOR, hash.length == SHA_384_LENGTH,
+                    AuditAnchorService.anchorDigest(seq, hash), sig);
+            if (!counts(check, seq, scan)) {
+                return new Break(seq, what + " signature invalid at sequence_no " + seq + ": " + check.problem());
+            }
         }
         return null;
     }
@@ -407,9 +436,16 @@ public class AuditChainVerificationService implements HealthIndicator {
             }
             scan.sawAny = true;
 
+            boolean hybrid = e.getCanonVersion() >= AuditEvent.HYBRID_CANON_VERSION;
+            if (!hybrid && scan.hybridEra) {
+                return new Break(seq, "canon_version " + e.getCanonVersion() + " row after version "
+                        + AuditEvent.HYBRID_CANON_VERSION + " rows (downgraded or inserted history)");
+            }
+            scan.hybridEra |= hybrid;
+
             byte[] recomputed;
             try {
-                recomputed = sha256(prevHash, canonicalJson.canonicalize(e), seq);
+                recomputed = chainHash(e.getCanonVersion(), prevHash, canonicalJson.canonicalize(e), seq);
             } catch (IllegalArgumentException ex) {
                 return new Break(seq, ex.getMessage());
             }
@@ -428,8 +464,15 @@ public class AuditChainVerificationService implements HealthIndicator {
                     if (mustBeSigned) {
                         return new Break(seq, "signed rows exist but no signing key provider is configured");
                     }
-                } else if (!signingKeyProvider.get().verify(entryHash, e.getEntrySig())) {
-                    return new Break(seq, "entry_sig verification failed (tampered or wrong signing key)");
+                } else if (e.getCanonVersion() >= AuditEvent.RWS2_CANON_VERSION
+                        && !de.makibytes.registerwerk.crypto.api.CompositeSignature.looksLike(e.getEntrySig())) {
+                    return new Break(seq, "canon_version " + e.getCanonVersion()
+                            + " row carries a signature in a legacy format (downgraded signature)");
+                } else {
+                    AuditSignatures.Check check = signatures.check(CryptoPurpose.AUDIT_ROW, hybrid, entryHash, e.getEntrySig());
+                    if (!counts(check, seq, scan)) {
+                        return new Break(seq, "entry_sig verification failed (tampered or wrong signing key): " + check.problem());
+                    }
                 }
             }
 
@@ -440,15 +483,20 @@ public class AuditChainVerificationService implements HealthIndicator {
         return null;
     }
 
-    static byte[] sha256(byte[] prevHash, String canonicalPayload, long sequenceNo) {
+    /** {@code H(prevHash || canonical payload || sequence number)}: SHA-384 from the hybrid version on. */
+    static byte[] chainHash(int canonVersion, byte[] prevHash, String canonicalPayload, long sequenceNo) {
+        MessageDigest digest = digest(canonVersion >= AuditEvent.HYBRID_CANON_VERSION ? "SHA-384" : "SHA-256");
+        if (prevHash != null) digest.update(prevHash);
+        digest.update(canonicalPayload.getBytes(StandardCharsets.UTF_8));
+        digest.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
+        return digest.digest();
+    }
+
+    static MessageDigest digest(String algorithm) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            if (prevHash != null) digest.update(prevHash);
-            digest.update(canonicalPayload.getBytes(StandardCharsets.UTF_8));
-            digest.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
-            return digest.digest();
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
+            return MessageDigest.getInstance(algorithm);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(algorithm + " unavailable", e);
         }
     }
 }

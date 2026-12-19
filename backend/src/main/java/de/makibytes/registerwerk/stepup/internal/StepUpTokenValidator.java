@@ -53,14 +53,14 @@ class StepUpTokenValidator {
     private final DualControlProperties properties;
 
     /**
-     * @param jwtDecoder deliberately the HS256 decoder <em>by qualifier</em>, not the primary
+     * @param jwtDecoder deliberately the HS512 decoder <em>by qualifier</em>, not the primary
      *        one. Dual-control tokens are always minted locally by {@link StepUpTokenIssuer},
      *        so they must always be verified locally — with the primary decoder they became
      *        unverifiable the moment an OIDC issuer was configured, silently disabling every
      *        4-eyes endpoint in Entra mode.
      */
     StepUpTokenValidator(
-            @Qualifier("localHs256JwtDecoder") JwtDecoder jwtDecoder,
+            @Qualifier("localJwtDecoder") JwtDecoder jwtDecoder,
             AppUserRepository appUserRepository,
             DualControlProperties properties) {
         this.jwtDecoder = jwtDecoder;

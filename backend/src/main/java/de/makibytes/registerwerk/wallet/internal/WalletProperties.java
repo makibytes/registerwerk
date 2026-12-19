@@ -43,6 +43,12 @@ public class WalletProperties {
     private java.util.Map<String, String> previousMasterKeys = new java.util.LinkedHashMap<>();
     private String storageDir = "/data/wallets";
     private String storageBackend = "FILESYSTEM";
+    /**
+     * Whether the deployer, the token owner and the token agent of a chain may be different wallets. The contracts
+     * deployed so far bind all three to one registry address, so a split would make their transactions revert;
+     * switch it on only for a chain whose contracts were deployed with the roles apart.
+     */
+    private boolean registryRolesMayDiffer = false;
 
     /** Detected legacy vars — used only for startup validation. */
     @Value("${registerwerk.wallet.private-key:}")
@@ -108,6 +114,9 @@ public class WalletProperties {
 
     public String getStorageDir() { return storageDir; }
     public void setStorageDir(String storageDir) { this.storageDir = storageDir; }
+
+    public boolean isRegistryRolesMayDiffer() { return registryRolesMayDiffer; }
+    public void setRegistryRolesMayDiffer(boolean registryRolesMayDiffer) { this.registryRolesMayDiffer = registryRolesMayDiffer; }
 
     public String getStorageBackend() { return storageBackend; }
     public void setStorageBackend(String storageBackend) { this.storageBackend = storageBackend; }

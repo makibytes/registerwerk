@@ -63,7 +63,9 @@ public class BondTermsController {
             + "or @assetAccessChecker.canRead(#assetId, authentication) "
             + "or @assetAccessChecker.isHolderOfAsset(#assetId, authentication)")
     public ResponseEntity<AssetBondTerms> getBondTerms(@PathVariable UUID assetId) {
-        return ResponseEntity.ok(bondTermsService.get(assetId));
+        // 204, not 404: portal pages ask before they know whether the asset is a bond.
+        return bondTermsService.find(assetId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /** Same readers as the terms themselves. */

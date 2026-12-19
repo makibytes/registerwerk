@@ -1,4 +1,4 @@
-FROM node:24.19.0-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 WORKDIR /app/frontend-operator
 # Lockfile copied alongside package.json so the build can use `npm ci` — `npm install` re-resolved
 # dependency ranges at build time, which meant two builds of the same commit could ship different
@@ -13,7 +13,7 @@ COPY frontend-operator/ ./
 ARG BUILD_CONFIG=production
 RUN npm run build -- --configuration=${BUILD_CONFIG}
 
-FROM nginx:1.30.4-alpine
+FROM nginx:1.30.9-alpine
 # The pinned nginx tag can lag patched Alpine packages (the Trivy gate in CI fails on fixable
 # HIGH CVEs in libexpat/util-linux otherwise), so upgrade the small runtime layer during the
 # build, as backend/Dockerfile does.

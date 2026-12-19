@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.wallet.api;
 
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import org.web3j.crypto.Hash;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.Sign;
@@ -14,6 +15,12 @@ import java.nio.charset.StandardCharsets;
  */
 public interface EvmSigner {
     String address();
+
+    /** The signature scheme the EVM dictates for an account's key: secp256k1 ECDSA. */
+    default AlgorithmId algorithm() {
+        return AlgorithmId.ECDSA_SECP256K1;
+    }
+
     byte[] signTransaction(RawTransaction transaction, long chainId);
     Sign.SignatureData signDigest(byte[] digest);
 

@@ -8,7 +8,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
 
@@ -17,41 +17,46 @@
   <version>0.1.0-SNAPSHOT</version>
   <name>Registerwerk</name>
   <description>Registerwerk — electronic securities registry by Maki Bytes</description>
+  <url>https://github.com/makibytes/registerwerk</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://github.com/makibytes/registerwerk/blob/main/LICENSE</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
 
   <properties>
     <java.version>25</java.version>
-    <spring-modulith.version>2.1.0</spring-modulith.version>
-    <web3j.version>6.0.0</web3j.version>
+    <spring-modulith.version>2.2.0</spring-modulith.version>
+    <web3j.version>6.2.0</web3j.version>
     <solanaj.version>1.28.0</solanaj.version>
-    <daml-bindings.version>3.5.10</daml-bindings.version>
-    <grpc.version>1.82.0</grpc.version>
+    <!-- Official Stellar SDK: XDR, signing and the Stellar RPC client. -->
+    <stellar-sdk.version>6.1.0</stellar-sdk.version>
+    <daml-bindings.version>3.7.5</daml-bindings.version>
+    <!-- Spring Boot's gRPC BOM property: overriding it keeps every io.grpc module on one version. -->
+    <grpc-java.version>1.86.0</grpc-java.version>
     <mapstruct.version>1.6.3</mapstruct.version>
-    <springdoc.version>3.1.0</springdoc.version>
+    <springdoc.version>3.3.0</springdoc.version>
+    <!-- Ahead of springdoc 3.1.1's own choice (5.32.14, DOMPurify 3.4.13): 5.36.0 bundles DOMPurify 3.4.17. Drop the
+         override once springdoc ships a Swagger UI at least this new. -->
+    <swagger-ui.version>5.36.0</swagger-ui.version>
     <testcontainers.version>2.0.5</testcontainers.version>
-    <jacoco.version>0.8.15</jacoco.version>
-    <awssdk.version>2.51.3</awssdk.version>
-    <shedlock.version>7.7.0</shedlock.version>
-    <resilience4j.version>2.2.0</resilience4j.version>
-    <!-- Narrow security patch overrides until the next Spring Boot BOM release carries them.
-         Boot 4.1.1 already manages Netty 4.2.17 and PostgreSQL 42.7.13 (the former netty/postgresql
-         overrides are gone), but still ships Tomcat 11.0.24 and Jackson 3.1.5 / 2.21.5, which the
-         Trivy image scan in backend.yml rejects: Tomcat security-constraint/authentication
-         bypasses fixed in 11.0.25, jackson-core/-databind HIGHs fixed in 3.1.7 / 2.21.7. -->
-    <tomcat.version>11.0.25</tomcat.version>
-    <jackson-bom.version>3.1.7</jackson-bom.version>
-    <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <awssdk.version>2.61.4</awssdk.version>
+    <shedlock.version>7.12.0</shedlock.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
     <!-- Dependency-Check findings (backend.yml, failBuildOnCVSS=7) that are real, so fixed rather than suppressed:
-         - Kotlin: CVE-2026-53914 affects Kotlin before 2.4.20 (the BOM still manages 2.3.21 for kotlin-stdlib,
-           which okhttp/web3j and tuweni pull in).
          - vertx-core 4.5.11 reaches the app only through web3j -> tuweni-bytes, but it carries real advisories
            (GHSA-3g76-f9xq-8vp6 / GHSA-cphf-4846-3xx9, fixed in 4.5.27; CVE-2026-15075/15076 up to and including
            4.5.29). 4.5.35 is the newest 4.5.x patch release; the Boot BOM does not manage vert.x. -->
-    <kotlin.version>2.4.20</kotlin.version>
     <vertx.version>4.5.35</vertx.version>
-    <!-- Bouncy Castle publishes the provider artifacts at 1.85.2 while the PKIX/utility
-         artifacts currently use 1.85. Keep each artifact on its newest compatible patch. -->
-    <bouncycastle.provider.version>1.85.2</bouncycastle.provider.version>
-    <bouncycastle.pkix.version>1.85</bouncycastle.pkix.version>
+    <!-- Guava reaches the app only through grpc-netty-shaded 1.85.0, which brings 33.6.0; CVE-2026-102554 (HIGH,
+         rejected by the Trivy image scan) is fixed in 33.7.2. The "android" flavour is the one gRPC depends on.
+         Drop this once gRPC does so itself. -->
+    <guava.version>33.8.0-android</guava.version>
+    <!-- Bouncy Castle: provider, util and PKIX artifacts are all published at 1.86 now (they used to differ by a patch). -->
+    <bouncycastle.version>1.87</bouncycastle.version>
     <!--
       Testcontainers requires a sufficiently new Docker API.
       Force a safe floor for test JVMs so host-level API pinning (e.g. 1.32)
@@ -62,6 +67,16 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.webjars</groupId>
+        <artifactId>swagger-ui</artifactId>
+        <version>${swagger-ui.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>${guava.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.vertx</groupId>
         <artifactId>vertx-core</artifactId>
@@ -81,27 +96,22 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
-      <!-- Solanaj and the PDF-signing stack use different Bouncy Castle artifact lines. Pin
-           every provider/PKIX artifact so dependency mediation cannot retain older releases. -->
-      <dependency>
-        <groupId>org.bouncycastle</groupId>
-        <artifactId>bcprov-jdk15to18</artifactId>
-        <version>${bouncycastle.provider.version}</version>
-      </dependency>
+      <!-- Pin every Bouncy Castle provider/PKIX artifact (one jdk18on line) so dependency mediation
+           cannot retain older releases. -->
       <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcprov-jdk18on</artifactId>
-        <version>${bouncycastle.provider.version}</version>
+        <version>${bouncycastle.version}</version>
       </dependency>
       <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcutil-jdk18on</artifactId>
-        <version>${bouncycastle.pkix.version}</version>
+        <version>${bouncycastle.version}</version>
       </dependency>
       <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcpkix-jdk18on</artifactId>
-        <version>${bouncycastle.pkix.version}</version>
+        <version>${bouncycastle.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -175,7 +185,7 @@
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
-      <version>3.0.6</version>
+      <version>3.0.9</version>
     </dependency>
 
     <!-- ── Blockchain — EVM ────────────────────────────────────────────────── -->
@@ -190,9 +200,37 @@
       <groupId>com.mmorrell</groupId>
       <artifactId>solanaj</artifactId>
       <version>${solanaj.version}</version>
+      <!-- SolanaJ needs these two only for BIP32 key derivation, which is not used (signing is its own
+           TweetNaCl). bcprov-jdk15to18 duplicates the packages of the jdk18on provider this application
+           uses, and the i2p EdDSA fork is unmaintained. SolanaSigningDependencyTest guards this. -->
+      <exclusions>
+        <exclusion>
+          <groupId>org.bouncycastle</groupId>
+          <artifactId>bcprov-jdk15to18</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.bloxbean.cardano</groupId>
+          <artifactId>net-i2p-crypto-eddsa</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
 
-    <!-- Canton/DAML bindings and gRPC are in the 'canton' Maven profile (-Pcanton). -->
+    <dependency>
+      <groupId>network.lightsail</groupId>
+      <artifactId>stellar-sdk</artifactId>
+      <version>${stellar-sdk.version}</version>
+    </dependency>
+
+    <!-- ── Canton (Ledger API v2 Java bindings, gRPC transport) ─────────── -->
+    <dependency>
+      <groupId>com.daml</groupId>
+      <artifactId>bindings-java</artifactId>
+      <version>${daml-bindings.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+    </dependency>
 
     <!-- ── Object Storage (S3) ─────────────────────────────────────────────── -->
     <dependency>
@@ -206,31 +244,30 @@
       <artifactId>kms</artifactId>
       <version>${awssdk.version}</version>
     </dependency>
-    <!-- ── Azure Key Vault (optional — activate via REGISTERWERK_WALLET_KEK_PROVIDER=AZURE_KEY_VAULT) -->
+    <!-- ── Azure Key Vault (activate via REGISTERWERK_WALLET_KEK_PROVIDER=AZURE_KEY_VAULT) ──
+         Not <optional>: Spring Boot 4 leaves optional dependencies out of the repackaged jar, and the
+         provider then fails with a missing class in the shipped image (PackagedJarIT). -->
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-security-keyvault-keys</artifactId>
-      <version>4.10.6</version>
-      <optional>true</optional>
+      <version>4.13.2</version>
     </dependency>
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-identity</artifactId>
-      <version>1.18.3</version>
-      <optional>true</optional>
+      <version>1.19.1</version>
     </dependency>
-    <!-- ── GCP Cloud KMS (optional — activate via REGISTERWERK_WALLET_KEK_PROVIDER=GCP_KMS) ── -->
+    <!-- ── GCP Cloud KMS (activate via REGISTERWERK_WALLET_KEK_PROVIDER=GCP_KMS) ─────────── -->
     <dependency>
       <groupId>com.google.cloud</groupId>
       <artifactId>google-cloud-kms</artifactId>
-      <version>2.98.0</version>
-      <optional>true</optional>
+      <version>2.109.0</version>
     </dependency>
     <!-- ── Apache MINA SSHD SFTP (regulatory report filing) ─────────────── -->
     <dependency>
       <groupId>org.apache.sshd</groupId>
       <artifactId>sshd-sftp</artifactId>
-      <version>2.18.0</version>
+      <version>2.21.0</version>
     </dependency>
 
     <!-- ── Mapping ─────────────────────────────────────────────────────────── -->
@@ -296,7 +333,7 @@
     <dependency>
       <groupId>org.apache.pdfbox</groupId>
       <artifactId>pdfbox</artifactId>
-      <version>3.0.7</version>
+      <version>3.0.8</version>
     </dependency>
 
     <!-- ── PDF digital signing (CMS/PKCS#7 via PDFBox external-signing API) ──
@@ -308,7 +345,7 @@
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcpkix-jdk18on</artifactId>
-      <version>${bouncycastle.pkix.version}</version>
+      <version>${bouncycastle.version}</version>
     </dependency>
 
     <!-- ── AOP (for @RequiresStepUp enforcement) ─────────────────────────── -->
@@ -404,22 +441,47 @@
     </dependency>
   </dependencies>
 
-  <repositories>
-    <!-- Digital Asset JFrog — hosts com.daml:bindings-java and related Canton artifacts -->
-    <repository>
-      <id>digitalasset-releases</id>
-      <url>https://digitalasset.jfrog.io/artifactory/libs-release/</url>
-      <releases><enabled>true</enabled></releases>
-      <snapshots><enabled>false</enabled></snapshots>
-    </repository>
-  </repositories>
-
   <build>
     <plugins>
+      <!-- ── Toolchain floor ──────────────────────────────────────────────── -->
+      <!-- A clear message instead of a compiler error deep in the build when the JDK is too old
+           (`java.version` is 25) or Maven predates the wrapper's 3.9 line. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>enforce-toolchain</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration>
+              <rules>
+                <requireMavenVersion><version>[3.9.6,)</version></requireMavenVersion>
+                <requireJavaVersion><version>[25,)</version></requireJavaVersion>
+                <banDuplicatePomDependencyVersions/>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <!-- ── Spring Boot Maven Plugin ────────────────────────────────────── -->
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+
+      <!-- The crypto module's PKCS#11 binding calls native code through java.lang.foreign. The manifest attribute enables
+           that for `java -jar` (Spring Boot keeps it when repackaging), whatever JAVA_OPTS a deployment sets. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+            </manifestEntries>
+          </archive>
+        </configuration>
       </plugin>
 
       <!-- ── MapStruct annotation processor ──────────────────────────────── -->
@@ -434,19 +496,6 @@
               <version>${mapstruct.version}</version>
             </path>
           </annotationProcessorPaths>
-          <!-- Canton/DAML sources require the authenticated JFrog repository.
-               Activate the 'canton' profile (-Pcanton) to compile them. -->
-          <excludes>
-            <exclude>**/CantonLedgerClient.java</exclude>
-            <exclude>**/CantonClientFactory.java</exclude>
-            <exclude>**/CantonTokenService.java</exclude>
-            <exclude>**/CantonBondService.java</exclude>
-            <exclude>**/CantonPartyAllocator.java</exclude>
-            <exclude>**/CantonTransferSyncService.java</exclude>
-          </excludes>
-          <testExcludes>
-            <testExclude>**/CantonProfile*.java</testExclude>
-          </testExcludes>
         </configuration>
       </plugin>
 
@@ -461,7 +510,7 @@
           <!-- JDK 25 still permits Mockito's inline mock maker to self-attach, but future
                releases will reject dynamic agent loading.  Load it explicitly and retain
                JaCoCo's lifecycle-provided argLine via late property evaluation. -->
-          <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+          <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
           <systemPropertyVariables>
             <api.version>${docker.api.test.version}</api.version>
           </systemPropertyVariables>
@@ -472,7 +521,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+          <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
           <systemPropertyVariables>
             <api.version>${docker.api.test.version}</api.version>
           </systemPropertyVariables>
@@ -710,7 +759,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.6.3</version>
+            <version>3.8.0</version>
             <executions>
               <execution>
                 <id>forge-test</id>
@@ -726,45 +775,6 @@
                 </configuration>
               </execution>
             </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
-    <!--
-      Canton / DAML profile — requires JFrog credentials in ~/.m2/settings.xml:
-        <server><id>digitalasset-releases</id><username>…</username><password>…</password></server>
-      Activate with: mvn verify -Pcanton
-    -->
-    <profile>
-      <id>canton</id>
-      <dependencies>
-        <dependency>
-          <groupId>com.daml</groupId>
-          <artifactId>bindings-java</artifactId>
-          <version>${daml-bindings.version}</version>
-        </dependency>
-        <dependency>
-          <groupId>io.grpc</groupId>
-          <artifactId>grpc-netty-shaded</artifactId>
-          <version>${grpc.version}</version>
-        </dependency>
-      </dependencies>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <!-- Override: include all Canton sources; DAML libs are on the classpath. -->
-            <configuration combine.self="override">
-              <annotationProcessorPaths>
-                <path>
-                  <groupId>org.mapstruct</groupId>
-                  <artifactId>mapstruct-processor</artifactId>
-                  <version>${mapstruct.version}</version>
-                </path>
-              </annotationProcessorPaths>
-            </configuration>
           </plugin>
         </plugins>
       </build>

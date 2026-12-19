@@ -14,21 +14,26 @@ eWpG, GwG, DORA ou RGPD nécessitent des preuves distinctes et un examen externe
 
 ## Schéma { #schema }
 
+Les colonnes pertinentes (les migrations de `backend/src/main/resources/db/migration/` font foi) :
+
 ```sql
 CREATE TABLE audit_event (
-    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    sequence_no     BIGINT       GENERATED ALWAYS AS IDENTITY,
-    event_type      TEXT         NOT NULL,
-    actor_id        UUID,                        -- NULL for system-initiated events
-    entity_id       UUID,                        -- The primary entity affected
-    asset_id        UUID,                        -- If asset-related
-    jurisdiction    TEXT,                        -- Jurisdiction context
-    payload         JSONB        NOT NULL,       -- Full event details
-    prev_hash       BYTEA,                       -- SHA-256 of previous entry
-    entry_hash      BYTEA        NOT NULL,       -- SHA-256(prev_hash ‖ payload ‖ sequence_no)
-    signature       BYTEA,                       -- Ed25519 over entry_hash (optional)
-    occurred_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    trace_id        TEXT                         -- OpenTelemetry trace ID
+    id                UUID,
+    event_type        VARCHAR,
+    subject_type      VARCHAR,
+    subject_id        UUID,
+    actor_id          UUID,         -- NULL for system-initiated events
+    actor_role        VARCHAR,
+    payload           JSONB,
+    occurred_at       TIMESTAMPTZ,  -- event time, captured at publish
+    sequence_no       BIGINT,       -- from audit_event_seq, reserved under the chain-tip lock
+    prev_hash         BYTEA,
+    entry_hash        BYTEA,        -- SHA-384 from canon_version 3 (SHA-256 before)
+    entry_sig         BYTEA,        -- hybrid Ed25519 + ML-DSA-65 from canon_version 3 (Ed25519 before)
+    reverses_event_id UUID,
+    correlation_id    UUID,
+    canon_version     SMALLINT,     -- which envelope and algorithms the row uses
+    recorded_at       TIMESTAMPTZ   -- insert time
 ) PARTITION BY RANGE (occurred_at);
 ```
 
@@ -36,12 +41,12 @@ CREATE TABLE audit_event (
 
 ## Chaîne de hachage { #hash-chain }
 
-Chaque `AuditEvent` porte :
+Chaque ligne porte :
 
-- `prev_hash` — le `entry_hash` de la rangée immédiatement précédente (par `sequence_no`)
-- `entry_hash` — `SHA-256(prev_hash ‖ canonical_json(payload) ‖ sequence_no)`
+- `prev_hash` : l'`entry_hash` de la ligne immédiatement précédente (selon `sequence_no`)
+- `entry_hash` : `SHA-384(prev_hash ‖ canonical_json(row) ‖ sequence_no)`
 
-Le premier événement de la chaîne a `prev_hash = null` ; son `entry_hash` est `SHA-256(null ‖ payload ‖ 1)`.
+Le premier événement de la chaîne n'a pas de `prev_hash`.
 
 ```mermaid
 graph LR
@@ -50,7 +55,44 @@ graph LR
     E3 --> En["seq=n<br/>prev_hash=H(n-1)<br/>entry_hash=Hn"]
 ```
 
-**Détection de sabotage :** Si une ligne est modifiée, son `entry_hash` ne correspondra plus à `SHA-256(prev_hash ‖ payload ‖ sequence_no)`. Le `prev_hash` de chaque ligne suivante sera également erroné. `AuditChainVerificationService.verify()` détecte cela et renvoie le numéro de séquence du premier lien rompu.
+**Détection des altérations :** si une ligne est modifiée, son `entry_hash` ne correspond plus au hachage
+recalculé. Le vérificateur signale le premier numéro de séquence rompu.
+
+### Versions de ligne et algorithmes { #row-versions-and-algorithms }
+
+| `canon_version` | Couvre | Hachage | Signature |
+|---|---|---|---|
+| 1 | type d'événement, sujet, charge utile | SHA-256 | Ed25519 |
+| 2 | en plus acteur, rôle, heure de l'événement, corrélation, lien de correction et version | SHA-256 | Ed25519 |
+| 3 | comme la version 2 | SHA-384 | hybride Ed25519 + ML-DSA-65 (les deux doivent être valides) |
+| 4 | comme la version 3 | SHA-384 | conteneur `RWS2` : une partie par algorithme, chacune avec son identifiant de clé ; piloté par la politique |
+
+Les nouvelles lignes sont en version 4. Les anciennes continuent d'être vérifiées avec leurs propres
+algorithmes. Dès qu'une ligne de version 3 existe, **aucune ligne plus ancienne ne peut la suivre**. Sans
+cette règle, quelqu'un capable de forger le seul Ed25519 (un futur ordinateur quantique) pourrait réécrire
+l'historique sous forme de lignes « anciennes ». Toutes les instances du backend doivent donc être mises à
+niveau ensemble : une ancienne instance qui écrit des lignes de version 2 à côté des nouvelles rompt la
+vérification.
+
+Une signature hybride est stockée sous la forme `RWH1 ‖ Ed25519 (64 octets) ‖ ML-DSA-65 (3309 octets)`,
+soit environ 3,4 ko par ligne.
+
+
+Une signature de version 4 est un conteneur `RWS2` : il nomme la finalité et, pour chaque partie, l'algorithme et l'**identifiant de clé**, de sorte que les clés de signature peuvent être remplacées au milieu de la chaîne sans casser les lignes antérieures (voir [Crypto-agilité](crypto-agility.md#the-audit-trail-on-the-module)). Une ligne de version 4 dont la signature est d'un autre format est une rupture de vérification. Les ancrages utilisent le même conteneur.
+
+### Clés de signature { #signing-keys }
+
+Définissez `registerwerk.audit.signing.provider` :
+
+| Fournisseur | Clés | Usage |
+|---|---|---|
+| `AWS_KMS` | une clé `ECC_NIST_EDWARDS25519` et une clé `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | production |
+| `GCP_KMS` | une version de clé `EC_SIGN_ED25519` et une `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | production |
+| `ENV_VAR` | toutes deux dérivées de `…signing.seed` | développement et tests uniquement ; refusé en mode production |
+
+Azure Key Vault ne propose aucun des deux algorithmes ; une installation Azure peut utiliser des clés dans
+AWS ou GCP. La vérification s'exécute dans le backend avec les clés publiques, sans appeler le KMS. Voir
+[Cryptographie post-quantique](post-quantum.md).
 
 ---
 
@@ -70,15 +112,46 @@ Même le superutilisateur de la base de données ne peut pas modifier les enregi
 
 ## Ancre quotidienne { #daily-anchor }
 
-Toutes les 24 heures, `AuditChainVerificationService` ajoute un **événement d'ancrage** :
-
-- `event_type = AUDIT_ANCHOR`
-- `payload` contient le `entry_hash` du dernier événement de la journée et un horodatage UTC
-- En option, le hachage d'ancrage est écrit sur le réseau principal Ethereum sous la forme d'une transaction avec calldata, créant une référence croisée publique et immuable
-
-L'ancre permet aux auditeurs externes de vérifier que la chaîne d'audit à une date donnée correspond à un hachage connu, sans avoir besoin de rejouer l'intégralité de la chaîne depuis la genèse.
+Chaque nuit, `AuditAnchorService` signe la pointe de la chaîne, `H(sequence_no ‖ entry_hash)` avec la
+fonction de hachage de la ligne ancrée, et l'enregistre dans la table immuable `audit_chain_anchor`. Avec
+`registerwerk.audit.anchor-sink=s3`, l'ancre est aussi écrite dans un bucket S3 avec Object Lock, de sorte
+qu'un attaquant ayant accès à la base ne peut pas réécrire l'historique des ancres. Le vérificateur confronte
+chaque ancre à la chaîne : la suppression de lignes postérieures à une ancre est détectée.
 
 ---
+
+## Renouvellement des preuves { #evidence-renewal }
+
+Les signatures ne restent pas fiables indéfiniment : un algorithme peut être cassé, une clé peut fuiter. Un
+renouvellement de preuves (à la manière d’un « evidence record » selon la RFC 4998) maintient les preuves anciennes :
+
+- `AuditEvidenceRenewalService` calcule sur **toutes les ancres, le renouvellement précédent et la tête de la chaîne** un
+  arbre de Merkle (disposition RFC 6962, hachage selon la politique `audit-hash`), signe sa racine sous la politique
+  `audit-anchor` (RWS2, avec les algorithmes que la politique produit *maintenant*) et, avec une autorité d’horodatage
+  (`registerwerk.docsig.tsa-url`), fait horodater la déclaration et la signature (RFC 3161). L’enregistrement va dans la
+  table immuable `audit_evidence_renewal`.
+- Il est lancé par le contrôle quotidien de 00 h 25 lorsque le dernier renouvellement date de plus de
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), et **immédiatement** lorsque la politique signe les ancres avec
+  une autre suite ou hache avec un autre algorithme qu’au dernier renouvellement.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) renouvelle à la demande ;
+  `GET /api/v1/audit/evidence-renewals` liste les renouvellements avec leur déclaration signée, leur signature et leur
+  horodatage, afin qu’un auditeur puisse les archiver et vérifier le jeton avec
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Un renouvellement n’est fait que pour une chaîne qui se vérifie : il ne cautionne donc jamais ce qui ne tenait pas. Il
+  nécessite un fournisseur de signature.
+- **Vérification.** L’arbre de chaque renouvellement est recalculé à partir des ancres, de la ligne de chaîne à sa tête
+  et du renouvellement précédent ; une ancre ou un renouvellement réécrits, ou un horodatage portant sur d’autres données,
+  constituent une rupture. Le renouvellement le plus récent dont la propre signature compte encore *porte* la chaîne
+  jusqu’à sa tête : une signature de ligne ou d’ancre qui se vérifie mais ne compte plus (algorithme déclaré `BROKEN`, clé
+  marquée compromise après le renouvellement) reste une preuve. Tout ce qui suit cette tête doit compter par soi-même.
+- **L’ordre compte.** Renouvelez *avant* de déclarer un algorithme cassé
+  ([guide de réaction](../operator/security/algorithm-break-playbook.md)) ; un renouvellement fait après la fuite d’une
+  clé lie tout ce que le détenteur de la clé a pu écrire.
+- **Limites.** Un renouvellement signe et horodate à nouveau ; il ne recalcule pas le hachage des lignes. Le hachage
+  propre à la chaîne (SHA-384, SHA-256 pour les lignes antérieures à la version hybride) reste ce qui lie chaque ligne à
+  la tête : un hachage de chaîne affaibli exigerait un renouvellement sur les lignes elles-mêmes. Les renouvellements ne
+  sont pas publiés dans le bucket S3 des ancres ; l’horodatage est leur preuve extérieure, et la liste est ce qu’il faut
+  archiver.
 
 ## Types d'événements { #event-types }
 
@@ -146,13 +219,33 @@ L'acquittement est réservé à `REGISTRY_ADMIN` et exige une authentification r
 
 ---
 
-## Modèle d'intégrité (canonique v2, ancres, reprise)
+## Modèle d'intégrité (canonisation, ancres, reprise) { #integrity-model }
 
-- **Version canonique.** Chaque ligne porte `canon_version`. La version 2 couvre `eventType`, le sujet, la charge utile, **l'identifiant et le rôle de l'acteur, l'heure de l'événement (`occurred_at`, époque en microsecondes), l'identifiant de corrélation et le lien d'annulation** : modifier l'un d'eux rompt la chaîne. Les lignes de version 1 (écrites avant ce changement) restent vérifiées selon l'ancien format ; une version inconnue fait échouer la vérification.
+- **Version canonique.** Chaque ligne porte `canon_version` (voir le tableau ci-dessus). À partir de la version 2, l'enveloppe couvre `eventType`, le sujet, la charge utile, **l'identifiant et le rôle de l'acteur, l'heure de l'événement (`occurred_at`, microsecondes depuis l'époque), l'identifiant de corrélation et le lien de correction** : modifier l'un d'eux rompt la chaîne. Une version inconnue fait échouer la vérification.
 - **Heure de l'événement.** `occurred_at` est capturée de façon synchrone à la publication de l'événement, et non lors de l'écriture asynchrone ; `recorded_at` est l'heure d'insertion. Les actions effectuées par un opérateur agissant au nom d'un client (usurpation d'identité) sont enregistrées avec le rôle `REGISTRY_ADMIN_IMPERSONATING` et un objet `_imp` haché (session, opérateur, entité, mode).
 - **La vérification** détecte : une première ligne qui n'est pas l'origine de la chaîne (tête tronquée, partition supprimée), une dernière ligne différente de `audit_chain_tip`, des lignes supprimées après une ancre quotidienne signée (`audit_chain_anchor`, publiée en option via un `AuditAnchorSink` externe) et une `entry_sig` absente à partir du seuil de signature (premier numéro de séquence signé, inscriptible une seule fois). Activer la signature plus tard ne signe pas rétroactivement les lignes antérieures.
-- **Export de preuve.** `/audit/events/export[/signed]` est trié par `sequence_no` et commence par un bloc `# key=value` (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`) ; les lignes contiennent `prevHash` et `entryHash`. La signature couvre l'en-tête et les lignes. `afterSeq` permet de poursuivre un export tronqué.
+- **Export probant.** `/audit/events/export[/signed]` est trié par `sequence_no` et commence par un bloc `# key=value` (`firstSeq`, `lastSeq`, `rowCount`, `truncated`, `nextAfterSeq`, `tipSeq`, `tipEntryHash`) ; les lignes comprennent `prevHash` et `entryHash`. La variante signée contient au plus 10 000 lignes (`X-Export-Truncated`) ; utilisez `afterSeq` pour continuer. Sa signature est décrite ci-dessous.
 - **Les écritures échouées** sont retentées chaque minute (publications de plus de deux minutes) puis, après `registerwerk.audit.max-attempts` (20) tentatives, déplacées vers `audit_event_dead_letter`. Alertez sur `registerwerk_audit_oldest_incomplete_seconds` et `registerwerk_audit_dead_letter_count`.
 - **Propriété de la table.** `REVOKE UPDATE, DELETE, TRUNCATE` et les déclencheurs WORM ne lient pas le propriétaire de la table ; le compte d'exécution ne doit donc pas posséder `audit_event`. Utilisez des comptes distincts : le migrateur/propriétaire (`DB_USER`, transmis à Flyway par `SPRING_FLYWAY_USER`) et le compte d'exécution `registerwerk_app` (`DB_APP_USER`), qui ne détient ni UPDATE, DELETE ou TRUNCATE sur les tables d'audit ni CREATE sur le schéma. En mode production, la vérification au démarrage échoue lorsque le compte d'exécution possède la table ou détient encore ces privilèges, ou lorsque les deux comptes sont identiques ; `registerwerk.audit.allow-owner-runtime-role=true` est une reconnaissance explicite du risque transitoire pour le seul cas du propriétaire. Le mode production exige aussi un fournisseur de clé de signature.
 - **Ancre externe.** Les ancres quotidiennes peuvent être publiées dans un bucket S3 avec Object Lock (`registerwerk.audit.anchor-sink=s3`, `none` par défaut), de sorte qu'un attaquant ayant accès à la base ne puisse pas réécrire l'historique des ancres ; les publications échouées sont retentées toutes les heures et comptées (`registerwerk_audit_anchor_sink_failures_total`).
-- **Bascule.** `registerwerk.audit.legacy-listener=true` (par défaut) traite les publications créées avant la mise à niveau ; désactivez-le lorsque `event_publication` ne contient plus de lignes d'audit incomplètes.
+
+### Exports signés et leur vérification { #signed-exports-and-how-to-verify-them }
+
+Un export signé (`exportFormat=registerwerk-audit-export/4`) se termine par un bloc final :
+
+```
+# digest-sha384=<SHA-384 of every byte before this line>
+# signature-rws2=<base64>
+```
+
+La signature est un conteneur `RWS2` sur le condensé, établi pour la finalité `audit-export` : par défaut une partie Ed25519 et une partie ML-DSA-65, chacune avec l'identifiant de la clé qui l'a produite ; toutes doivent être valides. Le condensé et les identifiants de clé (`X-Export-Signature-Keys`) sont répétés dans des en-têtes de réponse ; la signature elle-même est trop volumineuse pour un en-tête. Vérifiez hors ligne avec Node 24 ou plus récent et la liste de clés obtenue indépendamment via `GET /api/v1/public/crypto/keys` :
+
+```bash
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
+node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
+```
+
+Le résultat est `VERIFIED` ; `VERIFIED (degraded)` lorsqu'une partie ne compte plus (sa clé a été marquée compromise ou vous passez `--broken`) mais que les autres portent la confiance ; ou un échec avec le code de sortie 1 : `NOT_EVIDENCE` (toutes les parties sont valides mais trop peu comptent ; `--min-pq` fixe combien de parties résistantes au quantique vous exigez, 1 par défaut) ou `INVALID`. Les exports aux formats 3 et 2 restent vérifiables ; le bloc final d'un export au format 4 ne peut pas être remplacé par l'ancien, car la ligne de format fait partie du contenu signé.

@@ -26,10 +26,8 @@ public class AssetDeploymentCompletionWriter {
     /**
      * Chains whose deployment future completes only after the protocol has committed the write —
      * safe to mark CONFIRMED the instant we see it. Stellar's
-     * {@code StellarAssetService.createStellarAsset} only completes its
-     * future after Horizon's synchronous {@code submitTransaction} call returns success, and
-     * Horizon blocks until the ledger actually closes (see {@code StellarTransferSyncService}
-     * class javadoc). Canton operations use Ledger API {@code submitAndWaitForTransaction}, which
+     * {@code SorobanTokenService.createToken} completes its future only after every deployment
+     * transaction succeeded in a closed ledger, which is final. Canton operations use Ledger API {@code submitAndWaitForTransaction}, which
      * returns an update ID only for a committed transaction. Canton has no contract address in
      * the EVM sense, so finality must not depend on {@code contractAddress()} being non-null.
      *

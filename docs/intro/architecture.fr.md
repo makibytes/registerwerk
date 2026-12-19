@@ -29,11 +29,11 @@ graph TB
     end
 
     subgraph Confidential
-        ZR["zama-relayer sidecar<br/>@zama-fhe/relayer-sdk<br/>:43005 (opt-in profile)"]
+        ZR["zama-relayer sidecar<br/>@zama-fhe/sdk<br/>:43005 (opt-in profile)"]
     end
 
     subgraph Data
-        PG[("PostgreSQL 18.6<br/>registerwerk (Kong is DB-less — no kong/konga database)")]
+        PG[("PostgreSQL 18.7<br/>registerwerk (Kong is DB-less — no kong/konga database)")]
         S3["S3 / Object Store<br/>KYC documents"]
     end
 
@@ -64,7 +64,7 @@ graph TB
 
 Les deux interfaces sont toujours ouvertes **directement** par le navigateur sur leur propre port — Kong ne se trouve devant l'interface d'aucune des deux applications, seulement devant le trafic d'API backend de l'application cliente, et uniquement parce que le nginx du frontend client renvoie `/api/` vers Kong plutôt que vers le backend.
 
-Le **frontend opérateur** connecte ses appels d'API directement (proxy nginx → `backend:8080`). Il utilise une connexion JWT HS256 intégrée (`POST /api/v1/public/auth/login`) et ne passe jamais par Kong. Le portail opérateur reste ainsi utilisable même si Kong est indisponible.
+Le **frontend opérateur** connecte ses appels d'API directement (proxy nginx → `backend:8080`). Il utilise une connexion JWT HS512 intégrée (`POST /api/v1/public/auth/login`) et ne passe jamais par Kong. Le portail opérateur reste ainsi utilisable même si Kong est indisponible.
 
 Les appels d'API du **frontend client** passent par Kong, qui ajoute devant le backend la limitation de débit, la mise en cache des réponses et les en-têtes de sécurité. La validation du JWT elle-même a toujours lieu dans le backend Spring (`SecurityConfig` lit la revendication `roles` directement sur le jeton, et `SecurityUtils.extractEntityId` la revendication d'entité) — la build OSS de Kong utilisée ici ne valide pas les JWT et n'injecte pas d'en-têtes d'entité. Un greffon `openid-connect` existe en option, réservé aux éditions Enterprise/Konnect (`gateway/plugins/oidc-entra.yml`), pour les installations souhaitant aussi terminer le JWT à la passerelle.
 
@@ -104,7 +104,7 @@ Le backend est organisé en 34 modules, chacun portant une responsabilité méti
 | Module | Responsabilité |
 |---|---|
 | `shared` | Exceptions et utilitaires transverses |
-| `auth` | Émission de JWT, connexion HS256 de développement, jetons d'intégration, OIDC |
+| `auth` | Émission de JWT, connexion locale HS512, jetons d'intégration, OIDC |
 | `audit` | Piste d'audit inviolable, en ajout seul |
 | `notification` | Envoi de courriels (piloté par événements) |
 | `customer` | Entités juridiques, KYB, utilisateurs d'entreprise |
@@ -144,7 +144,7 @@ Voir [Architecture modulaire](../platform/modules.md) pour le graphe complet des
 
 ## Persistance des données
 
-Toutes les données applicatives résident dans une unique instance **PostgreSQL 18.6** dotée d'une seule base :
+Toutes les données applicatives résident dans une unique instance **PostgreSQL 18.7** dotée d'une seule base :
 
 | Base | Propriétaire | Contenu |
 |---|---|---|

@@ -12,8 +12,9 @@ import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.finality.api.GatedOperation;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.shared.Money;
 import de.makibytes.registerwerk.shared.RegisterClock;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -67,7 +67,7 @@ public class SteuerbescheinigungService {
     private final CorporateActionRepository corporateActionRepository;
     private final AssetRepository assetRepository;
     private final LegalEntityRepository entityRepository;
-    private final DocumentSigningService signingService;
+    private final DocumentSigner signingService;
     private final FinalityGate finalityGate;
     private final RegisterClock registerClock;
     private final String operatorName;
@@ -77,7 +77,7 @@ public class SteuerbescheinigungService {
                                 CorporateActionRepository corporateActionRepository,
                                 AssetRepository assetRepository,
                                 LegalEntityRepository entityRepository,
-                                DocumentSigningService signingService,
+                                DocumentSigner signingService,
                                 FinalityGate finalityGate,
                                 RegisterClock registerClock,
                                 @Value("${registerwerk.operator.name:}") String operatorName,
@@ -247,7 +247,7 @@ public class SteuerbescheinigungService {
                             ? (line.asset().getIsin() != null ? line.asset().getIsin() : line.asset().getName())
                             : "(Asset gelöscht)";
                         PdfHelper.writeText(content, cols[0], y, fontRegular, 8, PdfHelper.truncate(assetDesc, 32));
-                        PdfHelper.writeText(content, cols[1], y, fontRegular, 8, line.grossIncome().setScale(2, RoundingMode.HALF_UP).toPlainString() + " " + line.currency());
+                        PdfHelper.writeText(content, cols[1], y, fontRegular, 8, Money.forDisplay(line.grossIncome(), line.currency()).toPlainString() + " " + line.currency());
                         PdfHelper.writeText(content, cols[2], y, fontRegular, 8, "Coupon-Service (settled)");
                         y -= 12;
                     }
@@ -267,7 +267,7 @@ public class SteuerbescheinigungService {
                     }
                     PdfHelper.writeText(content, margin, y, fontBold, 10,
                             "Summe Erträge " + total.getKey() + ": "
-                                    + total.getValue().setScale(2, RoundingMode.HALF_UP).toPlainString() + " " + total.getKey());
+                                    + Money.forDisplay(total.getValue(), total.getKey()).toPlainString() + " " + total.getKey());
                     y -= 14;
                 }
                 if (y < margin + 100) { // keep the closing notes together above the footer
@@ -293,7 +293,7 @@ public class SteuerbescheinigungService {
 
                 // Footer
                 String signatureClaim = signingService.isConfigured()
-                        ? "Dieses Dokument wird digital signiert (PAdES-B-B, CMS/PKCS#7)."
+                        ? "Dieses Dokument wird digital signiert (" + signingService.claim() + ")."
                         : "Dieses Dokument ist NICHT digital signiert (kein Signaturzertifikat konfiguriert).";
                 PdfHelper.writeText(content, margin, margin + 20, fontRegular, 7,
                     "Diese Ertragsübersicht wurde maschinell erstellt. Sie ist keine Steuerbescheinigung und " +

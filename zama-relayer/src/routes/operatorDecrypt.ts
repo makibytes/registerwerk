@@ -1,24 +1,18 @@
 import { Router, type Request, type Response } from 'express';
 import type { RelayerConfig } from '../config.js';
-import { getFheInstance } from '../fheInstance.js';
-import { loadOperatorAccount, signUserDecryptRequest } from '../operatorSigner.js';
-import { fromHex } from '../hex.js';
+import { getFheSdk } from '../fheSdk.js';
+import { loadOperatorAccount } from '../operatorSigner.js';
 
 /**
- * `POST /v1/operator-decrypt` — headless decryption for the registry operator/auditor viewer
- * role, with no browser/wallet involved (unlike an investor revealing their OWN balance, which
- * is entirely client-side — see the frontends' `FheClientService`).
+ * `POST /v1/operator-decrypt` — headless decryption for the registry operator/auditor viewer role, with no
+ * browser or wallet involved (unlike an investor revealing their OWN balance, which is entirely client-side:
+ * see the frontends' `FheClientService`). The Zama SDK signs the KMS decryption permit with the dedicated
+ * operator-decrypt key (see `operatorSigner.ts`) over an ephemeral ML-KEM transport key pair, and reuses both
+ * for `OPERATOR_DECRYPT_DURATION_DAYS`.
  *
- * Whole request happens in one round trip: generates a fresh ephemeral FHE keypair, builds the
- * KMS's `UserDecryptRequestVerification` EIP-712 payload for it, self-signs that payload with the
- * dedicated operator-decrypt key (see `operatorSigner.ts`), then immediately completes the
- * `userDecrypt` call. No cross-request state to manage — the ephemeral keypair only needs to
- * live for the duration of this one request.
- *
- * Requires the operator-decrypt address to already be a registered viewer
- * (`ConfidentialERC20.isViewer`) on the token being decrypted — the KMS enforces that ACL
- * server-side; an unregistered caller does not get a plausible-looking wrong answer, the request
- * fails.
+ * Requires the operator-decrypt address to already be a registered viewer on the token being decrypted — the
+ * KMS enforces that ACL server-side; an unregistered caller does not get a plausible-looking wrong answer,
+ * the request fails.
  */
 export function operatorDecryptRouter(config: RelayerConfig): Router {
   const router = Router();
@@ -31,25 +25,13 @@ export function operatorDecryptRouter(config: RelayerConfig): Router {
     }
 
     try {
-      const account = loadOperatorAccount(config);
-      const instance = await getFheInstance(config);
-
-      const keypair = instance.generateKeypair();
-      const startTimestamp = Math.floor(Date.now() / 1000);
-      const durationDays = config.operatorDecryptDurationDays;
-      const eip712 = instance.createEIP712(keypair.publicKey, [contractAddress], startTimestamp, durationDays);
-      const signature = await signUserDecryptRequest(account, eip712);
-
-      const results = await instance.userDecrypt(
-        [{ handle: fromHex(ciphertextHandle), contractAddress }],
-        keypair.privateKey,
-        keypair.publicKey,
-        signature,
-        [contractAddress],
-        account.address,
-        startTimestamp,
-        durationDays
-      );
+      loadOperatorAccount(config); // a clear error when no operator key is configured
+      const results = await getFheSdk(config).decryption.decryptValues([
+        {
+          encryptedValue: ciphertextHandle as `0x${string}`,
+          contractAddress: contractAddress as `0x${string}`,
+        },
+      ]);
 
       const values = Object.values(results);
       if (values.length !== 1) {

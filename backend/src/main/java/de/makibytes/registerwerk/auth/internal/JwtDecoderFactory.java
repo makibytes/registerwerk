@@ -1,18 +1,21 @@
 package de.makibytes.registerwerk.auth.internal;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
+import com.nimbusds.jose.proc.JWSVerificationKeySelector;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
+import de.makibytes.registerwerk.auth.api.TokenKeyRing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
@@ -34,19 +37,31 @@ final class JwtDecoderFactory {
     private JwtDecoderFactory() {}
 
     /**
-     * HS256 decoder for tokens this application minted itself.
+     * HS512 decoder for tokens this application minted itself.
      *
-     * <p>Pinned to {@link JwtMintingService#LOCAL_ISSUER}. Without that pin, <em>any</em> HS256
+     * <p>Pinned to {@link JwtMintingService#LOCAL_ISSUER}. Without that pin, <em>any</em> HS512
      * token signed with {@code JWT_DEV_SECRET} would be accepted — including one an attacker
      * crafted after obtaining the secret from a lower environment, and including tokens minted
      * for a different purpose entirely. The issuer check costs nothing and turns the secret from
      * a universal forgery key into one scoped to this issuer.
      */
-    static NimbusJwtDecoder localHs256(String devSecret, String audience) {
-        SecretKey key = new SecretKeySpec(devSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
+    static NimbusJwtDecoder local(String devSecret, String audience) {
+        return local(TokenKeyRing.of(devSecret, List.of()), audience);
+    }
+
+    /**
+     * The same decoder over a key ring: the token's {@code kid} picks the secret, so tokens signed with a previous
+     * secret keep verifying while it is in the ring. A token without a {@code kid} (minted before key ids existed) is
+     * tried against every secret. Only HS512 is selected, whatever the token claims.
+     */
+    static NimbusJwtDecoder local(TokenKeyRing ring, String audience) {
+        DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
+        processor.setJWSTypeVerifier(new DefaultJOSEObjectTypeVerifier<>(JOSEObjectType.JWT, null));
+        processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.HS512,
+                new ImmutableJWKSet<>(ring.verificationKeys())));
+        // Claims are validated by the validators below, as Spring's own builders do.
+        processor.setJWTClaimsSetVerifier((claims, context) -> { });
+        NimbusJwtDecoder decoder = new NimbusJwtDecoder(processor);
         decoder.setJwtValidator(withAudience(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(),
                 new JwtIssuerValidator(JwtMintingService.LOCAL_ISSUER)), audience));

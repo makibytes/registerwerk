@@ -1,8 +1,8 @@
 package de.makibytes.registerwerk.wallet.internal;
 
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory;
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory.RewrapOutcome;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory.RewrapOutcome;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import de.makibytes.registerwerk.wallet.events.KekRewrapCompletedEvent;

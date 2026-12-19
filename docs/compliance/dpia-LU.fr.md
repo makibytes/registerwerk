@@ -41,7 +41,7 @@ description: Analyse d'impact relative à la protection des données (DPIA) en p
 | Violation des données du RBE (Registre des Bénéficiaires Effectifs) | Faible | Élevé | LOW | Rôle COMPLIANCE_OFFICER restreint ; principe des quatre yeux |
 | Transfert de données hors de l'EEE | Faible | Moyenne | LOW | AWS eu-central-1 ; CCT |
 | Sanction non détectée lors du contrôle | Faible | Élevé | LOW | Actualisation quotidienne d'OpenSanctions ; acceptation à quatre yeux |
-| Falsification du registre | Très faible | Critique | LOW | Chaîne de hachage SHA-256 ; déclencheur WORM ; ancrage quotidien |
+| Falsification du registre | Très faible | Critique | LOW | Chaîne de hachage SHA-384 à signatures hybrides ; déclencheur WORM ; ancrage quotidien signé |
 | Retards de traitement des demandes d'accès des personnes concernées (SLA 30 jours) | Faible | Faible | LOW | Points de terminaison DSAR mis en œuvre |
 
 **Risque global :** MEDIUM — atténué par des mesures techniques et organisationnelles.

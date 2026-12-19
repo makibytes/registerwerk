@@ -122,7 +122,7 @@ The registry-layer block (database) is the source of truth for Registerwerk's ow
 | Confidential ERC-20 | No | the contract has no freeze function |
 | Solana (SPL, Token-2022 and the extension presets) | No | `FreezeAccount` works per token account and is a manual operator action |
 | Starknet (ERC-20, ERC-3525) | No | the Cairo contracts have `freeze_address`, but it is only a manual operator call: Starknet invokes are not in the durable outbox and their receipts are not tracked, so no outcome could be confirmed |
-| Stellar | No | a freeze is a trustline authorization change, a manual operator action |
+| Stellar | No | the Soroban token can freeze an address, but no backend operation calls it: a manual operator action |
 | Canton / Daml | No | no holder-level freeze that the register can drive |
 
 Every freeze goes through the durable transaction outbox (signed in the database transaction, broadcast after commit) and its outcome is read from the transaction status. `holder_block_freeze` keeps one row per block, deployment and wallet:

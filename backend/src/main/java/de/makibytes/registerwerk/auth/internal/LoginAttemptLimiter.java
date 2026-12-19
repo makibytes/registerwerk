@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Shared, DB-backed brute-force throttle for the built-in HS256 login (K3, 6-10).
+ * Shared, DB-backed brute-force throttle for the built-in HS512 login (K3, 6-10).
  *
  * <p>The operator frontend bypasses Kong, so the Kong rate-limiting plugin does not protect
  * {@code POST /api/v1/public/auth/login}. Throttle state lives in {@code login_attempt}, not in a

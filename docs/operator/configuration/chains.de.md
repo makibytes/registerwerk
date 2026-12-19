@@ -20,10 +20,6 @@ Die folgenden Chains werden durch die Flyway-Migrationen vorbelegt:
 | BASE_SEPOLIA | Base Sepolia | EVM Testnet | 84532 |
 | SOLANA_MAINNET | Solana | Solana Mainnet | — |
 | SOLANA_DEVNET | Solana Devnet | Solana Testnet | — |
-| FHENIX_MAINNET | Fhenix | EVM Mainnet (FHE) | 21888 |
-| FHENIX_HELIUM | Fhenix Helium | EVM Testnet (FHE) | 8008135 |
-| INCO_MAINNET | Inco | EVM Mainnet (FHE) | 9090 |
-| INCO_RIVEST | Inco Rivest | EVM Testnet (FHE) | 21097 |
 
 ## Eine neue EVM-Chain hinzufügen
 
@@ -92,12 +88,13 @@ SUBGRAPH_VERSION_LABEL=arbitrum-20260729-01 ./indexer/evm/deploy-subgraph.sh arb
 Die Registrierung einer Backend-Chain entdeckt keine Subgraph-Datenquellen und weist deren Code-Identität nicht nach.
 Die resultierenden Entitäten bleiben vorläufige, aus Ereignissen abgeleitete Projektionen.
 
-## FHE-Chains (Fhenix / Inco)
+## Vertrauliche Token { #confidential-tokens }
 
-Fhenix- und Inco-Chains verwenden das Zama-fhEVM und unterstützen vertrauliche ERC-3643-Token. Sie sind in der Basis-Migration vorbelegt. Stellen Sie den `ConfidentialERC3643`-Vertrag bereit mit:
+Vertrauliche Token laufen auf den obigen Ethereum- und Polygon-Zeilen (und deren Testnetzen), die über
+Zamas fhEVM verfügen. Es ist keine eigene Chain anzulegen: Stellen Sie dort `EwpgConfidentialFactory`
+mit `script/DeployConfidentialFactory.s.sol` bereit und konfigurieren Sie die Adresse wie unter
+[Vertrauliche Token](../blockchain/confidential-tokens.md) beschrieben.
 
 ```bash
-forge script script/Deploy.s.sol --rpc-url $FHENIX_HELIUM_RPC --broadcast
+forge script script/DeployConfidentialFactory.s.sol --rpc-url $ETH_SEPOLIA_RPC --broadcast
 ```
-
-`ConfidentialErc3643Service` des Backends verarbeitet verschlüsselte Übertragungsvorgänge auf diesen Chains.

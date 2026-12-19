@@ -11,7 +11,7 @@ et une cible de déploiement prise en charge avec des sources de contrat explici
 
 | Type | Exemples |
 |---|---|
-| `EVM` | Ethereum, Polygon, Base, Arbitrum, Fhenix, Inco, tout compatible EVM |
+| `EVM` | Ethereum, Polygon, Base, Arbitrum, toute chaîne compatible EVM qui [prend en charge Amsterdam](../../platform/glamsterdam.md) |
 | `SOLANA` | Solana Mainnet, Devnet |
 
 ## Ajout d'une chaîne EVM (procédure complète)

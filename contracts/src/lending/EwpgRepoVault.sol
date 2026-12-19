@@ -59,7 +59,8 @@ contract EwpgRepoVault is ERC4626, RegisterwerkGated, ReentrancyGuardTransient {
 
     /// @notice Minimum {timelock} outside the local development chain.
     uint256 public constant MIN_TIMELOCK = 1 days;
-    /// @notice Anvil / Foundry default chain id — the only chain allowed a shorter timelock.
+    /// @notice Anvil / Foundry default chain id — the only chain allowed a shorter timelock. The demo stack's anvil
+    ///         runs with Sepolia's chain id, so it deliberately gets the full minimum.
     uint256 private constant LOCAL_DEV_CHAIN_ID = 31337;
 
     /// @notice The only factory whose markets this vault may allocate into.
@@ -163,6 +164,16 @@ contract EwpgRepoVault is ERC4626, RegisterwerkGated, ReentrancyGuardTransient {
         returns (uint256)
     {
         return super.redeem(shares, receiver, owner);
+    }
+
+    /// @dev Six virtual decimals of share precision. {totalAssets} counts cash sent to the vault by
+    ///      plain transfer, so with the default offset of zero a first depositor could mint one share,
+    ///      donate a large amount and round every smaller deposit that follows down to zero shares. At
+    ///      this offset the donation must exceed the victim's deposit a million times over, which is
+    ///      never worth it. Shares therefore carry `asset decimals + 6` decimals; {convertToAssets}
+    ///      is the way to read a position in loan-token units.
+    function _decimalsOffset() internal pure override returns (uint8) {
+        return 6;
     }
 
     /// @notice Total assets under management: idle cash held directly plus the vault's current

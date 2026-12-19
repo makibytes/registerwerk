@@ -51,7 +51,7 @@ Una volta distribuito un token, il contratto può continuare a esistere indipend
 
 ### Serve un wallet particolare per detenere token rappresentativi di strumenti finanziari?
 
-Per i token ERC-20 va bene qualsiasi wallet EVM standard (MetaMask, Ledger, ecc.). Per i token ERC-3643 va bene qualsiasi wallet EVM che supporti ERC-20 — la logica di conformità sta nel contratto, non nel wallet. Per i token ERC-3643 confidenziali serve un wallet compatibile FHE sulla rete Fhenix o Inco.
+Per i token ERC-20 va bene qualsiasi wallet EVM standard (MetaMask, Ledger, ecc.). Per i token ERC-3643 va bene qualsiasi wallet EVM che supporti ERC-20 — la logica di conformità sta nel contratto, non nel wallet. Anche per i token confidenziali va bene un normale wallet EVM: il portale cifra e decifra nel browser e il wallet firma le transazioni e il permesso di decifratura (attualmente sulle testnet Sepolia e Polygon Amoy).
 
 ### Perché non riesco a ricevere token al mio indirizzo wallet?
 

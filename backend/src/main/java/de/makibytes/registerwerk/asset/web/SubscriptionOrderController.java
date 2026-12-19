@@ -104,7 +104,10 @@ public class SubscriptionOrderController {
     @PreAuthorize("hasRole('REGISTRY_ADMIN') or @assetAccessChecker.canActAsIssuer(#assetId, authentication)")
     public ResponseEntity<PageResponse<SubscriptionOrderResponse>> listForAsset(
             @PathVariable UUID assetId, Pageable pageable) {
-        Page<SubscriptionOrderResponse> page = service.listForAsset(assetId, pageable).map(SubscriptionOrderResponse::from);
+        Page<SubscriptionOrder> orders = service.listForAsset(assetId, pageable);
+        var names = service.investorNames(orders.stream().map(SubscriptionOrder::getInvestorEntityId).distinct().toList());
+        Page<SubscriptionOrderResponse> page = orders
+                .map(o -> SubscriptionOrderResponse.from(o, names.get(o.getInvestorEntityId())));
         return ResponseEntity.ok(PageResponse.of(page));
     }
 
@@ -144,7 +147,7 @@ public class SubscriptionOrderController {
     /** Enters the position on the register (compliance gates re-run; mint on a deployed asset). */
     @PostMapping("/orders/{orderId}/settle")
     @PreAuthorize("hasRole('REGISTRY_ADMIN') or @assetAccessChecker.canActAsIssuerForOrder(#orderId, authentication)")
-    @RequiresStepUp(reason = "SUBSCRIPTION_SETTLE")
+    @RequiresStepUp(requireSecondApprover = true, reason = "SUBSCRIPTION_SETTLE")
     public ResponseEntity<SubscriptionOrderResponse> settle(@PathVariable UUID orderId, Authentication auth) {
         UUID actorId = SecurityUtils.extractUserId(auth);
         String actorRole = SecurityUtils.extractRoles(auth).stream().findFirst().orElse("REGISTRY_ADMIN");

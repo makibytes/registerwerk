@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.lending.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.lending.api.LendingMarket;
 import de.makibytes.registerwerk.lending.api.LendingMarketRepository;
@@ -230,7 +231,7 @@ public class LendingReconciliationService {
         params.put("attributableCollateral", attributableCollateral.toString());
         params.put("forcedTransferRef", forcedTransferRef);
         params.put("legalBasis", legalBasis);
-        String txHash = durableTransactions.submit(market.getChainConfigId(), market.getMarketAddress(), fn, params);
+        String txHash = durableTransactions.submit(market.getChainConfigId(), WalletRole.TOKEN_AGENT, market.getMarketAddress(), fn, params);
         task.setStatus(Status.SUBMITTED);
         task.setBorrowerWallet(borrowerWallet);
         task.setAttributedAmount(attributableCollateral);
@@ -251,7 +252,7 @@ public class LendingReconciliationService {
         releaseGate.requireReleased();
         LendingMarket market = marketService.requireMarket(marketId);
         Function fn = new Function("setBorrowPaused", List.of(new Bool(paused)), Collections.emptyList());
-        String txHash = durableTransactions.submit(market.getChainConfigId(), market.getMarketAddress(), fn,
+        String txHash = durableTransactions.submit(market.getChainConfigId(), WalletRole.TOKEN_AGENT, market.getMarketAddress(), fn,
                 Map.of("paused", paused, "reason", reason == null ? "" : reason));
         eventPublisher.publishEvent(new LendingOperatorActionEvent("BORROW_PAUSE_SUBMITTED", marketId, actorId,
                 "REGISTRY_ADMIN", Map.of("paused", paused, "reason", reason == null ? "" : reason, "txHash", txHash)));
@@ -289,7 +290,7 @@ public class LendingReconciliationService {
         if (alreadyPaused) return java.util.Optional.empty();
         Function fn = new Function("setBorrowPaused", List.of(new Bool(true)), Collections.emptyList());
         String reason = "Automatic pause (" + cause + "): the collateral can no longer back new borrowing";
-        String txHash = durableTransactions.submit(market.getChainConfigId(), market.getMarketAddress(), fn,
+        String txHash = durableTransactions.submit(market.getChainConfigId(), WalletRole.TOKEN_AGENT, market.getMarketAddress(), fn,
                 Map.of("paused", true, "reason", reason, "automatic", true, "cause", cause));
         autoPauseSubmittedAt.put(marketId, Instant.now());
         Counter.builder("registerwerk_lending_market_auto_paused_total").tag("cause", cause)

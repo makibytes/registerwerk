@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("WebhookSigningService unit tests (v1 scheme, 5D-09)")
 class WebhookSigningServiceTest {
 
-    private final WebhookSigningService service = new WebhookSigningService();
+    private final WebhookSigningService service = new WebhookSigningService(de.makibytes.registerwerk.crypto.api.MacService.defaults());
     private static final UUID DELIVERY = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
     @Test

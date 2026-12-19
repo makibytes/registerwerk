@@ -14,7 +14,7 @@ import de.makibytes.registerwerk.blockchain.internal.deploy.Erc721DeploymentServ
 import de.makibytes.registerwerk.blockchain.internal.deploy.SolanaTokenService;
 import de.makibytes.registerwerk.blockchain.internal.deploy.SplExtensionSet;
 import de.makibytes.registerwerk.blockchain.internal.deploy.StarknetTokenService;
-import de.makibytes.registerwerk.blockchain.internal.deploy.StellarAssetService;
+import de.makibytes.registerwerk.blockchain.internal.deploy.SorobanTokenService;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.chain.api.ChainDescriptor;
@@ -43,7 +43,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
     private final CantonTokenOperations cantonTokenOperations;
     private final CantonBondOperations cantonBondOperations;
     private final StarknetTokenService starknetTokenService;
-    private final StellarAssetService stellarAssetService;
+    private final SorobanTokenService sorobanTokenService;
 
     public TokenDeploymentPortImpl(
             Erc20DeploymentService erc20DeploymentService,
@@ -57,7 +57,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
             CantonTokenOperations cantonTokenOperations,
             CantonBondOperations cantonBondOperations,
             StarknetTokenService starknetTokenService,
-            StellarAssetService stellarAssetService) {
+            SorobanTokenService sorobanTokenService) {
         this.erc20DeploymentService = erc20DeploymentService;
         this.erc721DeploymentService = erc721DeploymentService;
         this.erc1155DeploymentService = erc1155DeploymentService;
@@ -69,7 +69,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
         this.cantonTokenOperations = cantonTokenOperations;
         this.cantonBondOperations = cantonBondOperations;
         this.starknetTokenService = starknetTokenService;
-        this.stellarAssetService = stellarAssetService;
+        this.sorobanTokenService = sorobanTokenService;
     }
 
     @Override
@@ -90,8 +90,8 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
 
         if (chain == Chain.STELLAR) {
             return switch (standard) {
-                case STELLAR_ASSET -> stellarAssetService.createStellarAsset(assetId, network, ownerAddress)
-                        .thenApply(r -> new TokenDeploymentResult(r.txHash(), r.issuerAddress()));
+                case SOROBAN_RWA -> sorobanTokenService.createToken(assetId, network, ownerAddress)
+                        .thenApply(r -> new TokenDeploymentResult(r.txHash(), r.contractAddress()));
                 default -> throw new UnsupportedOperationException("Stellar does not support token standard: " + standard);
             };
         }
@@ -118,8 +118,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
                 // uniformly across every chain/standard in this switch, and deployment itself is
                 // a creation event already covered elsewhere (asset lifecycle), not a correction.
                 case CANTON_TOKEN -> cantonTokenOperations.createInstrument(
-                        assetId, network, ownerAddress, 0, null, "SYSTEM")
-                        .thenApply(TokenDeploymentResult::txOnly);
+                        assetId, network, ownerAddress, null, "SYSTEM");
                 case DAML_BOND_FIXED -> cantonBondOperations.createFixedBond(assetId, network, ownerAddress, null, null, "SYSTEM");
                 case DAML_BOND_FLOATING -> cantonBondOperations.createFloatingBond(assetId, network, ownerAddress, null, null, "SYSTEM");
                 case DAML_BOND_ZERO -> cantonBondOperations.createZeroBond(assetId, network, ownerAddress, null, null, "SYSTEM");
@@ -127,7 +126,7 @@ public class TokenDeploymentPortImpl implements TokenDeploymentPort {
             };
         }
 
-        // EVM chains (Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Fhenix, Inco)
+        // EVM chains (Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism)
         return switch (standard) {
             case ERC20 -> erc20DeploymentService.deploy(assetId, descriptor, ownerAddress);
             case ERC721 -> erc721DeploymentService.deploy(assetId, descriptor, ownerAddress);

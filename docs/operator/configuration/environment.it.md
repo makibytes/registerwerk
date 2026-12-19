@@ -25,13 +25,19 @@ Tutta la configurazione viene eseguita tramite variabili d'ambiente. Copia `.env
 | `ENTRA_ENABLED` | `false` | `false` → modulo nome utente/password nel frontend dell'operatore (FE); `true` → pulsante Microsoft |
 | `DEFAULT_ADMIN_EMAIL` | — | E-mail dell'utente amministratore precaricato (seed) (solo modalità integrata) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Password in testo normale sottoposta ad hashing con BCrypt alla creazione dell'amministratore; usata solo se non esiste alcun `REGISTRY_ADMIN`, mai riapplicata a un account esistente |
-| `JWT_DEV_SECRET` | integrato | Chiave di firma HS256 utilizzata in modalità dev/demo; lasciare non impostato per locale, sovrascrivere nello staging |
+| `JWT_DEV_SECRET` | integrato | Chiave di firma HS512 dei token propri di Registerwerk, di almeno 64 byte; non impostarla in locale, sostituirla ovunque altrove |
+| `JWT_PREVIOUS_SECRETS` | — | Vecchi secret separati da virgole, che verificano soltanto finché scadono i token che hanno firmato; vedi [rotazione del secret dei token](../security/token-key-rotation.md) |
+| `REGISTERWERK_CRYPTO_PKCS11_ENABLED` / `_LIBRARY` / `_TOKEN_LABEL` / `_PIN` | `false` / — | Chiavi di firma del modulo crypto in un token PKCS#11 3.2 (ML-DSA, SLH-DSA, Ed25519, ECDSA), vedi [chiavi di firma PKCS#11](../security/pkcs11-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_KMS_AWS_ENABLED` / `REGISTERWERK_CRYPTO_KMS_GCP_ENABLED` | `false` | Chiavi di firma del modulo crypto in AWS KMS o Cloud KMS per qualsiasi scopo (ML-DSA, SLH-DSA su GCP, Ed25519, ECDSA), vedi [chiavi di firma KMS](../security/kms-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | Durata di una finestra di emergenza in cui un algoritmo dichiarato `BROKEN` continua a firmare on-chain |
+| `REGISTERWERK_DOCSIG_KEYSTORE_PATH`, `REGISTERWERK_DOCSIG_TSA_URL`, `REGISTERWERK_DOCSIG_LEVEL` | — | Firme PAdES sui PDF del registro (chiave in un file PKCS#12, o in HSM/KMS tramite il registro delle chiavi con il suo certificato; marche temporali RFC 3161; da B-B a B-LTA), vedi [documenti di registro firmati](../security/document-signing.md) |
+| `REGISTERWERK_AUTH_PASSWORD_HASH` | `bcrypt` | Schema in cui vengono scritti i nuovi hash delle password (`bcrypt` o `argon2`); gli hash memorizzati indicano il proprio schema e vengono ricalcolati al successivo accesso riuscito, vedi [cripto-agilità](../../platform/crypto-agility.md#passwords-and-the-second-factor) |
 
 ### OAuth2 / OIDC (produzione) { #oauth2-oidc-production }
 
 | Variabile | Descrizione |
 |---|---|
-| `JWT_ISSUER_URI` | URL dell'emittente OIDC: lasciare vuoto per la modalità dev HS256; impostare per la produzione (ad es. `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | URL dell'emittente OIDC: lasciare vuoto per usare solo l'accesso locale (HS512); impostare per la produzione (ad es. `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | ID client della registrazione dell'app API; usato con il secret per l'accesso a Microsoft Graph solo-applicazione (stato a due fattori, console di supporto). Non usato da Kong, che non fa OIDC |
 | `ENTRA_CLIENT_SECRET` | Secret client della registrazione dell'app API (credenziale Graph solo-applicazione; obbligatorio con `ENTRA_SUPPORT_ENABLED=true`) |
 

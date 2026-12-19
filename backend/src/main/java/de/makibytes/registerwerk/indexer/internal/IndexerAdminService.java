@@ -66,10 +66,11 @@ public class IndexerAdminService {
             state.setLastSyncedBlock(null);
             state.setLastFinalBlock(null);
             state.setLastSyncedSignature(null);
-            // The per-mint (Solana) and per-deployment (Stellar) positions live outside indexer_state.
+            // The per-mint (Solana) and per-deployment (Stellar, RPC indexer) positions live outside indexer_state.
             if (state.getIndexerType() == IndexerState.IndexerType.SOLANA_POLL) {
                 solanaMintCursors.clearPositions(state.getChainConfigId());
-            } else if (state.getIndexerType() == IndexerState.IndexerType.STELLAR_HORIZON) {
+            } else if (state.getIndexerType() == IndexerState.IndexerType.STELLAR_RPC
+                    || state.getIndexerType() == IndexerState.IndexerType.EVM_RPC) {
                 deploymentCursors.clearPositions(state.getChainConfigId());
             }
         }

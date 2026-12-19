@@ -40,7 +40,7 @@ description: Bozza di Valutazione d'impatto sulla protezione dei dati per la giu
 | Violazione dei dati RBE (Register des Bénéficiaires Effectifs) | Basso | Alto | LOW | Ruolo `COMPLIANCE_OFFICER` limitato; principio dei quattro occhi |
 | Trasferimento dati fuori dallo SEE | Basso | Medio | LOW | AWS eu-central-1; SCC |
 | Screening sanzioni mancato | Basso | Alto | LOW | Aggiornamento quotidiano di OpenSanctions; accettazione a quattro occhi |
-| Manomissione del registro | Molto basso | Critico | LOW | Catena di hash SHA-256; trigger WORM; ancoraggio giornaliero |
+| Manomissione del registro | Molto basso | Critico | LOW | Catena di hash SHA-384 con firme ibride; trigger WORM; ancoraggio giornaliero firmato |
 | Ritardi nella richiesta di accesso dell'interessato (SLA 30 giorni) | Basso | Basso | LOW | Endpoint DSAR implementati |
 
 **Rischio complessivo:** MEDIUM — mitigato da misure tecniche e organizzative.

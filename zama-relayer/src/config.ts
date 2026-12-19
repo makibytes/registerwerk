@@ -1,77 +1,56 @@
 /**
  * Environment-driven configuration for the relayer sidecar.
  *
- * All FHEVM/Gateway/Relayer addresses are read from env — never hardcoded — mirroring the same
- * "injectable, not hardcoded per network" principle the Solidity side uses for `FhevmInfra`
- * (see `contracts/src/confidential/ConfidentialERC20.sol`'s class-level note): Zama's own mainnet
- * addresses are still being finalised, and this sidecar must be retargetable to a new network
- * (Sepolia today, Ethereum/Base mainnet, T-REX Chain once it publishes its own addresses) purely
- * by changing env vars, not by editing code.
+ * The network is either one of Zama's chain presets (their host-contract addresses and relayer URL come from
+ * `@zama-fhe/sdk/chains`) or "custom", where every address is read from the environment, mirroring the
+ * Solidity side's injected `FhevmInfra`. The RPC endpoint is always configured explicitly.
  */
 import { createKekProvider } from './kekProvider.js';
 import { fromHex } from './hex.js';
 
+export const PRESET_NAMES = ['sepolia', 'mainnet', 'polygon', 'polygon-amoy', 'custom'] as const;
+export type Preset = (typeof PRESET_NAMES)[number];
+
+type HexAddress = `0x${string}`;
+
 export interface RelayerConfig {
   port: number;
+  /** Only used for preset === 'custom'; a preset brings its own chain id. */
   chainId: number;
-  /** Preset name ("sepolia") or "custom" for a fully explicit configuration. */
-  preset: 'sepolia' | 'custom';
-  /**
-   * Only used for preset === 'custom'. Mirrors `@zama-fhe/relayer-sdk`'s `FhevmInstanceConfig`
-   * exactly — verified against the installed package's own `lib/node.d.ts`, not guessed: there
-   * are five DISTINCT contract addresses (acl, kms, inputVerifier, plus the two
-   * "verifyingContractAddress*" ones used to check the KMS/coprocessor signers' EIP-712
-   * signatures — NOT aliases of kmsContractAddress/inputVerifierContractAddress), a
-   * `gatewayChainId` (the Gateway's own chain id, not a URL — there is no `gatewayUrl` field in
-   * this SDK version), and the relayer's HTTP `relayerUrl`.
-   */
+  preset: Preset;
+  /** Ethereum/Polygon JSON-RPC endpoint of the configured network. */
+  networkUrl: string;
+  /** Only for preset === 'custom': everything a Zama chain preset would otherwise provide. */
   custom?: {
-    networkUrl: string;
     relayerUrl: string;
-    chainId: number;
     gatewayChainId: number;
-    aclContractAddress: string;
-    kmsContractAddress: string;
-    inputVerifierContractAddress: string;
-    verifyingContractAddressDecryption: string;
-    verifyingContractAddressInputVerification: string;
+    aclContractAddress: HexAddress;
+    kmsContractAddress: HexAddress;
+    inputVerifierContractAddress: HexAddress;
+    verifyingContractAddressDecryption: HexAddress;
+    verifyingContractAddressInputVerification: HexAddress;
   };
+  /** Zama hosted-relayer API key (`FHE_RELAYER_API_KEY`), required by hosted relayers that authenticate. */
+  relayerApiKey?: string;
   /**
-   * Overrides SepoliaConfig's default RPC endpoint. Needed because the SDK's bundled default
-   * (`https://eth-sepolia.public.blastapi.io`) was shut down by BlastAPI — see
-   * https://community.zama.org/t/error-creating-relayer-instance-from-nodejs/3827. Leave unset to
-   * use whatever the installed SDK version currently bundles.
-   */
-  sepoliaNetworkUrlOverride?: string;
-  /**
-   * The dedicated "operator-decrypt" keypair used ONLY to authorize userDecrypt requests on
-   * behalf of the registry operator/auditor viewer role (see {@link ../src/routes/operatorDecrypt}).
-   * Deliberately NOT the same key as any chain's on-chain transaction-signing wallet
-   * (`WalletSigner`/`EvmContractService` on the backend side) — a compromised relayer sidecar can
-   * then decrypt confidential balances it is a viewer on, but cannot move funds or submit
-   * transactions. Its public address must be registered as a viewer via `addViewer`/the deploy
-   * factory's `initialViewers` for whichever confidential tokens the operator needs to reconcile.
+   * The dedicated "operator-decrypt" key, used ONLY to sign decryption permits for the registry
+   * operator/auditor viewer role (see `routes/operatorDecrypt.ts`). Deliberately NOT any chain's on-chain
+   * transaction-signing wallet: a compromised sidecar could then decrypt balances it is a viewer on, but
+   * not move funds. Its address must be a registered viewer (`addViewer` / the factory's
+   * `initialViewers`) on the confidential tokens the operator reconciles.
    *
-   * Resolved from ONE of two env inputs :
-   *  - `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` + `RELAYER_KEK_MASTER_KEY` (preferred): the raw key
-   *    is envelope-encrypted at rest (AES-256-GCM via {@link EnvVarKekProvider}, the exact scheme
-   *    the backend's own `wallet.internal.EnvVarKekProvider` uses) and unwrapped only here, once,
-   *    at process boot — mirroring this codebase's wallet-module KEK/DEK discipline instead of
-   *    keeping the plaintext key sitting in the container's environment for its whole lifetime.
-   *    Run `npm run wrap-operator-key -- <rawKeyHex>` (reads `RELAYER_KEK_MASTER_KEY` from env) to
-   *    produce the wrapped value once, offline, when provisioning or rotating the operator key.
-   *  - `OPERATOR_DECRYPT_PRIVATE_KEY` (legacy, plaintext): still accepted for backward
-   *    compatibility, but logs a startup warning — this path should be migrated to the wrapped one.
+   * It is only accepted envelope-encrypted: `OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` +
+   * `RELAYER_KEK_MASTER_KEY` (AES-256-GCM under an HKDF-SHA-384 key, {@link createKekProvider}, the
+   * backend's `EnvVarKekProvider` scheme), unwrapped once at boot. Produce it offline with
+   * `npm run wrap-operator-key -- <rawKeyHex>` when provisioning or rotating the key.
    */
-  operatorDecryptPrivateKey?: `0x${string}`;
-  /** How long the operator-decrypt EIP-712 authorization is valid for, in days. */
+  operatorDecryptPrivateKey?: HexAddress;
+  /** How long a decryption permit stays valid, in days. */
   operatorDecryptDurationDays: number;
   /**
-   * Shared-secret bearer token every `/v1/*` request must present . Required
-   * exactly like `JWT_DEV_SECRET` is on the backend side — this sidecar's decrypt capability is
-   * at least as sensitive as the backend's own JWT-gated endpoints, so it gets the same "must
-   * never be empty" treatment rather than an optional, defaults-to-disabled toggle that would
-   * leave the gap open wherever an operator forgets to opt in.
+   * Shared-secret bearer token every `/v1/*` request must present. Required, like the backend's
+   * `JWT_DEV_SECRET`: this sidecar's decrypt capability is at least as sensitive as the backend's
+   * JWT-gated endpoints, so there is no disabled-by-default toggle.
    */
   apiKey: string;
 }
@@ -85,6 +64,22 @@ function isTrue(env: NodeJS.ProcessEnv, name: string): boolean {
   return (env[name] ?? '').trim().toLowerCase() === 'true';
 }
 
+/** The shortest `RELAYER_API_KEY` production mode accepts (bytes), as for the backend's `JWT_DEV_SECRET`. */
+const MIN_PRODUCTION_API_KEY_BYTES = 32;
+
+/**
+ * An integer from the environment within [min, max]. `Number('abc')` is NaN and `Number('')` is 0; a NaN
+ * port or an EIP-712 `durationDays` would only fail much later, far from the typo that caused it.
+ */
+function intEnv(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number): number {
+  const raw = (env[name] ?? '').trim();
+  const value = raw === '' ? fallback : Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}, got: ${raw === '' ? fallback : raw}`);
+  }
+  return value;
+}
+
 function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
   if (!value || value.trim() === '') {
@@ -94,43 +89,49 @@ function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayerConfig {
-  const preset = (env.ZAMA_CONFIG_PRESET ?? 'sepolia').toLowerCase();
-  if (preset !== 'sepolia' && preset !== 'custom') {
-    throw new Error(`ZAMA_CONFIG_PRESET must be "sepolia" or "custom", got: ${preset}`);
+  const preset = (env.ZAMA_CONFIG_PRESET ?? 'sepolia').toLowerCase() as Preset;
+  if (!PRESET_NAMES.includes(preset)) {
+    throw new Error(`ZAMA_CONFIG_PRESET must be one of ${PRESET_NAMES.join(', ')}, got: ${preset}`);
   }
 
   const productionMode = isTrue(env, 'RELAYER_PRODUCTION_MODE');
   if (productionMode && (env.OPERATOR_DECRYPT_DURATION_DAYS ?? '').trim() === '') {
-    // The viewer decryption authorisation is signed once and valid this long; the default (365)
-    // is too long to adopt silently, so production mode makes the choice explicit (T7-07).
+    // The viewer decryption permit is signed once and valid this long; the default (365) is too long to
+    // adopt silently, so production mode makes the choice explicit (T7-07).
     throw new Error(
       'RELAYER_PRODUCTION_MODE=true requires OPERATOR_DECRYPT_DURATION_DAYS to be set explicitly'
     );
   }
 
   const config: RelayerConfig = {
-    port: Number(env.PORT ?? '3001'),
-    chainId: Number(env.CHAIN_ID ?? '11155111'),
-    preset: preset as 'sepolia' | 'custom',
-    sepoliaNetworkUrlOverride: env.SEPOLIA_NETWORK_RPC_URL,
-    operatorDecryptDurationDays: Number(env.OPERATOR_DECRYPT_DURATION_DAYS ?? '365'),
+    port: intEnv(env, 'PORT', 3001, 1, 65535),
+    chainId: intEnv(env, 'CHAIN_ID', 11155111, 1, Number.MAX_SAFE_INTEGER),
+    preset,
+    networkUrl: requireEnv(env, 'NETWORK_RPC_URL'),
+    relayerApiKey: env.FHE_RELAYER_API_KEY?.trim() || undefined,
+    // The KMS accepts a decryption permit of at most 365 days.
+    operatorDecryptDurationDays: intEnv(env, 'OPERATOR_DECRYPT_DURATION_DAYS', 365, 1, 365),
     apiKey: requireEnv(env, 'RELAYER_API_KEY'),
   };
 
   if (preset === 'custom') {
+    const address = (name: string) => requireEnv(env, name) as HexAddress;
     config.custom = {
-      networkUrl: requireEnv(env, 'NETWORK_RPC_URL'),
       relayerUrl: requireEnv(env, 'RELAYER_URL'),
-      chainId: config.chainId,
-      gatewayChainId: Number(requireEnv(env, 'GATEWAY_CHAIN_ID')),
-      aclContractAddress: requireEnv(env, 'ACL_CONTRACT_ADDRESS'),
-      kmsContractAddress: requireEnv(env, 'KMS_CONTRACT_ADDRESS'),
-      inputVerifierContractAddress: requireEnv(env, 'INPUT_VERIFIER_CONTRACT_ADDRESS'),
-      verifyingContractAddressDecryption: requireEnv(env, 'VERIFYING_CONTRACT_ADDRESS_DECRYPTION'),
-      verifyingContractAddressInputVerification: requireEnv(
-        env, 'VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION'
-      ),
+      gatewayChainId: intEnv(env, 'GATEWAY_CHAIN_ID', Number.NaN, 1, Number.MAX_SAFE_INTEGER),
+      aclContractAddress: address('ACL_CONTRACT_ADDRESS'),
+      kmsContractAddress: address('KMS_CONTRACT_ADDRESS'),
+      inputVerifierContractAddress: address('INPUT_VERIFIER_CONTRACT_ADDRESS'),
+      verifyingContractAddressDecryption: address('VERIFYING_CONTRACT_ADDRESS_DECRYPTION'),
+      verifyingContractAddressInputVerification: address('VERIFYING_CONTRACT_ADDRESS_INPUT_VERIFICATION'),
     };
+  }
+
+  if (productionMode && Buffer.byteLength(config.apiKey, 'utf8') < MIN_PRODUCTION_API_KEY_BYTES) {
+    throw new Error(
+      `RELAYER_PRODUCTION_MODE=true requires RELAYER_API_KEY to be at least ${MIN_PRODUCTION_API_KEY_BYTES} bytes ` +
+      '(it is the only credential in front of the decryption capability)'
+    );
   }
 
   config.operatorDecryptPrivateKey = resolveOperatorDecryptPrivateKey(env, productionMode);
@@ -140,63 +141,59 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayerConfig 
 
 function resolveOperatorDecryptPrivateKey(
   env: NodeJS.ProcessEnv, productionMode: boolean
-): `0x${string}` | undefined {
+): HexAddress | undefined {
+  if ((env.OPERATOR_DECRYPT_PRIVATE_KEY ?? '').trim() !== '') {
+    // Refused rather than ignored: a deployment that still sets it would silently lose operator decrypt.
+    throw new Error(
+      'OPERATOR_DECRYPT_PRIVATE_KEY (plaintext) is no longer accepted: wrap the key with ' +
+      '`npm run wrap-operator-key` and set OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED + RELAYER_KEK_MASTER_KEY'
+    );
+  }
   const wrapped = env.OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED;
-  const plaintext = env.OPERATOR_DECRYPT_PRIVATE_KEY;
+  if (!wrapped || wrapped.trim() === '') {
+    return undefined;
+  }
   const providerName = (env.RELAYER_KEK_PROVIDER ?? 'ENV_VAR').trim() || 'ENV_VAR';
-  const allowEnvKek = isTrue(env, 'RELAYER_ALLOW_ENV_KEK');
 
-  // Production mode: the KEK master key (ENV_VAR provider) or the plaintext key would sit in the
-  // same environment as the wrapped key / the key itself, so wrapping buys nothing. Refuse both
-  // unless the operator explicitly acknowledges it; a KMS provider is the real fix (T7-05).
-  const usesEnvSecret = (wrapped && wrapped.trim() !== '' && providerName === 'ENV_VAR')
-    || (!(wrapped && wrapped.trim() !== '') && plaintext && plaintext.trim() !== '');
-  if (productionMode && usesEnvSecret) {
-    if (!allowEnvKek) {
+  // Production mode: with the ENV_VAR provider the KEK master key sits in the same environment as the
+  // wrapped key, so wrapping buys nothing. Refused unless explicitly acknowledged; a KMS provider is the
+  // real fix (T7-05).
+  if (productionMode && providerName === 'ENV_VAR') {
+    if (!isTrue(env, 'RELAYER_ALLOW_ENV_KEK')) {
       throw new Error(
-        'RELAYER_PRODUCTION_MODE=true refuses the ENV_VAR KEK provider and the plaintext ' +
-        'OPERATOR_DECRYPT_PRIVATE_KEY (the secret sits beside the key it protects). Use a KMS ' +
-        'provider (RELAYER_KEK_PROVIDER=AWS_KMS|GCP_KMS|AZURE_KEY_VAULT) or acknowledge the ' +
-        'exception with RELAYER_ALLOW_ENV_KEK=true.'
+        'RELAYER_PRODUCTION_MODE=true refuses the ENV_VAR KEK provider (the secret sits beside the key ' +
+        'it protects). Use a KMS provider (RELAYER_KEK_PROVIDER=AWS_KMS|GCP_KMS|AZURE_KEY_VAULT) or ' +
+        'acknowledge the exception with RELAYER_ALLOW_ENV_KEK=true.'
       );
     }
     // eslint-disable-next-line no-console
     console.warn(
-      'RELAYER_ALLOW_ENV_KEK=true: running production mode with an environment-held KEK / plaintext ' +
-      'operator decrypt key. This is an acknowledged exception, not a recommended setup.'
+      'RELAYER_ALLOW_ENV_KEK=true: running production mode with an environment-held KEK. This is an ' +
+      'acknowledged exception, not a recommended setup.'
     );
   }
 
-  if (wrapped && wrapped.trim() !== '') {
-    const provider = createKekProvider(providerName, env);
-    let unwrapped: Buffer;
-    try {
-      unwrapped = provider.unwrap(Buffer.from(fromHex(wrapped)));
-    } catch (e) {
-      throw new Error(
-        'Failed to unwrap OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED — check RELAYER_KEK_MASTER_KEY ' +
-        'matches the key it was wrapped with.', { cause: e }
+  const provider = createKekProvider(providerName, env);
+  let unwrapped: Buffer;
+  try {
+    const wrappedBytes = Buffer.from(fromHex(wrapped));
+    unwrapped = provider.unwrap(wrappedBytes);
+    if (provider.isLegacy?.(wrappedBytes)) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        'OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED is in the earlier wrap format (SHA-256 key, no header). It still works; ' +
+        'wrap the key again with `npm run wrap-operator-key` to move it to the current format.'
       );
     }
-    const rawKey = `0x${unwrapped.toString('hex')}`;
-    if (!/^0x[0-9a-fA-F]{64}$/.test(rawKey)) {
-      throw new Error('OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED did not unwrap to a 32-byte hex private key');
-    }
-    return rawKey as `0x${string}`;
-  }
-
-  if (plaintext && plaintext.trim() !== '') {
-    if (!/^0x[0-9a-fA-F]{64}$/.test(plaintext)) {
-      throw new Error('OPERATOR_DECRYPT_PRIVATE_KEY must be a 0x-prefixed 32-byte hex private key');
-    }
-    // eslint-disable-next-line no-console
-    console.warn(
-      'OPERATOR_DECRYPT_PRIVATE_KEY is set as plaintext — this key sits unencrypted in the ' +
-      'container environment for the process lifetime. Migrate to OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED ' +
-      '+ RELAYER_KEK_MASTER_KEY (see src/config.ts / npm run wrap-operator-key).'
+  } catch (e) {
+    throw new Error(
+      'Failed to unwrap OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED — check RELAYER_KEK_MASTER_KEY matches the ' +
+      'key it was wrapped with.', { cause: e }
     );
-    return plaintext as `0x${string}`;
   }
-
-  return undefined;
+  const rawKey = `0x${unwrapped.toString('hex')}`;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(rawKey)) {
+    throw new Error('OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED did not unwrap to a 32-byte hex private key');
+  }
+  return rawKey as HexAddress;
 }

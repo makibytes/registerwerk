@@ -6,8 +6,8 @@ pragma solidity ^0.8.36;
 ///         NAV-push pattern already used by `EwpgRepoFacility.updatePrice` into a reusable,
 ///         swappable interface. A NAV-priced, illiquid security has no continuous on-chain
 ///         price discovery, so every implementation here is necessarily a push oracle fed by
-///         an off-chain NAV administrator or the last executed fill on a
-///         `CompliantSecondaryMarket` desk — never a spot AMM price, for the same reasons
+///         an off-chain NAV administrator or the last executed secondary fill — never a spot
+///         AMM price, for the same reasons
 ///         `docs/platform/defi-interoperability.md` rules out an AMM for the security leg. A
 ///         future RedStone-/Chainlink-style external feed can implement this interface without
 ///         any {EwpgRepoMarket} change, since the market only ever depends on this interface.

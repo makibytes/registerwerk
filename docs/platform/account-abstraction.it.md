@@ -50,14 +50,14 @@ gestisce istanze di `EwpgPasskeyAccount`.
 ## `EwpgPaymaster` — transazioni sponsorizzate { #ewpgpaymaster-sponsored-transactions }
 
 `contracts/src/ecosystem/EwpgPaymaster.sol` è un **verifying paymaster** ERC-4337 (contro
-EntryPoint v0.8, per il supporto nativo a EIP-7702) che sponsorizza il gas per i clienti
+EntryPoint v0.9, con supporto nativo a EIP-7702) che sponsorizza il gas per i clienti
 Registerwerk verificati.
 
 **Voucher.** Una UserOperation viene sponsorizzata solo se porta un voucher firmato dal firmatario
 di voucher registrato per la policy:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma è una firma EIP-191 (`personal_sign`) su `EwpgPaymaster.getHash(...)`. Questo digest
@@ -72,6 +72,12 @@ scaduto restituisce `AA32`. La validazione va inoltre in revert se la policy è 
 registrata, se `maxFeePerGas` supera il tetto firmato, se `paymasterPostOpGasLimit` è inferiore a
 150.000 gas o se il sender non è un membro attivo con KYC (difesa in profondità; anche il backend lo
 verifica).
+
+Il firmatario dei voucher registrato da una policy è un firmatario
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): un indirizzo di 20 byte (una chiave ECDSA o un wallet ERC-1271)
+oppure un contratto verificatore seguito da una chiave pubblica, quindi la lunghezza della firma dipende da esso. Gli
+account operatore che detengono l'autorità on-chain del registro possono essere uno
+[smart account del registro](../operator/security/registry-smart-account.md) ibrido.
 
 **Emittente dei voucher (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) riceve
@@ -99,11 +105,14 @@ l'id del deployment e la UserOperation preparata. Prima di firmare verifica che:
   emittente a scapito degli altri titolari.
 
 Ogni voucher è valido per `voucher-validity-seconds` (predefinito 300) ed emette l'evento di audit
-`GAS_SPONSORSHIP_VOUCHER_ISSUED`. La chiave di firma di sviluppo è
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). È
-incapsulata nell'astrazione `EvmSigner` del modulo wallet; in produzione passa a KMS/HSM. **Non**
-deve mai essere il wallet di firma dei claim (trusted issuer): una chiave di voucher può spendere
-budget di sponsorizzazione. Se vuota, la sponsorizzazione è disattivata. Gli indirizzi del
+`GAS_SPONSORSHIP_VOUCHER_ISSUED`. Il firmatario dei voucher è un wallet operatore EVM dedicato,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+la sua chiave può risiedere in un HSM PKCS#11 o in un KMS cloud, come ogni altra chiave di firma.
+`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) è una
+chiave esadecimale grezza solo per lo sviluppo; la modalità di produzione la rifiuta. Il firmatario
+dei voucher **non** deve mai essere il wallet di firma dei claim (trusted issuer): una chiave di
+voucher può spendere budget di sponsorizzazione. Se nessuna delle due è impostata, la
+sponsorizzazione è disattivata. Gli indirizzi del
 paymaster si configurano per chain in `registerwerk.paymaster.addresses`
 (`PAYMASTER_<CHAIN>_<NETWORK>`). Il `policyId` on-chain di una riga `GasSponsorshipPolicy` è
 `keccak256(id.toString())`.
@@ -120,7 +129,7 @@ paymaster si configurano per chain in `registerwerk.paymaster.addresses`
   inoltre il tetto dell'org del sender rispetto a speso + riservato + `maxCost`. Il tetto è legato a
   `orgOf(sender)`, quindi nuovi wallet della stessa org non lo moltiplicano.
 - `postOp` non va mai in revert. Contabilizza `min(maxCost, actualGasCost + (postOpGasLimit +
-  10.000) × feePerGas)` e restituisce il resto della riserva. EntryPoint v0.7/v0.8 passano a
+  10.000) × feePerGas)` e restituisce il resto della riserva. L'EntryPoint passa a
   `postOp` il costo *prima* di aggiungere il gas proprio di postOp e la penalità per il gas non
   usato; contabilizzare solo `actualGasCost` farebbe salire nel tempo i registri sopra il deposito
   reale. L'importo contabilizzato è un limite superiore; la piccola differenza resta nel deposito
@@ -162,13 +171,13 @@ disattivata nel database ma ancora attiva on-chain. `GET /gas-sponsorship/vouche
 restituisce l'indirizzo che ogni policy deve registrare come firmatario.
 
 - Script di deploy: `contracts/script/DeployLiquidityDapps.s.sol` esegue il deploy di
-  `EwpgPaymaster` con EntryPoint `ERC4337Utils.ENTRYPOINT_V08` insieme a `EwpgRepoFacility`.
+  `EwpgPaymaster` con EntryPoint `ERC4337Utils.ENTRYPOINT_V09` insieme a `EwpgRepoFacility`.
 - Dati demo: `EcosystemDemoDataSeeder` crea tre righe `GasSponsorshipPolicy`: il default proprio di
-  Meridian Capital (sponsor `ISSUER`), il default di Aurora Finance finanziato invece dall'operatore
+  Musterhafen Capital (sponsor `ISSUER`), il default di Abendmuster Finance finanziato invece dall'operatore
   (sponsor `OPERATOR`, per mostrare l'altro tipo) e un override a livello di deployment sul Green
-  Bond di punta di Meridian (`OPERATOR`, che mostra la precedenza dell'override sul default).
+  Bond di punta di Musterhafen (`OPERATOR`, che mostra la precedenza dell'override sul default).
 - Test: `contracts/test/ecosystem/EwpgPaymaster.t.sol` fa passare ogni percorso sponsorizzato per
-  `handleOps` del **vero EntryPoint v0.8.0** (solo per i test, submodule git fissato `contracts/lib/account-abstraction` al tag v0.8.0; GPL-3.0, mai importato da `src/` o `script/`),
+  `handleOps` del **vero EntryPoint v0.9.0** (solo per i test, submodule git fissato `contracts/lib/account-abstraction` al tag v0.9.0; GPL-3.0, mai importato da `src/` o `script/`),
   con test di regressione per gli scenari di svuotamento citati nel rollout più sotto.
   `backend/.../asset/internal/GasSponsorshipVoucherServiceTest.java` e
   `unit/GasSponsorshipVoucherDigestTest.java` vincolano il digest Java a quello Solidity con un

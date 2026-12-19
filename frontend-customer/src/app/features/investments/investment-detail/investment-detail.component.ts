@@ -1,3 +1,4 @@
+import { nominalValue } from '../../../core/units.util';
 import { ChangeDetectorRef, Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
 import { bondStatusLabel, corporateActionProgress, couponNote, couponWindow } from '../../../core/utils/lifecycle.labels';
 import { CommonModule } from '@angular/common';
@@ -31,8 +32,6 @@ import { AssetBondTerms, AssetDeployment, CorporateActionView, CouponScheduleEnt
 import { WalletService } from '../../../core/wallet/wallet.service';
 import { FheClientService } from '../../../core/fhe/fhe-client.service';
 import { AuthService } from '../../../core/auth/auth.service';
-import { downloadBlob } from '../../../core/utils/download.util';
-import { blobErrorMessage } from '../../../core/utils/blob-error.util';
 import { PlatformCapabilitiesService } from '../../../core/feature/platform-capabilities';
 
 /** Minimal ABI fragments for the two confidential-token calls this component makes directly
@@ -63,7 +62,7 @@ import {
   failAsyncSection,
   resolveAsyncSection,
 } from '../../../core/async/async-section';
-import { StatusBadgeComponent, DataStatePillComponent, FinalityBadgeComponent } from '@registerwerk/ui';
+import { StatusBadgeComponent, DataStatePillComponent, FinalityBadgeComponent, downloadBlob, blobErrorMessage } from '@registerwerk/ui';
 import { ChainIconComponent } from '../../../shared/components/chain-icon/chain-icon.component';
 
 import { AddressComponent } from '../../../shared/components/address.component';
@@ -121,9 +120,15 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
 
             <div class="detail-grid">
               <div class="detail-item">
-                <span class="detail-label">Nominal Amount</span>
-                <span class="detail-value large">{{ record.nominalAmount | number:'1.0-2' }} {{ record.currency ?? '' }}</span>
+                <span class="detail-label">Units held</span>
+                <span class="detail-value large">{{ record.nominalAmount | number:'1.0-2' }}</span>
               </div>
+              @if (nominal !== null) {
+                <div class="detail-item">
+                  <span class="detail-label">Nominal value</span>
+                  <span class="detail-value large">{{ nominal | number:'1.0-2' }} {{ record.currency }}</span>
+                </div>
+              }
               <div class="detail-item">
                 <span class="detail-label">Wallet Address</span>
                 <app-address [address]="record.walletAddress" />
@@ -364,6 +369,9 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
                   />
                 </div>
 
+              } @else if (identityRegistryMissing) {
+                <p>The register records no identity registry for this token's deployment, so the on-chain
+                  registration of your wallet cannot be shown. Ask the issuer.</p>
               } @else if (identitySection.status === 'ready') {
                 <!-- Dead-end replaced with actionable self-service flow -->
                 <div class="identity-not-registered">
@@ -826,9 +834,17 @@ export class InvestmentDetailComponent implements OnInit {
   }
 
   record: InvestmentRecord | null = null;
+
+  /** Units x denomination in the asset's currency; null when the unit has no value. */
+  get nominal(): number | null {
+    const r = this.record;
+    return r && r.currency ? nominalValue(r.nominalAmount, r.denomination) : null;
+  }
   loading = true;
   deploymentsSection: AsyncSection<AssetDeployment[]> = createAsyncSection<AssetDeployment[]>([]);
   identitySection: AsyncSection<IdentityRegistryEntry | null> = createAsyncSection<IdentityRegistryEntry | null>(null);
+  /** The deployment has no T-REX suite in the register (204). */
+  identityRegistryMissing = false;
   transferHistorySection: AsyncSection<TokenTransferResponse[]> = createAsyncSection<TokenTransferResponse[]>([]);
   corporateActionsSection: AsyncSection<CorporateActionView[]> = createAsyncSection<CorporateActionView[]>([]);
   readonly corporateActionColumns = ['type', 'status', 'paymentDate', 'entitlement', 'progress', 'actions'];
@@ -920,8 +936,10 @@ export class InvestmentDetailComponent implements OnInit {
   private loadBondTerms(assetId: string): void {
     this.bondTermsService.getBondTerms(assetId).subscribe({
       next: (terms) => {
+        // null (204): the asset has no bond terms.
         this.bondTerms = terms;
         this.cdr.markForCheck();
+        if (!terms) return;
         this.bondTermsService.getCouponSchedule(assetId).subscribe({
           next: (rows) => {
             this.upcomingCoupons = couponWindow(rows);
@@ -930,9 +948,7 @@ export class InvestmentDetailComponent implements OnInit {
           error: () => { /* schedule is supplementary; the terms card still renders */ },
         });
       },
-      error: () => {
-        // 404 for the (common) case of a non-bond asset — no terms to show, not an error.
-      },
+      error: () => { /* the terms card is supplementary */ },
     });
   }
 
@@ -1117,7 +1133,8 @@ export class InvestmentDetailComponent implements OnInit {
     this.identitySection = beginAsyncSection(this.identitySection);
     this.erc3643Service.getIdentityRegistry(assetId, deploymentId).subscribe({
       next: (entries) => {
-        const match = entries.find(
+        this.identityRegistryMissing = entries === null;
+        const match = entries?.find(
           entry => entry.walletAddress.toLowerCase() === walletAddress.toLowerCase()
         ) ?? null;
         this.identitySection = resolveAsyncSection(this.identitySection, match);

@@ -1,5 +1,4 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   Input,
@@ -77,6 +76,13 @@ export interface TableColumn {
     }
     th.mat-column-_actions { padding: 10px 16px 10px 8px; }
     td.rw-actions-cell { padding: 10px 16px 10px 8px; overflow: visible; }
+    /* Pinned actions (stickyActions) need an opaque background: the table itself is transparent. */
+    th.mat-column-_actions.mat-mdc-table-sticky, td.rw-actions-cell.mat-mdc-table-sticky,
+    tr.mat-mdc-row:hover td.rw-actions-cell.mat-mdc-table-sticky { background: var(--rw-bg); border-left: 1px solid var(--rw-border); }
+    @media (max-width: 900px) {
+      /* On a narrow screen a pinned column would cover the table it belongs to. */
+      th.mat-column-_actions.mat-mdc-table-sticky, td.rw-actions-cell.mat-mdc-table-sticky { position: static !important; }
+    }
     .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: max-content; }
     .state-row { display: flex; align-items: center; justify-content: center; padding: 48px 16px; gap: 12px; color: var(--rw-text-muted); font-size: 13px; text-align: center; }
     .state-row.error { flex-wrap: wrap; }
@@ -139,7 +145,7 @@ export interface TableColumn {
           }
 
           @if (actionsTemplate) {
-            <ng-container matColumnDef="_actions">
+            <ng-container matColumnDef="_actions" [stickyEnd]="stickyActions">
               <th mat-header-cell *matHeaderCellDef></th>
               <td mat-cell *matCellDef="let row" class="rw-actions-cell">
                 <div class="actions">
@@ -168,7 +174,7 @@ export interface TableColumn {
         <!-- Bindings kept off the client-mode paginator below entirely, not just conditioned to
              no-ops: an unconditional [length] binding here would fight MatTableDataSource's own
              internal paginator.length assignment every change-detection cycle in client mode
-             (see ngAfterViewInit's comment on why the two modes can't share one attached
+             (see the paginator setter's comment on why the two modes can't share one attached
              paginator/sort either). -->
         <mat-paginator
           [pageSize]="pageSize"
@@ -188,7 +194,7 @@ export interface TableColumn {
     }
   `,
 })
-export class DataTableComponent implements OnInit, OnChanges, AfterViewInit, OnDestroy {
+export class DataTableComponent implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) columns: TableColumn[] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   @Input() rows: any[] = [];
@@ -204,6 +210,8 @@ export class DataTableComponent implements OnInit, OnChanges, AfterViewInit, OnD
   @Output() readonly retry = new EventEmitter<void>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   @Input() actionsTemplate?: TemplateRef<{ $implicit: any }>;
+  /** Keep the row actions in view while a wide table scrolls sideways. */
+  @Input() stickyActions = false;
 
   /**
    * 'client' (default) is the original, fully backward-compatible behavior: `rows` is the
@@ -228,8 +236,17 @@ export class DataTableComponent implements OnInit, OnChanges, AfterViewInit, OnD
    *  never emits this. */
   @Output() readonly filterChange = new EventEmitter<string>();
 
-  @ViewChild(MatSort) sort!: MatSort;
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
+  // Setters, not a one-off hook: the table and paginator only exist once `state` is 'ready', which for an
+  // asynchronously loaded list is after the view was initialised (and again after a retry).
+  // Server mode: the paginator/sort are driven externally (totalItems/pageIndex inputs, page/sortChange
+  // outputs) — attaching them would make MatTableDataSource ALSO re-paginate/re-sort the single page of
+  // rows the parent already fetched, silently hiding rows that are actually on a different server page.
+  @ViewChild(MatSort) set sort(sort: MatSort | undefined) {
+    if (this.paginationMode === 'client') this.dataSource.sort = sort ?? null;
+  }
+  @ViewChild(MatPaginator) set paginator(paginator: MatPaginator | undefined) {
+    if (this.paginationMode === 'client') this.dataSource.paginator = paginator ?? null;
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly dataSource = new MatTableDataSource<any>([]);
@@ -238,6 +255,11 @@ export class DataTableComponent implements OnInit, OnChanges, AfterViewInit, OnD
   private readonly filterInput$ = new Subject<string>();
 
   constructor() {
+    // A column whose value the cell computes has no property of that name to sort by.
+    const byProperty = this.dataSource.sortingDataAccessor;
+    this.dataSource.sortingDataAccessor = (row, key) => row[key] !== undefined
+      ? byProperty(row, key)
+      : byProperty({ [key]: this.columns.find(column => column.key === key)?.cell(row) ?? '' }, key);
     this.filterInput$.pipe(
       debounceTime(300),
       distinctUntilChanged(),
@@ -249,17 +271,6 @@ export class DataTableComponent implements OnInit, OnChanges, AfterViewInit, OnD
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['rows']) this.dataSource.data = this.rows ?? [];
     if (changes['columns'] || changes['actionsTemplate']) this.computeDisplayedColumns();
-  }
-
-  ngAfterViewInit(): void {
-    // Server mode: the paginator/sort are driven externally (totalItems/pageIndex inputs,
-    // page/sortChange outputs above) — attaching them here too would make MatTableDataSource
-    // ALSO locally re-paginate/re-sort the single page of rows the parent already fetched,
-    // silently hiding rows that are actually on a different server page.
-    if (this.paginationMode === 'client') {
-      this.dataSource.sort = this.sort;
-      this.dataSource.paginator = this.paginator;
-    }
   }
 
   ngOnDestroy(): void {

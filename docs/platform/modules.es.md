@@ -1,11 +1,11 @@
 ---
 title: Arquitectura de módulos
-description: Arquitectura de contextos delimitados de Spring Modulith: 39 módulos, restricciones de dependencia y patrones de diseño.
+description: Arquitectura de contextos delimitados de Spring Modulith: 41 módulos, restricciones de dependencia y patrones de diseño.
 ---
 
 # Arquitectura de módulos { #module-architecture }
 
-El backend de Registerwerk es un **modulith**: un único JAR desplegable estructurado internamente como 39 módulos de Spring Modulith; cada paquete de nivel superior en `de.makibytes.registerwerk` lleva `@ApplicationModule`. Cada uno posee sus tablas de base de datos, sus entidades de dominio y su lógica de negocio. La comunicación entre módulos ocurre exclusivamente a través de **eventos de dominio** (mediante la bandeja de salida transaccional — outbox — de Spring Modulith).
+El backend de Registerwerk es un **modulith**: un único JAR desplegable estructurado internamente como 41 módulos de Spring Modulith; cada paquete de nivel superior en `de.makibytes.registerwerk` lleva `@ApplicationModule`. Cada uno posee sus tablas de base de datos, sus entidades de dominio y su lógica de negocio. La comunicación entre módulos ocurre exclusivamente a través de **eventos de dominio** (mediante la bandeja de salida transaccional — outbox — de Spring Modulith).
 
 La mayoría son contextos acotados en el sentido de dominio. Tres no lo son, y están anotados de todos modos para que Modulith también aplique sus límites: `shared` (tipos transversales), `bootstrap` (sembradoras de datos de demostración) y `infrastructure` (`@Configuration` transversal).
 
@@ -18,6 +18,7 @@ graph TD
     subgraph Foundation
         shared
         audit
+        crypto
         auth
         notification
     end
@@ -38,6 +39,7 @@ graph TD
 
     subgraph Customers
         customer
+        connection
         onboarding
         externalref
     end
@@ -98,6 +100,7 @@ graph TD
 |---|---|---|---|
 | `shared` | `shared` | Excepciones, utilidades | — |
 | `audit` | `audit` | `AuditEvent` | `AuditEventRecorder`, `AuditChainVerificationService` |
+| `crypto` | `crypto` | `CryptoKey`, `AlgorithmOverride` | Política de algoritmos, firma y verificación, cifrado de sobre, registro de claves (`/api/v1/public/crypto/keys`), firma de PDF; el único módulo que crea primitivas criptográficas ([criptoagilidad](crypto-agility.md)) |
 | `auth` | `auth` | `AppUser`, `AppUserActionToken`, `ImpersonationSession`, `SessionRevocation` | `JwtMintingService`, `AuthService`, `SecurityConfig` |
 | `notification` | `notification` | — | `EmailService` y los servicios de correo basados en eventos |
 | `chain` | `chain` | `ChainConfig`, `RpcNode` | `ChainConfigService` |
@@ -109,6 +112,7 @@ graph TD
 | `travelrule` | `travelrule` | `CaspAuthorization` | `TravelRuleService`, `CaspRegistryService`, adaptadores |
 | `endpoint` | `endpoint` | `AddressEndpoint` | `EndpointService` — registro de direcciones de monedero de contraparte con puntuación de riesgo (`RiskLevel`), consumido por las verificaciones de Travel Rule/AML |
 | `customer` | `customer` | `LegalEntity`, `EntityTask`, `EntityMergeRecord`, `EntityNameHistory`, `ErasureRequest` | `LegalEntityService`, `CompanyUserService`, `EntityTaskService` |
+| `connection` | `connection` | `ConnectionRequest` | `ConnectionRequestService` (`ConnectionGate`): un emisor solicita una conexión a un inversor; búsqueda por número de entidad o correo, con límite de frecuencia |
 | `onboarding` | `onboarding` | `OnboardingToken` | `OnboardingService` |
 | `externalref` | `externalref` | `CompanyExternalReference` | `RegistryOverviewService` |
 | `asset` | `asset` | `Asset`, `AssetDocument` | `AssetService`, `MintControlService` |

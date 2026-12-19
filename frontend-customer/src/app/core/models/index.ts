@@ -215,25 +215,19 @@ export interface DocumentStatus {
 
 export type OnchainLevel = 'NONE' | 'SIMPLE' | 'CONTROL';
 
-export type TokenStandard =
-  | 'ERC20'
-  | 'ERC721'
-  | 'ERC1155'
-  | 'ERC3643'
-  | 'CONF_ERC20'
-  | 'CONF_ERC3643'
-  | 'SPL'
-  | 'SPL_2022'
-  | 'STARKNET_ERC20'
-  | 'STELLAR_ASSET'
-  | 'CANTON_TOKEN';
+/** Every token standard of the backend's TokenStandard enum, in its order. */
+export const TOKEN_STANDARDS = [
+  'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL', 'SPL_2022',
+  'STARKNET_ERC20', 'SOROBAN_RWA', 'CANTON_TOKEN', 'ERC3525', 'ERC4626', 'ERC7540', 'STARKNET_ERC3525',
+  'DAML_BOND_FIXED', 'DAML_BOND_FLOATING', 'DAML_BOND_ZERO', 'SPL_2022_BOND', 'SPL_2022_CONFIDENTIAL',
+] as const;
+
+export type TokenStandard = (typeof TOKEN_STANDARDS)[number];
 
 export type Chain =
   | 'ETHEREUM'
   | 'POLYGON'
   | 'BASE'
-  | 'FHENIX'
-  | 'INCO'
   | 'SOLANA'
   | 'ARBITRUM'
   | 'AVALANCHE'
@@ -519,6 +513,10 @@ export interface SubscriptionOrder {
   settledAt: string | null;
   lapsedAt: string | null;
   releaseReason: string | null;
+  /** Why the mint of a SETTLEMENT_FAILED order did not happen. */
+  settlementFailureReason?: string | null;
+  /** The investor's current legal name; only the issuer's list fills it in. */
+  investorName?: string | null;
 }
 
 // ─── Company / User Administration ───────────────────────────────────────────
@@ -619,7 +617,6 @@ export interface CompanyTraderWalletDefault {
 
 export interface CompanyTraderSettings {
   defaultPaymentOption: PaymentOption;
-  immediateSettlementEnabled: boolean;
   walletDefaults: CompanyTraderWalletDefault[];
 }
 
@@ -1209,4 +1206,62 @@ export interface WebhookDelivery {
   /** When the next retry is due; null once delivered or given up. */
   nextAttemptAt: string | null;
   createdAt: string;
+}
+
+// ─── Key migration (moving holdings to a new wallet) ─────────────────────────
+
+export type KeyMigrationStatus = 'REQUESTED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+
+export interface KeyMigrationItem {
+  id: string;
+  assetName: string | null;
+  isin: string | null;
+  chain: string | null;
+  status: 'PENDING' | 'PREPARING' | 'SUBMITTED' | 'CONFIRMED' | 'DONE';
+  amount: number;
+  frozen: boolean;
+}
+
+export interface KeyMigration {
+  id: string;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+  status: KeyMigrationStatus;
+  requestedAt: string;
+  completedAt: string | null;
+  closedReason: string | null;
+  items: KeyMigrationItem[];
+  /** Rights the old wallet keeps: a migration moves holdings only. */
+  warnings: string[];
+}
+
+export interface KeyMigrationWallet {
+  walletAddress: string;
+  positions: { assetId: string; assetName: string | null; nominalAmount: number }[];
+}
+
+// ─── Connections between issuers and investors ────────────────────────────────
+
+export interface ConnectionParty {
+  entityId: string;
+  entityNumber: string;
+  name: string;
+}
+
+export type ConnectionStatus = 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'REVOKED';
+
+export interface Connection {
+  id: string;
+  status: ConnectionStatus;
+  requester: ConnectionParty;
+  target: ConnectionParty;
+  requestedAt: string;
+  decidedAt: string | null;
+}
+
+/** Which side of a connection the signed-in user may act for. */
+export interface ConnectionSides {
+  canRequest: boolean;
+  canAnswer: boolean;
 }

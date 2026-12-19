@@ -19,7 +19,7 @@ import java.time.Duration;
  * images are no longer published, so this pins the last Bitnami repack (MinIO RELEASE 2025-05-24).
  */
 final class TestMinio {
-    static final String IMAGE = "bitnamilegacy/minio:2025.5.24";
+    static final String IMAGE = "bitnamilegacy/minio:2025.7.23";
     static final String ACCESS_KEY = "minioadmin";
     static final String SECRET_KEY = "minioadmin-it-secret";
 
@@ -33,6 +33,9 @@ final class TestMinio {
                 .withExposedPorts(9000)
                 .waitingFor(new WaitAllStrategy()
                         .withStrategy(Wait.forHttp("/minio/health/ready").forPort(9000))
+                        // The Bitnami entrypoint first runs a temporary server to set MinIO up, stops it and only
+                        // then starts the real one; the temporary one answers both probes above and below.
+                        .withStrategy(Wait.forLogMessage(".*MinIO setup finished.*", 1))
                         .withStrategy(new S3RoundTripWait())
                         .withStartupTimeout(Duration.ofSeconds(90)));
     }

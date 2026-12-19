@@ -1,7 +1,8 @@
 @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/
+@openzeppelin/confidential-contracts/=node_modules/@openzeppelin/confidential-contracts/
 @openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/
 forge-std/=lib/forge-std/src/
-@erc3643/=lib/erc3643/contracts/
+@erc3643/=.trex/contracts/
 @onchain-id/solidity/=lib/onchain-id/
-@fhevm/solidity/=lib/fhevm/library-solidity/
-encrypted-types/=lib/encrypted-types/
+@fhevm/solidity/=node_modules/@fhevm/solidity/
+encrypted-types/=node_modules/encrypted-types/

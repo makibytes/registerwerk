@@ -69,7 +69,7 @@ Das Register unterstützt mehrere Blockchains, je Emission gewählt. Jede hat Ma
 | Familie | |
 |---|---|
 | **EVM** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism |
-| **Vertrauliches EVM** | Fhenix, Inco — Beträge on-chain verschlüsselt |
+| **Vertrauliches EVM** | Ethereum und Polygon mit Zamas fhEVM — Beträge on-chain verschlüsselt |
 | **Solana** | SPL und SPL-2022 |
 | **Canton** | Ein privates Ledger, in dem Gegenparteien nur ihre eigenen Transaktionen sehen |
 | **Weitere** | StarkNet, Stellar |

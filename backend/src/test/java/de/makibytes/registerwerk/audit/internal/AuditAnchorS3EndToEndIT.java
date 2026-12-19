@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code registerwerk.audit.anchor-sink=s3}), the verifier reads the newest external anchor back and
  * accepts it, and a forged newer external anchor is reported as a break.
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
@@ -68,6 +68,17 @@ class AuditAnchorS3EndToEndIT {
         registry.add("registerwerk.audit.anchor.s3.retention-days", () -> "1");
         registry.add("registerwerk.audit.anchor.s3.create-bucket", () -> "true");
     }
+
+    /** CI saw MinIO drop connections and lose the bucket mid-test; its own log is the only evidence of why. */
+    @org.junit.jupiter.api.extension.RegisterExtension
+    static final org.junit.jupiter.api.extension.TestWatcher DUMP_MINIO_LOG_ON_FAILURE =
+            new org.junit.jupiter.api.extension.TestWatcher() {
+                @Override
+                public void testFailed(org.junit.jupiter.api.extension.ExtensionContext context, Throwable cause) {
+                    System.err.println("---- MinIO container log (test failed) ----\n" + minio.getLogs()
+                            + "\n---- end of MinIO container log; running=" + minio.isRunning() + " ----");
+                }
+            };
 
     @Autowired
     private AuditAnchorService anchors;

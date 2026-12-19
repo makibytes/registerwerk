@@ -22,13 +22,13 @@ describe('IssuanceService', () => {
 
     it('loads live holders for a specific asset deployment', () => {
         service.getLiveHolders('asset-1', 'deployment-1').subscribe((holders) => {
-            expect(holders.length).toBe(1);
-            expect(holders[0].walletAddress).toBe('0xabc');
+            expect(holders?.length).toBe(1);
+            expect(holders?.[0].walletAddress).toBe('0xabc');
         });
 
         const req = httpMock.expectOne(`${base}/asset-1/holders/deployment-1/live`);
         expect(req.request.method).toBe('GET');
-        req.flush([{ walletAddress: '0xabc', tokenBalance: 10, isWhitelisted: true }]);
+        req.flush([{ walletAddress: '0xabc', balance: 10, whitelisted: true, known: false }]);
     });
 
     it('burn() sends the operator approval token and the step-up bearer (T3-01)', () => {

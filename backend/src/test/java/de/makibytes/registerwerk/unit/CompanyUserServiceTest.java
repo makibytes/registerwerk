@@ -209,7 +209,6 @@ class CompanyUserServiceTest {
         // Inbound B2B federation is configured tenant-to-tenant in the IdP; Registerwerk never
         // runs an authorization-code flow against a customer's tenant, so it has no use for
         // their secret — and the column stored it in plaintext.
-        assertThat(entity.getIdpClientSecret()).isNull();
     }
 
     @Test

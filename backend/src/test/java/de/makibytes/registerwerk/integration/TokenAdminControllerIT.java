@@ -53,7 +53,7 @@ class TokenAdminControllerIT {
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);
 
-    static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     static final String ADMIN_EMAIL = "admin@test.local";
     static final String ADMIN_PASSWORD = "Sup3rSecret!";
 

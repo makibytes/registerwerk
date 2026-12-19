@@ -39,12 +39,14 @@ class RegistryMutatingMethodsCoverageTest {
 
     /** {@code eth_call} only: never signed, never recorded as a blockchain transaction. */
     private static final Set<String> READ_ONLY = Set.of(
-            "assetId", "borrowPaused", "confidentialBalanceOf", "decimals", "depositRequestPayer",
+            "assetId", "borrowPaused", "confidentialBalanceOf", "decimals",
             "docStoreByAssetId", "getConfig", "getDocument", "getModules", "getSuiteAddresses", "healthFactor",
             "isAgent", "isClaimRevoked", "isCountryBlocked", "isFrozen", "isMarket", "isModuleBound",
             "isNomineePool", "isOrgActive", "isRoleRestricted", "isValidSignature", "keyHasPurpose", "name",
             "orgGranted", "orgOf", "owner", "positions", "predictAddress", "price", "roleGranted", "surplusOf",
             "trexFactory",
+            // the registry smart account and its claim issuer
+            "getSigners", "isExecutionNonceUsed", "statusOf", "threshold", "recovery", "proposedRecovery",
             // T1-07 forward pricing: the vault's dealing cut-off views
             "dealingCutoffConfigured", "dealingCutoffSecondsOfDay", "dealingPeriodSecs", "dealingPointOf",
             "navStruckAt", "nextDealingPoint");
@@ -61,20 +63,19 @@ class RegistryMutatingMethodsCoverageTest {
             "OnchainHandoverVerifier.java", 1,           // read
             "RepoMarketOnchainReader.java", 2,           // reads
             "EvmFactoryDeploymentSupport.java", 3,       // deployVault / deployToken + 2 reads
-            "TokenAdminService.java", 2,                 // forcedTransfer / forcedApprove
+            "TokenAdminService.java", 4,                 // forcedTransfer / forcedApprove, confidential burn and (un)block
             "Erc3643LifecycleService.java", 2,           // forcedTransfer / forcedApprove
-            "Erc7540AdminService.java", 3,               // fulfil / cancel / force-cancel request
-            "WhitelistService.java", 1);                 // whitelist / removeFromWhitelist
+            "Erc7540AdminService.java", 3);              // fulfil / cancel / force-cancel request
 
     /** The state-changing names those dynamic sites can produce. */
     private static final Map<String, Set<String>> DYNAMIC_MUTATING_NAMES = Map.of(
             "EvmFactoryDeploymentSupport.java", Set.of("deployVault", "deployToken"),
-            "TokenAdminService.java", Set.of("forcedTransfer", "forcedApprove"),
+            "TokenAdminService.java", Set.of("forcedTransfer", "forcedApprove", "confidentialBurn",
+                    "forceConfidentialBurn", "blockUser", "unblockUser"),
             "Erc3643LifecycleService.java", Set.of("forcedTransfer", "forcedApprove"),
             "Erc7540AdminService.java", Set.of("fulfillDepositRequest", "fulfillRedeemRequest",
                     "cancelDepositRequest", "cancelRedeemRequest", "forceCancelDepositRequest",
-                    "forceCancelRedeemRequest"),
-            "WhitelistService.java", Set.of("whitelist", "removeFromWhitelist"));
+                    "forceCancelRedeemRequest", "forceReleaseClaimableDeposit", "forceReleaseClaimableRedeem"));
 
     private static final Pattern FUNCTION_LITERAL =
             Pattern.compile("new\\s+(?:org\\.web3j\\.abi\\.datatypes\\.)?Function\\(\\s*\"([^\"]*)\"");

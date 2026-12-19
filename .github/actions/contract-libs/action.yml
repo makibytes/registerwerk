@@ -1,7 +1,8 @@
 name: Check out contract libraries
 description: >-
-  Initialises only the public Foundry library submodules under contracts/lib (run after
-  actions/checkout).
+  Initialises only the public Foundry library submodules under contracts/lib, installs the npm-only
+  Solidity packages from contracts/package-lock.json and generates the ERC-3643 copy that `@erc3643/`
+  is remapped to (run after actions/checkout).
 
 # actions/checkout's `submodules: recursive` initialises every submodule in .gitmodules,
 # including docs/_chaincache. That one is the private sibling repository makibytes/chaincache,
@@ -21,3 +22,13 @@ runs:
       working-directory: ${{ github.workspace }}
       # Same flags actions/checkout uses for a shallow checkout (fetch-depth: 1).
       run: git submodule update --init --force --depth=1 --recursive -- contracts/lib
+    # The Zama fhEVM library is only published on npm. `npm ci` verifies each tarball against the
+    # sha512 integrity hash in the lockfile.
+    - name: Install npm Solidity packages
+      shell: bash
+      working-directory: ${{ github.workspace }}/contracts
+      run: npm ci --no-audit --no-fund
+    - name: Generate the ERC-3643 sources
+      shell: bash
+      working-directory: ${{ github.workspace }}/contracts
+      run: node tools/prepare-trex.mjs

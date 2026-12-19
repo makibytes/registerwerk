@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmSubmissionPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,13 +50,13 @@ class DurableEvmTransactionGatewayImplTest {
         Function function = new Function("pause", List.of(), List.of());
         Map<String, Object> params = Map.of("reason", "incident");
         var prepared = new DurableEvmSubmissionPort.PreparedSubmission(submissionId, "0xhash");
-        when(submissions.prepare(chainId, "0xcontract", function, params)).thenReturn(prepared);
+        when(submissions.prepare(chainId, WalletRole.TOKEN_AGENT, "0xcontract", function, params)).thenReturn(prepared);
         TransactionSynchronizationManager.initSynchronization();
 
-        String txHash = gateway.submit(chainId, "0xcontract", function, params);
+        String txHash = gateway.submit(chainId, WalletRole.TOKEN_AGENT, "0xcontract", function, params);
 
         assertThat(txHash).isEqualTo("0xhash");
-        verify(submissions).prepare(chainId, "0xcontract", function, params);
+        verify(submissions).prepare(chainId, WalletRole.TOKEN_AGENT, "0xcontract", function, params);
         verify(submissions, never()).dispatch(submissionId);
 
         for (TransactionSynchronization synchronization
@@ -64,7 +65,7 @@ class DurableEvmTransactionGatewayImplTest {
         }
 
         InOrder order = inOrder(submissions);
-        order.verify(submissions).prepare(chainId, "0xcontract", function, params);
+        order.verify(submissions).prepare(chainId, WalletRole.TOKEN_AGENT, "0xcontract", function, params);
         order.verify(submissions).dispatch(submissionId);
     }
 
@@ -72,13 +73,13 @@ class DurableEvmTransactionGatewayImplTest {
     void afterCommitDispatchFailureDoesNotTurnCommittedIntentIntoCallerFailure() {
         UUID submissionId = UUID.randomUUID();
         var prepared = new DurableEvmSubmissionPort.PreparedSubmission(submissionId, "0xhash");
-        when(submissions.prepare(org.mockito.ArgumentMatchers.any(),
+        when(submissions.prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(WalletRole.TOKEN_AGENT),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any())).thenReturn(prepared);
         org.mockito.Mockito.doThrow(new IllegalStateException("RPC unavailable"))
                 .when(submissions).dispatch(submissionId);
 
-        assertThatCode(() -> gateway.submit(UUID.randomUUID(), "0xcontract",
+        assertThatCode(() -> gateway.submit(UUID.randomUUID(), WalletRole.TOKEN_AGENT, "0xcontract",
                 new Function("pause", List.of(), List.of()), Map.of()))
                 .doesNotThrowAnyException();
 

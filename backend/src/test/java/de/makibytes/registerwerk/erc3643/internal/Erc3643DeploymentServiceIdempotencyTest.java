@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService;
@@ -116,10 +117,10 @@ class Erc3643DeploymentServiceIdempotencyTest {
         chainConfig.setIdentifier("ETHEREUM_SEPOLIA");
         chainConfig.setNetworkType(ChainConfig.NetworkType.TESTNET);
         org.mockito.Mockito.lenient().when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig));
-        org.mockito.Mockito.lenient().when(contractAddressConfig.requireTrexFactory("ETHEREUM_SEPOLIA")).thenReturn(FACTORY);
-        org.mockito.Mockito.lenient().when(contractAddressConfig.requireClaimIssuer("ETHEREUM_SEPOLIA")).thenReturn(OTHER);
+        org.mockito.Mockito.lenient().when(contractAddressConfig.requireTrexFactory(chainConfig)).thenReturn(FACTORY);
+        org.mockito.Mockito.lenient().when(contractAddressConfig.requireClaimIssuer(chainConfig)).thenReturn(OTHER);
         org.mockito.Mockito.lenient().when(clientRegistry.getEvmClientByIdentifier("ETHEREUM_SEPOLIA")).thenReturn(web3j);
-        org.mockito.Mockito.lenient().when(evmContractService.signer(chainConfigId)).thenReturn(signer);
+        org.mockito.Mockito.lenient().when(evmContractService.signer(chainConfigId, WalletRole.DEPLOYER)).thenReturn(signer);
         org.mockito.Mockito.lenient().when(signer.address()).thenReturn(SIGNER);
         org.mockito.Mockito.lenient().when(assetLookupPort.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(
                 assetId, "Green Bond", null, TokenStandard.ERC3643, null, null, null, null, "APPROVED")));
@@ -158,7 +159,7 @@ class Erc3643DeploymentServiceIdempotencyTest {
     @Test
     @DisplayName("adoptsSuiteDeployedByLostTx: receipt wait fails but the suite landed -> adopted, tx hash kept, no second broadcast")
     void adoptsSuiteDeployedByLostTx() throws Exception {
-        when(evmContractService.submit(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
+        when(evmContractService.submitDeployment(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
                 .thenAnswer(inv -> {
                     suiteToken = TOKEN; // the tx lands although we will not see its receipt
                     return "0xlosttx";
@@ -181,7 +182,7 @@ class Erc3643DeploymentServiceIdempotencyTest {
     @Test
     @DisplayName("a receipt that never arrives and no suite on chain leaves the row PENDING with the tx hash")
     void unminedTxStaysPendingWithHash() throws Exception {
-        when(evmContractService.submit(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
+        when(evmContractService.submitDeployment(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
                 .thenReturn("0xslowtx");
         when(evmContractService.waitForReceipt(any(), eq("0xslowtx")))
                 .thenThrow(new RuntimeException("Transaction not mined within 120s"));
@@ -202,7 +203,7 @@ class Erc3643DeploymentServiceIdempotencyTest {
         earlierFailed.setAssetId(assetId);
         earlierFailed.setChainConfigId(chainConfigId);
         earlierFailed.setDeploymentStatus(AssetDeployment.DeploymentStatus.FAILED);
-        when(evmContractService.submit(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
+        when(evmContractService.submitDeployment(eq(chainConfigId), any(), any(), eq(FACTORY), any(Function.class)))
                 .thenReturn("0xtx");
         when(evmContractService.waitForReceipt(any(), eq("0xtx"))).thenThrow(new RuntimeException("slow"));
 

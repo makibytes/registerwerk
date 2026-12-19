@@ -1,10 +1,10 @@
 package de.makibytes.registerwerk.wallet.internal;
 
-import de.makibytes.registerwerk.shared.ColumnSecretInventory;
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory;
+import de.makibytes.registerwerk.crypto.api.ColumnSecretInventory;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
-import de.makibytes.registerwerk.shared.SecretColumn;
+import de.makibytes.registerwerk.crypto.api.SecretColumn;
 import de.makibytes.registerwerk.wallet.events.KekRewrapCompletedEvent;
 import de.makibytes.registerwerk.wallet.events.KekVersionRetiredEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

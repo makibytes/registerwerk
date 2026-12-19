@@ -48,10 +48,10 @@ class TradingNotificationListener {
     void on(TradeExecutedEvent event) {
         Asset asset = assetRepository.findById(event.assetId()).orElse(null);
         String assetName = asset != null ? asset.getName() : "the asset";
-        notifyCompanyAdmins(event.buyerEntityId(), "Registerwerk: trade executed", "trade-executed", Map.of(
+        notifyCompanyAdmins(event.buyerEntityId(), "Registerwerk: trade executed", "email/trade-executed", Map.of(
                 "assetName", assetName, "side", "BUY",
                 "quantity", event.quantity(), "unitPrice", event.unitPrice(), "totalPrice", event.totalPrice()));
-        notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: trade executed", "trade-executed", Map.of(
+        notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: trade executed", "email/trade-executed", Map.of(
                 "assetName", assetName, "side", "SELL",
                 "quantity", event.quantity(), "unitPrice", event.unitPrice(), "totalPrice", event.totalPrice()));
     }
@@ -62,7 +62,7 @@ class TradingNotificationListener {
         if (execution == null) return;
         Asset asset = assetRepository.findById(execution.getAssetId()).orElse(null);
         String assetName = asset != null ? asset.getName() : "the asset";
-        notifyCompanyAdmins(execution.getBuyerEntityId(), "Registerwerk: trade payment disputed", "trade-payment-disputed", Map.of(
+        notifyCompanyAdmins(execution.getBuyerEntityId(), "Registerwerk: trade payment disputed", "email/trade-payment-disputed", Map.of(
                 "assetName", assetName, "reason", event.reason() != null ? event.reason() : ""));
     }
 
@@ -81,8 +81,8 @@ class TradingNotificationListener {
         Asset asset = assetRepository.findById(execution.getAssetId()).orElse(null);
         String assetName = asset != null ? asset.getName() : "the asset";
         Map<String, Object> vars = Map.of("assetName", assetName);
-        notifyCompanyAdmins(event.buyerEntityId(), "Registerwerk: trade payment under review", "trade-payment-unresolved", vars);
-        notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: trade payment under review", "trade-payment-unresolved", vars);
+        notifyCompanyAdmins(event.buyerEntityId(), "Registerwerk: trade payment under review", "email/trade-payment-unresolved", vars);
+        notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: trade payment under review", "email/trade-payment-unresolved", vars);
     }
 
     private void notifyCompanyAdmins(UUID entityId, String subject, String template, Map<String, Object> baseVars) {

@@ -35,7 +35,7 @@ SCAN_EXT = ('.yml', '.yaml', '.json', '.tpl', '.txt', '.sh')
 
 # Tokens that look like metric names but are not: compose network, DB role, Pushgateway job names.
 NOT_METRICS = {
-    'registerwerk_app', 'registerwerk_default', 'registerwerk_pg_backup', 'registerwerk_wallets_backup',
+    'registerwerk_app', 'registerwerk_audit_reader', 'registerwerk_default', 'registerwerk_pg_backup', 'registerwerk_wallets_backup',
 }
 
 LITERAL = re.compile(r'"(registerwerk[._][A-Za-z0-9_.]+)"')

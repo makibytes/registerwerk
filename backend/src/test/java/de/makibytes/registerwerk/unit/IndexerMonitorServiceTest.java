@@ -153,7 +153,7 @@ class IndexerMonitorServiceTest {
                 .extracting(IndexerState::getChainConfigId, IndexerState::getIndexerType)
                 .containsExactlyInAnyOrder(
                         tuple(starknetChain.getId(), IndexerState.IndexerType.STARKNET_POLL),
-                        tuple(stellarChain.getId(), IndexerState.IndexerType.STELLAR_HORIZON),
+                        tuple(stellarChain.getId(), IndexerState.IndexerType.STELLAR_RPC),
                         tuple(cantonChain.getId(), IndexerState.IndexerType.CANTON_STREAM));
     }
 

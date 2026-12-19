@@ -1,12 +1,6 @@
 dependencies:
-- name: postgresql
-  repository: https://charts.bitnami.com/bitnami
-  version: 15.5.38
 - name: kong
   repository: https://charts.konghq.com
-  version: 2.38.0
-- name: redis
-  repository: https://charts.bitnami.com/bitnami
-  version: 19.6.4
-digest: sha256:6448569dd4571000192f7fb1de997abfbd347695afd1e87863827a5a214487bd
-generated: "2026-08-16T23:59:56.17229+02:00"
+  version: 2.52.0
+digest: sha256:0cdf4537761c265788eb95604b6c74887d16fc70baad90e20cb19b14223e7406
+generated: "2026-12-19T14:23:01.381628+01:00"

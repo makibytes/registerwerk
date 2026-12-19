@@ -209,8 +209,7 @@ class OutboxRecoveryServiceTest {
         when(web3j.ethGetTransactionReceipt(hash).send().getTransactionReceipt()).thenReturn(Optional.empty());
         when(evmContractService.transactionCount(web3j, sender, DefaultBlockParameterName.LATEST))
                 .thenReturn(BigInteger.valueOf(7));
-        when(evmContractService.signer(chainId)).thenReturn(signer);
-        when(signer.address()).thenReturn(sender);
+        when(evmContractService.signerForAddress(chainId, sender)).thenReturn(signer);
     }
 
     @Test

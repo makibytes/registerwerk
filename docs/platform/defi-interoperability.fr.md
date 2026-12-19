@@ -163,48 +163,28 @@ l'insolvabilité et l'approbation du contrat intelligent :
   l'échelle WAD), de sorte que les deux côtés se règlent en O(1) quel que soit le nombre de
   participants, et que les déposants voient un rendement transparent, déterminé par le marché,
   plutôt qu'un taux fixe.
-- Comme `CompliantSecondaryMarket`, l'adresse propre de la facilité mutualise la garantie de
+- L'adresse propre de la facilité mutualise la garantie de
   nombreux emprunteurs derrière une seule adresse ; tout actif de garantie `EwpgERC3643` a donc
   besoin du même indicateur `EwpgComplianceModule.setNomineePool(token, address(facility), true)`
   avant que des mises en gage dépassant le plafond individuel du premier investisseur ne puissent
   aboutir.
 
-### Mécanisme de négociation, selon le type de paire { #trading-mechanism-split-by-pair-type }
+### Mécanisme de négociation { #trading-mechanism }
 
-- **Jambes en jeton de titre : appariement RFQ/bilatéral via `DvpSettlement`**
-  (`contracts/src/examples/CompliantSecondaryMarket.sol`). Aucune courbe de liaison partagée — les
-  cotations sont appariées hors chaîne (ou via une simple fonction de publication de cotation
-  on-chain) et réglées en une seule transaction réussie via les primitives `lockAsset`/
-  `lockPayment`/`settle` existantes. Le comportement à jambe exacte suppose des jetons sans frais
-  de transfert ni rebase ; la finalité et l'inscription au registre légal sont traitées à part.
-  Cela évite l'exposition à la perte impermanente et à la manipulation d'oracle sur une obligation
-  valorisée à la NAV et potentiellement illiquide — la même raison pour laquelle les places de
-  marché réglementées réelles (SDX, MTF du régime pilote DLT de l'UE) utilisent une tarification
-  par carnet d'ordres/RFQ plutôt que des courbes à produit constant pour les titres financiers.
-  **Son rôle se comprend désormais mieux comme de la découverte de prix alimentant
-  `EwpgRepoFacility.updatePrice`** (la dernière exécution constitue une marque de garantie
-  légitime) plutôt que comme le lieu de liquidité principal — exactement comme la négociation
-  secondaire d'obligations sert surtout à la découverte de prix en TradFi, pendant que le repo fait
-  le gros du travail de liquidité. Plusieurs opérateurs prête-nom concurrents peuvent chacun
-  déployer leur propre instance et être signalés sur le même jeton, ce qui crée une concurrence de
-  type dealer-to-client entre teneurs de marché plutôt qu'un guichet monopolistique unique.
-  Les identifiants d'opération sont dérivés du guichet et de sa `clientRef`, et l'investisseur règle
-  avec `settle(tradeId, expectedTermsHash)` sur les conditions convenues : une opération occupée ou
-  modifiée ne peut donc pas déplacer ses fonds. Les séquestres expirés et non réglés reviennent au
-  pool via `reclaimExpired`.
-- **Jambes uniquement en stablecoin : un simple AMM à produit constant**
-  (`contracts/src/examples/StablecoinAmm.sol`). Réservé aux paires où aucune des deux jambes n'est
-  un titre financier (par ex. AUEUR/USDC, toutes deux déclarées via le catalogue de rails
-  `PaymentRailType.STABLECOIN` du module `payment`) — le seul endroit où un AMM DeFi classique est
-  réellement le choix le moins risqué, puisqu'il n'y a là aucun enjeu d'intégrité de tarification
-  de titres financiers.
+Les jetons de titres s'échangent de manière bilatérale via `DvpSettlement` : les cotations sont convenues
+hors chaîne et chaque transaction se règle en une seule opération au moyen de
+`lockAsset`/`lockPayment`/`settle`, ce qui évite l'exposition à la perte impermanente et à la
+manipulation d'oracle d'une courbe à produit constant sur un titre valorisé à la VNI et potentiellement
+illiquide (les plateformes réglementées telles que SDX ou les MTF du régime pilote DLT de l'UE recourent
+pour la même raison à un carnet d'ordres/RFQ). Le comportement à jambe exacte suppose des jetons sans
+frais de transfert ni rebases ; la finalité et l'inscription au registre légal sont des questions
+distinctes. Une exécution constitue une référence légitime de valorisation de la garantie pour
+`EwpgRepoFacility.updatePrice`.
 
 Les trois dApps de référence héritent de `RegisterwerkGated` de la même façon que
 `BoardroomGovernance`/`EwpgBondDesk`. `EwpgRepoFacility` fournit en plus un manifeste complet, un
 README et des données de démonstration comme les deux autres exemples phares — voir
 [dapp-development.md § Exemples de dApps de référence](./dapp-development.md#reference-example-dapps).
-`CompliantSecondaryMarket` et `StablecoinAmm` restent uniquement du Solidity testé (pas de
-manifeste, non semés comme fiches marketplace).
 
 ## `EwpgRepoMarket` / `EwpgRepoVault` — l'évolution en marchés isolés { #ewpgrepomarket-ewpgrepovault-the-isolated-market-evolution }
 

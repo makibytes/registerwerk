@@ -36,7 +36,7 @@ description: Entwurf einer Datenschutz-Folgenabschätzung für die Jurisdiktion 
 | Risiko | Wahrscheinlichkeit | Schweregrad | Restrisiko | Kontrolle |
 |---|---|---|---|---|
 | Unbefugte Offenlegung von KYC-PII | Mittel | Hoch | Niedrig | Rollenbasierter Zugriff; AES-256 im Ruhezustand; TLS 1.3; Audit-Log |
-| Manipulation des Audit-Logs | Niedrig | Kritisch | Niedrig | SHA-256-Hash-Kette + WORM-Trigger + täglicher öffentlicher Anker |
+| Manipulation des Audit-Logs | Niedrig | Kritisch | Niedrig | SHA-384-Hash-Kette mit hybriden Signaturen + WORM-Trigger + täglicher signierter Anker |
 | Kompromittierung des Wallet-Schlüssels | Niedrig | Kritisch | Niedrig | KMS-Envelope-Verschlüsselung; kein exportRaw-Endpunkt; Zugriff protokolliert |
 | Lücke bei der Sanktionsprüfung | Niedrig | Hoch | Niedrig | Tägliche Neuprüfung; Doppelliste (OpenSanctions + Refinitiv); Vier-Augen-Annahme |
 | Datenschutzverletzung (Hacker) | Niedrig | Hoch | Mittel | Netzwerkisolation; WAF (Kong Bot-Erkennung + IP-Beschränkung); jährlicher Penetrationstest |

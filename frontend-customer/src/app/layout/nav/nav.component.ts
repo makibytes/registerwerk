@@ -376,11 +376,14 @@ const { operatorUrl } = environment;
       font-size: 13px;
       font-weight: 500;
       transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
 
       mat-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
+        flex-shrink: 0;
         opacity: 0.7;
       }
 
@@ -409,6 +412,8 @@ const { operatorUrl } = environment;
       border-radius: 8px !important;
       color: var(--rw-nav-fg) !important;
       height: auto !important;
+      flex-shrink: 0;
+      white-space: nowrap;
 
       &:hover { background: var(--rw-nav-hover-bg) !important; }
     }
@@ -427,7 +432,17 @@ const { operatorUrl } = environment;
       flex-shrink: 0;
     }
 
+    /* Material wraps the button content in its own label span, so the button's flex layout does not reach
+       the avatar and the name: both are laid out inline here (max-width is ignored on inline boxes). */
+    .user-btn .avatar {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
     .user-label {
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 8px;
       font-size: 13px;
       font-weight: 500;
       color: var(--rw-nav-user-label);
@@ -506,6 +521,24 @@ const { operatorUrl } = environment;
     .mobile-menu-toggle,
     .mobile-nav {
       display: none;
+    }
+
+    /* The trader workspace has six links and needs about 1450px for everything. Give things up in this order:
+       brand text and user name (both still in reach), spacing, then the link icons; below 1100px the menu button. */
+    @media (max-width: 1460px) {
+      .brand-text,
+      .user-label {
+        display: none;
+      }
+    }
+
+    @media (max-width: 1300px) {
+      .nav-link { padding-inline: 8px; }
+      .divider-v { margin: 0 8px; }
+    }
+
+    @media (max-width: 1240px) {
+      .nav-link mat-icon { display: none; }
     }
 
     @media (max-width: 1100px) {

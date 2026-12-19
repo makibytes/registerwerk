@@ -58,4 +58,4 @@ Registerwerk implementa un contratto `EwpgERC20` personalizzato che estende lo s
 
 ## Variante confidenziale { #confidential-variant }
 
-`CONF_ERC20` distribuisce una variante riservata [Zama fhEVM](confidential.md) sulle reti Fhenix o Inco, dove i saldi e gli importi dei trasferimenti sono crittografati utilizzando la crittografia completamente omomorfica. Utilizzarlo quando l'emittente richiede la riservatezza delle posizioni degli investitori.
+`CONF_ERC20` distribuisce un [token confidenziale ERC-7984](confidential.md) su Ethereum o Polygon con il fhEVM di Zama, dove i saldi e gli importi dei trasferimenti sono crittografati utilizzando la crittografia completamente omomorfica. Utilizzarlo quando l'emittente richiede la riservatezza delle posizioni degli investitori.

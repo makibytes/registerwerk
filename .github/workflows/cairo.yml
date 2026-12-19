@@ -8,6 +8,9 @@ on:
     branches: [main, develop]
     paths: [contracts/cairo/**, .github/workflows/cairo.yml]
 
+permissions:
+  contents: read
+
 concurrency:
   group: cairo-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -21,20 +24,25 @@ jobs:
       run:
         working-directory: contracts/cairo
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Pinned to match the toolchain this suite was developed and last verified against
-      # (scarb 2.18.0 / cairo 2.18.0, snforge 0.61.0) — see Scarb.toml for the corresponding
-      # edition/cairo-version pin.
+      # Both versions come from contracts/cairo/.tool-versions (asdf reads the same file locally);
+      # Scarb.toml pins `starknet` and `snforge_std` to the matching packages.
+      - name: Read toolchain versions
+        id: versions
+        run: |
+          echo "scarb=$(awk '$1=="scarb"{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+          echo "snforge=$(awk '$1=="starknet-foundry"{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+
       - name: Install Scarb
-        uses: software-mansion/setup-scarb@v1
+        uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd # v1.6.2
         with:
-          scarb-version: "2.18.0"
+          scarb-version: ${{ steps.versions.outputs.scarb }}
 
       - name: Install Starknet Foundry
-        uses: foundry-rs/setup-snfoundry@v6
+        uses: foundry-rs/setup-snfoundry@375610cdd37e7ea1271b527ba7ddcc317f7e0fae # v6.0.1
         with:
-          starknet-foundry-version: "0.61.0"
+          starknet-foundry-version: ${{ steps.versions.outputs.snforge }}
 
       - name: Build
         run: scarb build

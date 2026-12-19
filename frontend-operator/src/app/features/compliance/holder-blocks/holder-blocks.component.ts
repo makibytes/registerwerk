@@ -21,9 +21,29 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { StepUpDialogComponent } from '../../../shared/components/step-up/step-up-dialog.component';
 import { DataTableComponent, TableColumn, PageHeaderComponent } from '@registerwerk/ui';
 import { HolderBlockService, normalizeWalletAddress } from '../../../core/api/holder-block.service';
-import { HolderBlock, BlockType } from '../../../core/models';
+import { HolderBlock, HolderBlockFreeze, BlockType } from '../../../core/models';
 import { AsyncSectionStatus } from '../../../core/async/async-section';
 import { AuthService } from '../../../core/auth/auth.service';
+
+const FREEZE_STATE: Record<HolderBlockFreeze['status'], string> = {
+  SUBMITTED: 'Freeze sent, not yet confirmed',
+  CONFIRMED: 'Frozen',
+  FAILED: 'Freeze failed',
+  UNSUPPORTED_ON_CHAIN: 'Not supported: freeze by hand',
+  RELEASE_SUBMITTED: 'Release sent, not yet confirmed',
+  RELEASED: 'Released',
+  RELEASE_FAILED: 'Release failed',
+};
+
+/** "2 of 3 confirmed, 1 failed": what the register block has achieved on chain so far. */
+export function freezeSummary(freezes: HolderBlockFreeze[]): string {
+  if (!freezes.length) return 'No chain freeze';
+  const count = (status: HolderBlockFreeze['status']) => freezes.filter(f => f.status === status).length;
+  const parts = [`${count('CONFIRMED')} of ${freezes.length} confirmed`];
+  if (count('FAILED')) parts.push(`${count('FAILED')} failed`);
+  if (count('UNSUPPORTED_ON_CHAIN')) parts.push(`${count('UNSUPPORTED_ON_CHAIN')} not supported`);
+  return parts.join(', ');
+}
 
 @Component({
   selector: 'app-holder-blocks',
@@ -60,16 +80,59 @@ import { AuthService } from '../../../core/auth/auth.service';
       (retry)="load()"
       filterPlaceholder="Filter by wallet, entity, type…"
       emptyMessage="No active holder blocks."
-      [actionsTemplate]="canManage ? rowActions : undefined">
+      [actionsTemplate]="rowActions"
+      [stickyActions]="true">
     </rw-data-table>
 
     <ng-template #rowActions let-block>
-      <button type="button" mat-stroked-button color="warn"
-              (click)="liftBlock(block)"
-              matTooltip="Lift block — requires step-up + dual control">
-        <mat-icon>lock_open</mat-icon>
-        Lift
-      </button>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        @if (freezesOf(block.id).length) {
+          <button type="button" mat-stroked-button (click)="openFreezes(block)">
+            <mat-icon>link</mat-icon>
+            Chain status
+          </button>
+        }
+        @if (canManage) {
+          <button type="button" mat-stroked-button color="warn"
+                  (click)="liftBlock(block)"
+                  matTooltip="Lift block — requires step-up + dual control">
+            <mat-icon>lock_open</mat-icon>
+            Lift
+          </button>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #freezeDialog let-block>
+      <h2 mat-dialog-title style="word-break:break-all">On-chain freeze of {{ block.walletAddress }}</h2>
+      <mat-dialog-content>
+        <p style="font-size:12px;color:var(--rw-text-secondary);margin-top:0">
+          The register block applies whatever the chain says. These are the token deployments it has to reach.
+        </p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="text-align:left;color:var(--rw-text-secondary)">
+              <th style="padding:6px 12px 6px 0">Asset</th>
+              <th style="padding:6px 12px 6px 0">Chain</th>
+              <th style="padding:6px 12px 6px 0">State</th>
+              <th style="padding:6px 0">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of freezesOf(block.id); track f.deploymentId + f.walletAddress) {
+              <tr style="border-top:1px solid color-mix(in srgb, var(--rw-text-secondary) 25%, transparent)">
+                <td style="padding:8px 12px 8px 0">{{ f.assetName ?? f.deploymentId }}</td>
+                <td style="padding:8px 12px 8px 0">{{ f.chain }} {{ f.network }}</td>
+                <td style="padding:8px 12px 8px 0">{{ stateLabel(f) }}</td>
+                <td style="padding:8px 0;word-break:break-all">{{ f.detail ?? f.txHash }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </mat-dialog-content>
+      <mat-dialog-actions style="justify-content:flex-end">
+        <button type="button" mat-stroked-button mat-dialog-close>Close</button>
+      </mat-dialog-actions>
     </ng-template>
 
     <!-- Create Block Dialog -->
@@ -129,6 +192,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 })
 export class HolderBlocksComponent implements OnInit {
   @ViewChild('createDialog') createDialogTpl!: TemplateRef<unknown>;
+  @ViewChild('freezeDialog') freezeDialogTpl!: TemplateRef<unknown>;
 
   private readonly service = inject(HolderBlockService);
   private readonly dialog = inject(MatDialog);
@@ -139,6 +203,8 @@ export class HolderBlocksComponent implements OnInit {
   readonly canManage = this.auth.hasRole('REGISTRY_ADMIN');
 
   blocks: HolderBlock[] = [];
+  private freezes = new Map<string, HolderBlockFreeze[]>();
+  private freezesFailed = false;
   state: AsyncSectionStatus = 'pending';
 
   readonly blockTypes: BlockType[] = [
@@ -168,6 +234,11 @@ export class HolderBlocksComponent implements OnInit {
       header: 'Wallet Address',
       cell: (b: HolderBlock) => b.walletAddress,
       type: 'mono',
+    },
+    {
+      key: 'onChain',
+      header: 'On Chain',
+      cell: (b: HolderBlock) => this.freezesFailed ? 'Unavailable' : freezeSummary(this.freezesOf(b.id)),
     },
     {
       key: 'entityId',
@@ -218,12 +289,43 @@ export class HolderBlocksComponent implements OnInit {
         this.blocks = blocks;
         this.state = 'ready';
         this.cdr.markForCheck();
+        this.loadFreezes();
       },
       error: () => {
         this.state = 'error';
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /** Separate from the list, so that the blocks still show if the chain state cannot be read. */
+  private loadFreezes(): void {
+    this.service.listFreezes().subscribe({
+      next: (freezes) => {
+        this.freezes = new Map();
+        for (const f of freezes) this.freezes.set(f.holderBlockId, [...(this.freezes.get(f.holderBlockId) ?? []), f]);
+        this.freezesFailed = false;
+        this.blocks = [...this.blocks];
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.freezesFailed = true;
+        this.blocks = [...this.blocks];
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  freezesOf(blockId: string): HolderBlockFreeze[] {
+    return this.freezes.get(blockId) ?? [];
+  }
+
+  stateLabel(freeze: HolderBlockFreeze): string {
+    return FREEZE_STATE[freeze.status];
+  }
+
+  openFreezes(block: HolderBlock): void {
+    this.dialog.open(this.freezeDialogTpl, { width: '820px', maxWidth: '92vw', data: block });
   }
 
   openCreateDialog(): void {

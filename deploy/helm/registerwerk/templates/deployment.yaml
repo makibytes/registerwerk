@@ -101,13 +101,16 @@ spec:
               value: "{{ .Release.Name }}-postgresql"
             - name: POSTGRES_DB
               value: {{ .Values.postgresql.auth.database | quote }}
+            # Only the superuser may create roles: the schema owner cannot.
             - name: POSTGRES_USER
+              value: postgres
+            - name: DB_OWNER
               value: {{ .Values.postgresql.auth.username | quote }}
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.postgresql.auth.existingSecret }}
-                  key: {{ .Values.postgresql.auth.secretKeys.userPasswordKey | default "password" }}
+                  key: {{ .Values.postgresql.auth.secretKeys.adminPasswordKey | default "postgres-password" }}
             - name: DB_APP_USER
               value: {{ .Values.postgresql.auth.runtimeUsername | quote }}
             - name: DB_APP_PASSWORD
@@ -186,25 +189,12 @@ spec:
               value: {{ $v | quote }}
             {{- end }}
             {{- if .Values.postgresql.enabled }}
-            {{/* Bitnami's postgresql subchart (no fullnameOverride set) names its primary
-                 Service "<release-name>-postgresql" — nothing else in this chart previously
-                 set DB_URL/DB_USER at all, so the backend would fall back to
-                 application.yml's localhost:5432 default, which doesn't resolve in a real
-                 cluster. */}}
+            {{/* templates/postgresql.yaml: Service "<release-name>-postgresql". */}}
             - name: DB_URL
               value: "jdbc:postgresql://{{ .Release.Name }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
             - name: DB_USER
               value: {{ .Values.postgresql.auth.username | quote }}
-            {{/* Reads straight from the Postgres subchart's own existingSecret/key
-                 (postgresql.auth.existingSecret / secretKeys.userPasswordKey, default
-                 "password") instead of expecting a second, manually-kept-in-sync copy under
-                 DB_PASSWORD in registerwerk-secrets — previously nothing wired this at all, so
-                 an operator following secret.yaml's "create the Secret manually" instructions
-                 would set DB_PASSWORD to whatever they typed, completely independent of
-                 whatever registerwerk-postgres-secret's "password" key actually contained,
-                 and the backend would fail to authenticate unless the two happened to match
-                 by luck (ledger finding: "PostgreSQL secret keys referenced by Helm do not
-                 agree"). */}}
+            {{/* The same Secret and key the database was initialised with, so the two cannot drift apart. */}}
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:

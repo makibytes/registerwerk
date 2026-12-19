@@ -8,6 +8,9 @@ on:
     branches: [main, develop]
     paths: [daml/**, .github/workflows/daml.yml]
 
+permissions:
+  contents: read
+
 concurrency:
   group: daml-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -21,7 +24,7 @@ jobs:
       run:
         working-directory: daml
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # dpm (Daml Package Manager, digital-asset/dpm) is the drop-in replacement for the
       # deprecated classic `daml` assistant. Installed from the pinned GitHub release tarball
@@ -30,20 +33,26 @@ jobs:
       # stops with SDK_NOT_INSTALLED, hence the explicit SDK-install step below.
       - name: Install dpm
         env:
-          DPM_VERSION: "1.0.21"
+          DPM_VERSION: "1.1.3"
+          DPM_SHA256: a0fee4ca05ad239d30fba2636b8857554f8046e0840a7d9369f547d9eb1a937c
         run: |
           curl -fsSL -o dpm.tar.gz \
             "https://github.com/digital-asset/dpm/releases/download/${DPM_VERSION}/dpm-${DPM_VERSION}-linux-amd64.tar.gz"
+          echo "${DPM_SHA256}  dpm.tar.gz" | sha256sum --check --strict
           tar -xzf dpm.tar.gz
           chmod +x dpm
           sudo mv dpm /usr/local/bin/dpm
           rm dpm.tar.gz
 
       # With no argument `dpm install` is `dpm install package`: it installs the SDK pinned by
-      # sdk-version in daml/daml.yaml (3.5.2), so the version is not repeated here. The test
-      # package (daml/test) pins the same SDK.
+      # sdk-version in daml/daml.yaml, so the version is not repeated here. The test package
+      # (daml/test) pins the same SDK.
       - name: Install the Daml SDK pinned in daml.yaml
         run: dpm install
+
+      - name: Check the vendored token standard packages
+        working-directory: daml/dars
+        run: sha256sum --check --strict SHA256SUMS
 
       - name: Build
         run: dpm build

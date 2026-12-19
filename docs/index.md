@@ -13,6 +13,9 @@ That change sounds small. It is not. Once the certificate is gone, every questio
 
 ---
 
+!!! tip "See it first"
+    [An issuance from start to finish](intro/walkthrough.md) follows one bond from the issuer's draft to two investors' positions, with video and screenshots.
+
 ## Pick your door
 
 <div class="grid cards" markdown>
@@ -128,7 +131,7 @@ The single most important thing to understand about this picture: **the backend 
 |---|---|
 | **Jurisdictions modelled** | Germany (eWpG), Luxembourg (CSSF), France (AMF), Liechtenstein (TVTG) |
 | **Token standards** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, DAML bonds, plus confidential variants |
-| **Chains** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — mainnet and testnet |
+| **Chains** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — mainnet and testnet |
 | **Regulatory frameworks touched** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · GDPR |
 
 ---

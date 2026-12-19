@@ -3,6 +3,7 @@ package de.makibytes.registerwerk.audit.internal;
 import de.makibytes.registerwerk.audit.api.AuditAnchor;
 import de.makibytes.registerwerk.audit.api.AuditAnchorSink;
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,24 +30,25 @@ class AuditAnchorService {
     private final JdbcTemplate jdbc;
     private final Optional<SigningKeyProvider> signingKeyProvider;
     private final Optional<AuditAnchorSink> sink;
+    private final AuditSignatures signatures;
 
     AuditAnchorService(JdbcTemplate jdbc, Optional<SigningKeyProvider> signingKeyProvider,
-                       Optional<AuditAnchorSink> sink) {
+                       Optional<AuditAnchorSink> sink, AuditSignatures signatures) {
         this.jdbc = jdbc;
         this.signingKeyProvider = signingKeyProvider;
         this.sink = sink;
+        this.signatures = signatures;
     }
 
-    /** What is signed for an anchor: SHA-256(sequenceNo as 8 bytes || entryHash). */
+    /**
+     * What is signed for an anchor: H(sequenceNo as 8 bytes || entryHash), with the hash function of the
+     * anchored row (SHA-384 for a 48-byte entry hash, SHA-256 for older rows).
+     */
     static byte[] anchorDigest(long sequenceNo, byte[] entryHash) {
-        try {
-            MessageDigest d = MessageDigest.getInstance("SHA-256");
-            d.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
-            d.update(entryHash);
-            return d.digest();
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        MessageDigest d = AuditChainVerificationService.digest(entryHash.length == 48 ? "SHA-384" : "SHA-256");
+        d.update(ByteBuffer.allocate(8).putLong(sequenceNo).array());
+        d.update(entryHash);
+        return d.digest();
     }
 
     @SchedulerLock(name = "auditAnchorDaily", lockAtMostFor = "PT10M")
@@ -63,7 +65,7 @@ class AuditAnchorService {
         if (hash == null || seq == null) {
             return false;
         }
-        byte[] sig = signingKeyProvider.map(p -> p.sign(anchorDigest(seq.longValue(), hash))).orElse(null);
+        byte[] sig = signingKeyProvider.map(p -> signatures.sign(CryptoPurpose.AUDIT_ANCHOR, anchorDigest(seq.longValue(), hash))).orElse(null);
         int inserted = jdbc.update("""
                 INSERT INTO audit_chain_anchor (kind, anchor_date, sequence_no, entry_hash, sig)
                 VALUES ('DAILY', ?, ?, ?, ?) ON CONFLICT (kind, anchor_date) DO NOTHING

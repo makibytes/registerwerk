@@ -5,7 +5,6 @@ import {
   ViewChild,
   inject,
 } from '@angular/core';
-import { fetchAllPages } from '../../../core/utils/paging.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -22,8 +21,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatInputModule } from '@angular/material/input';
 import { MatChipsModule } from '@angular/material/chips';
 import { InvestmentService } from '../../../core/api/investment.service';
-import { InvestmentRecord, TokenStandard } from '../../../core/models';
-import { StatusBadgeComponent, DonutChartComponent, DonutSlice, BarChartComponent, BarItem } from '@registerwerk/ui';
+import { InvestmentRecord, TokenStandard, TOKEN_STANDARDS } from '../../../core/models';
+import { holdingNominal, nominalTotals } from '../../../core/units.util';
+import { StatusBadgeComponent, DonutChartComponent, DonutSlice, BarChartComponent, BarItem, fetchAllPages } from '@registerwerk/ui';
 
 
 import { AddressComponent } from '../../../shared/components/address.component';
@@ -86,8 +86,10 @@ interface Filters {
         <!-- ── KPI Summary ─────────────────────────────────────────────────── -->
         <div class="kpi-bar">
           <div class="kpi-item">
-            <span class="kpi-value">{{ totalNominal | number:'1.0-0' }} {{ totalNominalCurrency ?? '' }}</span>
-            <span class="kpi-label">Total Invested@if (truncated) { (partial) }</span>
+            <span class="kpi-value">{{ totalUnits | number:'1.0-0' }}</span>
+            <span class="kpi-label">
+              Units held@if (truncated) { (partial) }@if (nominalSummary) { · Nominal {{ nominalSummary }} }
+            </span>
           </div>
           <div class="kpi-divider"></div>
           <div class="kpi-item">
@@ -117,13 +119,13 @@ interface Filters {
             <mat-card class="chart-card">
               <mat-card-header>
                 <mat-card-title>Portfolio by Token Standard</mat-card-title>
-                <mat-card-subtitle>Nominal value distribution</mat-card-subtitle>
+                <mat-card-subtitle>Units held</mat-card-subtitle>
               </mat-card-header>
               <mat-card-content>
                 <app-donut-chart
                   [slices]="standardSlices"
-                  centerLabel="Total"
-                  [centerValue]="(totalNominalCurrency ? totalNominalCurrency + ' ' : '') + totalNominalShort">
+                  centerLabel="Units"
+                  [centerValue]="totalUnitsShort">
                 </app-donut-chart>
               </mat-card-content>
             </mat-card>
@@ -131,12 +133,12 @@ interface Filters {
             <mat-card class="chart-card">
               <mat-card-header>
                 <mat-card-title>Top Holdings</mat-card-title>
-                <mat-card-subtitle>By nominal amount</mat-card-subtitle>
+                <mat-card-subtitle>By units held</mat-card-subtitle>
               </mat-card-header>
               <mat-card-content>
                 <app-bar-chart
                   [items]="topHoldingsBars"
-                  valueFormat="currency">
+                  valueFormat="compact">
                 </app-bar-chart>
               </mat-card-content>
             </mat-card>
@@ -229,9 +231,12 @@ interface Filters {
             </ng-container>
 
             <ng-container matColumnDef="nominalAmount">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header>Nominal Amount</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Units</th>
               <td mat-cell *matCellDef="let r" class="amount-cell">
-                {{ r.nominalAmount | number:'1.0-2' }} {{ r.currency ?? '' }}
+                {{ r.nominalAmount | number:'1.0-2' }}
+                @if (nominalOf(r); as nominal) {
+                  <span class="nominal-note">= {{ nominal | number:'1.0-2' }} {{ r.currency }}</span>
+                }
               </td>
             </ng-container>
 
@@ -352,6 +357,7 @@ interface Filters {
     .asset-name { font-size: 14px; color: var(--rw-text-primary); }
     .asset-isin { font-size: 11px; color: var(--rw-text-muted); }
     .amount-cell { font-weight: 600; color: var(--rw-text-primary); }
+    .nominal-note { font-weight: 400; color: var(--rw-text-secondary); margin-left: 6px; }
     .address-code {
       font-family: 'IBM Plex Mono', 'Courier New', monospace;
       font-size: 12px;
@@ -401,10 +407,7 @@ export class InvestmentListComponent implements OnInit {
     'walletAddress', 'whitelisted', 'assetStatus', 'externalId', 'actions',
   ];
 
-  readonly standardOptions: TokenStandard[] = [
-    'ERC20', 'ERC721', 'ERC1155', 'ERC3643', 'CONF_ERC20', 'CONF_ERC3643', 'SPL',
-    'SPL_2022', 'STARKNET_ERC20', 'STELLAR_ASSET', 'CANTON_TOKEN',
-  ];
+  readonly standardOptions: readonly TokenStandard[] = TOKEN_STANDARDS;
 
   private readonly standardColors = TOKEN_STANDARD_COLORS;
 
@@ -414,19 +417,23 @@ export class InvestmentListComponent implements OnInit {
   truncated = false;
   serverTotal = 0;
 
-  get totalNominal(): number {
+  /** Units held across all loaded holdings (the register counts whole units). */
+  get totalUnits(): number {
     return this.allRecords.reduce((s, r) => s + r.nominalAmount, 0);
   }
 
-  /** Null when holdings span more than one currency (or none is set) — the total is unitless then. */
-  get totalNominalCurrency(): string | null {
-    if (this.allRecords.length === 0) return null;
-    const first = this.allRecords[0].currency;
-    return first !== null && this.allRecords.every(r => r.currency === first) ? first : null;
+  /** Nominal value per currency ("EUR 6,000"); holdings whose unit has no value are left out. */
+  get nominalSummary(): string {
+    return nominalTotals(this.allRecords).totals
+      .map(t => `${t.currency} ${t.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}`).join(' · ');
   }
 
-  get totalNominalShort(): string {
-    const v = this.totalNominal;
+  nominalOf(r: InvestmentRecord): number | null {
+    return holdingNominal(r);
+  }
+
+  get totalUnitsShort(): string {
+    const v = this.totalUnits;
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
     if (v >= 1_000) return `${(v / 1_000).toFixed(0)}K`;
     return String(Math.round(v));

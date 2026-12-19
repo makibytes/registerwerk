@@ -21,12 +21,17 @@ spec:
     spec:
       backoffLimit: 2
       template:
+        metadata:
+          labels:
+            # The bundled database's NetworkPolicy admits these pods by this label.
+            app.kubernetes.io/name: registerwerk-backup
+            app.kubernetes.io/component: wallets-backup
         spec:
           serviceAccountName: registerwerk-backup
           restartPolicy: OnFailure
           containers:
             - name: restic-backup
-              image: restic/restic:0.17.3
+              image: restic/restic:0.20.0
               command:
                 - /bin/sh
                 - -c
@@ -34,21 +39,24 @@ spec:
                   set -e
                   echo "Starting wallets restic backup $(date -u +%Y-%m-%dT%H:%M:%SZ)"
                   restic snapshots || restic init
-                  restic backup /data/wallets --tag wallets
+                  # A fixed --host: every run is a new pod, and retention groups snapshots by host.
+                  restic backup /data/wallets --host registerwerk --tag wallets
                   echo "Backup complete. Purging snapshots older than {{ .Values.wallets.retainDaily }} days..."
-                  restic forget --keep-daily {{ .Values.wallets.retainDaily }} --prune
+                  restic forget --tag wallets --group-by tags --keep-daily {{ .Values.wallets.retainDaily }} --prune
                   echo "Done."
                   {{- if .Values.monitoring.pushgatewayUrl }}
                   # Pushgateway rejects a body with no trailing newline (HTTP 400) — see
-                  # backup-cronjob.yaml's identical comment; same fix, same reason.
-                  printf 'wallets_backup_last_success_timestamp %s\n' "$(date +%s)" \
-                    | curl -s -X POST --data-binary @- \
+                  # backup-cronjob.yaml's identical comment; same fix, same reason. The restic image ships
+                  # busybox wget but NO curl, so the previous `curl ... || echo WARNING` pushed nothing, ever,
+                  # and the fallback hid it. wget needs a regular file (a pipe has no Content-Length).
+                  printf 'wallets_backup_last_success_timestamp %s\n' "$(date +%s)" > /tmp/metric \
+                    && wget -q -O /dev/null --post-file=/tmp/metric \
                       "{{ .Values.monitoring.pushgatewayUrl }}/metrics/job/registerwerk_wallets_backup" \
                     || echo "WARNING: backup succeeded but pushing the success metric failed"
                   {{- end }}
               env:
                 - name: RESTIC_REPOSITORY
-                  value: "s3:s3.{{ .Values.backup.awsRegion }}.amazonaws.com/{{ .Values.backup.s3Bucket }}/{{ .Values.wallets.s3Prefix }}"
+                  value: "s3:{{ .Values.backup.s3Endpoint | default (printf "s3.%s.amazonaws.com" .Values.backup.awsRegion) }}/{{ .Values.backup.s3Bucket }}/{{ .Values.wallets.s3Prefix }}"
                 - name: RESTIC_PASSWORD
                   valueFrom:
                     secretKeyRef:

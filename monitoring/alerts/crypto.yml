@@ -1,0 +1,78 @@
+groups:
+  - name: crypto
+    interval: 1m
+    rules:
+
+      # The operator declared an algorithm BROKEN (registerwerk.crypto.algorithm-states.<id>=BROKEN). On-chain signing with
+      # it is refused. See docs/operator/security/algorithm-break-playbook.md.
+      - alert: CryptoAlgorithmDeclaredBroken
+        expr: |
+          max by (algorithm) (registerwerk_crypto_algorithm_broken) == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.algorithm }} is declared BROKEN"
+          description: "The registry no longer trusts {{ $labels.algorithm }}. Work through the algorithm-break playbook."
+
+      - alert: CryptoBreakGlassOpen
+        expr: |
+          max(registerwerk_crypto_override_active) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A break-glass window for a BROKEN algorithm is open"
+          description: "Signatures with an algorithm declared BROKEN are allowed until the window ends. Revoke it when the protective work is done."
+
+      # Something tried to sign with a BROKEN algorithm and was refused: a job or a person still depends on it.
+      - alert: CryptoSigningRefused
+        expr: |
+          sum by (algorithm) (increase(registerwerk_crypto_blocked_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Signing with {{ $labels.algorithm }} is being refused"
+          description: "registerwerk_crypto_blocked_total increased in the last 10 minutes for {{ $labels.algorithm }}."
+
+      # A replacement of a registry smart account's keys is proposed with its recovery key. It can be executed after the
+      # account's delay unless the current keys cancel it: unless the operator started it, this is a takeover attempt.
+      # See docs/operator/security/registry-smart-account.md.
+      - alert: SmartAccountRecoveryProposed
+        expr: |
+          max(registerwerk_smart_account_recovery_proposed) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A recovery of a registry smart account is proposed"
+          description: "Unless you started it: cancel it with the current keys before the delay ends, then replace the recovery key."
+
+      - alert: SmartAccountRecoveryKeyUnexpected
+        expr: |
+          max(registerwerk_smart_account_recovery_unexpected_key) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A registry smart account has a recovery key the registry did not record"
+          description: "Somebody changed the account outside the registry, which takes both current keys, or the configured SLH-DSA verifier changed. Find out which, and set the recovery key again."
+
+      # The delay of a recovery only protects an account somebody is watching.
+      - alert: SmartAccountRecoveryWatchStale
+        expr: |
+          time() - max(registerwerk_smart_account_recovery_checked_timestamp_seconds) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Registry smart accounts are not being checked for recoveries"
+          description: "No complete check for 30 minutes: the chain cannot be read for at least one account (see the backend log)."
+
+      # Units moved on chain without the registry: from a wallet that is being replaced, or on a chain whose signature
+      # scheme is declared BROKEN. Treat it as a theft until shown otherwise.
+      # See docs/operator/register/holder-key-migration.md#divergence-cases.
+      - alert: RegisterDivergenceOpen
+        expr: |
+          max(registerwerk_register_divergence_open_cases) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Units moved on chain without the registry"
+          description: "At least one register divergence case is open. Compare the movement with the register, check that the token is paused, and resolve the case with what was found."

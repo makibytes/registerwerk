@@ -1,72 +1,85 @@
 ---
 title: Solana
-description: Supporto blockchain di Solana: programmi token SPL e SPL-2022 per titoli nativi di Solana.
+description: Supporto Solana — programmi token SPL e SPL-2022 per strumenti finanziari nativi di Solana.
 ---
 
 # Solana { #solana }
 
-Solana offre un throughput elevato (oltre 50.000 TPS), finalità inferiore al secondo e costi di transazione molto bassi. Registerwerk supporta i security token nativi di Solana sia attraverso il programma classico **SPL Token** che attraverso il programma esteso **Token-2022** (SPL-2022).
+Registerwerk supporta strumenti finanziari nativi di Solana con il programma classico **SPL Token** e con
+**Token-2022** (SPL-2022). Per gli standard di token, le loro estensioni e il modello di conformità vedi
+[SPL-2022](../token-standards/spl-2022.md).
 
 ---
 
-## Reti supportate { #supported-networks }
+## Reti { #networks }
 
-| Rete | Enumerazione rete | Endpoint | Uso |
-|---|---|---|---|
-| Solana mainnet-beta | `MAINNET` | `https://api.mainnet-beta.solana.com` | Produzione |
-| Solana devnet | `TESTNET` | `https://api.devnet.solana.com` | Sviluppo/test |
+| Rete | Endpoint predefinito |
+|---|---|
+| mainnet-beta (`MAINNET`) | `SOLANA_MAINNET_RPC` |
+| devnet (`TESTNET`) | `SOLANA_DEVNET_RPC` |
+
+Il client Java è **Solanaj**.
 
 ---
 
-## Libreria client: Solanaj { #client-library-solanaj }
+## Modello degli account token { #token-account-model }
 
-Registerwerk utilizza **Solanaj** (libreria client Java per Solana) tramite `SolanaClientFactory`. Operazioni chiave:
+- Un **account mint** definisce il token; `AssetDeployment.contractAddress` ne memorizza l'indirizzo
+  base58.
+- Ogni titolare ha bisogno di un **account token** per il mint, di norma il suo Associated Token Account.
+- Con i preset `BOND` e `CONFIDENTIAL` ogni nuovo account token nasce congelato.
 
-| Operazione | Solanaj API | Utilizzato in |
+Il registro crea l'Associated Token Account di un titolare solo quando
+[emette unità](../token-standards/spl-2022.md#issuing-units) verso il wallet del titolare.
+
+---
+
+## Operazioni del registro { #registry-operations }
+
+Percorso base `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin` (portale operatore: scheda
+**Solana Admin**):
+
+| Operazione | Preset | Controllo |
 |---|---|---|
-| Crea un mint account | `MintLayout.encode()` + `SystemProgram.createAccount()` | `SolanaTokenService.deploy()` |
-| Conia token | Istruzione del programma token `mintTo` | `SolanaTokenService.mint()` |
-| Trasferimento | Istruzione del programma token `transfer` | `SolanaTokenService.transfer()` |
-| Imposta autorità | Istruzione del programma token `setAuthority` | Operazioni di amministrazione |
-| Ottieni saldo | `rpcClient.getTokenAccountBalance()` | Indicizzatore, saldo del wallet |
+| `/thaw` | tutti | step-up e secondo approvatore (`UNFREEZE`); il proprietario dell'account deve essere un titolare iscritto, sottoposto a screening e senza Sperrvermerk attivo |
+| `/freeze` | tutti | `REGISTRY_ADMIN` |
+| `/pause`, `/resume` | `BOND`, `CONFIDENTIAL` | `REGISTRY_ADMIN` |
+| `/forced-transfer` | `BOND`, `CONFIDENTIAL` | step-up e secondo approvatore, base giuridica, destinazione sottoposta a screening, Travel Rule; solo saldo pubblico |
+| `/force-burn` | `BOND`, `CONFIDENTIAL` | step-up e secondo approvatore, base giuridica; solo saldo pubblico |
 
 ---
 
-## Modello di conto token { #token-account-model }
+## Stato delle transazioni { #transaction-status }
 
-Il modello di token di Solana differisce significativamente da EVM:
-
-- Un **mint account** definisce il token (equivalente a un indirizzo di contratto ERC-20)
-- Ogni titolare necessita di un **token account** separato (Associated Token Account, ATA) per conservare il token
-- Il flusso di distribuzione di Registerwerk crea automaticamente ATA per i wallet dell'operatore
-- Gli ATA degli investitori vengono creati alla prima ricezione
-
-`AssetDeployment.contractAddress` memorizza il **mint address** Solana (chiave pubblica codificata in base58).
-
----
-
-## Estensioni SPL-2022 { #spl-2022-extensions }
-
-Per una trattazione dettagliata delle estensioni Token-2022 (InterestBearing, ConfidentialTransfer, TransferHook, PermanentDelegate), vedere [SPL-2022](../token-standards/spl-2022.md).
+Un mint o un'operazione del registro inviati restano `PENDING` finché il cluster non ne segnala la firma
+come `finalized`; diventano quindi `SUCCESS` o `FAILED`. Una firma non finalizzata entro il timeout della
+transazione diventa `TIMEOUT` e continua a essere controllata nel caso arrivi un esito tardivo.
 
 ---
 
 ## Indexer { #indexer }
 
-L'indicizzatore di Solana ascolta le transazioni sui mint account monitorati utilizzando abbonamenti WebSocket (tramite le API avanzate di Helius o Shyft). Su ogni transazione confermata:
+`SolanaTransferSyncService` interroga l'RPC ogni minuto per ciascun mint monitorato
+(`getSignaturesForAddress`, `finalized`, a ritroso fino a un cursore per mint) e registra, **per wallet
+proprietario**, la variazione tra i saldi token precedenti e successivi di ogni transazione. Ciò non
+dipende dall'istruzione che ha spostato i token né dal programma token. Una transazione che non si può
+recuperare interrompe l'interrogazione di quel mint senza far avanzare il cursore.
 
-1. Analizza il registro delle transazioni per le istruzioni di trasferimento dei token
-2. Mappa da/verso account Solana ai record `LegalEntity`
-3. Scrivi un record `token_transfer` (schema coerente con l'indicizzatore EVM)
-4. Aggiorna `AssetHolder.nominalAmount`
+Le letture richiedono `maxSupportedTransactionVersion: 1`: le transazioni di versione 1 (SIMD-0385, fino a
+4.096 byte) sono attive su mainnet e devnet, e un nodo risponde a un valore inferiore con l'errore
+`-32015`.
 
-`IndexerMonitorService` controlla l'attività dell'indicizzatore Solana ogni 5 minuti. Se non viene ricevuto alcun evento per più di 30 minuti su una risorsa attiva, viene aperto un incidente `DORA_AVAILABILITY`.
+Una semplice istruzione `transfer` non indica il mint e andrebbe persa; i preset Token-2022 e i wallet
+attuali usano `transferChecked`.
 
 ---
 
-## Wallet dell'operatore su Solana { #operator-wallet-on-solana }
+## Wallet del registro { #registry-wallet }
 
-Il wallet Solana di Registerwerk è una **coppia di chiavi ed25519** standard. La chiave privata viene archiviata crittografata nel vault del wallet dell'operatore (stessa busta KMS/KEK dei keystore EVM). Il wallet dell'operatore è l'autorità di conio e di congelamento per tutti i token SPL-2022.
+Il wallet del registro su Solana è una coppia di chiavi Ed25519, conservata nel vault dei wallet
+dell'operatore con lo stesso schema di cifratura delle chiavi usato per le chiavi EVM. Paga le transazioni
+ed è l'autorità di ogni mint.
 
-!!! warning "Saldo SOL in affitto"
-    I conti Solana richiedono un **affitto** (saldo minimo SOL) per rimanere aperti. Gli account token aperti dal servizio di distribuzione richiedono un piccolo deposito SOL. `WalletBalanceService` monitora il saldo SOL dell'operatore e avvisa quando scende al di sotto di 0,5 SOL.
+!!! warning "SOL per rent e commissioni"
+    Il wallet deve detenere abbastanza SOL per il saldo esente da rent dei nuovi mint e per le commissioni
+    di transazione.

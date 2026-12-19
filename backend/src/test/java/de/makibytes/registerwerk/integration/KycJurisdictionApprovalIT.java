@@ -62,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("KYC jurisdiction approval integration tests")
 class KycJurisdictionApprovalIT {
 
-    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String TEST_JWT_SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);
@@ -189,12 +189,12 @@ class KycJurisdictionApprovalIT {
 
     private String signedJwt(String sub, boolean stepUp, String scope, String... roles) {
         try {
-            String header = base64Url("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+            String header = base64Url("{\"alg\":\"HS512\",\"typ\":\"JWT\"}");
             long iat = Instant.now().getEpochSecond();
             long exp = iat + 3600;
             String rolesJson = String.join(",", java.util.Arrays.stream(roles).map(r -> "\"" + r + "\"").toList());
             String payload = base64Url("{"
-                // The HS256 decoder is pinned to this issuer, so knowing the signing secret is
+                // The HS512 decoder is pinned to this issuer, so knowing the signing secret is
                 // not on its own enough to mint an accepted token.
                 + "\"iss\":\"" + JwtMintingService.LOCAL_ISSUER + "\","
                 + "\"sub\":\"" + sub + "\","
@@ -205,8 +205,8 @@ class KycJurisdictionApprovalIT {
                 + "\"exp\":" + exp
                 + "}");
             String signingInput = header + "." + payload;
-            Mac mac = Mac.getInstance("HmacSHA256");
-            Key key = new SecretKeySpec(TEST_JWT_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            Mac mac = Mac.getInstance("HmacSHA512");
+            Key key = new SecretKeySpec(TEST_JWT_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA512");
             mac.init(key);
             byte[] sig = mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8));
             return signingInput + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(sig);

@@ -1,32 +1,29 @@
 package de.makibytes.registerwerk.wallet.internal;
 
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.Aead;
+import de.makibytes.registerwerk.crypto.api.Kdf;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Arrays;
 
 /**
- * Fallback KEK provider backed by an environment-variable master key.
- * DEV AND TEST ONLY — rejected at startup when REGISTERWERK_PRODUCTION_MODE=true.
- * Replace with AwsKmsKekProvider / AzureKeyVaultKekProvider / Pkcs11HsmKekProvider in prod.
+ * Fallback KEK provider backed by an environment-variable master key, from which HKDF-SHA-384 derives the
+ * AES-256 key-encryption key. DEV AND TEST ONLY — rejected at startup when REGISTERWERK_PRODUCTION_MODE=true.
+ * Use AwsKmsKekProvider / GcpKmsKekProvider / AzureKeyVaultKekProvider in production.
  */
 @Component
-@ConditionalOnMissingBean(name = {"awsKmsKekProvider", "azureKeyVaultKekProvider", "gcpKmsKekProvider", "pkcs11HsmKekProvider"})
+@ConditionalOnMissingBean(name = {"awsKmsKekProvider", "azureKeyVaultKekProvider", "gcpKmsKekProvider"})
 class EnvVarKekProvider implements KekProvider {
 
     private static final Logger log = LoggerFactory.getLogger(EnvVarKekProvider.class);
-    private static final int GCM_IV_LEN = 12;
-    private static final int GCM_TAG_LEN = 128;
+    private static final byte[] NO_AAD = new byte[0];
 
     private final byte[] rawKey;
     private final String activeVersion;
@@ -39,13 +36,7 @@ class EnvVarKekProvider implements KekProvider {
             log.warn("REGISTERWERK_WALLET_MASTER_KEY is not set; wallet encryption is unavailable.");
             this.rawKey = new byte[32];
         } else {
-            try {
-                this.rawKey = Arrays.copyOf(
-                        MessageDigest.getInstance("SHA-256")
-                                .digest(masterKey.getBytes(StandardCharsets.UTF_8)), 32);
-            } catch (Exception e) {
-                throw new IllegalStateException("SHA-256 unavailable", e);
-            }
+            this.rawKey = derive(masterKey);
         }
         this.activeVersion = props.getMasterKeyVersion();
         props.getPreviousMasterKeys().forEach((label, key) -> previousKeys.put(label, derive(key)));
@@ -53,12 +44,9 @@ class EnvVarKekProvider implements KekProvider {
     }
 
     private static byte[] derive(String masterKey) {
-        try {
-            return Arrays.copyOf(MessageDigest.getInstance("SHA-256")
-                    .digest(masterKey.getBytes(StandardCharsets.UTF_8)), 32);
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Kdf.hkdfSha384("registerwerk/wallet-kek".getBytes(StandardCharsets.UTF_8),
+                masterKey.getBytes(StandardCharsets.UTF_8),
+                "AES-256 key-encryption key v2".getBytes(StandardCharsets.UTF_8), 32);
     }
 
     @Override
@@ -96,13 +84,11 @@ class EnvVarKekProvider implements KekProvider {
     @Override
     public byte[] wrap(byte[] plaintextDek) {
         try {
-            byte[] iv = new byte[GCM_IV_LEN];
+            byte[] iv = new byte[Aead.NONCE_BYTES];
             new SecureRandom().nextBytes(iv);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(rawKey, "AES"), new GCMParameterSpec(GCM_TAG_LEN, iv));
-            byte[] ciphertext = c.doFinal(plaintextDek);
+            byte[] ciphertext = Aead.seal(AlgorithmId.AES_256_GCM, rawKey, iv, NO_AAD, plaintextDek);
             return ByteBuffer.allocate(iv.length + ciphertext.length).put(iv).put(ciphertext).array();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             throw new IllegalStateException("KEK wrap failed", e);
         }
     }
@@ -126,14 +112,12 @@ class EnvVarKekProvider implements KekProvider {
     private static byte[] open(byte[] key, byte[] wrappedDek) {
         try {
             ByteBuffer buf = ByteBuffer.wrap(wrappedDek);
-            byte[] iv = new byte[GCM_IV_LEN];
+            byte[] iv = new byte[Aead.NONCE_BYTES];
             buf.get(iv);
             byte[] ciphertext = new byte[buf.remaining()];
             buf.get(ciphertext);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_LEN, iv));
-            return c.doFinal(ciphertext);
-        } catch (Exception e) {
+            return Aead.open(AlgorithmId.AES_256_GCM, key, iv, NO_AAD, ciphertext);
+        } catch (RuntimeException e) {
             return null;
         }
     }

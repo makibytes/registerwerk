@@ -8,7 +8,8 @@ import { AuditEvent, AuditFilterParams, ChainVerificationResult, PageResponse } 
 export interface SigningKeyInfo {
   configured: boolean;
   name: string | null;
-  publicKeyBase64: string | null;
+  ed25519PublicKeyBase64: string | null;
+  mlDsa65PublicKeyBase64: string | null;
   createdAt: string | null;
 }
 
@@ -62,9 +63,9 @@ export class AuditService {
     return this.http.get(`${this.base}/export`, { params: httpParams, responseType: 'blob' });
   }
 
-  /** Signed evidence export — same filters, plus per-row hash-chain columns and an Ed25519
-   *  signature over the exported bytes (see response headers). Returns the full response so the
-   *  caller can read the signature/digest headers alongside the CSV body. */
+  /** Signed evidence export — same filters, plus per-row hash-chain columns and a hybrid
+   *  (Ed25519 + ML-DSA-65) signature of the file in its trailer. Capped at 10,000 rows
+   *  (`X-Export-Truncated`). Returns the full response so the caller can read the headers. */
   exportEventsSigned(params: AuditFilterParams = {}): Observable<HttpResponse<Blob>> {
     let httpParams = new HttpParams();
     if (params.eventType) httpParams = httpParams.set('eventType', params.eventType);
@@ -78,7 +79,7 @@ export class AuditService {
     });
   }
 
-  /** The Ed25519 public key needed to independently verify a signed export / per-row signature. */
+  /** The public keys needed to independently verify a signed export / per-row signature. */
   signingKey(): Observable<SigningKeyInfo> {
     return this.http.get<SigningKeyInfo>(`${this.auditBase}/signing-key`);
   }

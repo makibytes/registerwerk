@@ -13,6 +13,9 @@ Das klingt nach einer kleinen Änderung. Ist es nicht. Sobald die Urkunde entfä
 
 ---
 
+!!! tip "Erst ansehen"
+    [Eine Emission von Anfang bis Ende](intro/walkthrough.md) begleitet eine Anleihe vom Entwurf des Emittenten bis zu den Beständen zweier Anleger, mit Video und Screenshots.
+
 ## Wählen Sie Ihren Einstieg
 
 <div class="grid cards" markdown>
@@ -128,7 +131,7 @@ Das Wichtigste an diesem Bild: **das Backend entscheidet alles.** Das Gateway fo
 |---|---|
 | **Abgebildete Jurisdiktionen** | Deutschland (eWpG), Luxemburg (CSSF), Frankreich (AMF), Liechtenstein (TVTG) |
 | **Token-Standards** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, DAML-Anleihen, dazu vertrauliche Varianten |
-| **Chains** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — Mainnet und Testnet |
+| **Chains** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — Mainnet und Testnet |
 | **Berührte Regelwerke** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · DSGVO |
 
 ---

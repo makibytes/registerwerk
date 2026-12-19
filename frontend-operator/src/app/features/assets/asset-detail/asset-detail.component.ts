@@ -1,5 +1,5 @@
+import { SlotService } from '../../../core/api/slot.service';
 import { ChangeDetectorRef, Component, OnInit, Input, ViewChild, inject } from '@angular/core';
-import { downloadBlob } from '../../../core/utils/download.util';
 import { Router } from '@angular/router';
 import { MatTabGroup, MatTabsModule } from '@angular/material/tabs';
 import { MatCardModule } from '@angular/material/card';
@@ -45,7 +45,7 @@ import {
   KycComplianceResponse, VAULT_STANDARDS, TokenTransferResponse,
 } from '../../../core/models';
 
-import { StatusBadgeComponent, ChainNamePipe, DataTableComponent, TableColumn } from '@registerwerk/ui';
+import { StatusBadgeComponent, ChainNamePipe, DataTableComponent, TableColumn, downloadBlob } from '@registerwerk/ui';
 import { PageEvent } from '@angular/material/paginator';
 import { RegisterInvestorDialogComponent, RegisterInvestorData } from './register-investor-dialog.component';
 import { HolderSyncBannerComponent } from './holder-sync-banner.component';
@@ -102,6 +102,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
   ],
 
   styles: [`
+    .unit-note { color: var(--rw-text-secondary); }
     .back-row { margin-bottom: 12px; }
     .freeze-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; font-size: 13px;
       background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
@@ -331,11 +332,14 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 <div class="field-value">{{ asset.currency ?? '—' }}</div>
               </div>
               <div class="field-item">
-                <div class="field-label">Issue Size</div>
-                <div class="field-value">{{ asset.issueSize != null ? (asset.issueSize | number) : '—' }}</div>
+                <div class="field-label">Issue Size{{ asset.currency ? ' (' + asset.currency + ')' : '' }}</div>
+                <div class="field-value">
+                  {{ asset.issueSize != null ? (asset.issueSize | number) : '—' }}
+                  @if (issueSizeUnits !== null) { <span class="unit-note"> · {{ issueSizeUnits | number }} units</span> }
+                </div>
               </div>
               <div class="field-item">
-                <div class="field-label">Denomination</div>
+                <div class="field-label">Denomination (value of one unit)</div>
                 <div class="field-value">{{ asset.denomination != null ? (asset.denomination | number) : '—' }}</div>
               </div>
               <div class="field-item">
@@ -629,12 +633,14 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
         }
 
         <!-- Mint Control (only if CONTROL level) -->
-        @if (canMutate && asset.onchainLevel === 'CONTROL') {
+        <!-- SPL_2022_CONFIDENTIAL gets no tab: the registry issues no units on it. -->
+        @if (canMutate && asset.onchainLevel === 'CONTROL' && asset.tokenStandard !== 'SPL_2022_CONFIDENTIAL') {
           <mat-tab label="Mint Control">
             <div class="tab-content">
               <h3 style="font-size:16px;font-weight:500;margin-bottom:16px">Mint Tokens</h3>
               <div class="mint-form">
-                <mat-form-field appearance="outline">
+                <!-- dynamic: the hint wraps to a second line, which a fixed subscript would draw over "Amount" -->
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Recipient (registered holder)</mat-label>
                   <mat-select [(ngModel)]="mintAddress">
                     @for (h of mintRecipients; track h.walletAddress) {
@@ -655,6 +661,12 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 </div>
               </div>
 
+              @if (isSolanaSplStandard) {
+                <p style="margin:8px 0 0;color:var(--rw-text-secondary)">
+                  The units go to the holder's associated token account, which is created if needed. A frozen account
+                  must be thawed first. Cancelling units is a registry correction on the Solana Admin tab.
+                </p>
+              } @else {
               <mat-divider />
 
               <h3 style="font-size:16px;font-weight:500;margin:16px 0">Burn Tokens</h3>
@@ -678,6 +690,39 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                   </button>
                 </div>
               </div>
+
+              @if (canWhitelistHolders) {
+                <mat-divider />
+
+                <h3 style="font-size:16px;font-weight:500;margin:16px 0">Holder whitelist</h3>
+                <p style="margin:0 0 12px;color:var(--rw-text-secondary)">
+                  A wallet receives or moves tokens only once it is whitelisted. Settling a subscription whitelists the
+                  wallet itself; use this for corrections. Both directions need step-up and a second approver, and a
+                  wallet is added only for an active, KYC-approved, screened holder of this asset.
+                </p>
+                <div class="mint-form">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Wallet (registered holder)</mat-label>
+                    <mat-select [(ngModel)]="whitelistAddress">
+                      @for (h of mintRecipients; track h.walletAddress) {
+                        <mat-option [value]="h.walletAddress">{{ h.walletAddress }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <div style="display:flex;gap:8px">
+                    <button type="button" mat-raised-button color="primary" (click)="setWhitelisted(true)"
+                            [disabled]="!primaryDeploymentId || !whitelistAddress">
+                      <mat-icon>how_to_reg</mat-icon>
+                      Whitelist
+                    </button>
+                    <button type="button" mat-stroked-button color="warn" (click)="setWhitelisted(false)"
+                            [disabled]="!primaryDeploymentId || !whitelistAddress">
+                      <mat-icon>person_off</mat-icon>
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              }
 
               <mat-divider />
 
@@ -722,6 +767,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 @if (mintRules.length === 0) {
                   <p style="text-align:center;padding:16px;color:var(--rw-text-secondary)">No mint control rules defined.</p>
                 }
+              }
               }
             </div>
           </mat-tab>
@@ -849,7 +895,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
         <!-- Solana Admin (SPL Token-2022 — Permanent Delegate forced-transfer/force-burn, freeze/thaw) -->
         @if (canMutate && isSolanaSplStandard && primaryDeploymentId) {
           <mat-tab label="Solana Admin">
-            <app-solana-admin [assetId]="id" [deploymentId]="primaryDeploymentId" />
+            <app-solana-admin [assetId]="id" [deploymentId]="primaryDeploymentId" [tokenStandard]="asset!.tokenStandard" />
           </mat-tab>
         }
 
@@ -1292,6 +1338,7 @@ export class AssetDetailComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly slotService = inject(SlotService);
   private readonly auth = inject(AuthService);
 
   readonly canMutate = this.auth.hasRole('REGISTRY_ADMIN');
@@ -1302,6 +1349,13 @@ export class AssetDetailComponent implements OnInit {
   holdersLoading = false;
 
   asset: Asset | null = null;
+
+  /** The issue size is money; this is how many whole units it makes (null without a unit value). */
+  get issueSizeUnits(): number | null {
+    const a = this.asset;
+    if (!a || a.issueSize == null || !a.denomination || a.denomination <= 0) return null;
+    return Math.round((a.issueSize / a.denomination) * 1e6) / 1e6;
+  }
   deployments: AssetDeployment[] = [];
   holders: AssetHolder[] = [];
   /** Page cap hit: the list is partial and percentages are not register shares. */
@@ -1456,7 +1510,7 @@ export class AssetDetailComponent implements OnInit {
         this.deploymentsLoading = false;
         this.cdr.markForCheck();
         if (d.length > 0) {
-          if (this.asset?.onchainLevel === 'CONTROL') {
+          if (this.asset?.onchainLevel === 'CONTROL' && !this.isSolanaSplStandard) {
             this.loadMintRules(d[0].id);
           }
           // The suite row is created when a deployment is CONFIRMED: asking for a PENDING / FAILED one
@@ -1619,7 +1673,7 @@ export class AssetDetailComponent implements OnInit {
   loadIdentityRegistry(deploymentId: string): void {
     this.irLoading = true;
     this.erc3643Service.getIdentityRegistry(this.id, deploymentId).subscribe({
-      next: (entries) => { this.identityRegistry = entries; this.irLoading = false; this.cdr.markForCheck(); },
+      next: (entries) => { this.identityRegistry = entries ?? []; this.irLoading = false; this.cdr.markForCheck(); },
       error: () => { this.irLoading = false; this.cdr.markForCheck(); },
     });
   }
@@ -1635,7 +1689,7 @@ export class AssetDetailComponent implements OnInit {
   loadTrustedIssuers(deploymentId: string): void {
     this.issuersLoading = true;
     this.erc3643Service.getTrustedIssuers(this.id, deploymentId).subscribe({
-      next: (issuers) => { this.trustedIssuers = issuers; this.issuersLoading = false; this.cdr.markForCheck(); },
+      next: (issuers) => { this.trustedIssuers = issuers ?? []; this.issuersLoading = false; this.cdr.markForCheck(); },
       error: () => { this.issuersLoading = false; this.cdr.markForCheck(); },
     });
   }
@@ -1643,7 +1697,7 @@ export class AssetDetailComponent implements OnInit {
   loadClaimTopics(deploymentId: string): void {
     this.topicsLoading = true;
     this.erc3643Service.getClaimTopics(this.id, deploymentId).subscribe({
-      next: (topics) => { this.claimTopics = topics; this.topicsLoading = false; this.cdr.markForCheck(); },
+      next: (topics) => { this.claimTopics = topics ?? []; this.topicsLoading = false; this.cdr.markForCheck(); },
       error: () => { this.topicsLoading = false; this.cdr.markForCheck(); },
     });
   }
@@ -2011,6 +2065,41 @@ export class AssetDetailComponent implements OnInit {
         run({ stepUpToken: result.stepUpToken, dualControlToken: result.dualControlToken });
       }
     });
+  }
+
+  whitelistAddress = '';
+
+  /** Tokens with a holder whitelist the registry can change: the ERC-20/721/1155 and vault family, and ERC-3525. */
+  get canWhitelistHolders(): boolean {
+    switch (this.asset?.tokenStandard) {
+      case 'ERC20': case 'ERC721': case 'ERC1155': case 'ERC4626': case 'ERC7540': case 'ERC3525': return true;
+      default: return false;
+    }
+  }
+
+  setWhitelisted(whitelisted: boolean): void {
+    const depId = this.primaryDeploymentId;
+    const address = this.whitelistAddress;
+    if (!depId || !address) return;
+    const verb = whitelisted ? 'Whitelist' : 'Remove from the whitelist';
+    const erc3525 = this.isErc3525;
+    const path = erc3525
+      ? `/api/v1/deployments/${depId}/holders/${whitelisted ? 'whitelist' : 'unwhitelist'}`
+      : `/api/v1/assets/${this.id}/deployments/${depId}/admin/${whitelisted ? 'whitelist' : 'unwhitelist'}`;
+    this.withDualControl('WHITELIST_CHANGE', `${verb}: ${this.holderLabel(address)}`, (tokens) => {
+      const call = erc3525
+        ? this.slotService.setHolderWhitelisted(depId, address, whitelisted, tokens)
+        : this.assetService.setWhitelisted(this.id, depId, address, whitelisted, tokens);
+      call.subscribe({
+        next: (r) => {
+          this.txService.track(r.txId, whitelisted ? 'Whitelist' : 'Remove from whitelist');
+          this.snackBar.open(`${verb}: submitted.`, 'OK', { duration: 5000 });
+          this.whitelistAddress = '';
+          this.cdr.markForCheck();
+        },
+        error: (err) => this.showActionError(`${verb} failed.`, err),
+      });
+    }, `POST ${path}`, { address });
   }
 
   isWholeAmount(v: string | null): boolean {

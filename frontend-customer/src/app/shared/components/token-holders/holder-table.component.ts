@@ -33,7 +33,7 @@ import { AddressComponent } from '../address.component';
             <ng-container matColumnDef="balance">
               <th mat-header-cell *matHeaderCellDef>Balance</th>
               <td mat-cell *matCellDef="let holder">
-                {{ holder.tokenBalance | number:'1.0-2' }}
+                {{ holder.balance | number:'1.0-2' }}
               </td>
             </ng-container>
 
@@ -41,7 +41,7 @@ import { AddressComponent } from '../address.component';
             <ng-container matColumnDef="percentage">
               <th mat-header-cell *matHeaderCellDef>Share %</th>
               <td mat-cell *matCellDef="let holder">
-                {{ holderShare(holder.tokenBalance) | number:'1.0-2' }}%
+                {{ holderShare(holder.balance) | number:'1.0-2' }}%
               </td>
             </ng-container>
 
@@ -49,7 +49,7 @@ import { AddressComponent } from '../address.component';
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef>Status</th>
               <td mat-cell *matCellDef="let holder">
-                @if (holder.isWhitelisted !== false) {
+                @if (holder.whitelisted) {
                   <span class="status-badge whitelisted" matTooltip="Whitelisted holder">
                     <mat-icon>check_circle</mat-icon>
                     Whitelisted
@@ -188,7 +188,7 @@ export class HolderTableComponent {
   @Input()
   set holders(value: LiveHolder[]) {
     this.holderRows = value ?? [];
-    this.totalSupply = this.holderRows.reduce((sum, holder) => sum + holder.tokenBalance, 0);
+    this.totalSupply = this.holderRows.reduce((sum, holder) => sum + holder.balance, 0);
   }
 
   get holders(): LiveHolder[] {

@@ -99,7 +99,7 @@ class WalletSignatureVerifierImpl implements WalletSignatureVerifier {
         }
         byte v = sig[64];
         if (v < 27) {
-            v += 27;
+            v = (byte) (v + 27);
         }
         Sign.SignatureData data = new Sign.SignatureData(
                 v, Arrays.copyOfRange(sig, 0, 32), Arrays.copyOfRange(sig, 32, 64));

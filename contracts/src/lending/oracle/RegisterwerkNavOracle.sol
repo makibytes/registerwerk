@@ -8,8 +8,8 @@ import "./IRepoOracle.sol";
 
 /// @title RegisterwerkNavOracle
 /// @notice Reference {IRepoOracle}: an operator/agent-pushed NAV mark shared across every
-///         `EwpgRepoMarket` that references it, so one NAV administrator (or a
-///         `CompliantSecondaryMarket` desk relaying its own last executed fill) updates one
+///         `EwpgRepoMarket` that references it, so one NAV administrator (or an agent
+///         relaying the last executed secondary fill) updates one
 ///         place instead of every market for a given collateral. Mirrors
 ///         `EwpgRepoFacility.updatePrice`'s push model exactly, formalized as a standalone,
 ///         swappable oracle contract — see {IRepoOracle} for why a push model is the correct

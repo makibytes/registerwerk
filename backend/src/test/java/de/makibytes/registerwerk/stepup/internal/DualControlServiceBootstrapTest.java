@@ -46,7 +46,7 @@ class DualControlServiceBootstrapTest {
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new DualControlService(mock(StepUpTokenValidator.class), enforcer, new DualControlProperties(),
                 mock(DualControlTokenUseRepository.class), users, latch, publisher, tx);
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject(UUID.randomUUID().toString())
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS512").subject(UUID.randomUUID().toString())
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).claim("acr", "stepup").build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
         RequestContextHolder.setRequestAttributes(

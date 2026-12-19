@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-610 routes in 107 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+675 routes in 118 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -43,6 +43,23 @@
 | Method | Path | Roles | Step-up |
 |---|---|---|---|
 | GET | `/api/v1/company/impersonation-sessions` | COMPANY_ADMIN |  |
+
+### CryptoAdminController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/crypto/algorithm-overrides` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/admin/crypto/algorithm-overrides` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
+| DELETE | `/api/v1/admin/crypto/algorithm-overrides/{id}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
+| GET | `/api/v1/admin/crypto/custody/{provider}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| GET | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/admin/crypto/keys` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/crypto/keys/{kid}/activate` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/crypto/keys/{kid}/certificate` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/crypto/keys/{kid}/compromise` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S+4 |
+| POST | `/api/v1/admin/crypto/keys/{kid}/csr` | REGISTRY_ADMIN | S |
+| POST | `/api/v1/admin/crypto/keys/generate` | REGISTRY_ADMIN | S |
+| GET | `/api/v1/admin/crypto/policy` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 
 ### OperatorUserController
 
@@ -141,8 +158,8 @@
 |---|---|---|---|
 | POST | `/api/v1/deployments/{depId}/holders/freeze` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/holders/unfreeze` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/deployments/{depId}/holders/unwhitelist` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/deployments/{depId}/holders/whitelist` | REGISTRY_ADMIN | S+4 |
 | GET | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/deployments/{depId}/slots` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/deployments/{depId}/slots/{slotId}/mint` | REGISTRY_ADMIN | S+4 |
@@ -179,7 +196,6 @@
 | GET | `/api/v1/assets/{assetId}/holders/{depId}/live` | REGISTRY_ADMIN, AUDIT |  |
 | DELETE | `/api/v1/assets/{assetId}/holders/{holderId}` | REGISTRY_ADMIN |  |
 | PATCH | `/api/v1/assets/{assetId}/holders/{holderId}/single-entry-attributes` | REGISTRY_ADMIN | S+4 |
-| POST | `/api/v1/assets/{assetId}/holders/{holderId}/whitelist` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/assets/{assetId}/holders/change-requests` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/holders/change-requests` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/holders/change-requests/{requestId}/execute` | REGISTRY_ADMIN | S+4 |
@@ -228,7 +244,7 @@
 | POST | `/api/v1/orders/{orderId}/confirm-payment` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/orders/{orderId}/reject` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/orders/{orderId}/release` | REGISTRY_ADMIN | S |
-| POST | `/api/v1/orders/{orderId}/settle` | REGISTRY_ADMIN | S |
+| POST | `/api/v1/orders/{orderId}/settle` | REGISTRY_ADMIN | S+4 |
 
 ### TermsAmendmentController
 
@@ -261,6 +277,8 @@
 | GET | `/api/v1/audit/events/{id}` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/audit/events/export` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/audit/events/export/signed` | REGISTRY_ADMIN, AUDIT |  |
+| GET | `/api/v1/audit/evidence-renewals` | REGISTRY_ADMIN, AUDIT |  |
+| POST | `/api/v1/audit/evidence-renewals` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/audit/reports/kyc-overrides` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/audit/signing-key` | REGISTRY_ADMIN, AUDIT |  |
 
@@ -334,13 +352,23 @@
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/force-burn` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/forced-transfer` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/freeze` | REGISTRY_ADMIN |  |
-| POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/thaw` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/pause` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/resume` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/assets/{assetId}/deployments/{depId}/solana-admin/thaw` | REGISTRY_ADMIN | S+4 |
+
+### StarknetAccountController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/starknet/chains/{chainConfigId}/account` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/starknet/chains/{chainConfigId}/account/deploy` | REGISTRY_ADMIN | S+4 |
 
 ### TokenAdminController
 
 | Method | Path | Roles | Step-up |
 |---|---|---|---|
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/admin/burn-holding` | REGISTRY_ADMIN | S+4 |
+| GET | `/api/v1/assets/{assetId}/deployments/{depId}/admin/canton-holdings` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-add-viewer` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-forced-transfer` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/deployments/{depId}/admin/confidential-freeze` | REGISTRY_ADMIN |  |
@@ -377,6 +405,13 @@
 
 ## chain
 
+### ChainCapabilityController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/chain-capabilities` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| PUT | `/api/v1/admin/chain-capabilities/{id}` | REGISTRY_ADMIN | S |
+
 ### ChainConfigController
 
 | Method | Path | Roles | Step-up |
@@ -385,10 +420,17 @@
 | POST | `/api/v1/admin/chains` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/admin/chains/{id}` | REGISTRY_ADMIN |  |
 | PATCH | `/api/v1/admin/chains/{id}` | REGISTRY_ADMIN |  |
+| PUT | `/api/v1/admin/chains/{id}/amsterdam-support` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/admin/chains/{id}/disable` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/chains/{id}/enable` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/admin/chains/health` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/chains/refresh` | REGISTRY_ADMIN |  |
+
+### CryptoStatusController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/crypto/status` | (authenticated) |  |
 
 ### RpcNodeController
 
@@ -404,6 +446,23 @@
 | POST | `/api/v1/admin/chains/{chainId}/nodes/{nodeId}/exclusive` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/chains/{chainId}/nodes/{nodeId}/redetect` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/chains/{chainId}/nodes/genesis-pin/reset` | REGISTRY_ADMIN | S+4 |
+
+## connection
+
+### ConnectionController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/connections` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/connections` | @connectionAccessChecker.canRequest(authentication) |  |
+| POST | `/api/v1/connections/{id}/accept` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/decline` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/revoke` | @connectionAccessChecker.canRequest(authentication) or @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/withdraw` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/incoming` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/lookup` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/outgoing` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/side` | isAuthenticated() |  |
 
 ## corporateactions
 
@@ -452,6 +511,14 @@
 |---|---|---|---|
 | GET | `/api/v1/customers/{entityId}/tax-certificates/{year}` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/me/tax-certificates/{year}` | isAuthenticated() |  |
+
+## crypto
+
+### PublicCryptoKeyController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/public/crypto/keys` | (authenticated) |  |
 
 ## customer
 
@@ -611,6 +678,12 @@
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unfreeze` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unfreeze-partial` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/assets/{assetId}/erc3643/{deploymentId}/unpause` | REGISTRY_ADMIN |  |
+
+### HolderBlockFreezeController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/holder-blocks/freezes` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 
 ### OnChainIdController
 
@@ -908,6 +981,12 @@
 | GET | `/api/v1/me/register-documents` | isAuthenticated() |  |
 | GET | `/api/v1/me/register-documents/{assetId}` | isAuthenticated() |  |
 
+### PublicRegisterStatementController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/public/register-statements/{statementId}/verification` | (authenticated) |  |
+
 ### RegisterStatementController
 
 | Method | Path | Roles | Step-up |
@@ -916,6 +995,30 @@
 | GET | `/api/v1/register-statements/investors/{investorId}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 
 ## registertransfer
+
+### HolderKeyMigrationController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/holder-key-migrations` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/holder-key-migrations` | REGISTRY_ADMIN |  |
+| GET | `/api/v1/holder-key-migrations/{id}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/holder-key-migrations/{id}/execute` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/holder-key-migrations/{id}/freeze` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/holder-key-migrations/{id}/identity` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
+| POST | `/api/v1/holder-key-migrations/{id}/items/{itemId}/transfer` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/holder-key-migrations/{id}/refresh` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/holder-key-migrations/{id}/reject` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
+
+### MeKeyMigrationController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/me/key-migrations` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations/{id}/cancel` | COMPANY_ADMIN, INVESTOR |  |
+| POST | `/api/v1/me/key-migrations/message` | COMPANY_ADMIN, INVESTOR |  |
+| GET | `/api/v1/me/key-migrations/wallets` | COMPANY_ADMIN, INVESTOR |  |
 
 ### MyAssetRegisterExtractController
 
@@ -934,6 +1037,13 @@
 | POST | `/api/v1/portfolio-migrations/{migrationId}/export` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/portfolio-migrations/{migrationId}/onchain-transfer` | REGISTRY_ADMIN | S+4 |
 | GET | `/api/v1/portfolio-migrations/investors/{investorEntityId}` | REGISTRY_ADMIN |  |
+
+### RegisterDivergenceController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/register-divergences` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/register-divergences/{id}/resolve` | REGISTRY_ADMIN, COMPLIANCE_OFFICER | S |
 
 ### RegisterInspectionController
 
@@ -1193,10 +1303,24 @@
 | GET | `/api/v1/admin/wallets/{id}/balances` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/wallets/{id}/export-keystore` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/{id}/export-raw` | REGISTRY_ADMIN |  |
+| GET | `/api/v1/admin/wallets/{id}/keys` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/wallets/{id}/keys` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/{id}/keys/{keyId}/retire` | REGISTRY_ADMIN | S+4 |
+| GET | `/api/v1/admin/wallets/{id}/recovery` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/wallets/{id}/recovery/cancel` | REGISTRY_ADMIN | S |
+| POST | `/api/v1/admin/wallets/{id}/recovery/digest` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/wallets/{id}/recovery/execute` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/{id}/recovery/key` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/{id}/recovery/key/digest` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/admin/wallets/{id}/recovery/propose` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/{id}/restore` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/{id}/rotate-account-keys` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/{id}/rotate-kek` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/admin/wallets/attach-hsm` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/attach-key` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/attach-kms` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/attach-smart-account` | REGISTRY_ADMIN | S+4 |
+| POST | `/api/v1/admin/wallets/canton-party` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/generate` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/import-keystore` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/wallets/import-raw` | REGISTRY_ADMIN | S+4 |

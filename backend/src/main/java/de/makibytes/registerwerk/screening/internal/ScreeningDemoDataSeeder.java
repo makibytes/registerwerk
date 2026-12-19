@@ -50,26 +50,26 @@ class ScreeningDemoDataSeeder implements ApplicationRunner, Ordered {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        LegalEntity meridian = legalEntityRepository.findByEntityNumber("DEMO-MC-001").orElse(null);
-        LegalEntity aurora = legalEntityRepository.findByEntityNumber("DEMO-AF-001").orElse(null);
-        if (meridian == null || aurora == null) {
+        LegalEntity musterhafen = legalEntityRepository.findByEntityNumber("DEMO-MC-001").orElse(null);
+        LegalEntity abendmuster = legalEntityRepository.findByEntityNumber("DEMO-AF-001").orElse(null);
+        if (musterhafen == null || abendmuster == null) {
             return; // bootstrap.DemoDataSeeder disabled or not run yet
         }
-        if (!runRepository.findByEntityIdOrderByStartedAtDesc(meridian.getId()).isEmpty()) {
+        if (!runRepository.findByEntityIdOrderByStartedAtDesc(musterhafen.getId()).isEmpty()) {
             return; // already seeded
         }
 
         log.info("Seeding demo screening history…");
 
         // A resolved sanctions false-positive — common name collision, accepted after review.
-        run(meridian.getId(), ScreeningStatus.CLEAR, Instant.now().minus(60, ChronoUnit.DAYS), null);
-        ScreeningRun sanctionsRun = run(meridian.getId(), ScreeningStatus.HIT,
+        run(musterhafen.getId(), ScreeningStatus.CLEAR, Instant.now().minus(60, ChronoUnit.DAYS), null);
+        ScreeningRun sanctionsRun = run(musterhafen.getId(), ScreeningStatus.HIT,
                 Instant.now().minus(45, ChronoUnit.DAYS), null);
         hit(sanctionsRun.getId(), "OPEN_SANCTIONS", HitCategory.SANCTIONS,
-                "name", "Meridian Capital Ltd (name-collision, unrelated UK entity)", "0.88");
+                "name", "Musterhafen Capital Ltd (name-collision, unrelated UK entity)", "0.88");
 
         // An open PEP hit on a beneficial owner — needs enhanced due diligence, not a block.
-        ScreeningRun pepRun = run(aurora.getId(), ScreeningStatus.HIT,
+        ScreeningRun pepRun = run(abendmuster.getId(), ScreeningStatus.HIT,
                 Instant.now().minus(5, ChronoUnit.DAYS), null);
         hit(pepRun.getId(), "OPEN_SANCTIONS", HitCategory.PEP,
                 "name", "Politically exposed person — former regional minister (family member of a UBO)", "0.91");

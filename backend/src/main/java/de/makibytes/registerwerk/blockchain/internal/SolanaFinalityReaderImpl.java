@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.blockchain.api.SolanaTransactionVersions;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.SolanaFinalityReader;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
@@ -51,7 +52,7 @@ class SolanaFinalityReaderImpl implements SolanaFinalityReader {
 
             long slot = status.getSlot();
             ConfirmedTransaction transaction = client.getApi()
-                    .getTransaction(signature, Commitment.FINALIZED, 0);
+                    .getTransaction(signature, Commitment.FINALIZED, SolanaTransactionVersions.MAX_SUPPORTED);
             if (transaction == null || transaction.getMeta() == null) {
                 return Result.pending();
             }
@@ -69,7 +70,7 @@ class SolanaFinalityReaderImpl implements SolanaFinalityReader {
                     "encoding", "json",
                     "transactionDetails", "none",
                     "rewards", false,
-                    "maxSupportedTransactionVersion", 0)), Block.class);
+                    "maxSupportedTransactionVersion", SolanaTransactionVersions.MAX_SUPPORTED)), Block.class);
             if (block == null || block.getBlockHash() == null || block.getBlockHash().isBlank()) {
                 return Result.pending();
             }

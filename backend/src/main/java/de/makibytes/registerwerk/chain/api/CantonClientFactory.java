@@ -1,6 +1,5 @@
 package de.makibytes.registerwerk.chain.api;
 
-// CantonLedgerEndpoint is in the same package — no import needed
 import io.grpc.*;
 import io.grpc.stub.MetadataUtils;
 import org.slf4j.Logger;
@@ -17,24 +16,43 @@ import java.util.Locale;
  * Mirrors {@code SolanaClientFactory} and {@code Web3jClientFactory} in structure.
  */
 @Component
-public class CantonClientFactory implements CantonClientProvider {
+public class CantonClientFactory {
 
     private static final Logger log = LoggerFactory.getLogger(CantonClientFactory.class);
+
+    private final CantonProperties properties;
+
+    public CantonClientFactory(CantonProperties properties) {
+        this.properties = properties;
+    }
+
+    /**
+     * The token configured for exactly this participant URL. Chain and node URLs come from the database and
+     * are editable, so a token is never sent anywhere but to the endpoint it was configured for.
+     */
+    String configuredToken(String ledgerApiUrl) {
+        return java.util.stream.Stream.of(properties.getMainnet(), properties.getDevnet())
+                .filter(java.util.Objects::nonNull)
+                .filter(network -> ledgerApiUrl.equals(network.getLedgerApiUrl()))
+                .map(CantonProperties.NetworkProps::getAuthToken)
+                .filter(StringUtils::hasText)
+                .findFirst()
+                .orElse(null);
+    }
 
     /**
      * Creates a new {@link CantonLedgerClient} connected to the given participant endpoint.
      *
-     * @param ledgerApiUrl  participant Ledger API endpoint. Use {@code grpcs://host:port} for
-     *                      TLS or {@code grpc://host:port} for explicitly plaintext development.
-     * @param synchronizerId Canton synchronizer alias (used in command submissions)
-     * @param applicationId  application ID registered with the participant
-     * @param authToken      optional JWT bearer token for authentication (null or blank = no auth)
+     * @param ledgerApiUrl   participant Ledger API endpoint. Use {@code grpcs://host:port} for
+     *                       TLS or {@code grpc://host:port} for explicitly plaintext development.
+     * @param synchronizerId the synchronizer's id or alias; blank lets the participant choose
+     * @param userId         the participant user commands are submitted as
+     * @param authToken      the user's bearer token (null or blank = unauthenticated participant)
      */
-    @Override
-    public CantonLedgerEndpoint createClient(
+    public CantonLedgerClient createClient(
             String ledgerApiUrl,
             String synchronizerId,
-            String applicationId,
+            String userId,
             String authToken) {
 
         Endpoint endpoint = Endpoint.parse(ledgerApiUrl);
@@ -43,8 +61,9 @@ public class CantonClientFactory implements CantonClientProvider {
                 .forAddress(endpoint.host(), endpoint.port())
                 .maxInboundMessageSize(64 * 1024 * 1024); // 64 MB
 
-        if (StringUtils.hasText(authToken)) {
-            String token = authToken.trim();
+        String bearer = StringUtils.hasText(authToken) ? authToken : configuredToken(ledgerApiUrl);
+        if (StringUtils.hasText(bearer)) {
+            String token = bearer.trim();
             if (token.indexOf('\r') >= 0 || token.indexOf('\n') >= 0) {
                 throw new IllegalArgumentException("Canton auth token must not contain line breaks");
             }
@@ -63,11 +82,11 @@ public class CantonClientFactory implements CantonClientProvider {
 
         ManagedChannel channel = channelBuilder.build();
 
-        log.info("Canton Ledger API client configured: {}:{} transport={} app={} synchronizer={}",
+        log.info("Canton Ledger API client configured: {}:{} transport={} user={} synchronizer={}",
                 endpoint.host(), endpoint.port(), endpoint.tls() ? "TLS" : "PLAINTEXT",
-                applicationId, synchronizerId);
+                userId, synchronizerId);
 
-        return new CantonLedgerClient(channel, applicationId, synchronizerId, ledgerApiUrl);
+        return new CantonLedgerClient(channel, userId, synchronizerId, StringUtils.hasText(bearer), ledgerApiUrl);
     }
 
     record Endpoint(String host, int port, boolean tls) {

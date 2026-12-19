@@ -31,7 +31,7 @@ public class AssetHolder {
     @Column(name = "investor_id", nullable = false)
     private UUID investorId;
 
-    @Column(name = "wallet_address", nullable = false, length = 66)
+    @Column(name = "wallet_address", nullable = false, length = 255)
     private String walletAddress;
 
     @Column(nullable = false)

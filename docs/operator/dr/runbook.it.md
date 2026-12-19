@@ -13,7 +13,7 @@ description: Bozza di runbook operativo per il ripristino di Postgres e del back
 
 **Servizio:** Registro eWpG Registerwerk  
 **RTO:** misurato 2.3 s sul database quasi vuoto del drill (2026-10-07, `scripts/pitr-drill.sh`); non misurato su dati di dimensione produttiva, quindi non viene promesso alcun RTO  
-**RPO:** obiettivo ≤ 15 minuti con l'archiviazione WAL attiva (`archive_timeout` 300 s); l'ultimo drill (2026-10-07) ha misurato 286.8 s tra l'ultima riga confermata e il suo segmento WAL archiviato. Senza archiviazione WAL (database integrato dev/test) l'RPO è l'ultimo backup base giornaliero, fino a 24 ore  
+**RPO:** obiettivo ≤ 15 minuti con l'archiviazione WAL attiva (`archive_timeout` 300 s); l'ultimo drill (2026-10-07) ha misurato 286.8 s tra l'ultima riga confermata e il suo segmento WAL archiviato. Senza archiviazione WAL (database integrato dev/test) l'RPO è l'ultimo dump giornaliero, fino a 24 ore  
 **Responsabile:** Registry Operations Team  
 **Classificazione DORA:** vedere la tabella illustrativa nella sezione 1
 
@@ -48,7 +48,7 @@ autorità, termine, modulo e canale indicati di seguito costituiscono un element
     La sezione 2a viene esercitata da `scripts/pitr-drill.sh` su container usa e getta (mai sul database demo): backup base, archivio WAL continuo, perdita totale del volume dati, ripristino a un orario obiettivo scelto, verifica riga per riga. Ultima esecuzione 2026-10-07: PASSED, campione di RPO 286.8 s, RTO 2.3 s (di cui `wal-g backup-fetch` 1.5 s) su un database quasi vuoto. L'RTO cresce con la dimensione del backup base e con il WAL da riprodurre; rimisurarlo su dati di dimensione produttiva prima di assumere impegni.
 
 !!! warning "Solo con l'archiviazione WAL attiva"
-    Il ripristino a un punto nel tempo richiede un archivio WAL: l'overlay opzionale `docker-compose.wal.yml` (WAL-G), un PostgreSQL gestito con PITR oppure CloudNativePG con Barman Cloud (vedere [Backup e ripristino](../maintenance/backups.md)). Il database integrato dev/test e la demo Compose standard non archiviano nulla; lì il punto di ripristino è l'ultimo backup base o pg_dump.
+    Il ripristino a un punto nel tempo richiede un archivio WAL: l'overlay opzionale `docker-compose.wal.yml` (WAL-G), un PostgreSQL gestito con PITR oppure CloudNativePG con Barman Cloud (vedere [Backup e ripristino](../maintenance/backups.md)). Il database integrato dev/test e la demo Compose standard non archiviano nulla; lì il punto di ripristino è l'ultimo dump.
 
 ### 2a. Ripristino a un punto nel tempo da WAL-G (percorso primario) { #2a-point-in-time-restore-from-wal-g-primary-path }
 
@@ -64,7 +64,7 @@ docker volume create pgdata-restore
 # 2. Fetch the base backup and write the recovery settings (what scripts/pitr-drill.sh does)
 docker run --rm -i --user postgres -e RECOVERY_TARGET='2026-01-01 12:00:00+00' \
   -v pgdata-restore:/var/lib/postgresql -v <project>_pgarchive:/wal-archive \
-  --entrypoint sh registerwerk/postgres-wal:18.6 -s <<'EOS'
+  --entrypoint sh registerwerk/postgres-wal:18.7 -s <<'EOS'
 set -eu
 . /usr/local/bin/walg-env.sh                 # PGDATA + the WALG_* archive location
 install -d -m 0700 "$PGDATA"
@@ -80,7 +80,7 @@ EOS
 # 3. Start Postgres on the restored volume and wait for recovery to finish
 docker run -d --name postgres-restore -e POSTGRES_USER=registerwerk -e POSTGRES_DB=registerwerk \
   -e POSTGRES_PASSWORD=<password> -v pgdata-restore:/var/lib/postgresql \
-  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.6
+  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.7
 docker logs -f postgres-restore 2>&1 | grep -E "recovery stopping|archive recovery complete|ready to accept"
 
 # 4. Validate
@@ -94,8 +94,10 @@ I dati confermati dopo l'obiettivo di ripristino (o dopo l'ultimo segmento archi
 
 ### 2b. Ripristino da pg_dump (fallback — RPO = ultimo dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# Il database di destinazione deve essere vuoto (se esiste, prima dropdb); --clean fallisce sulle tabelle partizionate.
+# I ruoli registerwerk e registerwerk_app devono esistere (il secondo lo crea postgres-init/roles/ensure-runtime-role.sh).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 
@@ -105,30 +107,12 @@ Con `--verify-audit-chain` automatizza inoltre la metà della catena hash di aud
 
 **`scripts/pitr-drill.sh` esercita il percorso WAL-G (2a).** Costruisce la stessa immagine `postgres-wal` dell'overlay Compose, avvia un server usa e getta con `archive_mode=on`, esegue un backup base, inserisce righe prima e dopo un orario obiettivo registrato, attende senza forzare un cambio di segmento che il segmento dell'ultima riga sia archiviato (il campione di RPO), elimina il container e il suo volume, ripristina backup base più WAL all'orario obiettivo e verifica che esistano esattamente le righe confermate fino ad allora. Stampa RPO e RTO e dura circa 6 minuti con `archive_timeout` 300 s. Con `--record <backend-base-url> <operator-bearer-token>` registra il risultato come voce `SCENARIO_BASED` tramite `POST /api/v1/dora/resilience-tests` (disattivato per impostazione predefinita).
 
-### 2c. Promozione della replica in lettura (Helm/Kubernetes, solo `values-production.yaml`)
-
-`values-production.yaml` esegue facoltativamente una replica Postgres in lettura in streaming accanto al primario (`postgresql.architecture: replication`) — uno standby a caldo in tempo reale, non un backup periodico. **Non** è un failover automatico: nulla ripunta il `DB_URL` del backend alla replica se il primario muore, e la replica resta in sola lettura finché non viene promossa esplicitamente. Se il primario è perso e la replica è integra, è più veloce di un ripristino WAL-G completo (§2a):
-
 ```bash
-# 1. Confermare che il ritardo di replica della replica sia abbastanza basso da accettare la perdita di dati
-kubectl exec -it <release-name>-postgresql-read-0 -- \
-  psql -U postgres -c "SELECT now() - pg_last_xact_replay_timestamp() AS replication_lag;"
-
-# 2. Promuovere la replica fuori dalla modalità di recovery
-kubectl exec -it <release-name>-postgresql-read-0 -- pg_ctl promote -D /bitnami/postgresql/data
-
-# 3. Puntare il backend all'istanza promossa
-kubectl set env deployment/<release-name> \
-  DB_URL="jdbc:postgresql://<release-name>-postgresql-read:5432/registerwerk"
-
-# 4. Quando il vecchio primario è recuperabile, ricostruiscilo come nuova replica (NON lasciare che
-#    rientri come primario — lui e l'istanza promossa ormai sono divergenti) oppure esegui un nuovo
-#    `helm upgrade` perché il subchart ricrei da zero la topologia primario/replica.
+scripts/pitr-drill.sh                                   # solo il drill
+scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # drill + registrazione DORA
 ```
 
-Ogni transazione non ancora trasmessa alla replica al momento della promozione va persa — è un RPO reale, non zero; come per il percorso WAL-G sopra, l'RPO è limitato da ciò che è stato catturato per ultimo (qui: dal ritardo di replica, non dall'archivio). Esercita questa promozione in un namespace non di produzione prima di farvi affidamento durante un incidente reale.
-
-### 2d. Righe in una partizione DEFAULT
+### 2c. Righe in una partizione DEFAULT
 
 `token_transfer`, `blockchain_transaction` e `audit_event` sono partizionate per mese. Una riga con `occurred_at` fuori dalle partizioni esistenti (sorgente dell'indexer con orologio errato, backfill storico) finisce in `<tabella>_default`, e Postgres non può più creare la partizione di quel mese. Scatta l'alert `PartitionDefaultRowsPresent` (`registerwerk_partition_default_rows`). Dividere la partizione di default in una finestra di manutenzione (tabella, mese e date sono esempi):
 
@@ -152,7 +136,9 @@ Ripetere per ogni mese e tabella interessati. Non esiste un job di divisione aut
 ## 3. Ripristino del backend
 ```bash
 # Scaricare l'immagine firmata (verificare prima la firma Cosign)
-cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION
+cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION \
+  --certificate-identity "https://github.com/makibytes/registerwerk/.github/workflows/container.yml@refs/tags/VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # Effettuare il deploy con l'ambiente di produzione
 docker run -d \

@@ -1,18 +1,21 @@
 {
   "name": "registerwerk-docs-assets",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
+    "test:unit": "node --test scripts/lib/",
     "test:browser": "node ./scripts/verify-browser.mjs",
-    "test:frontends": "node ./scripts/verify-frontends.mjs"
+    "test:frontends": "node ./scripts/verify-frontends.mjs",
+    "record:walkthrough": "node ./scripts/record-walkthrough.mjs"
   },
   "dependencies": {
-    "mermaid": "12.1.0"
+    "mermaid": "12.4.1"
   },
   "devDependencies": {
-    "playwright": "1.64.0"
+    "playwright": "1.66.1"
   }
 }

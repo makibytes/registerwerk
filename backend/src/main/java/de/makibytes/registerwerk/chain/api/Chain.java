@@ -4,8 +4,6 @@ public enum Chain {
     ETHEREUM,
     POLYGON,
     BASE,
-    FHENIX,
-    INCO,
     SOLANA,
     // EVM L2s
     ARBITRUM,

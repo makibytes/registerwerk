@@ -5,12 +5,16 @@
 pragma solidity ^0.8.36;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import "./IERC3525.sol";
+import {IERC3525Metadata} from "./IERC3525Metadata.sol";
+import {IERC3525Receiver} from "./IERC3525Receiver.sol";
 
 /// @title ERC3525
-/// @notice Minimal semi-fungible token base. Tokens have (id, slot, value).
+/// @notice Semi-fungible token base. Tokens have (id, slot, value).
 ///         Tokens within the same slot can transfer value between each other.
-abstract contract ERC3525 is ERC721, IERC3525 {
+///         Implements ERC-3525 with its metadata extension and receiver callback.
+abstract contract ERC3525 is ERC721, IERC3525, IERC3525Metadata {
     // ── Storage ───────────────────────────────────────────────────────────────
 
     struct TokenData {
@@ -39,7 +43,8 @@ abstract contract ERC3525 is ERC721, IERC3525 {
         public view virtual override(ERC721, IERC165)
         returns (bool)
     {
-        return interfaceId == type(IERC3525).interfaceId || super.supportsInterface(interfaceId);
+        return interfaceId == type(IERC3525).interfaceId || interfaceId == type(IERC3525Metadata).interfaceId
+            || super.supportsInterface(interfaceId);
     }
 
     // ── ERC-3525 view ─────────────────────────────────────────────────────────
@@ -83,6 +88,7 @@ abstract contract ERC3525 is ERC721, IERC3525 {
         require(_tokenData[fromTokenId].slot == _tokenData[toTokenId].slot,
                 "ERC3525: tokens in different slots");
         _transferValue(fromTokenId, toTokenId, value);
+        _checkOnERC3525Received(fromTokenId, toTokenId, value);
     }
 
     function transferFrom(uint256 fromTokenId, address to, uint256 value)
@@ -97,7 +103,21 @@ abstract contract ERC3525 is ERC721, IERC3525 {
         // `_transferValue` and make it impossible to conserve value with one debit.
         newTokenId = _mintToken(to, _tokenData[fromTokenId].slot, 0);
         _transferValue(fromTokenId, newTokenId, value);
+        _checkOnERC3525Received(fromTokenId, newTokenId, value);
         return newTokenId;
+    }
+
+    /// @dev Runs after the value has moved (checks-effects-interactions). Only the two public value
+    ///      transfers call it: registry-forced operations move value through {_transferValue} directly, so
+    ///      a recipient can never veto a court-ordered correction.
+    function _checkOnERC3525Received(uint256 fromTokenId, uint256 toTokenId, uint256 value) private {
+        address recipient = ownerOf(toTokenId);
+        if (recipient.code.length == 0 || !ERC165Checker.supportsInterface(recipient, type(IERC3525Receiver).interfaceId)) {
+            return;
+        }
+        bytes4 response =
+            IERC3525Receiver(recipient).onERC3525Received(msg.sender, fromTokenId, toTokenId, value, "");
+        require(response == IERC3525Receiver.onERC3525Received.selector, "ERC3525: transfer rejected by receiver");
     }
 
     /// @dev The ERC-3525 interface declares `approve` / `transferFrom` `payable` (so a sale-style
@@ -134,8 +154,9 @@ abstract contract ERC3525 is ERC721, IERC3525 {
         internal virtual returns (uint256 tokenId)
     {
         tokenId = _nextTokenId++;
-        _safeMint(to, tokenId);
+        // Written before _safeMint so that an onERC721Received callback sees the finished token.
         _tokenData[tokenId] = TokenData({ id: tokenId, slot: slot, balance: value });
+        _safeMint(to, tokenId);
         emit TransferValue(0, tokenId, value);
         emit SlotChanged(tokenId, 0, slot);
     }
@@ -163,9 +184,12 @@ abstract contract ERC3525 is ERC721, IERC3525 {
         emit TransferValue(tokenId, 0, value);
     }
 
+    /// @dev The owner, its approved-for-all operators and the ERC-721 approved address of the token may
+    ///      move any of its value (each of them could move the whole token anyway); anyone else spends a
+    ///      value allowance.
     function _requireSenderApproved(uint256 tokenId, uint256 value) internal {
         address owner = ownerOf(tokenId);
-        if (msg.sender != owner && !isApprovedForAll(owner, msg.sender)) {
+        if (msg.sender != owner && !isApprovedForAll(owner, msg.sender) && getApproved(tokenId) != msg.sender) {
             uint256 epoch = _approvalEpoch[tokenId];
             require(_valueApprovals[tokenId][epoch][msg.sender] >= value,
                     "ERC3525: insufficient value allowance");

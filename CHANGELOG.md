@@ -1,0 +1,117 @@
+# Changelog
+
+All notable changes to Registerwerk are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is no released version yet.
+
+## [Unreleased]
+
+The state of the project ahead of its first release. Registerwerk is a reference implementation;
+[known limitations](docs/platform/known-limitations.md) lists what is not built or not verified.
+
+### What the project contains
+
+- **Register.** Legal entities, onboarding and KYC, issuance approval, primary-market subscriptions, register
+  holders, secondary trading, corporate actions, register statements, regulatory-report prototypes and the
+  hand-over to a successor registrar.
+- **Control.** Step-up authentication, four-eyes approval with an in-app queue, a hash-chained and signed audit
+  log, sanctions screening, legal blocks (Sperrvermerk), Travel Rule messaging and a production-mode switch that
+  turns readiness checks into start-up refusals.
+- **Chains.** Ethereum and EVM chains, Solana, Starknet, Stellar and Canton; on-chain organisation identity,
+  permissions, a dApp marketplace, repo and securities-backed lending (release-gated).
+- **Portals and docs.** Operator and customer portals, and documentation in English with German, French, Spanish
+  and Italian translations of part of the pages.
+
+### Added
+
+- MIT licence, with a GPL-3.0 exception for the ERC-3643-based contracts
+  ([third-party notices](THIRD-PARTY-NOTICES.md)), a dependency-licence check, a security policy and a
+  contribution guide.
+- A recorded walkthrough of one issuance from draft to investor positions, with the script that records it.
+- An RPC fallback indexer for EVM chains that have neither a Graph Node nor Chaincache (off by default, on in the
+  demo). It reads finalized ERC-20 `Transfer` events and counts a token as indexed only once its history matches
+  the total supply.
+- Native Starknet and Stellar token operations from the register: whitelist or allowlist, mint, freeze, unfreeze
+  and forced transfer on the Cairo ERC-20 and the Soroban token. Subscription settlement mints on both, and a
+  Sperrvermerk freeze now reaches them (Starknet confirms only at L1 finality).
+- Issuers can allocate, confirm payment and settle subscription orders in the customer portal (settling needs a
+  second approver); the operator portal has a holder whitelist panel.
+- Post-quantum protection where Registerwerk chooses the algorithm: hybrid Ed25519 + ML-DSA-65 audit signatures
+  over a SHA-384 hash chain, AES-256-GCM keystores and HS512 session tokens.
+- ERC-7984 confidential tokens on OpenZeppelin Confidential Contracts and the current Zama SDK, a Soroban RWA
+  token for Stellar, a CIP-0056 token registry for Canton, and an AWS KMS audit-signing provider.
+- Connections between issuers and investors (issue #3): an issuer looks an investor up by entity number or e-mail
+  and asks to connect; the investor accepts or declines, either side can end it, and the issuer can pick a connected
+  investor when requesting a holder entry. New module `connection` with `ConnectionGate`.
+- The Holder Blocks page shows how far each block's freeze has arrived on chain ("2 of 3 confirmed") and the state
+  on every deployment.
+
+### Changed
+
+- The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
+  only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
+- The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
+  development build cannot be upgraded: recreate it (`docker compose down -v`).
+- Ethereum components target the Glamsterdam upgrade; deployment is enabled by default on Sepolia only.
+- ERC-3525 and ERC-7540 follow their specifications. The paymaster uses EntryPoint v0.9.
+- Solana Token-2022, Starknet (Cairo 2.22, RPC 0.10) and Canton 3.7 integrations were rewritten or upgraded.
+- Settling a subscription now needs a second approver. On an ERC-20 it admits the subscriber's wallet to the
+  token's whitelist and mints in one transaction (the new `mintAndWhitelist`).
+- The issue size is a money amount. One unit's nominal is the bond face value, else the asset's denomination;
+  allocation is capped by units x nominal and the amount due is derived from it. Existing assets without a
+  denomination fail closed (409) at allocation and payment confirmation until one is set.
+- Both portals show units and nominal value separately. The demo issuer is enrolled for step-up (TOTP).
+- Contract addresses are found under `<chain>-<network>` as well as the chain identifier, so testnet chains resolve.
+- The demo records the creation block of its pre-seeded tokens, so the RPC indexer covers them.
+- The vault wizard deploys to testnet by default and shows the network.
+- The demo uses clearly fictional companies on reserved `.example` domains.
+- The test template starts without the unpublished Chaincache component.
+- Dependencies and images were brought up to date, among them Spring Boot 4.2 with Modulith 2.2, Angular 22.3,
+  Forge 1.11, PostgreSQL 18.7, Kong 3.9.5, Node 26.15 and Tempo 3.1. Tempo 3 cannot be rolled back to 2.x.
+
+### Removed
+
+- The route `POST /assets/{assetId}/holders/{holderId}/whitelist`, which granted on-chain transfer rights without
+  step-up, a second approver or screening.
+- Fhenix and Inco support, unused contracts, deprecated token standards and the earlier crypto formats. Earlier
+  keystores, development-KEK data keys and unencrypted authenticator secrets are refused at start-up.
+
+### Fixed
+
+- A refused request on an idempotent endpoint could answer with malformed JSON when the `Idempotency-Key`
+  contained a backslash.
+- The documented `pg_dump` restore failed on an existing schema (`--clean` cannot drop the partitioned tables’
+  inherited constraints). It now restores into an empty database.
+- RPC nodes without `eth_syncing` (Avalanche, Arbitrum) are no longer marked unhealthy.
+- Factory deployments failed with "event not found in receipt" (ERC-20 and the other factory standards, vaults,
+  the confidential factory and the ERC-3643 suite), and so did confirming them: the backend searched for event
+  topics with a doubled `0x` prefix.
+- A first-time investor could not receive ERC-20 units: the token refused the mint to a wallet that was not
+  whitelisted, and no flow could whitelist it before settlement.
+- Users were signed out at random while pages loaded: the CSRF token was replaced on every request, so a write
+  sent alongside reads could be refused. It is now replaced only when a session starts or ends.
+- The customer portal could not submit a new issuance: reading a public endpoint deleted the CSRF cookie.
+- The customer portal's live token-holder view showed no balances, 0 % shares and every wallet as whitelisted.
+- Solana registry controls that read a token account (freeze, thaw, forced transfer, burn, mint to holder) threw
+  an error.
+- The demo could not deploy a new token from the portals, and a token minted there never reached the register:
+  nothing indexed the demo chain.
+- `docker compose up --build` failed with Compose 5 because the image builds asked for host networking.
+- Reverted Starknet transactions could be recorded as confirmed.
+- Confidential Travel Rule screening never ran.
+- Solana forced transfers did not check the owner of the destination account.
+- The bond wizard deployed every standard to Ethereum, and the vault wizard targeted mainnet without saying so.
+- The AWS, Google and Azure key-service libraries were missing from the packaged backend.
+- ONCHAINID creation called a function the pinned `IdFactory` does not have. It now uses
+  `createIdentityWithManagementKeys` with a per-entity anchor wallet; the registry signer must own the factory.
+- The demo's Green Bond never counted as indexed: its seeded placeholder history was added to the real token's
+  mints, so the supply check failed.
+- The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
+- Portal tables that load their rows asynchronously showed every row at once, their pager read "0 of 0" and
+  clicking a column header did nothing.
+
+### Security
+
+- nginx 1.30.7 in the portal and documentation images, Guava 33.7.2 in the backend, and patched npm packages in
+  the relayer and the subgraph build tools.
+- ERC-3643: the claim check asks the trusted issuer instead of an issuer named by the investor's identity
+  contract ([upstream issue 101](https://github.com/ERC-3643/ERC-3643/issues/101)).

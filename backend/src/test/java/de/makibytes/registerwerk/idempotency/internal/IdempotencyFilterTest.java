@@ -15,6 +15,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.List;
@@ -99,6 +100,24 @@ class IdempotencyFilterTest {
 
     private IdempotencyFilter requiredFilter() {
         return new IdempotencyFilter(service, request -> true);
+    }
+
+    @Test
+    @DisplayName("A conflict answer stays valid JSON when the key in its message holds quotes and backslashes")
+    void conflictMessage_isEscaped() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(jwtAuth(entityId));
+        String message = "Idempotency-Key 'a\\\"b\\' was already used with a different request";
+        when(service.checkOrStart(anyString(), any(), anyString(), anyString()))
+                .thenReturn(new IdempotencyService.Outcome.Conflict(422, message));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/trading/listings");
+        request.addHeader("Idempotency-Key", "a\"b\\");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(JsonMapper.builder().build().readTree(response.getContentAsString()).get("message").asString())
+                .isEqualTo(message);
     }
 
     @Test

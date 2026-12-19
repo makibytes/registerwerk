@@ -177,7 +177,7 @@ Mandanten mit denselben Schlüsseln, sodass ohne Audience-Prüfung ein Token, da
 andere Anwendung in Ihrem Mandanten* ausgestellt wurde, hier als Registerwerk-Sitzung akzeptiert
 würde. `ProductionReadinessCheck` verweigert ohne sie den Start.
 
-Das Betreiberportal ist von alledem nicht betroffen: Es behält die integrierte HS256-Anmeldung und
+Das Betreiberportal ist von alledem nicht betroffen: Es behält die integrierte HS512-Anmeldung und
 das lokale TOTP-Step-up bei, weshalb `JWT_DEV_SECRET` auch in einer vollständig
 Entra-aktivierten Bereitstellung weiterhin wichtig ist.
 

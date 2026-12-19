@@ -1,11 +1,10 @@
 package de.makibytes.registerwerk.wallet.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeSecretInventory;
+import de.makibytes.registerwerk.crypto.api.EnvelopeSecretInventory;
 import de.makibytes.registerwerk.wallet.api.KekProvider;
 import de.makibytes.registerwerk.wallet.api.OperatorWallet;
 import de.makibytes.registerwerk.wallet.api.OperatorWalletRepository;
 import de.makibytes.registerwerk.wallet.api.WalletStorage;
-import de.makibytes.registerwerk.wallet.api.OperatorWallet.WalletType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -51,13 +50,16 @@ class WalletKeystoreInventory implements EnvelopeSecretInventory {
         Optional<String> active = kek.activeVersion();
         for (OperatorWallet w : wallets.findAll()) {
             Optional<String> label = label(w);
-            if (label.isEmpty() || active.isEmpty() || active.get().equals(label.get())) {
+            if (label.isEmpty()) {
+                continue;
+            }
+            boolean staleKek = active.isPresent() && !active.get().equals(label.get());
+            if (!staleKek && !upgradeNeeded(w)) {
                 continue;
             }
             try {
-                if (storage.rewrapDek(w.getKeystorePath(), w.getType() == WalletType.EVM)) {
-                    rewrapped++;
-                }
+                storage.rewrapDek(w.getKeystorePath());
+                rewrapped++;
             } catch (RuntimeException e) {
                 failed++;
                 log.warn("KEK re-wrap failed for wallet {} ({})", w.getId(), e.getClass().getSimpleName());
@@ -66,20 +68,25 @@ class WalletKeystoreInventory implements EnvelopeSecretInventory {
         return new RewrapOutcome(rewrapped, failed);
     }
 
-    /** Version label of the wallet's wrapped DEK; empty for wallets that hold no wrapped DEK. */
+    private boolean upgradeNeeded(OperatorWallet w) {
+        try {
+            return storage.needsFormatUpgrade(w.getKeystorePath());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Version label of the wallet's wrapped DEK; empty for wallets whose keys the application does not hold. */
     private Optional<String> label(OperatorWallet w) {
         if (w.getCustodyType().isOpaque()) {
             return Optional.empty();
         }
-        Optional<byte[]> wrapped = storage.wrappedDekOf(w.getKeystorePath(), w.getType() == WalletType.EVM);
-        if (wrapped.isEmpty()) {
-            return Optional.empty();
-        }
+        byte[] wrapped = storage.wrappedDekOf(w.getKeystorePath());
         if (kek.activeVersion().isEmpty()) {
             return Optional.of("unversioned");
         }
         try {
-            return Optional.of(kek.versionOf(wrapped.get()).orElse("unknown"));
+            return Optional.of(kek.versionOf(wrapped).orElse("unknown"));
         } catch (RuntimeException e) {
             return Optional.of("unknown");
         }

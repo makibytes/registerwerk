@@ -15,7 +15,7 @@ public interface VaultRequestRepository extends JpaRepository<VaultRequest, UUID
     Optional<VaultRequest> findByAssetIdAndChainConfigIdAndRequestId(
             UUID assetId, UUID chainConfigId, java.math.BigInteger requestId);
 
-    /** Legacy/demo rows whose chain was never recorded (V18 could not derive it); a chain-aware
+    /** Legacy/demo rows whose chain was never recorded (it could not be derived); a chain-aware
      *  lookup falls back to these and attaches the chain on first touch. */
     Optional<VaultRequest> findByAssetIdAndChainConfigIdIsNullAndRequestId(
             UUID assetId, java.math.BigInteger requestId);
@@ -28,4 +28,7 @@ public interface VaultRequestRepository extends JpaRepository<VaultRequest, UUID
     List<VaultRequest> findByFulfilledTxIsNotNullAndConfirmedFalse();
 
     List<VaultRequest> findByCancelledTxIsNotNullAndConfirmedFalse();
+
+    /** Fulfilled requests with a forced release awaiting confirmation. */
+    List<VaultRequest> findByRequestStatusAndReleaseTxIsNotNull(VaultRequestStatus requestStatus);
 }

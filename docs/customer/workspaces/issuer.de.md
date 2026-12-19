@@ -39,6 +39,8 @@ Von den drei Arbeitsbereichen trägt dieser die meiste Verantwortung. Was Sie hi
 
     Name, ISIN, Jurisdiktion und die Ökonomie. Bei einer Anleihe: Nennbetrag, Währung, Emissions- und Fälligkeitstermin, Kuponsatz, Zinsberechnungsmethode, Zahlungsfrequenz, Kündbarkeit und Ausgabepreis als Bruchteil des Nennbetrags.
 
+    **Emissionsvolumen und Stückelung.** Das Emissionsvolumen ist der Gesamtnennbetrag in der Währung der Emission. Geben Sie dazu den Wert einer Einheit an (die Stückelung): Das Register zählt ganze Einheiten, das Emissionsvolumen muss also ein ganzzahliges Vielfaches davon sein, und das Formular zeigt, wie viele Einheiten das sind.
+
     **Der Ausgabepreis** zählt bei Nullkuponanleihen: Sie zahlen keine Zinsen und entschädigen den Anleger dadurch, dass sie unter pari verkauft werden — Kauf zu 800 €, Rückzahlung von 1.000 € bei Fälligkeit. Voreingestellt ist `1.0`.
 
     **Die Zinsberechnungsmethode** (ACT/360, ACT/365, 30/360 …) entscheidet, wie ein Teiljahr bei der Zinsberechnung zum Bruchteil wird. Sie ist unglamourös, und sie verändert das Geld.
@@ -108,6 +110,19 @@ Ein Asset kann beide Formen zugleich führen.
     Ein Fehler hier ist keine falsche Zahl in einem Bericht — es sind echte Wertpapiere in den falschen Händen.
 
     Mint-Regeln können begrenzen, wie viel eine Adresse jemals erhalten darf, die Aktion verlangt [Step-up-Authentifizierung](../../compliance/step-up-mfa.md), und jeder Mint wird mit namentlich benanntem Handelnden protokolliert.
+
+---
+
+## Zeichnungsorders
+
+*Emissionen → die Emission → Subscription orders.* Sobald eine Emission `APPROVED` oder `ISSUED` ist, listet die Karte ihre Orders mit Investor, angefragten und zugeteilten Einheiten, Zahlbetrag und Status.
+
+- **Zuteilen** gibt dem Investor eine Anzahl ganzer Einheiten, voll oder gekürzt. Die Einheiten sind durch das Emissionsvolumen (Einheiten × Wert einer Einheit, also Nennwert der Anleihe, sonst Stückelung) und durch den Höchstbestand des Investors begrenzt.
+- **Zahlung bestätigen** erfasst den erhaltenen Betrag, die Referenz und das Valutadatum. Der Zahlbetrag steht mit der Zuteilung fest (Einheiten × Wert einer Einheit × Ausgabekurs), eine Unterzahlung wird abgelehnt.
+- **Abwickeln** gibt die Einheiten aus. Es braucht [Step-up-Authentifizierung](../../compliance/step-up-mfa.md) **und einen zweiten Freigeber**: Das Portal stellt die Anfrage, ein Betreiber gibt sie in seinem Posteingang frei, und Sie holen die Freigabe ab und senden die Abwicklung.
+- **Ablehnen** und **Freigeben** beenden eine Order oder geben eine Zuteilung zurück.
+
+Beträge folgen den [Registereinheiten](../../platform/register-units.md#units-and-nominal): Die Karte zeigt Einheiten und, wenn die Emission eine Stückelung hat, daneben den Nennwert.
 
 ---
 

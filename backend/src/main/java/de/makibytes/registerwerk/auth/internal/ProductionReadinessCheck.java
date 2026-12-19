@@ -34,7 +34,7 @@ class ProductionReadinessCheck {
 
     private static final Logger log = LoggerFactory.getLogger(ProductionReadinessCheck.class);
 
-    static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production!!";
+    static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
     private static final int MIN_DUAL_CONTROL_APPROVERS = 2;
 
     private final RegisterwerkAuthProperties authProps;
@@ -72,7 +72,7 @@ class ProductionReadinessCheck {
     static final String DEFAULT_CHAINCACHE_SECRET = "registerwerk-chaincache-demo-secret-change-me";
     static final String DEFAULT_ADMIN_PASSWORD = "changeme-please";
     static final String DEMO_HSM_PIN = "123456";
-    static final int MIN_JWT_SECRET_BYTES = 32;
+    static final int MIN_JWT_SECRET_BYTES = de.makibytes.registerwerk.auth.api.JwtMintingService.MIN_SECRET_BYTES;
 
     ProductionReadinessCheck(
             RegisterwerkAuthProperties authProps,
@@ -200,6 +200,13 @@ class ProductionReadinessCheck {
         if (Boolean.parseBoolean(env.getProperty("registerwerk.trading.demo-instant-settlement", "false"))) {
             throw new IllegalStateException("registerwerk.trading.demo-instant-settlement must be false in production mode.");
         }
+        // The OpenAPI document and Swagger UI are permitAll in SecurityConfig: unauthenticated, and they list every
+        // operator route, parameter and schema. Enabled only for development.
+        if (Boolean.parseBoolean(env.getProperty("springdoc.api-docs.enabled", "false"))
+                || Boolean.parseBoolean(env.getProperty("springdoc.swagger-ui.enabled", "false"))) {
+            throw new IllegalStateException("SWAGGER_ENABLED (springdoc.api-docs / springdoc.swagger-ui) must be false in "
+                    + "production mode — the OpenAPI document and Swagger UI are served without authentication.");
+        }
         String[] demoBeans = beanFactory.getBeanNamesForType(DemoOnly.class, true, false);
         if (demoBeans.length > 0) {
             throw new IllegalStateException("Demo seeder beans are registered in production mode ("
@@ -228,7 +235,15 @@ class ProductionReadinessCheck {
         if (noIssuerUri && (devSecret == null
                 || devSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES)) {
             throw new IllegalStateException("JWT_DEV_SECRET must be at least " + MIN_JWT_SECRET_BYTES
-                    + " bytes in production mode (it is the HS256 key for session, step-up and dual-control tokens).");
+                    + " bytes in production mode (it is the HS512 key for session, step-up and dual-control tokens).");
+        }
+        for (String previous : authProps.getPreviousSecrets()) {
+            if (previous.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES
+                    || DEFAULT_DEV_SECRET.equals(previous)) {
+                throw new IllegalStateException("JWT_PREVIOUS_SECRETS contains a secret that is shorter than "
+                        + MIN_JWT_SECRET_BYTES + " bytes or the factory default; a verify-only secret is a signing "
+                        + "key for forged tokens until its entry is removed, so it must be as strong as the active one.");
+            }
         }
         if (allOriginsLocal(env.getProperty("registerwerk.cors.allowed-origins", ""))) {
             throw new IllegalStateException("REGISTERWERK_CORS_ALLOWED_ORIGINS contains only localhost origins; set the "
@@ -250,6 +265,11 @@ class ProductionReadinessCheck {
         }
         if (DEFAULT_CHAINCACHE_SECRET.equals(env.getProperty("registerwerk.chaincache.jwt-secret", ""))) {
             throw new IllegalStateException("CHAINCACHE_JWT_SECRET is the published default; set a unique secret.");
+        }
+        if (!env.getProperty("registerwerk.paymaster.voucher-signer-key", "").isBlank()) {
+            throw new IllegalStateException("REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY puts a raw private key in the "
+                    + "environment, outside the HSM/KMS custody every other signing key is under. Keep the voucher key "
+                    + "in a dedicated EVM wallet and set REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID to its id.");
         }
     }
 

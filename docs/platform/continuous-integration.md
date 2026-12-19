@@ -6,7 +6,7 @@ path-filtered (a backend-only change does not build the frontends) and run for p
 
 | Workflow | What it guards |
 |---|---|
-| Backend CI | Unit and integration tests with the JaCoCo coverage gate, Canton-profile tests, a Trivy scan of the production image, OWASP Dependency-Check in its own job, destructive-migration check |
+| Backend CI | Unit and integration tests with the JaCoCo coverage gate, Canton-profile tests, a Trivy scan of the production image, OWASP Dependency-Check in its own job (NVD data from the project's mirror, see below), destructive-migration check |
 | Frontend CI | Operator and customer portal lint, tests, production build and image scan; lint of the shared UI library |
 | Contracts CI | `forge test`, formatting, contract-size gate, coverage report, Slither |
 | Indexers CI | EVM subgraph: ABI parity with the Forge artifacts, manifest rendering, codegen, build, npm audit |
@@ -20,10 +20,67 @@ path-filtered (a backend-only change does not build the frontends) and run for p
 | Claims governance | The same verifier plus the heavy evidence commands; `main`, `feat/**`, `fix/**`, `release/**` and pull requests to `main` |
 | Container Build & Sign | Builds, scans, pushes and signs the images; `main` only, once Backend CI, Frontend CI, Contracts CI and Secret Scanning have succeeded for the same commit |
 
+## Where the OWASP Dependency-Check job gets its vulnerability data
+
+The job reads the NVD from the Dependency-Check project's own mirror, a data feed that
+[github.com/dependency-check/DependencyCheck_Builder](https://github.com/dependency-check/DependencyCheck_Builder)
+rebuilds from the NVD every few hours and serves from GitHub Pages (`nvdDatafeedUrl` in `backend.yml`). It does not
+call the NVD REST API: a full download through the API needs about 410,000 records, delivered at roughly 2,000 a
+minute in October 2026, so it overran a two-hour limit with half of them, and the plugin's maintainers describe the
+slowness as upstream and not fixable from the client. The mirror is about 200 MB and a cold run from an empty
+database takes minutes. No NVD API key is used.
+
+- **Freshness.** A step reads the mirror's `cache.properties` first and fails the job if the data is more than seven
+  days old (it warns after three), so a mirror that stopped updating cannot make the scan pass against stale data.
+- **Caching.** The database is cached per ISO week and plugin version, so a run only fetches what changed since. GitHub
+  scopes caches to a branch and to the default branch, so the first run on a new branch starts cold; that now costs
+  minutes, not hours.
+- **Retries.** A run that ends before it wrote its report (the mirror was unreachable) is retried up to three times; a
+  run that wrote a report and still failed is the CVSS 7 gate and is not retried.
+- **Trust.** The mirror is run by the project that also publishes the plugin this job executes, and each file carries a
+  SHA-256 the plugin verifies. If you would rather not depend on it, mirror the NVD yourself with the project's `vulnz`
+  tool and point `NVD_FEED_URL` at your copy; the `{0}` placeholder is replaced by a year or `modified`.
+
+## Token permissions
+
+Every workflow starts with a read-only `GITHUB_TOKEN` (`contents: read`). A job asks for more only where it
+needs it: `security-events: write` for the jobs that upload SARIF to code scanning (the image scans, Slither,
+CodeQL), `actions: read` for the gate in Container Build & Sign, `packages: write` and `id-token: write` for the
+jobs that push and sign images, and `contents: write` with `id-token: write` for the job that signs the SBOM and
+Helm charts and attaches them to a release. A new job inherits nothing beyond reading the repository.
+
+## Action pins and signed releases
+
+Every third-party action is referenced by its full commit hash, with the version in a comment. A tag can be moved to
+other code, which would then run with the job's token. `scripts/check-action-pins.sh` fails the workflow lint on a tag
+or branch reference. Dependabot (`.github/dependabot.yml`, weekly, one grouped pull request against `develop`) moves
+hash and comment together; it takes effect once that file is on the default branch. To move a pin by hand, look up the
+commit of the tag (`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v1.2.3*'`; take the `^{}` line if
+there is one).
+
+Images, the SBOM and the Helm charts of a release are signed keyless with cosign: the signature names the workflow run
+that made it. Verify before deploying, and say which identity you expect; without that, a signature by anybody would
+pass.
+
+```bash
+# image (by tag or, better, by digest)
+cosign verify ghcr.io/<owner>/<repo>/backend:<tag> \
+  --certificate-identity "https://github.com/<owner>/<repo>/.github/workflows/container.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# SBOM or chart downloaded from the release, together with its .sigstore.json bundle
+cosign verify-blob --bundle registerwerk-<version>.tgz.sigstore.json registerwerk-<version>.tgz \
+  --certificate-identity "https://github.com/<owner>/<repo>/.github/workflows/container.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Images built from `main` carry `@refs/heads/main` as the identity instead of the tag. Sigstore signs with ECDSA
+P-256, so these signatures are not [post-quantum](post-quantum.md); record the digests of what you deployed.
+
 ## Hash checks: what is compared, and why a pin goes stale
 
 CI compares SHA-256 values in exactly three places, and none of them is an image digest. Container
-images are referenced by tag (`node:24.19.0-alpine`), so CI does not compare image hashes at all.
+images are referenced by tag (`node:26.15.1-alpine`), so CI does not compare image hashes at all.
 The `sha256:` lines in a failed Docker log are BuildKit printing layer ids while it pulls.
 
 | Check | Pinned value | Why |
@@ -75,6 +132,25 @@ GitHub-hosted runners share egress addresses, and anonymous Docker Hub pulls are
     raises the limit far above the anonymous one and would remove this class of failure entirely. The
     workflows do not use one today.
 
+## The docs browser check and network changes
+
+The Documentation workflow starts the docs image as a container and drives it with headless Chromium
+(`docs/scripts/verify-browser.mjs`). Chromium watches the host's network events and aborts every request that
+is in flight when they change, reporting `net::ERR_NETWORK_CHANGED` on the console. Docker causes such events when it
+restarts (see the mirror script above) and also when it merely starts a container: a new veth interface, `docker0`
+coming up and address assignment over the following seconds. Started two seconds before the browser, as it was
+at first, the container made about one run in ten fail with nothing wrong in the docs (five of the last eight
+failures of the workflow). Two rules now apply:
+
+* **Container first, browser last.** The workflow starts the container, then installs the browser (~20 s of
+  otherwise idle network), and only then runs the check. A new step that starts a container belongs *before* the
+  browser install, not after.
+* **A network change is retried, nothing else is.** `docs/scripts/lib/network-retry.mjs` runs the whole check again,
+  on a fresh browser, up to three times, when the only errors an attempt saw are `ERR_NETWORK_CHANGED` (or an
+  attempt failed after the browser reported one). Any other console error or failed assertion fails at once. Each
+  retry prints a `::warning::` naming the failed request, so a flap is visible without failing the run. The policy
+  has unit tests (`npm --prefix docs run test:unit`) that run in the workflow before the image is built.
+
 ## Where toolchain versions are pinned
 
 A version that several files must agree on is kept in one place where the platform allows it, and
@@ -82,23 +158,37 @@ listed here where it cannot be:
 
 | Tool | Single source | Other places to bump with it |
 |---|---|---|
-| Node 24.19.0 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:24.19.0-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `24.x` and need no change) |
-| Foundry v1.8.5 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
-| PostgreSQL 18.6 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
-| Trivy v0.73.0 | repeated in each scanning step | all steps that scan an image |
+| Node 26.15.1 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:26.15.1-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `26.x` and need no change for a patch release) |
+| Foundry v1.11.0 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
+| Scarb 2.22.0 and Starknet Foundry 0.65.0 | `contracts/cairo/.tool-versions` (`cairo.yml` reads it) | the exact `starknet` and `snforge_std` versions in `contracts/cairo/Scarb.toml` |
+| solc 0.8.39 | `solc_version` in `contracts/foundry.toml` | the compiler downloaded by `contracts/Dockerfile.demo` |
+| Agave v4.5.0 (`solana-test-validator`, with its SHA-256) | `.github/actions/setup-solana-test-validator` | none. `SolanaTokenValidatorIT` is skipped unless `SOLANA_TEST_VALIDATOR` names a validator binary; the backend workflow fails if it did not run |
+| `@solana-program/token-2022` 0.21.0 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |
+| PostgreSQL 18.7 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
+| Trivy v0.77.0 | `.github/actions/trivy-image-scan` (every image scan and its SARIF upload) | none |
+| Kong 3.9.5 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `kong.image.tag` in the Helm `values.yaml` (the Kong subchart otherwise defaults to an old image), the two `kong config parse` jobs in `infra.yml` |
+| Valkey 9.2.2 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `valkey.image.tag` in the Helm `values.yaml` |
+| nginx 1.30.9 (stable line) | `frontend-operator/Dockerfile` | `frontend-customer/Dockerfile`, `docs/Dockerfile`, the comments in the Helm `values.yaml` that name it |
+| Go 1.27.5 and WAL-G v3.0.10 | `postgres-wal/Dockerfile` | none (WAL-G publishes no images, it is built from the tag) |
+| Mermaid 12.4.1 (stay on 12.x: 13 prints tags such as `<small>` in node labels) | `docs/package.json` | the vendored file name in `docs/Dockerfile` and `docs/overrides/main.html` |
 
 The contracts' Solidity libraries are git submodules under `contracts/lib/`. CI initialises only those
 (the `.github/actions/contract-libs` action) because `docs/_chaincache` is a private repository the
 workflow token cannot read. `contracts/Dockerfile.demo` fetches the same commits by hash, so its refs
-must move with the gitlinks.
+must move with the gitlinks. The Zama fhEVM library and `encrypted-types` are only published on npm;
+the same action installs them from `contracts/package-lock.json` (`npm ci` checks each tarball's
+sha512) and runs `contracts/tools/prepare-trex.mjs`, which generates the ERC-3643 sources that
+`@erc3643/` is remapped to. Locally: `cd contracts && npm ci && npm run prepare:trex`.
 
 ## Running the checks locally
 
 ```bash
 node scripts/verify-claims.test.mjs && node scripts/repin-claims.test.mjs && node scripts/verify-claims.mjs
 bash scripts/test-docker-build-retry.sh
+bash scripts/check-action-pins.sh                                     # actions referenced by commit hash
 node scripts/verify-docs-parity.mjs && node scripts/gen-stepup-matrix.mjs --check
-docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7      # every workflow
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12      # every workflow
+npm --prefix docs run test:unit                                       # retry policy of the docs browser check
 ```
 
 The backend, frontend, contract and docs checks have their own commands in `CLAUDE.md`.

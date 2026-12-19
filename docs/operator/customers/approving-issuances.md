@@ -133,13 +133,17 @@ You will be involved again when investors need onboarding, and permanently there
 
 ### Subscription orders and register entries
 
-Investors subscribe through the portal. On each order you (or the issuer) work the queue on the asset's **Subscription orders** tab:
+Investors subscribe through the portal. On each order you (or the issuer, on the **Subscription orders** card of the asset in the customer portal, where settling goes to your approval inbox) work the queue on the asset's **Subscription orders** tab:
 
 1. **Allocate** — fully or scaled down. Issue size and the investor's maximum holding (including their other open allocations) are checked under a lock, so parallel allocations cannot overshoot.
 2. Wait for the investor to **accept**. The allocation then carries a payment deadline (default 10 TARGET business days). If it is not paid in time a scheduled job marks it **lapsed** and frees the capacity.
-3. **Confirm payment** once the cash is on the account ([step-up](../../compliance/step-up-mfa.md)). For bonds the amount due is allocated × face value × issue price: an underpayment is refused, an overpayment is recorded as *refund due* — the refund itself is a manual payment. For assets without bond terms you enter the amount received.
-4. **Settle.** KYC, sanctions screening, Sperrvermerk, register freeze, finality, target market and holding cap are checked again. On a deployed ERC-20 or ERC-3643 asset the units are minted and the register is credited by the holder sync once the transfer is indexed; on other deployed standards the order stays *paid* until you issue the units by hand. Without deployment the register is credited directly.
+3. **Confirm payment** once the cash is on the account ([step-up](../../compliance/step-up-mfa.md)). The amount due is allocated units × the value of one unit (the bond's face value, else the asset's denomination) × issue price: an underpayment is refused, an overpayment is recorded as *refund due* — the refund itself is a manual payment.
+4. **Settle.** KYC, sanctions screening, Sperrvermerk, register freeze, finality, target market and holding cap are checked again. On a deployed ERC-20 or ERC-3643 asset, the Cairo ERC-20 on Starknet or the Soroban token on Stellar the units are minted and the register is credited by the holder sync once the transfer is indexed; on other deployed standards the order stays *paid* until you issue the units by hand. Without deployment the register is credited directly.
 5. **Release** gives an allocation back with a reason; on a paid order the payment is marked as refund due.
+
+### Holder whitelist
+
+On the asset's **Mint Control** tab, a **Holder whitelist** block adds a wallet to, or removes it from, the token's transfer whitelist (ERC-20, ERC-721, ERC-1155, ERC-4626, ERC-7540 and ERC-3525 deployments; ERC-3643 keeps its identity registry). Both actions need [step-up](../../compliance/step-up-mfa.md) and a second approver, and whitelisting runs the same destination checks as a mint: an active, KYC-approved, screened register holder and no Sperrvermerk. Settlement whitelists first-time subscribers by itself, so this block is for corrections and for holders who did not come through a subscription.
 
 !!! note "Party checks, settlement wallet and term sheet (Phase 6)"
     Order submission and settlement both run the same party gate as trade settlement: the entity must be active, KYC approved and not expired, free of unresolved screening hits (entity and beneficial owners) and of any Sperrvermerk. The order's wallet must be one the entity has bound (signed bind challenge) or already holds this asset on; otherwise the order is refused with "bind the wallet first". Wallet-address sanctions screening by a blockchain-analytics vendor is not part of this check (parked T6-19).

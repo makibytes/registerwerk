@@ -31,6 +31,8 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
       gap: 8px;
       flex-wrap: wrap;
       flex-shrink: 0;
+      /* Without this the row never wraps: the buttons would push the page wider than a phone. */
+      max-width: 100%;
     }
   `],
   template: `

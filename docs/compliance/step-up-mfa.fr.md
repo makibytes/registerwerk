@@ -68,7 +68,7 @@ appliquées par la même annotation `@RequiresStepUp` et le même aspect ; seule
 
 ### TOTP local — `ENTRA_ENABLED=false`, et toujours pour le portail opérateur {#local-totp-entraenabledfalse-and-the-operator-portal-always}
 
-TOTP RFC 6238 (HMAC-SHA1, fenêtre de 30 secondes, 6 chiffres), vérifié par `StepUpTokenIssuer`. Inscription via
+TOTP RFC 6238 (HMAC-SHA1 par défaut ; le hachage est enregistré à chaque inscription et choisi par l’usage cryptographique `totp` ; fenêtre de 30 secondes, 6 chiffres), vérifié par `StepUpTokenIssuer`. Inscription via
 `POST /api/v1/auth/step-up/enroll`, confirmation via `/enroll/confirm`, puis échange d'un code via
 `POST /api/v1/auth/step-up` contre un jeton de courte durée portant `acr=stepup`, valable 10 minutes.
 L'appelant envoie ce jeton à la place de son jeton de session sur la requête protégée. Le rejet est **403**.
@@ -130,7 +130,7 @@ avertissement la première fois qu'il rencontre un jeton Entra qui en est dépou
 Le deuxième approbateur doit être un autre utilisateur actuellement actif avec le rôle `REGISTRY_ADMIN` **ou** `COMPLIANCE_OFFICER` (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES` ; les rôles de l'approbateur sont relus dans la base de données). Il n'existe pas de rôle `SECOND_APPROVER` distinct. Les initiateurs des décisions KYC et de filtrage peuvent eux-mêmes être `REGISTRY_ADMIN` ou `COMPLIANCE_OFFICER`, de sorte qu'une paire de `COMPLIANCE_OFFICER` est possible pour ces actions ; nul ne peut approuver sa propre demande.
 
 **Le principe des 4 yeux est identique dans les deux filières** : un jeton de double contrôle est toujours émis
-localement après vérification TOTP, et toujours validé par rapport au décodeur HS256 local — il ne dépend donc
+localement après vérification TOTP, et toujours validé par rapport au décodeur HS512 local — il ne dépend donc
 pas de la manière dont le facteur principal a été prouvé.
 
 ```mermaid
@@ -140,7 +140,7 @@ sequenceDiagram
     participant Backend
 
     Approver->>Backend: POST /api/v1/auth/step-up { code, action, target[, targetBody] }
-    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti; 5 min, single use)
+    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti, 5 min, single use)
     Approver->>Initiator: Hand over the approver token
     Initiator->>Backend: POST /api/v1/auth/step-up { code, action }
     Backend-->>Initiator: initiator step-up token

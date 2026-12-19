@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService;
@@ -103,7 +104,7 @@ class Erc3643DeploymentServiceClaimTest {
         assertThatThrownBy(() -> service.issueKycClaim(identityId, 1L, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not yet deployed");
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
         verify(blockchainTransactionService, never()).record(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -112,8 +113,8 @@ class Erc3643DeploymentServiceClaimTest {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void stubClaimIssuer(boolean signerIsKey) {
-        when(contractAddressConfig.requireClaimIssuer("ETHEREUM_MAINNET")).thenReturn(CLAIM_ISSUER);
-        when(evmContractService.signer(chainConfigId)).thenReturn(signer);
+        when(contractAddressConfig.requireClaimIssuer(org.mockito.ArgumentMatchers.any(ChainConfig.class))).thenReturn(CLAIM_ISSUER);
+        when(evmContractService.signer(chainConfigId, WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         when(signer.address()).thenReturn(SIGNER);
         when(evmContractService.call(any(), eq(CLAIM_ISSUER), any(Function.class)))
                 .thenReturn((java.util.List) java.util.List.of(new org.web3j.abi.datatypes.Bool(signerIsKey)));
@@ -128,8 +129,8 @@ class Erc3643DeploymentServiceClaimTest {
         stubClaimIssuer(true);
         when(claimSigningService.signClaim(eq(chainConfigId), eq(CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 eq(1L), any()))
-                .thenReturn(new ClaimSigningService.SignedClaim("0x1234", "0x" + "11".repeat(65), CLAIM_ISSUER));
-        when(evmTransactions.submit(eq(chainConfigId), eq(identity.getIdentityAddress()),
+                .thenReturn(new ClaimSigningService.SignedClaim(1, "0x1234", "0x" + "11".repeat(65), CLAIM_ISSUER));
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 any(Function.class), any()))
                 .thenReturn("0xissuetx");
 
@@ -137,7 +138,7 @@ class Erc3643DeploymentServiceClaimTest {
 
         assertThat(txHash).isEqualTo("0xissuetx");
         org.mockito.ArgumentCaptor<Function> fn = org.mockito.ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(chainConfigId), eq(identity.getIdentityAddress()),
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 fn.capture(), any());
         // T2-21: ONCHAINID's _issuer is the ClaimIssuer contract, never the signer EOA.
         assertThat(fn.getValue().getName()).isEqualTo("addClaim");
@@ -152,13 +153,13 @@ class Erc3643DeploymentServiceClaimTest {
     void issueKycClaim_failsClosedWithoutClaimIssuer() {
         when(identityRepository.findById(identityId)).thenReturn(Optional.of(deployedIdentity()));
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig()));
-        when(contractAddressConfig.requireClaimIssuer("ETHEREUM_MAINNET"))
+        when(contractAddressConfig.requireClaimIssuer(org.mockito.ArgumentMatchers.any(ChainConfig.class)))
                 .thenThrow(new IllegalStateException("ClaimIssuer address not configured"));
 
         assertThatThrownBy(() -> service.issueKycClaim(identityId, 1L, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ClaimIssuer");
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -172,7 +173,7 @@ class Erc3643DeploymentServiceClaimTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CLAIM/MANAGEMENT key");
         verify(claimSigningService, never()).signClaim(any(), any(), any(), org.mockito.ArgumentMatchers.anyLong(), any());
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -187,19 +188,19 @@ class Erc3643DeploymentServiceClaimTest {
         when(claimRepository.findById(claimId)).thenReturn(Optional.of(claim));
         when(identityRepository.findById(identityId)).thenReturn(Optional.of(deployedIdentity()));
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig()));
-        when(evmTransactions.submit(eq(chainConfigId), anyString(), any(Function.class), any())).thenReturn("0xr");
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any())).thenReturn("0xr");
 
         service.revokeKycClaim(claimId);
 
         org.mockito.ArgumentCaptor<Function> fn = org.mockito.ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(chainConfigId), anyString(), fn.capture(), any());
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), anyString(), fn.capture(), any());
         byte[] expected = org.web3j.crypto.Hash.sha3(org.web3j.utils.Numeric.hexStringToByteArray(
                 org.web3j.abi.FunctionEncoder.encodeConstructor(java.util.List.of(
                         new org.web3j.abi.datatypes.Address(CLAIM_ISSUER),
                         new org.web3j.abi.datatypes.generated.Uint256(1)))));
         assertThat(((org.web3j.abi.datatypes.generated.Bytes32) fn.getValue().getInputParameters().get(0)).getValue())
                 .isEqualTo(expected);
-        verify(evmContractService, never()).signer(any(UUID.class));
+        verify(evmContractService, never()).signer(any(UUID.class), any(WalletRole.class));
     }
 
     @Test
@@ -246,7 +247,7 @@ class Erc3643DeploymentServiceClaimTest {
         assertThatThrownBy(() -> service.revokeKycClaim(claimId))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not yet deployed");
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -260,17 +261,17 @@ class Erc3643DeploymentServiceClaimTest {
         OnchainIdentity identity = deployedIdentity();
         when(claimRepository.findById(claimId)).thenReturn(Optional.of(claim));
         when(identityRepository.findById(identityId)).thenReturn(Optional.of(identity));
-        when(evmContractService.signer(chainConfigId)).thenReturn(signer);
+        when(evmContractService.signer(chainConfigId, WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         when(signer.address()).thenReturn("0xissuer0000000000000000000000000000001");
         when(chainConfigRepository.findById(chainConfigId)).thenReturn(Optional.of(chainConfig()));
-        when(evmTransactions.submit(eq(chainConfigId), eq(identity.getIdentityAddress()),
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 any(Function.class), any()))
                 .thenReturn("0xrevoketx");
 
         String txHash = service.revokeKycClaim(claimId);
 
         assertThat(txHash).isEqualTo("0xrevoketx");
-        verify(evmTransactions).submit(eq(chainConfigId), eq(identity.getIdentityAddress()),
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(identity.getIdentityAddress()),
                 any(Function.class), any());
         verify(blockchainTransactionService).record(eq("0xrevoketx"), eq("removeClaim"), eq(null), eq(null),
                 eq("ETHEREUM"), eq("MAINNET"), eq(identity.getIdentityAddress()), any());
@@ -314,14 +315,14 @@ class Erc3643DeploymentServiceClaimTest {
         stubIssuerCode("0x6080");
         when(evmContractService.call(any(), eq(ISSUER), any(Function.class)))
                 .thenReturn(java.util.List.of(new org.web3j.abi.datatypes.Bool(false)));
-        when(evmTransactions.submit(eq(chainConfigId), eq(ISSUER), any(Function.class), any()))
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(ISSUER), any(Function.class), any()))
                 .thenReturn("0xissuerrevoketx");
 
         String txHash = service.revokeClaimAtIssuer(claimId);
 
         assertThat(txHash).isEqualTo("0xissuerrevoketx");
         org.mockito.ArgumentCaptor<Function> fn = org.mockito.ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(chainConfigId), eq(ISSUER), fn.capture(), any());
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.CLAIM_ISSUER), eq(ISSUER), fn.capture(), any());
         assertThat(fn.getValue().getName()).isEqualTo("revokeClaimBySignature");
         assertThat(org.web3j.abi.FunctionEncoder.encode(fn.getValue()))
                 .startsWith(org.web3j.crypto.Hash.sha3String("revokeClaimBySignature(bytes)").substring(0, 10));
@@ -339,7 +340,7 @@ class Erc3643DeploymentServiceClaimTest {
                 .thenReturn(java.util.List.of(new org.web3j.abi.datatypes.Bool(true)));
 
         assertThat(service.revokeClaimAtIssuer(claimId)).isNull();
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
     }
 
     @Test
@@ -351,6 +352,6 @@ class Erc3643DeploymentServiceClaimTest {
 
         assertThat(service.revokeClaimAtIssuer(claimId)).isNull();
         verify(evmContractService, never()).call(any(), anyString(), any(Function.class));
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.CLAIM_ISSUER), anyString(), any(Function.class), any());
     }
 }

@@ -20,10 +20,10 @@ public class CantonProperties {
         /** Ledger API endpoint, e.g. {@code grpcs://participant.example.com:5001}; use
          *  {@code grpc://} only for explicitly plaintext development. */
         private String ledgerApiUrl;
-        /** Canton synchronizer/domain alias, e.g. "global-synchronizer". */
+        /** Synchronizer id or alias, e.g. "global"; blank lets the participant choose. */
         private String synchronizerId;
-        /** Application ID registered with the participant. */
-        private String applicationId = "registerwerk";
+        /** Participant user that commands are submitted as. */
+        private String userId = "registerwerk";
         /** JWT bearer token for participant authentication. */
         private String authToken;
 
@@ -33,8 +33,8 @@ public class CantonProperties {
         public String getSynchronizerId() { return synchronizerId; }
         public void setSynchronizerId(String synchronizerId) { this.synchronizerId = synchronizerId; }
 
-        public String getApplicationId() { return applicationId; }
-        public void setApplicationId(String applicationId) { this.applicationId = applicationId; }
+        public String getUserId() { return userId; }
+        public void setUserId(String userId) { this.userId = userId; }
 
         public String getAuthToken() { return authToken; }
         public void setAuthToken(String authToken) { this.authToken = authToken; }

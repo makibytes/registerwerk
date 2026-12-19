@@ -3,18 +3,6 @@ import { formatTokenAmountGrouped } from './token-amount.util';
 
 export interface CurrencyTotal { currency: string | null; total: number }
 
-/**
- * Nominal totals per currency. Different currencies are never added together; holdings without a currency
- * are reported separately (currency null) instead of being folded into another total.
- */
-export function nominalTotalsByCurrency(rows: readonly { currency: string | null; nominalAmount: number }[]): CurrencyTotal[] {
-  const totals = new Map<string | null, number>();
-  for (const r of rows) {
-    totals.set(r.currency, Math.round(((totals.get(r.currency) ?? 0) + r.nominalAmount) * 1e6) / 1e6);
-  }
-  return [...totals.entries()].map(([currency, total]) => ({ currency, total }));
-}
-
 export interface IndicativeMark { display: string; currency: string | null; asOf: string }
 
 /**

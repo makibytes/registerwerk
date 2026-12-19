@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.asset.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.asset.events.TermSheetUploadedEvent;
 import de.makibytes.registerwerk.asset.events.TermSheetDeletedEvent;
 import de.makibytes.registerwerk.asset.events.TermSheetSyncedEvent;
@@ -24,11 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.List;
 import java.util.Map;
@@ -351,12 +349,7 @@ public class TermSheetService {
     }
 
     static String sha256Hex(byte[] input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(input));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return Hashes.sha256Hex(input);
     }
 
     static String safeFileName(String fileName) {

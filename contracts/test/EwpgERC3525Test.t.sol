@@ -3,8 +3,45 @@ pragma solidity ^0.8.36;
 
 import "forge-std/Test.sol";
 import "../src/tokens/EwpgERC3525.sol";
+import {IERC3525} from "../src/standards/erc3525/IERC3525.sol";
+import {IERC3525Metadata} from "../src/standards/erc3525/IERC3525Metadata.sol";
+import {IERC3525Receiver} from "../src/standards/erc3525/IERC3525Receiver.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import "../src/factory/AssetTokenFactory.sol";
 import "../src/factory/AssetTokenFactoryBootstrap.sol";
+
+/// @dev Holds ERC-721 tokens; optionally declares IERC3525Receiver and answers with `response`.
+contract Erc3525Holder is IERC165, IERC721Receiver, IERC3525Receiver {
+    bool public immutable declaresReceiver;
+    bytes4 public response = IERC3525Receiver.onERC3525Received.selector;
+    uint256 public calls;
+    uint256 public lastValue;
+    uint256 public slotSeenOnMint;
+
+    constructor(bool declaresReceiver_) {
+        declaresReceiver = declaresReceiver_;
+    }
+
+    function setResponse(bytes4 response_) external {
+        response = response_;
+    }
+
+    function supportsInterface(bytes4 id) external view returns (bool) {
+        return id == type(IERC165).interfaceId || (declaresReceiver && id == type(IERC3525Receiver).interfaceId);
+    }
+
+    function onERC721Received(address, address, uint256 tokenId, bytes calldata) external returns (bytes4) {
+        slotSeenOnMint = EwpgERC3525(msg.sender).slotOf(tokenId);
+        return IERC721Receiver.onERC721Received.selector;
+    }
+
+    function onERC3525Received(address, uint256, uint256, uint256 value, bytes calldata) external returns (bytes4) {
+        calls++;
+        lastValue = value;
+        return response;
+    }
+}
 
 contract EwpgERC3525Test is Test {
     EwpgERC3525 token;
@@ -701,5 +738,124 @@ contract EwpgERC3525Test is Test {
         assertEq(token.ownerOf(tokenId), expectedOwner);
         assertEq(token.slotOf(tokenId), SLOT_BONDS);
         assertEq(token.balanceOf(tokenId), 1000e18);
+    }
+
+    // ── EIP-3525 conformance ──────────────────────────────────────────────────
+
+    function test_interfaceIds_matchTheEip() public view {
+        assertEq(type(IERC3525).interfaceId, bytes4(0xd5358140));
+        assertEq(type(IERC3525Receiver).interfaceId, bytes4(0x009ce20b));
+        assertEq(type(IERC3525Metadata).interfaceId, bytes4(0xe1600902));
+        assertTrue(token.supportsInterface(0xd5358140));
+        assertTrue(token.supportsInterface(0xe1600902));
+        assertTrue(token.supportsInterface(0x80ac58cd)); // ERC-721
+        assertTrue(token.supportsInterface(0x5b5e139f)); // ERC-721 metadata
+        assertFalse(token.supportsInterface(0xffffffff));
+    }
+
+    function test_valueDecimals_isZeroBecauseTheRegisterCountsWholeUnits() public view {
+        assertEq(token.valueDecimals(), 0);
+    }
+
+    function test_metadataUris_areRegistryControlled() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        token.setContractURI("ipfs://nope");
+
+        vm.startPrank(registry);
+        token.setContractURI("ipfs://contract");
+        token.setSlotURI(SLOT_BONDS, "ipfs://slot-1");
+        vm.stopPrank();
+        assertEq(token.contractURI(), "ipfs://contract");
+        assertEq(token.slotURI(SLOT_BONDS), "ipfs://slot-1");
+        assertEq(token.slotURI(2), "");
+    }
+
+    function _holderWithPosition(bool declaresReceiver) private returns (Erc3525Holder holder, uint256 from, uint256 to) {
+        holder = new Erc3525Holder(declaresReceiver);
+        vm.startPrank(registry);
+        token.whitelist(address(holder));
+        from = token.mint(alice, SLOT_BONDS, 100);
+        to = token.mint(address(holder), SLOT_BONDS, 0);
+        vm.stopPrank();
+    }
+
+    function test_receiver_isToldAboutIncomingValue() public {
+        (Erc3525Holder holder, uint256 from, uint256 to) = _holderWithPosition(true);
+        vm.prank(alice);
+        token.transferFrom(from, to, 40);
+        assertEq(holder.calls(), 1);
+        assertEq(holder.lastValue(), 40);
+    }
+
+    function test_receiver_canRefuseIncomingValue() public {
+        (Erc3525Holder holder, uint256 from, uint256 to) = _holderWithPosition(true);
+        holder.setResponse(0xdeadbeef);
+        vm.prank(alice);
+        vm.expectRevert("ERC3525: transfer rejected by receiver");
+        token.transferFrom(from, to, 40);
+        assertEq(token.balanceOf(from), 100);
+    }
+
+    function test_receiver_cannotVetoARegistryForcedTransfer() public {
+        (Erc3525Holder holder, uint256 from, uint256 to) = _holderWithPosition(true);
+        holder.setResponse(0xdeadbeef);
+        vm.prank(registry);
+        token.forcedTransferValue(from, to, 40, "court order");
+        assertEq(token.balanceOf(to), 40);
+        assertEq(holder.calls(), 0);
+    }
+
+    function test_contractWithoutReceiverInterface_isNotCalled() public {
+        (Erc3525Holder holder, uint256 from, uint256 to) = _holderWithPosition(false);
+        vm.prank(alice);
+        token.transferFrom(from, to, 40);
+        assertEq(holder.calls(), 0);
+        assertEq(token.balanceOf(to), 40);
+    }
+
+    function test_transferToAddress_receiverSeesTheSlotWhileTheTokenIsMinted() public {
+        (Erc3525Holder holder, uint256 from,) = _holderWithPosition(true);
+        vm.prank(alice);
+        token.transferFrom(from, address(holder), 25);
+        assertEq(holder.slotSeenOnMint(), SLOT_BONDS);
+        assertEq(holder.lastValue(), 25);
+    }
+
+    function test_erc721ApprovedAddress_canMoveValue() public {
+        vm.startPrank(registry);
+        uint256 from = token.mint(alice, SLOT_BONDS, 100);
+        uint256 to = token.mint(bob, SLOT_BONDS, 0);
+        vm.stopPrank();
+        vm.prank(alice);
+        token.approve(bob, from);
+        vm.prank(bob);
+        token.transferFrom(from, to, 10);
+        assertEq(token.balanceOf(to), 10);
+    }
+
+    function test_slotCap_countsOutstandingValueSoDestroyedValueFreesRoom() public {
+        vm.startPrank(registry);
+        token.setSlotSupplyCap(SLOT_BONDS, 100);
+        uint256 a = token.mint(alice, SLOT_BONDS, 100);
+        vm.expectRevert("EwpgERC3525: slot supply cap exceeded");
+        token.mint(bob, SLOT_BONDS, 1);
+
+        token.forceBurnValue(a, 30, "Einziehung");
+        token.mint(bob, SLOT_BONDS, 30);
+        token.burn(a, "redeemed");
+        (, uint256 outstanding,,) = token.slotConfig(SLOT_BONDS);
+        assertEq(outstanding, 30);
+        token.mint(bob, SLOT_BONDS, 70);
+        vm.stopPrank();
+    }
+
+    function test_forceBurnOfAWholeToken_freesItsSlotValue() public {
+        vm.startPrank(registry);
+        uint256 a = token.mint(alice, SLOT_BONDS, 50);
+        token.forceBurn(alice, a, "Einziehung");
+        vm.stopPrank();
+        (, uint256 outstanding,,) = token.slotConfig(SLOT_BONDS);
+        assertEq(outstanding, 0);
     }
 }

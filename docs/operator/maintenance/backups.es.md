@@ -36,17 +36,28 @@ docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup up -d pg-backup
 ```
 
-El overlay sustituye la imagen por `registerwerk/postgres-wal:18.6` (`postgres-wal/`: la misma base `postgres:18.6-alpine` más WAL-G compilado desde una etiqueta fija, por lo que un volumen existente no necesita volcado/restauración) y establece `archive_mode=on`, `archive_command='wal-g wal-push %p'` y `archive_timeout`. Ajustes (entorno o `.env`):
+El overlay sustituye la imagen por `registerwerk/postgres-wal:18.7` (`postgres-wal/`: la misma base `postgres:18.7-alpine` más WAL-G compilado desde una etiqueta fija, por lo que un volumen existente no necesita volcado/restauración) y establece `archive_mode=on`, `archive_command='wal-g wal-push %p'` y `archive_timeout`. Ajustes (entorno o `.env`):
 
 | Variable | Por defecto | Significado |
 |---|---|---|
 | `PG_ARCHIVE_TIMEOUT` | `300` | Segundos tras los cuales un servidor activo debe cambiar de segmento WAL y archivarlo. Es el mando del RPO: el RPO queda acotado por este valor más el tiempo de subida |
 | `WALG_FILE_PREFIX` | `/wal-archive` | Archivo local (volumen `pgarchive`). Mismo host que la base de datos: protege frente a pérdida lógica y corrupción, **no** frente a la pérdida de la máquina |
 | `WALG_S3_PREFIX` + `AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_FORCE_PATH_STYLE` | vacío | Archivo compatible con S3 (prevalece sobre el prefijo de archivo); el bucket debe existir ya. El servicio `minio` del perfil `audit-anchor` sirve para una demo local |
+| `WALG_S3_SSE`, `WALG_S3_SSE_KMS_ID` | vacío | El almacén de objetos cifra el archivo (`aws:kms` con un identificador de clave, o `AES256`) |
+| `WALG_CSE_KMS_ID`, `WALG_CSE_KMS_REGION` | vacío | WAL-G cifra cada objeto con una clave de AWS KMS antes de subirlo |
 | `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETAIN_FULL` | `86400` / `7` | Cadencia de las copias base y número de copias completas conservadas |
 | `BACKUP_PUSHGATEWAY_URL` | vacío | Recibe `backup_last_success_timestamp` (la métrica de `BackupStale`) tras cada copia |
 
 Restauración y valores medidos: [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). El modo S3 se configura con las mismas variables, pero el simulacro no lo ejercitó (usó el archivo local).
+
+### Cifrado de las copias de seguridad { #encryption-of-backups }
+
+Registerwerk no cifra el archivo local ni el volumen de la base de datos; use cifrado de disco o de volumen. En el almacenamiento de objetos, use el cifrado predeterminado del almacén o uno de los dos ajustes de KMS anteriores. Todos cifran con AES-256, al que no afecta una rotura de RSA o de las curvas elípticas. Ninguno de los dos ajustes de KMS se ha ejecutado aquí contra un KMS real.
+
+- No use `WALG_PGP_KEY`. OpenPGP envuelve la clave de datos con RSA o una curva elíptica, así que un archivo copiado hoy podría abrirse cuando estos se rompan.
+- `WALG_LIBSODIUM_KEY` no funciona con esta imagen, que compila WAL-G sin libsodium.
+- Base de datos gestionada: el cifrado del proveedor, con una clave gestionada por el cliente si su política lo exige.
+- CloudNativePG: `data.encryption` y `wal.encryption` del `ObjectStore` (`deploy/helm/registerwerk/examples/cnpg-cluster.yaml`).
 
 ### Implementación de Helm/Kubernetes — tres formas de base de datos
 
@@ -56,7 +67,7 @@ El chart principal declara en qué forma se apoya una release (`database.shape` 
 |---|---|---|---|
 | `managed` | Servicio gestionado con PITR (Cloud SQL mediante `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR del proveedor (archivo continuo de registros) | Producción |
 | `cnpg` | Clúster CloudNativePG con archivado WAL de Barman Cloud en almacenamiento de objetos, operado fuera de este chart; `postgresql.enabled=false` | Archivo WAL continuo (`archive_timeout` 300 s) | Producción |
-| `bundled` (por defecto) | Subchart de Bitnami, primario único | Última copia base diaria (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
+| `bundled` (por defecto) | Una sola instancia de PostgreSQL 18 | Último volcado diario (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
 
 #### PostgreSQL gestionado con PITR (`database.shape: managed`)
 
@@ -74,21 +85,35 @@ Active estos puntos en el proveedor; el chart no puede verificarlos, trátelos c
 
 #### PostgreSQL integrado (`database.shape: bundled`, desarrollo/pruebas)
 
-`deploy/helm/backup/` es un chart de Helm independiente (instalado como su propia release, junto al chart principal y no fusionado con él) que ejecuta un `CronJob` diario de WAL-G que envía una **copia base** de la base de datos integrada a S3.
+`deploy/helm/backup/` es un chart de Helm independiente (instalado como su propia release, junto al chart principal y no fusionado con él) que ejecuta un `CronJob` diario: `pg_dump` hace una copia lógica de la base de datos integrada y [restic](https://restic.net/) la guarda cifrada en S3.
 
-!!! warning "El RPO es la última copia base diaria"
-    La base de datos integrada no archiva WAL, así que el punto de recuperación es la última copia base correcta (hasta 24 horas) y la recuperación a un punto en el tiempo no está disponible. Un `wal-g backup-push` fallido hace fallar el job, igual que un envío fallido a Pushgateway, de modo que se dispara `BackupStale`. Para el objetivo de 15 minutos use `managed` o `cnpg`.
+!!! warning "El RPO es el último volcado diario"
+    La base de datos integrada no archiva WAL, así que el punto de recuperación es el último volcado correcto (hasta 24 horas) y la recuperación a un punto en el tiempo no está disponible. Un volcado o una subida fallidos hacen fallar el job, igual que un envío fallido a Pushgateway, de modo que se dispara `BackupStale`. Para el objetivo de 15 minutos use `managed` o `cnpg`.
 
-Antes de instalarlo, establezca tres valores del chart que no puede deducir:
+Añada la contraseña del repositorio a `registerwerk-secrets` como `PG_BACKUP_RESTIC_PASSWORD` (y guarde una copia en otro lugar: sin ella las copias no se pueden leer) e instale con los dos valores que el chart no puede deducir:
 
 ```bash
 helm install registerwerk-backup deploy/helm/backup \
   --set postgresql.host=<main-release-name>-postgresql \
-  --set postgresql.pvcName=data-<main-release-name>-postgresql-0 \
   --set postgresql.existingSecret=<main chart's postgresql.auth.existingSecret>
 ```
 
-Consulte `deploy/helm/backup/values.yaml` para todas las opciones (bucket/región de S3, retención, IRSA frente a credenciales S3 estáticas, URL opcional de Pushgateway). [pgBackRest](https://pgbackrest.org/) sigue siendo una alternativa razonable a WAL-G.
+Consulte `deploy/helm/backup/values.yaml` para todas las opciones (bucket/región de S3, retención, IRSA frente a credenciales S3 estáticas, URL opcional de Pushgateway). Mantenga `postgresql.image` en la versión principal de PostgreSQL del servidor. Para un almacén compatible con S3 distinto de AWS, defina `backup.s3Endpoint`.
+
+Para restaurar, obtenga el último volcado y cárguelo en la base de datos. Los roles deben existir antes: los crea el contenedor de inicialización del chart principal al arrancar el backend, así que restaure en una instalación que haya arrancado una vez, con el backend escalado a cero.
+
+```bash
+export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
+restic restore latest --host registerwerk --tag postgres --target ./restore
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
+  ./restore/dump/registerwerk.dump
+```
+
+El volcado se carga en una base de datos vacía, por eso `dropdb` elimina antes la anterior. No use
+`pg_restore --clean` sobre un esquema existente: no puede eliminar las restricciones heredadas de las tablas
+particionadas y se detiene a medias.
 
 ### Probar las copias de seguridad { #testing-backups }
 
@@ -161,14 +186,14 @@ docker compose start backend
 
 ### Restauración a un punto en el tiempo (WAL-G, CloudNativePG, gestionado)
 
-El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su última copia base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` desde un pod con el PVC de datos montado, escalando antes el backend a cero).
+El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su último volcado diario (véase la sección de la base integrada más arriba).
 
 ### Objetivos de recuperación
 
 | Elemento | Valor | Base |
 |---|---|---|
 | RPO, archivado de WAL activo | ≤ 5 min con actividad de escritura (`archive_timeout` 300 s + subida); objetivo ≤ 15 min | Simulacro 2026-10-07: 286.8 s medidos |
-| RPO, base integrada de desarrollo/pruebas | Hasta 24 h (última copia base diaria) | Por construcción, sin archivo WAL |
+| RPO, base integrada de desarrollo/pruebas | Hasta 24 h (último volcado diario) | Por construcción, sin archivo WAL |
 | RTO, restauración PITR | 2.3 s en la base casi vacía del simulacro | Simulacro 2026-10-07; no medido con datos del tamaño de producción |
 | RTO, reconstrucción completa del servidor | No medido | Sin simulacro; no se promete ninguna cifra |
 | Estado de los contratos inteligentes | La restauración no la controla la copia de seguridad de la aplicación. Recupere las proyecciones de la aplicación por separado y concílielas con la cadena configurada y el registro legal propio del instrumento; la blockchain no es universalmente la fuente de verdad. |  |
@@ -182,7 +207,7 @@ El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_
 CronJob es efímero y no se puede scrapear directamente, por lo que ambas rutas de copia de seguridad la envían a un Prometheus
 Pushgateway cuando tienen éxito:
 
-- **Helm/Kubernetes (WAL-G)**: configure `monitoring.pushgatewayUrl` en `deploy/helm/backup/values.yaml`
+- **Helm/Kubernetes (chart de copias)**: configure `monitoring.pushgatewayUrl` en `deploy/helm/backup/values.yaml`
   — el CronJob la envía automáticamente una vez configurado (consulte `templates/backup-cronjob.yaml`).
 - **Docker Compose (pg_dump)**: añada el envío equivalente al final de su script de cron:
 

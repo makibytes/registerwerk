@@ -31,15 +31,16 @@ public final class RegistryMutatingMethods {
      */
     public static final Set<String> MUTATING = lower(
             // supply and forced moves
-            "mint", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
+            "mint", "mintAndWhitelist", "burn", "batchMint", "batchBurn", "forceBurn", "forceBurnSingle", "forceBurnValue",
             "forcedTransfer", "forcedTransferSingle", "forcedTransferValue", "batchForcedTransfer", "forcedApprove",
-            "confidentialMint", "confidentialBurn",
+            "confidentialMint", "confidentialBurn", "forceConfidentialBurn", "forceConfidentialTransferFrom",
             // freezes and pauses (court-ordered freezes included)
-            "freezeAddress", "unfreezeAddress", "setAddressFrozen", "freezePartialTokens", "unfreezePartialTokens",
+            "freezeAddress", "unfreezeAddress", "setAddressFrozen", "blockUser", "unblockUser", "freezePartialTokens", "unfreezePartialTokens",
             "freezeToken", "unfreezeToken", "pause", "unpause", "pauseSlot", "unpauseSlot",
             // whitelist, identity, claims, trusted issuers, confidential viewers
             "whitelist", "removeFromWhitelist", "registerIdentity", "deleteIdentity", "addClaim", "removeClaim",
-            "revokeClaimBySignature", "addClaimTopic", "addTrustedIssuer", "removeTrustedIssuer", "addViewer",
+            "revokeClaimBySignature", "registerClaim", "revokeClaim", "addClaimTopic", "addTrustedIssuer",
+            "removeTrustedIssuer", "addViewer",
             "removeViewer",
             // compliance modules and their limits
             "addModule", "removeModule", "setMaxBalance", "setMaxInvestors", "setTransferCooldown", "blockCountry",
@@ -49,15 +50,18 @@ public final class RegistryMutatingMethods {
             // vault request lifecycle
             "fulfillDepositRequest", "fulfillRedeemRequest", "cancelDepositRequest", "cancelRedeemRequest",
             "forceCancelDepositRequest", "forceCancelRedeemRequest",
+            "forceReleaseClaimableDeposit", "forceReleaseClaimableRedeem",
             // forward pricing: the dealing cut-off decides which NAV a vault request settles at (T1-07)
             "setDealingCutoff",
             // ownership and instrument / identity deployments
-            "acceptOwnership", "deployEwpgSuite", "deployIdentityProxy", "deployConfidentialErc20",
+            "acceptOwnership", "deployEwpgSuite", "createIdentityWithManagementKeys", "deployConfidentialErc20",
             "deployConfidentialErc3643", "deployToken", "deployVault",
             // ecosystem: organisations, permissions, dApp registry
             "registerOrg", "suspendOrg", "reinstateOrg", "addMember", "removeMember", "setMemberRoles",
             "definePermission", "grantToOrg", "revokeFromOrg", "grantToRole", "revokeFromRole", "setRoleRestricted",
-            "registerDapp", "updateManifest", "setStatus");
+            "registerDapp", "updateManifest", "setStatus",
+            // the registry smart account: the envelope of its operations, and a change of who controls it
+            "executeSigned", "rotateSigners", "setRecoveryKey", "proposeRecovery", "executeRecovery", "cancelRecovery");
 
     /**
      * State-changing calls the backend signs that deliberately do <em>not</em> change the register: the lending

@@ -48,7 +48,7 @@ public class Erc3643Suite {
     @Column(name = "factory_tx_hash", length = 66)
     private String factoryTxHash;
 
-    /** Whether this is a confidential deployment (Fhenix / Inco fhEVM). */
+    /** Whether this is a confidential deployment (Zama fhEVM). */
     @Column(name = "is_confidential", nullable = false)
     private boolean isConfidential;
 

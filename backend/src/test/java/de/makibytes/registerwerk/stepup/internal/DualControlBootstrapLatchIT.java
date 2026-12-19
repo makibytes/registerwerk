@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Dual control: bootstrap latch and privileged account lifecycle (Wave 0a C3)")
 class DualControlBootstrapLatchIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);

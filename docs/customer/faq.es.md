@@ -51,7 +51,7 @@ Una vez desplegado un token, el contrato puede seguir existiendo con independenc
 
 ### ¿Necesito un monedero especial para mantener tokens de valores?
 
-Para tokens ERC-20 sirve cualquier monedero EVM estándar (MetaMask, Ledger, etc.). Para tokens ERC-3643 sirve también cualquier monedero EVM compatible con ERC-20 — la lógica de cumplimiento está en el contrato, no en el monedero. Para tokens ERC-3643 confidenciales necesita un monedero compatible con FHE en la red Fhenix o Inco.
+Para tokens ERC-20 sirve cualquier monedero EVM estándar (MetaMask, Ledger, etc.). Para tokens ERC-3643 sirve también cualquier monedero EVM compatible con ERC-20 — la lógica de cumplimiento está en el contrato, no en el monedero. Para los tokens confidenciales también sirve un monedero EVM estándar: el portal cifra y descifra en el navegador, y su monedero firma las transacciones y el permiso de descifrado (actualmente en las testnets Sepolia y Polygon Amoy).
 
 ### ¿Por qué no puedo recibir tokens en mi dirección de monedero?
 

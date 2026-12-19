@@ -1,10 +1,13 @@
 // EwpgERC20 — fungible eWpG security token on Starknet.
 //
-// Mirrors contracts/src/tokens/EwpgERC20.sol (registry-controlled whitelist,
-// address freeze, global pause, supply cap, forced regulatory operations, and
-// the two-step registry handover). Self-contained: name/symbol are felt252
-// short strings so the constructor calldata matches the backend's
-// StarknetTokenService (name, symbol, registry — three felts).
+// The ERC-20 itself is OpenZeppelin's component (Cairo Contracts 4.0), with 0 decimals: the
+// register counts whole units. Mirrors contracts/src/tokens/EwpgERC20.sol on top of it
+// (registry-controlled whitelist, address freeze, global pause, supply cap, forced regulatory
+// operations, two-step registry handover).
+// The compliance checks run in the component's before_update hook, so every balance change passes
+// them;
+// the registry's forced operations are the only exemption. Constructor: (name, symbol: ByteArray,
+// registry).
 //
 // Admin powers (all only_registry):
 //   - mint / burn            : issuance / cancellation
@@ -16,24 +19,6 @@
 //   - transfer_registry / accept_registry : key rotation without losing control
 
 use starknet::ContractAddress;
-
-#[derive(Drop, starknet::Event)]
-pub struct Transfer {
-    #[key]
-    pub from: ContractAddress,
-    #[key]
-    pub to: ContractAddress,
-    pub value: u256,
-}
-
-#[derive(Drop, starknet::Event)]
-pub struct Approval {
-    #[key]
-    pub owner: ContractAddress,
-    #[key]
-    pub spender: ContractAddress,
-    pub value: u256,
-}
 
 #[derive(Drop, starknet::Event)]
 pub struct Whitelisted {
@@ -123,25 +108,36 @@ pub struct RegistryTransferred {
 #[starknet::contract]
 pub mod EwpgERC20 {
     use core::num::traits::Zero;
-    use starknet::{ContractAddress, get_caller_address};
+    use openzeppelin_token::erc20::ERC20Component;
+    use registerwerk_cairo::erc20::interface::IEwpgERC20Admin;
     use starknet::storage::{
-        Map, StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapReadAccess,
-        StorageMapWriteAccess,
+        Map, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
+        StoragePointerWriteAccess,
     };
-    use registerwerk_cairo::erc20::interface::{IEwpgERC20, IEwpgERC20Admin};
+    use starknet::{ContractAddress, get_caller_address};
     use super::{
-        Transfer, Approval, Whitelisted, RemovedFromWhitelist, Paused, Unpaused, AddressFrozen,
-        AddressUnfrozen, SupplyCapUpdated, ForcedTransfer, ForcedApprove, ForceBurned,
-        RegistryTransferStarted, RegistryTransferred,
+        AddressFrozen, AddressUnfrozen, ForceBurned, ForcedApprove, ForcedTransfer, Paused,
+        RegistryTransferStarted, RegistryTransferred, RemovedFromWhitelist, SupplyCapUpdated,
+        Unpaused, Whitelisted,
     };
+
+    component!(path: ERC20Component, storage: erc20, event: ERC20Event);
+
+    #[abi(embed_v0)]
+    impl ERC20Impl = ERC20Component::ERC20Impl<ContractState>;
+    #[abi(embed_v0)]
+    impl ERC20MetadataImpl = ERC20Component::ERC20MetadataImpl<ContractState>;
+    impl ERC20InternalImpl = ERC20Component::InternalImpl<ContractState>;
+
+    /// 0 decimals: the register counts whole units.
+    pub impl ERC20Config of ERC20Component::ImmutableConfig {
+        const DECIMALS: u8 = 0;
+    }
 
     #[storage]
     struct Storage {
-        name: felt252,
-        symbol: felt252,
-        total_supply: u256,
-        balances: Map<ContractAddress, u256>,
-        allowances: Map<(ContractAddress, ContractAddress), u256>,
+        #[substorage(v0)]
+        erc20: ERC20Component::Storage,
         // Registry authority + two-step handover
         registry: ContractAddress,
         pending_registry: ContractAddress,
@@ -150,13 +146,16 @@ pub mod EwpgERC20 {
         frozen: Map<ContractAddress, bool>,
         paused: bool,
         supply_cap: u256, // 0 = unlimited
+        // Set only while a forced registry operation runs: the one exemption from the transfer
+        // checks.
+        forced_operation: bool,
     }
 
     #[event]
     #[derive(Drop, starknet::Event)]
     enum Event {
-        Transfer: Transfer,
-        Approval: Approval,
+        #[flat]
+        ERC20Event: ERC20Component::Event,
         Whitelisted: Whitelisted,
         RemovedFromWhitelist: RemovedFromWhitelist,
         Paused: Paused,
@@ -173,94 +172,62 @@ pub mod EwpgERC20 {
 
     #[constructor]
     fn constructor(
-        ref self: ContractState, name: felt252, symbol: felt252, registry: ContractAddress,
+        ref self: ContractState, name: ByteArray, symbol: ByteArray, registry: ContractAddress,
     ) {
         assert!(!registry.is_zero(), "EwpgERC20: zero registry address");
-        self.name.write(name);
-        self.symbol.write(symbol);
+        self.erc20.initializer(name, symbol);
         self.registry.write(registry);
     }
 
-    // ── ERC-20 standard surface ────────────────────────────────────────────────
+    // ── Compliance: every balance change
+    // ──────────────────────────────────────
 
-    #[abi(embed_v0)]
-    impl EwpgERC20Impl of IEwpgERC20<ContractState> {
-        fn name(self: @ContractState) -> felt252 {
-            self.name.read()
-        }
-
-        fn symbol(self: @ContractState) -> felt252 {
-            self.symbol.read()
-        }
-
-        fn decimals(self: @ContractState) -> u8 {
-            18
-        }
-
-        fn total_supply(self: @ContractState) -> u256 {
-            self.total_supply.read()
-        }
-
-        fn balance_of(self: @ContractState, account: ContractAddress) -> u256 {
-            self.balances.read(account)
-        }
-
-        fn allowance(
-            self: @ContractState, owner: ContractAddress, spender: ContractAddress,
-        ) -> u256 {
-            self.allowances.read((owner, spender))
-        }
-
-        fn transfer(ref self: ContractState, to: ContractAddress, amount: u256) -> bool {
-            let from = get_caller_address();
-            self.compliant_transfer(from, to, amount);
-            true
-        }
-
-        fn transfer_from(
-            ref self: ContractState, from: ContractAddress, to: ContractAddress, amount: u256,
-        ) -> bool {
-            self.spend_allowance(from, get_caller_address(), amount);
-            self.compliant_transfer(from, to, amount);
-            true
-        }
-
-        fn approve(ref self: ContractState, spender: ContractAddress, amount: u256) -> bool {
-            let owner = get_caller_address();
-            self.allowances.write((owner, spender), amount);
-            self.emit(Event::Approval(Approval { owner, spender, value: amount }));
-            true
+    impl ComplianceHooks of ERC20Component::ERC20HooksTrait<ContractState> {
+        fn before_update(
+            ref self: ERC20Component::ComponentState<ContractState>,
+            from: ContractAddress,
+            recipient: ContractAddress,
+            amount: u256,
+        ) {
+            let contract = self.get_contract();
+            if contract.forced_operation.read() {
+                return;
+            }
+            assert!(!contract.paused.read(), "EwpgERC20: transfers are paused");
+            if !from.is_zero() {
+                assert!(!contract.frozen.read(from), "EwpgERC20: sender is frozen");
+            }
+            if !recipient.is_zero() {
+                assert!(!contract.frozen.read(recipient), "EwpgERC20: recipient is frozen");
+                assert!(
+                    contract.whitelisted.read(recipient), "EwpgERC20: recipient not whitelisted"
+                );
+            }
+            if from.is_zero() {
+                let cap = contract.supply_cap.read();
+                if cap > 0_u256 {
+                    assert!(
+                        self.ERC20_total_supply.read() + amount <= cap,
+                        "EwpgERC20: supply cap exceeded"
+                    );
+                }
+            }
         }
     }
 
-    // ── Registry admin surface ─────────────────────────────────────────────────
+    // ── Registry admin surface
+    // ─────────────────────────────────────────────────
 
     #[abi(embed_v0)]
     impl EwpgERC20AdminImpl of IEwpgERC20Admin<ContractState> {
         fn mint(ref self: ContractState, to: ContractAddress, amount: u256) {
             self.only_registry();
-            assert!(!to.is_zero(), "EwpgERC20: mint to zero address");
-            assert!(!self.paused.read(), "EwpgERC20: transfers are paused");
-            assert!(!self.frozen.read(to), "EwpgERC20: recipient is frozen");
-            assert!(self.whitelisted.read(to), "EwpgERC20: recipient not whitelisted");
-
-            let cap = self.supply_cap.read();
-            let supply = self.total_supply.read();
-            if cap > 0_u256 {
-                assert!(supply + amount <= cap, "EwpgERC20: supply cap exceeded");
-            }
-            self.total_supply.write(supply + amount);
-            self.balances.write(to, self.balances.read(to) + amount);
-            self.emit(Event::Transfer(Transfer { from: Zero::zero(), to, value: amount }));
+            self.erc20.mint(to, amount);
         }
 
         fn burn(ref self: ContractState, from: ContractAddress, amount: u256) {
             self.only_registry();
-            assert!(!self.paused.read(), "EwpgERC20: transfers are paused");
-            assert!(!self.frozen.read(from), "EwpgERC20: sender is frozen");
-            self.debit(from, amount);
-            self.total_supply.write(self.total_supply.read() - amount);
-            self.emit(Event::Transfer(Transfer { from, to: Zero::zero(), value: amount }));
+            self.erc20.burn(from, amount);
         }
 
         fn whitelist(ref self: ContractState, account: ContractAddress) {
@@ -335,11 +302,13 @@ pub mod EwpgERC20 {
             legal_basis: felt252,
         ) {
             self.only_registry();
-            assert!(!to.is_zero(), "EwpgERC20: transfer to zero address");
-            self.debit(from, amount);
-            self.balances.write(to, self.balances.read(to) + amount);
-            self.emit(Event::Transfer(Transfer { from, to, value: amount }));
-            self.emit(Event::ForcedTransfer(ForcedTransfer { from, to, value: amount, legal_basis }));
+            self.forced_operation.write(true);
+            self.erc20._transfer(from, to, amount);
+            self.forced_operation.write(false);
+            self
+                .emit(
+                    Event::ForcedTransfer(ForcedTransfer { from, to, value: amount, legal_basis }),
+                );
         }
 
         // Forced approve — regulatory allowance override. The eventual transfer_from
@@ -352,9 +321,13 @@ pub mod EwpgERC20 {
             legal_basis: felt252,
         ) {
             self.only_registry();
-            self.allowances.write((owner, spender), amount);
-            self.emit(Event::Approval(Approval { owner, spender, value: amount }));
-            self.emit(Event::ForcedApprove(ForcedApprove { owner, spender, value: amount, legal_basis }));
+            self.erc20._approve(owner, spender, amount);
+            self
+                .emit(
+                    Event::ForcedApprove(
+                        ForcedApprove { owner, spender, value: amount, legal_basis },
+                    ),
+                );
         }
 
         // Force burn — eWpG §26 Einziehung. Bypasses freeze and pause.
@@ -362,13 +335,14 @@ pub mod EwpgERC20 {
             ref self: ContractState, from: ContractAddress, amount: u256, legal_basis: felt252,
         ) {
             self.only_registry();
-            self.debit(from, amount);
-            self.total_supply.write(self.total_supply.read() - amount);
-            self.emit(Event::Transfer(Transfer { from, to: Zero::zero(), value: amount }));
+            self.forced_operation.write(true);
+            self.erc20.burn(from, amount);
+            self.forced_operation.write(false);
             self.emit(Event::ForceBurned(ForceBurned { from, value: amount, legal_basis }));
         }
 
-        // ── Registry handover (two-step, see Solidity EwpgCompliance) ─────────
+        // ── Registry handover (two-step, see Solidity EwpgCompliance)
+        // ─────────
 
         fn registry(self: @ContractState) -> ContractAddress {
             self.registry.read()
@@ -382,17 +356,27 @@ pub mod EwpgERC20 {
             self.only_registry();
             assert!(!new_registry.is_zero(), "EwpgERC20: zero registry address");
             self.pending_registry.write(new_registry);
-            self.emit(Event::RegistryTransferStarted(RegistryTransferStarted {
-                current_registry: self.registry.read(), pending_registry: new_registry,
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferStarted(
+                        RegistryTransferStarted {
+                            current_registry: self.registry.read(), pending_registry: new_registry,
+                        },
+                    ),
+                );
         }
 
         fn cancel_registry_transfer(ref self: ContractState) {
             self.only_registry();
             self.pending_registry.write(Zero::zero());
-            self.emit(Event::RegistryTransferStarted(RegistryTransferStarted {
-                current_registry: self.registry.read(), pending_registry: Zero::zero(),
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferStarted(
+                        RegistryTransferStarted {
+                            current_registry: self.registry.read(), pending_registry: Zero::zero(),
+                        },
+                    ),
+                );
         }
 
         fn accept_registry(ref self: ContractState) {
@@ -401,51 +385,28 @@ pub mod EwpgERC20 {
                 !pending.is_zero() && get_caller_address() == pending,
                 "EwpgERC20: caller is not pending registry",
             );
-            self.emit(Event::RegistryTransferred(RegistryTransferred {
-                previous_registry: self.registry.read(), new_registry: pending,
-            }));
+            self
+                .emit(
+                    Event::RegistryTransferred(
+                        RegistryTransferred {
+                            previous_registry: self.registry.read(), new_registry: pending,
+                        },
+                    ),
+                );
             self.registry.write(pending);
             self.pending_registry.write(Zero::zero());
         }
     }
 
-    // ── Internal helpers ──────────────────────────────────────────────────────
+    // ── Internal helpers
+    // ──────────────────────────────────────────────────────
 
     #[generate_trait]
     impl InternalImpl of InternalTrait {
         fn only_registry(self: @ContractState) {
             assert!(
-                get_caller_address() == self.registry.read(),
-                "EwpgERC20: caller is not registry",
+                get_caller_address() == self.registry.read(), "EwpgERC20: caller is not registry",
             );
-        }
-
-        /// Compliance-checked balance movement for all normal (non-forced) paths.
-        fn compliant_transfer(
-            ref self: ContractState, from: ContractAddress, to: ContractAddress, amount: u256,
-        ) {
-            assert!(!to.is_zero(), "EwpgERC20: transfer to zero address");
-            assert!(!self.paused.read(), "EwpgERC20: transfers are paused");
-            assert!(!self.frozen.read(from), "EwpgERC20: sender is frozen");
-            assert!(!self.frozen.read(to), "EwpgERC20: recipient is frozen");
-            assert!(self.whitelisted.read(to), "EwpgERC20: recipient not whitelisted");
-            self.debit(from, amount);
-            self.balances.write(to, self.balances.read(to) + amount);
-            self.emit(Event::Transfer(Transfer { from, to, value: amount }));
-        }
-
-        fn debit(ref self: ContractState, from: ContractAddress, amount: u256) {
-            let balance = self.balances.read(from);
-            assert!(balance >= amount, "EwpgERC20: insufficient balance");
-            self.balances.write(from, balance - amount);
-        }
-
-        fn spend_allowance(
-            ref self: ContractState, owner: ContractAddress, spender: ContractAddress, amount: u256,
-        ) {
-            let current = self.allowances.read((owner, spender));
-            assert!(current >= amount, "EwpgERC20: insufficient allowance");
-            self.allowances.write((owner, spender), current - amount);
         }
     }
 }

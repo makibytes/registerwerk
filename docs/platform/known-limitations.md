@@ -16,11 +16,14 @@ This page lists, in one place, what you should not assume. It has three parts: [
 
 | Area | Limitation |
 |---|---|
-| Stellar | The first stage only: the asset id is recorded with a signed `ManageData` transaction, and clawback and trustline authorisation controls exist. Creating holder trustlines and distributing an initial balance (the second stage) is not built, the indexer sees only payments that touch the issuer account (not holder-to-holder transfers), and there is no automated chain-confirmation path ([Starknet and Stellar](../blockchains/starknet-stellar.md)) |
+| Stellar | The registry can allowlist and remove holders, mint, freeze, unfreeze and force a transfer on the Soroban RWA token, and settles subscriptions with them. Burns, pause and supply caps are not wired. Run against a local Stellar network only; not against the public testnet or mainnet, and no public mainnet RPC is configured. Events older than the node's retention window cannot be indexed ([Starknet and Stellar](../blockchains/starknet-stellar.md)) |
+| Starknet | The registry can whitelist and remove holders, mint, freeze, unfreeze and force a transfer on the Cairo ERC-20, and settles subscriptions with them (the ERC-3525 has its own admin service). Burns, pause and the supply cap are not wired. Run against a local devnet only ([Starknet and Stellar](../blockchains/starknet-stellar.md)) |
+| Canton | Holders' own transfers go through the CIP-0056 factories with their own wallets; Registerwerk has neither a portal flow for them nor the off-ledger registry API (choice context, disclosed contracts) that wallets on other participants need, and no operation that revokes a holder's eligibility ([Canton](../blockchains/canton.md)) |
+| Solana confidential tokens | `SPL_2022_CONFIDENTIAL` deploys, but the register issues no units on it: the registry cannot move or cancel a confidential balance |
 | Solana | Token-account indexing is not implemented. The indexer lists signatures by mint address, so plain SPL transfers are not seen; Solana deployments are reported as partially observed and the holder sync stays blocked ([Solana indexer](../operator/indexers/solana.md)) |
-| Freezes on other chains | The on-chain freeze for a Sperrvermerk reaches EVM tokens (including ERC-3525, vault shares and confidential ERC-3643). Starknet, Solana and Stellar freezes are reported as **unsupported** and need a manual operator action; there is no automation, because those calls are not sent through the durable outbox |
-| Burns on redemption | Burns for ERC-3643, Solana, Starknet and Stellar assets remain manual; the redemption then reports the incomplete burn as a follow-up |
-| Register units on some tokens | Starknet ERC-20 (fixed 18 decimals), Stellar assets (7 decimals), vault shares and confidential tokens are refused by the register-unit guard instead of being deployable with 0 decimals. Existing deployments keep their recorded decimals and are refused until the asset is redeployed |
+| Freezes on other chains | The on-chain freeze for a Sperrvermerk reaches EVM tokens (including ERC-3525, vault shares and confidential ERC-3643), the Cairo ERC-20 and ERC-3525 on Starknet, and the Soroban RWA token on Stellar. Starknet reports a freeze as confirmed only when its block is final on L1, which can take hours. Solana and Canton freezes are reported as **unsupported** and need a manual operator action |
+| Burns on redemption | Burns for ERC-3643, Solana, Starknet, Stellar and Canton assets remain manual; the redemption then reports the incomplete burn as a follow-up |
+| Register units on some tokens | Vault shares and confidential tokens are refused by the register-unit guard instead of being deployable with 0 decimals. Existing deployments keep their recorded decimals and are refused until the asset is redeployed |
 | Travel Rule peers | Peer authentication is a per-peer HMAC credential. mTLS between Travel Rule peers is not implemented (the TRP adapter has its own mTLS material for the protocol endpoint) |
 | Data-subject requests | The export covers legal-entity master data. Aggregation for **natural persons** (beneficial owners, signatories, users) is not built; an erasure ends as `COMPLETED_PARTIAL` |
 | Retention | Nothing compliance-relevant is deleted at the end of its retention period; there are no sweeps for KYC, screening, register, audit or reporting records. Only technical artefacts are swept ([Retention matrix](../compliance/retention.md)) |
@@ -29,8 +32,14 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Languages | The operator and customer portals are English only. The documentation exists in German, French, Spanish and Italian for part of the pages; new pages fall back to English with a banner |
 | Reinstatement of customers | Reinstating a closed or dissolved customer has no Sperrvermerk check at completion (the party gates enforce blocks on each transaction), and a reinstated merge source keeps its merge record |
 | Held entitlements | A coupon or redemption entitlement held back for a blocked holder has no automated "pay later" path; an operator resolves it outside the system |
-| Operator UI gaps | The replacement of a legacy ERC-3643 compliance module is API only; there is no read view of per-deployment freeze status ("confirmed on N of M deployments") |
+| Operator UI gaps | The replacement of a legacy ERC-3643 compliance module is API only |
+| Indexing without Graph Node or Chaincache | The [RPC fallback indexer](../operator/indexers/evm-rpc.md) covers confirmed ERC-20 and ERC-3643 deployments with a recorded creation block. The demo records one for its pre-seeded tokens; a deployment imported without one is not indexed. ERC-721, ERC-1155, ERC-3525, vault and confidential tokens stay "not indexed" on such a chain and their register sync stays blocked |
+| Investor order form | The customer portal lets an issuer allocate, confirm payment for and settle subscription orders (with a second approver from the operator inbox). The investor's order form still takes the asset ID and the wallet address by hand: a list of assets open for subscription is a product decision (which offerings an investor may see) that is not made |
+| Automated subscription settlement | Settlement mints automatically for ERC-20, ERC-3643, the Cairo ERC-20 on Starknet and the Soroban RWA token on Stellar. ERC-3643 also needs each investor in the token's identity registry first, and no flow automates that |
+| ONCHAINID per entity | The backend creates one identity per legal entity and chain with `createIdentityWithManagementKeys`: the registry signer is its management key, and the factory links it to an anchor address derived from the entity id (the factory allows one identity per wallet). The registry signer must own the `IdFactory` (it is `onlyOwner`). Investors' own wallets are mapped to the identity in the identity registry, not linked on the factory |
 | Migration pod | Flyway runs inside the backend, so the backend pod also holds the schema owner's password. A separate migration job is not built |
+| Evidence renewal | A renewal re-signs and re-timestamps the audit anchors and tip but does not re-hash the rows, so a weakened chain hash (SHA-384) would need a renewal over the rows themselves. Renewals are not published to the S3 anchor bucket ([evidence renewal](audit-log.md#evidence-renewal)) |
+| Checkable documents | Register statements print a verification number and content digest that the register confirms publicly; register extracts, tax certificates, position statements and corporate-action confirmations carry only their PDF signature |
 
 ### Where the product is looser than the backend
 
@@ -43,12 +52,15 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Item | State |
 |---|---|
 | Cloud-KMS signer | Tested against a mocked KMS client only; never run against a real Cloud KMS project ([setup and verification steps](../operator/security/kms-signer.md)) |
+| Cloud audit signing and Azure KEK | The AWS and GCP hybrid signing providers and the Azure Managed HSM key wrap are tested against mocked clients only |
+| Public networks | No chain integration has been run against a public testnet or mainnet in this repository; Starknet, Stellar and Canton run against local networks in containers, the Solana test validator only in CI |
+| Post-quantum TLS | Kong 3.9 cannot negotiate ML-KEM, and the backend's outbound Java connections do not offer it yet ([Post-quantum cryptography](post-quantum.md)) |
 | WAL archiving | The local file archive was drilled (point-in-time recovery with a recorded resilience test). S3 mode, CloudNativePG and managed-PITR paths are documented but not exercised. The restore time was measured on a near-empty database, so **no RTO is promised**; the metric names for CloudNativePG should be checked against the version you run |
 | Chain behaviour | Freeze, unfreeze, compliance-module replacement and multi-node second-source confirmation were tested with mocked ports, not on a real multi-node chain |
-| Reinstatement tests | The reinstatement tests (customer state machine and migration) were written together with the code, so there is no red run against the unchanged code; a re-injection check is still owed |
+| Starknet and Stellar token operations | Tested with mocked clients and, opt-in, end to end against starknet-devnet and a local Stellar network (`STARKNET_DEVNET_IT`, `STELLAR_QUICKSTART_IT`); never against a public network |
 | Immediate-path idempotency | Idempotency of the immediate EVM send path is not de-duplicated at the nonce level (a design change to the nonce hot path); the `Idempotency-Key` is honoured at the API and on the outbox row |
-| Audit signatures | Audit signatures do not yet carry a domain-separation prefix |
-| Block-time evidence | Record-date freshness uses on-chain block time for EVM (Graph Node) only; Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
+| Block-time evidence | Record-date freshness uses on-chain block time for EVM only (Graph Node or the [RPC fallback indexer](../operator/indexers/evm-rpc.md)); Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
+| RPC fallback indexer | Tested with a mocked JSON-RPC client and end to end on the demo's local Anvil chain, not against a public network or a rate-limiting RPC provider |
 | Browser verification | The headless-browser smoke checks are run as a separate release step against the built containers and are not part of this documentation |
 
 ### Operations
@@ -58,6 +70,12 @@ This page lists, in one place, what you should not assume. It has three parts: [
 - An S3 audit-anchor bucket with the default `COMPLIANCE` retention of 3,650 days keeps its objects for ten years even for a try-out; use `GOVERNANCE` and a short retention for trials.
 - In production mode, a registry-mutating transaction on a chain with fewer than two healthy RPC nodes stays pending instead of completing. A permanently dead configured node blocks automatic nonce repair until it is disabled.
 - The two portals must be served on distinct hostnames in production (the session cookie is shared per host). One-host deployments need the documented workaround.
+- The Helm chart is checked with `helm lint`, `helm template` and `kubeconform`, not installed on a cluster in CI: a manifest that is schema-valid but wrong at runtime (probes, volume permissions) is not caught. Install it on a test cluster before relying on a change.
+- A `helm upgrade` that changes the gateway configuration does not restart Kong, which reads it only at start: run `kubectl rollout restart deployment/<release>-kong`.
+- The Helm chart's bundled PostgreSQL (`postgresql.enabled=true`) is for development and tests only: one instance from the official image, no WAL archive and no standby. Use `database.shape=managed` or `cnpg` for anything that holds register data; the production overlay expects one of them. It does not upgrade the data of the Bitnami subchart it replaced.
+- The Helm backup chart covers the bundled (dev/test) PostgreSQL with a daily `pg_dump` only: there is no
+  point-in-time recovery for it. The chart has been run once on a throwaway single-node k3s against MinIO, not
+  against AWS S3.
 
 ## Decisions taken
 
@@ -127,7 +145,7 @@ Everything below keeps its conservative interim until the responsible person dec
 | T4-04 | May the registry issue or force-transfer to a non-onboarded address | No; the destination must be an active, KYC-approved, screened holder | `DESTINATION_GATE_ENABLED` is demo only; otherwise policy |
 | T4-05 | Manual compliance claim for a non-approved entity | Refused in production | Policy (`CLAIMS_ALLOW_UNAPPROVED_IN_NONPROD` is non-production only) |
 | T4-06 | Which actions need a case reference; authoritative legal-order register | Approver id persisted everywhere; `legalBasis` mandatory on forced operations | Policy |
-| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure | [KEK rotation](../operator/security/kek-rotation.md) |
+| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure; the claim, ecosystem and voucher roles can have their own wallets, the deployer, owner and agent stay one address because the contracts bind them | [KEK rotation](../operator/security/kek-rotation.md) |
 | T4-08 | Finality level at which an eWpG entry is effective; may chaincache finality count | Finality parameters from `chain_config` only; second-source receipt check | Chain configuration |
 
 ### Markets, cash leg and financing
@@ -172,7 +190,7 @@ Everything below keeps its conservative interim until the responsible person dec
 
 | Id | Question | Interim in the code | Change at |
 |---|---|---|---|
-| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a signing keystore | `registerwerk.docsig.allow-unsigned` |
+| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a usable signing key ([signed register documents](../operator/security/document-signing.md)) | `registerwerk.docsig.allow-unsigned` |
 | T7-02 | Holder-to-holder entity name visibility | Off: issuers see their holders, holders see only their own counterparties | Code |
 | T7-03 (kept) | Unrotated bootstrap password: outage or login restriction | Boot refusal only while the seeded account is the sole administrator; otherwise a login restriction and alert | [Production mode](../operator/security/production-mode.md) |
 | T7-06 | DORA early-warning lead times and recipients | Gauge of seconds to the next deadline and a warning alert below one hour | `monitoring/alerts/registerwerk.yml` |

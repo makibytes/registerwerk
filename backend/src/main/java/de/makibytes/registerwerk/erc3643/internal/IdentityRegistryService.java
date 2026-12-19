@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.customer.api.LegalEntity;
@@ -122,7 +123,7 @@ public class IdentityRegistryService {
                         ),
                         java.util.Collections.emptyList()
                 );
-                String txHash = evmTransactions.submit(chainConfigId,
+                String txHash = evmTransactions.submit(chainConfigId, WalletRole.TOKEN_AGENT,
                         suite.getIdentityRegistryAddress(), fn,
                         java.util.Map.of(
                                 "walletAddress", walletAddress,
@@ -237,7 +238,7 @@ public class IdentityRegistryService {
                     throw new IllegalStateException(
                             "Identity registry entry is missing chainConfigId: " + entry.getId());
                 }
-                String txHash = evmTransactions.submit(entry.getChainConfigId(),
+                String txHash = evmTransactions.submit(entry.getChainConfigId(), WalletRole.TOKEN_AGENT,
                         suite.getIdentityRegistryAddress(), fn,
                         java.util.Map.of("walletAddress", entry.getWalletAddress()));
                 blockchainTransactionService.record(

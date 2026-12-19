@@ -320,7 +320,7 @@ test e `README`. Si tratta di esempi piuttosto che di modelli di prodotto approv
 | Contratti | `contracts/src/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility,MockStablecoin}.sol`, `contracts/src/settlement/DvpSettlement.sol` |
 | Prove | `contracts/test/examples/{BoardroomGovernance,EwpgBondDesk,EwpgRepoFacility}.t.sol`, `contracts/test/settlement/DvpSettlementTest.t.sol` |
 | T-REX Assistente bootstrap | `contracts/test/helpers/TrexSuiteDeployer.sol`: il Bring-up completo di T-REX + ONCHAINID (autorità di implementazione, identità di fabbrica, modulo di conformità) riutilizzato dallo script di test e distribuzione del bond desk |
-| Script di distribuzione | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, più `EwpgPaymaster` — mantenuti in uno script separato poiché entrambi usano pragma `^0.8.36` e non possono condividere un'unità di compilazione con i contratti dipendenti da erc3643 di cui sopra; vedere il NatSpec dello script) |
+| Script di distribuzione | `contracts/script/DeployEwpgTrexBond.s.sol`, `contracts/script/DeployExampleDapps.s.sol` (boardroom, bond desk), `contracts/script/DeployLiquidityDapps.s.sol` (repo facility, più `EwpgPaymaster` — mantenuti in uno script separato poiché nessuno dei due richiede la suite ERC-3643) |
 | Manifest | `backend/src/main/resources/demo/dapps/{boardroom,bond-desk,repo-facility}.manifest.json` — letto anche direttamente dal seeder di dati demo (`registerwerk.seed-demo-data=true`), che li pubblica tutti e tre come elenchi di mercato attivi con firme reali e verificabili in modo indipendente |
 | Guide | `examples/dapps/{boardroom,bond-desk,repo-facility}/README.md` |
 
@@ -328,20 +328,3 @@ Esegui `forge test --match-path 'test/examples/*'` per visualizzare tutti e tre 
 incluse, per il bond desk, le identità ONCHAINID reali e le identità firmate ECDSA KYC/AML
 richieste tramite un onchain-id `ClaimIssuer`.
 
-Due ulteriori contratti dimostrano il bridge `NOMINEE_POOL` e il pattern AMM-for-stablecoins
-da [Interoperabilità DeFi](./defi-interoperability.md) — a differenza delle tre dApp di cui sopra,
-vengono spedite solo come Solidity testata (nessun manifest, non inserite come elenchi di marketplace dal vivo):
-
-- `contracts/src/examples/CompliantSecondaryMarket.sol` — uno sportello del mercato secondario
-intestatario/omnibus, vincolato da `secondary-market.trade` + l'argomento di attestazione `NOMINEE` (4); regola
-ogni operazione tramite il `DvpSettlement` non modificato e senza gate riportato sopra, e le sue esecuzioni (fills)
-fungono anche da feed di prezzo per `EwpgRepoFacility.updatePrice`. Test:
-`contracts/test/examples/CompliantSecondaryMarket.t.sol`.
-  Ogni istanza del desk è vincolata alla propria organizzazione operativa (`operatorOrg`, un argomento
-  del costruttore): un'altra organizzazione nominee con la stessa autorizzazione
-  `secondary-market.trade` fallisce con `WrongOperatingOrg` su questa istanza.
-  `reclaimExpired(tradeId)` restituisce al pool un deposito di inventario scaduto e non regolato,
-  poiché è il contratto del desk ad aver effettuato il blocco.
-- `contracts/src/examples/StablecoinAmm.sol` — un prodotto minimo costante AMM limitato alle sole coppie stablecoin
-, deliberatamente **non** `RegisterwerkGated` (vedere il suo NatSpec per perché).
-Test: `contracts/test/examples/StablecoinAmm.t.sol`.

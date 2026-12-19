@@ -5,7 +5,8 @@ import {IAssetTokenDeployer} from "./AssetTokenDeployers.sol";
 
 /// @title AssetTokenFactory
 /// @notice Small CREATE2 coordinator. Standard-specific creation bytecode lives in separately
-///         deployable modules so this contract remains below EIP-170's runtime-size limit.
+///         deployable modules: together their creation code would exceed the 64 KiB runtime-size limit
+///         of EIP-7954.
 contract AssetTokenFactory {
     address public immutable registryWallet;
     mapping(uint8 tokenType => IAssetTokenDeployer deployer) public deployers;

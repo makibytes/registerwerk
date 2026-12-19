@@ -40,7 +40,8 @@ import java.util.UUID;
  * in this codebase, but this one lacked it. Freeze/unfreeze deliberately do NOT gain step-up here:
  * neither the EVM nor Canton equivalents of freeze/unfreeze require it either (freeze is
  * repo-wide treated as reversible/lighter-weight), so adding it only to ERC-3525 would be a new
- * inconsistency, not a fix.
+ * inconsistency, not a fix. Whitelisting an address (and removing it) does need them: it grants or ends transfer
+ * rights, exactly like {@code TokenAdminController}'s {@code /whitelist}.
  */
 @RestController
 @RequestMapping("/api/v1/deployments/{depId}")
@@ -123,9 +124,12 @@ public class Erc3525SlotController {
     }
 
     // ── Holder (address) controls ────────────────────────────────────────────
-    // Same step-up policy as TokenAdminController's /whitelist and /freeze (none — reversible).
+    // Whitelisting grants transfer rights: the same step-up and second approver as TokenAdminController's
+    // /whitelist and /unwhitelist (reason WHITELIST_CHANGE). The destination gate runs in the service. Freeze stays
+    // single-actor, like its ERC-20 counterpart.
 
     @PostMapping("/holders/whitelist")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WHITELIST_CHANGE")
     public ResponseEntity<TxSubmissionResponse> whitelistHolder(
             @PathVariable UUID depId, @Valid @RequestBody SftHolderRequest request, Authentication auth) {
         UUID txId = erc3525AdminService.whitelistAddress(depId, request.address(),
@@ -134,6 +138,7 @@ public class Erc3525SlotController {
     }
 
     @PostMapping("/holders/unwhitelist")
+    @RequiresStepUp(requireSecondApprover = true, reason = "WHITELIST_CHANGE")
     public ResponseEntity<TxSubmissionResponse> unwhitelistHolder(
             @PathVariable UUID depId, @Valid @RequestBody SftHolderRequest request, Authentication auth) {
         UUID txId = erc3525AdminService.unwhitelistAddress(depId, request.address(),

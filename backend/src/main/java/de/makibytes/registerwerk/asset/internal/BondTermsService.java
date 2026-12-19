@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -104,9 +105,9 @@ public class BondTermsService {
     }
 
     @Transactional(readOnly = true)
-    public AssetBondTerms get(UUID assetId) {
-        return bondTermsRepository.findById(assetId)
-                .orElseThrow(() -> new EntityNotFoundException("AssetBondTerms", assetId));
+    /** Empty for an asset without bond terms, which most assets are. */
+    public Optional<AssetBondTerms> find(UUID assetId) {
+        return bondTermsRepository.findById(assetId);
     }
 
     private static String trimToNull(String value) {

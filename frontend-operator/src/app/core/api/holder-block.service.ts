@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { HolderBlock, HolderBlockRequest } from '../models';
+import { HolderBlock, HolderBlockFreeze, HolderBlockRequest } from '../models';
 
 /**
  * Canonical register form of a wallet (T3-15): 0x addresses trimmed + lowercased, since the register
@@ -21,6 +21,11 @@ export class HolderBlockService {
 
   listAllActive(): Observable<HolderBlock[]> {
     return this.http.get<HolderBlock[]>(`${this.base}/active`);
+  }
+
+  /** The on-chain state of every block in force, one entry per deployment and wallet. */
+  listFreezes(): Observable<HolderBlockFreeze[]> {
+    return this.http.get<HolderBlockFreeze[]>(`${this.base}/freezes`);
   }
 
   listByEntity(entityId: string): Observable<HolderBlock[]> {

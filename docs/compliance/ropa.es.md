@@ -74,7 +74,7 @@ description: Borrador de registro de actividades de tratamiento conforme al Art.
 | **Base jurídica** | Obligación legal (Art. 6(1)(c)) — eWpG §15, eWpRV §6, DORA art. 9 |
 | **Categorías de datos** | ID de actor, rol de actor, tipo de evento, ID/tipo de sujeto, carga útil (puede incluir nombres de entidades) |
 | **Retención** | 10 años (eWpG §15(3)); solo se puede añadir, no se puede eliminar |
-| **Medidas de seguridad** | Cadena de hash SHA-256; disparador WORM en la base de datos; anclaje diario a blockchain pública; rol de base de datos restringido |
+| **Medidas de seguridad** | Cadena de hash SHA-384 con firmas híbridas Ed25519 + ML-DSA-65; disparador WORM en la base de datos; ancla diaria firmada (opcionalmente en S3 Object Lock); rol de base de datos restringido |
 
 ## 6. Gestión de usuarios del operador { #6-operator-user-management }
 

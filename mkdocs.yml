@@ -5,6 +5,8 @@ site_description: >-
   and how Registerwerk implements each step. Written for customers, operators,
   compliance teams and engineers.
 
+copyright: "© 2026 makibytes · MIT licence, with GPL-3.0 parts (see Licensing)"
+
 docs_dir: docs
 site_dir: site
 
@@ -112,6 +114,7 @@ plugins:
             Choosing a token standard: Token-Standard wählen
             Deploying to a blockchain: Auf eine Blockchain ausbringen
             Managing your investors: Anleger verwalten
+            Connecting with investors: Mit Anlegern verbinden
             Questions and answers: Fragen und Antworten
             Glossary: Glossar
             What an operator does: Aufgaben des Registerbetreibers
@@ -144,6 +147,7 @@ plugins:
             ERC-3643 setup: ERC-3643 einrichten
             Confidential tokens: Vertrauliche Token
             The Graph: The Graph
+            RPC fallback indexer (EVM): RPC-Ersatzindexer (EVM)
             Solana: Solana
             Resilience: Ausfallsicherheit
             Running it: Betrieb
@@ -158,6 +162,7 @@ plugins:
             Core concepts: Grundbegriffe
             System architecture: Systemarchitektur
             User roles and permissions: Benutzerrollen und Berechtigungen
+            An issuance from start to finish: "Eine Emission von Anfang bis Ende"
             Legal frameworks: Rechtsrahmen
             Germany — eWpG: Deutschland — eWpG
             Luxembourg — CSSF: Luxemburg — CSSF
@@ -187,12 +192,12 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX reguliert
             ERC-4626 — tokenised vault: ERC-4626 — tokenisierter Vault
             ERC-7540 — async vault: ERC-7540 — asynchroner Vault
-            DAML Finance bonds: DAML-Finance-Anleihen
+            Canton bonds (Daml): Canton-Anleihen (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Vertrauliche Token (Zama fhEVM)
             Supported blockchains: Unterstützte Blockchains
             Ethereum & EVM chains: Ethereum und EVM-Chains
-            Confidential EVM (Fhenix / Inco): Vertrauliche EVM (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): Vertrauliche EVM (Zama fhEVM)
             Canton / DAML ledger: Canton / DAML-Ledger
             StarkNet & Stellar: StarkNet und Stellar
             Platform internals: Plattform-Interna
@@ -200,12 +205,17 @@ plugins:
             Security & authentication: Sicherheit und Authentifizierung
             Microsoft Entra ID setup: Microsoft Entra ID einrichten
             Audit log: Prüfprotokoll
+            Post-quantum cryptography: Post-Quanten-Kryptografie
+            Crypto-agility: Krypto-Agilität
+            Moving a holder to a new wallet: Inhaber auf eine neue Wallet umziehen
             REST API overview: REST-API-Überblick
             Webhooks: Webhooks
             Register units: Register-Einheiten
             Account abstraction: Account Abstraction
             DeFi interoperability: DeFi-Interoperabilität
             dApp development & marketplace: dApp-Entwicklung und Marktplatz
+            Licensing: "Lizenzierung"
+            Release checklist: "Release-Checkliste"
             Assurance review ledger: Prüfungsregister
 
         - locale: fr
@@ -250,6 +260,7 @@ plugins:
             Choosing a token standard: Choisir une norme de jeton
             Deploying to a blockchain: Déployer sur une blockchain
             Managing your investors: Gérer vos investisseurs
+            Connecting with investors: Se mettre en relation avec des investisseurs
             Questions and answers: Questions et réponses
             Glossary: Glossaire
             What an operator does: Le rôle de l'opérateur
@@ -282,6 +293,7 @@ plugins:
             ERC-3643 setup: Configuration ERC-3643
             Confidential tokens: Jetons confidentiels
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indexeur de secours par RPC (EVM)
             Solana: Solana
             Resilience: Résilience
             Running it: Exploitation
@@ -296,6 +308,7 @@ plugins:
             Core concepts: Notions fondamentales
             System architecture: Architecture du système
             User roles and permissions: Rôles et autorisations
+            An issuance from start to finish: "Une émission de bout en bout"
             Legal frameworks: Cadres juridiques
             Germany — eWpG: Allemagne — eWpG
             Luxembourg — CSSF: Luxembourg — CSSF
@@ -325,12 +338,12 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX réglementé
             ERC-4626 — tokenised vault: ERC-4626 — coffre tokenisé
             ERC-7540 — async vault: ERC-7540 — coffre asynchrone
-            DAML Finance bonds: Obligations DAML Finance
+            Canton bonds (Daml): Obligations Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Jetons confidentiels (Zama fhEVM)
             Supported blockchains: Blockchains prises en charge
             Ethereum & EVM chains: Ethereum et chaînes EVM
-            Confidential EVM (Fhenix / Inco): EVM confidentielle (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM confidentielle (Zama fhEVM)
             Canton / DAML ledger: Registre Canton / DAML
             StarkNet & Stellar: StarkNet et Stellar
             Platform internals: Internes de la plateforme
@@ -338,12 +351,17 @@ plugins:
             Security & authentication: Sécurité et authentification
             Microsoft Entra ID setup: Configuration Microsoft Entra ID
             Audit log: Piste d'audit
+            Post-quantum cryptography: Cryptographie post-quantique
+            Crypto-agility: Crypto-agilité
+            Moving a holder to a new wallet: Déplacer un titulaire vers un nouveau portefeuille
             REST API overview: Aperçu de l'API REST
             Webhooks: Webhooks
             Register units: Unités du registre
             Account abstraction: Abstraction de compte
             DeFi interoperability: Interopérabilité DeFi
             dApp development & marketplace: Développement de dApp et place de marché
+            Licensing: "Licences"
+            Release checklist: "Liste de contrôle de publication"
             Assurance review ledger: Registre des revues d'assurance
 
         - locale: it
@@ -388,6 +406,7 @@ plugins:
             Choosing a token standard: Scegliere uno standard di token
             Deploying to a blockchain: Distribuire su una blockchain
             Managing your investors: Gestire gli investitori
+            Connecting with investors: Collegarsi con gli investitori
             Questions and answers: Domande e risposte
             Glossary: Glossario
             What an operator does: Il ruolo dell'operatore
@@ -420,6 +439,7 @@ plugins:
             ERC-3643 setup: Configurazione ERC-3643
             Confidential tokens: Token riservati
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indicizzatore di riserva via RPC (EVM)
             Solana: Solana
             Resilience: Resilienza
             Running it: Gestione operativa
@@ -434,6 +454,7 @@ plugins:
             Core concepts: Concetti fondamentali
             System architecture: Architettura del sistema
             User roles and permissions: Ruoli utente e autorizzazioni
+            An issuance from start to finish: "Un'emissione dall'inizio alla fine"
             Legal frameworks: Quadri normativi
             Germany — eWpG: Germania — eWpG
             Luxembourg — CSSF: Lussemburgo — CSSF
@@ -463,12 +484,12 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX regolamentato
             ERC-4626 — tokenised vault: ERC-4626 — vault tokenizzato
             ERC-7540 — async vault: ERC-7540 — vault asincrono
-            DAML Finance bonds: Obbligazioni DAML Finance
+            Canton bonds (Daml): Obbligazioni Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Token riservati (Zama fhEVM)
             Supported blockchains: Blockchain supportate
             Ethereum & EVM chains: Ethereum e chain EVM
-            Confidential EVM (Fhenix / Inco): EVM riservata (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM riservata (Zama fhEVM)
             Canton / DAML ledger: Registro Canton / DAML
             StarkNet & Stellar: StarkNet e Stellar
             Platform internals: Interni della piattaforma
@@ -476,12 +497,17 @@ plugins:
             Security & authentication: Sicurezza e autenticazione
             Microsoft Entra ID setup: Configurazione Microsoft Entra ID
             Audit log: Registro di controllo
+            Post-quantum cryptography: Crittografia post-quantistica
+            Crypto-agility: Cripto-agilità
+            Moving a holder to a new wallet: Spostare un titolare su un nuovo wallet
             REST API overview: Panoramica dell'API REST
             Webhooks: Webhooks
             Register units: Unità del registro
             Account abstraction: Account abstraction
             DeFi interoperability: Interoperabilità DeFi
             dApp development & marketplace: Sviluppo di dApp e marketplace
+            Licensing: "Licenze"
+            Release checklist: "Checklist di rilascio"
             Assurance review ledger: Registro delle revisioni
 
         - locale: es
@@ -526,6 +552,7 @@ plugins:
             Choosing a token standard: Elegir un estándar de token
             Deploying to a blockchain: Desplegar en una blockchain
             Managing your investors: Gestionar sus inversores
+            Connecting with investors: Conectar con inversores
             Questions and answers: Preguntas y respuestas
             Glossary: Glosario
             What an operator does: Qué hace un operador
@@ -558,6 +585,7 @@ plugins:
             ERC-3643 setup: Configuración de ERC-3643
             Confidential tokens: Tokens confidenciales
             The Graph: The Graph
+            RPC fallback indexer (EVM): Indexador de respaldo por RPC (EVM)
             Solana: Solana
             Resilience: Resiliencia
             Running it: Operación
@@ -572,6 +600,7 @@ plugins:
             Core concepts: Conceptos básicos
             System architecture: Arquitectura del sistema
             User roles and permissions: Funciones de usuario y permisos
+            An issuance from start to finish: "Una emisión de principio a fin"
             Legal frameworks: Marcos jurídicos
             Germany — eWpG: Alemania — eWpG
             Luxembourg — CSSF: Luxemburgo — CSSF
@@ -601,12 +630,12 @@ plugins:
             ERC-3643 — T-REX regulated: ERC-3643 — T-REX regulado
             ERC-4626 — tokenised vault: ERC-4626 — bóveda tokenizada
             ERC-7540 — async vault: ERC-7540 — bóveda asíncrona
-            DAML Finance bonds: Bonos DAML Finance
+            Canton bonds (Daml): Bonos Canton (Daml)
             Solana SPL-2022: Solana SPL-2022
             Confidential tokens (Zama fhEVM): Tokens confidenciales (Zama fhEVM)
             Supported blockchains: Blockchains admitidas
             Ethereum & EVM chains: Ethereum y cadenas EVM
-            Confidential EVM (Fhenix / Inco): EVM confidencial (Fhenix / Inco)
+            Confidential EVM (Zama fhEVM): EVM confidencial (Zama fhEVM)
             Canton / DAML ledger: Registro Canton / DAML
             StarkNet & Stellar: StarkNet y Stellar
             Platform internals: Interioridades de la plataforma
@@ -614,12 +643,17 @@ plugins:
             Security & authentication: Seguridad y autenticación
             Microsoft Entra ID setup: Configuración de Microsoft Entra ID
             Audit log: Registro de auditoría
+            Post-quantum cryptography: Criptografía poscuántica
+            Crypto-agility: Criptoagilidad
+            Moving a holder to a new wallet: Trasladar a un titular a un monedero nuevo
             REST API overview: Visión general de la API REST
             Webhooks: Webhooks
             Register units: Unidades del registro
             Account abstraction: Abstracción de cuentas
             DeFi interoperability: Interoperabilidad DeFi
             dApp development & marketplace: Desarrollo de dApps y mercado
+            Licensing: "Licencias"
+            Release checklist: "Lista de comprobación de versiones"
             Assurance review ledger: Registro de revisiones
 
   - search:
@@ -647,10 +681,12 @@ exclude_docs: |
   TRANSLATION-TERMINOLOGY.md
   node_modules/
   build/
+  scripts/
   src/
   static/
   *.ts
   *.json
+  !compliance/crypto-cbom.cdx.json
   package-lock.json
 
 not_in_nav: |
@@ -700,6 +736,12 @@ markdown_extensions:
 
 extra:
   generator: false
+  # A plain footer link. `repo_url` would make every page call api.github.com for star counts, which the docs
+  # server's content security policy blocks and which readers did not ask for.
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/makibytes/registerwerk
+      name: Registerwerk on GitHub
 
 nav:
   - Home: index.md
@@ -734,6 +776,7 @@ nav:
       - Choosing a token standard: customer/issuers/token-standards.md
       - Deploying to a blockchain: customer/issuers/deploying-to-chain.md
       - Managing your investors: customer/issuers/managing-investors.md
+      - Connecting with investors: customer/issuers/connections.md
       - Questions and answers: customer/faq.md
       - Glossary: customer/glossary.md
 
@@ -752,6 +795,7 @@ nav:
       - Entity tasks: operator/customers/entity-tasks.md
       - Two-factor support (lost phone): operator/customers/two-factor-support.md
       - Offboarding and register transfer: operator/customers/offboarding.md
+      - Moving a holder to a new wallet: operator/customers/key-migration.md
     - Installation:
       - Prerequisites: operator/installation/prerequisites.md
       - Docker Compose: operator/installation/docker.md
@@ -777,12 +821,20 @@ nav:
     - Security operations:
       - Production mode and release gates: operator/security/production-mode.md
       - Approval queue (four eyes): operator/security/approval-queue.md
+      - Wallet keys and roles: operator/security/wallet-keys-and-roles.md
+      - Registry smart account: operator/security/registry-smart-account.md
       - HSM-backed wallets: operator/security/hsm-wallets.md
       - Cloud-KMS signer setup: operator/security/kms-signer.md
+      - Post-quantum keys in a PKCS#11 token: operator/security/pkcs11-signing-keys.md
+      - Post-quantum keys in a cloud KMS: operator/security/kms-signing-keys.md
+      - Signed register documents (PAdES): operator/security/document-signing.md
       - KEK rotation runbook: operator/security/kek-rotation.md
+      - Token secret rotation: operator/security/token-key-rotation.md
+      - Broken signature algorithm playbook: operator/security/algorithm-break-playbook.md
       - On-chain security review: operator/security/onchain-review.md
     - Indexers:
       - The Graph: operator/indexers/the-graph.md
+      - RPC fallback indexer (EVM): operator/indexers/evm-rpc.md
       - Solana: operator/indexers/solana.md
       - Resilience: operator/indexers/resilience.md
       - Finality policy and reorg compensation: operator/indexers/finality-and-compensation.md
@@ -808,6 +860,7 @@ nav:
       - Core concepts: intro/concepts.md
       - System architecture: intro/architecture.md
       - User roles and permissions: intro/user-roles.md
+      - An issuance from start to finish: intro/walkthrough.md
     - Legal frameworks:
       - legal/index.md
       - Germany — eWpG: legal/ewpg.md
@@ -823,6 +876,7 @@ nav:
       - Sperrvermerk §16 eWpG: compliance/sperrvermerk.md
       - Step-up MFA & 4-eyes: compliance/step-up-mfa.md
       - Step-up matrix (generated): compliance/step-up-matrix.md
+      - Cryptographic inventory (generated): compliance/crypto-inventory.md
       - Token admin grants: compliance/token-admin-grants.md
       - DORA — ICT risk: compliance/dora.md
       - MiFIR transaction reporting: compliance/mifir.md
@@ -844,13 +898,13 @@ nav:
       - ERC-3643 — T-REX regulated: token-standards/erc3643.md
       - ERC-4626 — tokenised vault: token-standards/erc4626.md
       - ERC-7540 — async vault: token-standards/erc7540.md
-      - DAML Finance bonds: token-standards/canton-daml.md
+      - Canton bonds (Daml): token-standards/canton-daml.md
       - Solana SPL-2022: token-standards/spl-2022.md
       - Confidential tokens (Zama fhEVM): token-standards/confidential.md
     - Supported blockchains:
       - blockchains/index.md
       - Ethereum & EVM chains: blockchains/evm.md
-      - Confidential EVM (Fhenix / Inco): blockchains/confidential-evm.md
+      - Confidential EVM (Zama fhEVM): blockchains/confidential-evm.md
       - Solana: blockchains/solana.md
       - Canton / DAML ledger: blockchains/canton.md
       - StarkNet & Stellar: blockchains/starknet-stellar.md
@@ -860,6 +914,8 @@ nav:
       - Security & authentication: platform/security.md
       - Microsoft Entra ID setup: platform/entra-setup.md
       - Audit log: platform/audit-log.md
+      - Post-quantum cryptography: platform/post-quantum.md
+      - Crypto-agility: platform/crypto-agility.md
       - REST API overview: platform/api.md
       - API route index (generated): platform/api-routes.md
       - Webhooks: platform/webhooks.md
@@ -867,6 +923,8 @@ nav:
       - Open decisions and known limitations: platform/known-limitations.md
       - Glamsterdam (EVM upgrade): platform/glamsterdam.md
       - Continuous integration: platform/continuous-integration.md
+      - Licensing: platform/licensing.md
+      - Release checklist: platform/releasing.md
       - Account abstraction: platform/account-abstraction.md
       - DeFi interoperability: platform/defi-interoperability.md
       - dApp development & marketplace: platform/dapp-development.md

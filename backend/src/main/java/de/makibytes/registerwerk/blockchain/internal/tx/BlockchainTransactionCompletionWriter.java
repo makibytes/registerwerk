@@ -62,18 +62,36 @@ public class BlockchainTransactionCompletionWriter {
     public void complete(BlockchainTransaction tx, TransactionReceipt receipt, String minedTxHash) {
         tx = lockIfUnchanged(tx);
         if (tx == null) return;
-        boolean late = tx.getStatus() == BlockchainTransaction.Status.TIMEOUT;
         boolean success = "0x1".equals(receipt.getStatus());
-        tx.setStatus(success ? BlockchainTransaction.Status.SUCCESS : BlockchainTransaction.Status.FAILED);
-        Instant completedAt = Instant.now();
-        tx.setCompletedAt(completedAt);
         if (receipt.getGasUsed() != null) tx.setGasUsed(receipt.getGasUsed().longValue());
         if (receipt.getBlockNumber() != null) tx.setBlockNumber(receipt.getBlockNumber().longValue());
         if (receipt.getBlockHash() != null) tx.setBlockHash(receipt.getBlockHash());
         if (minedTxHash != null && !minedTxHash.equalsIgnoreCase(tx.getTxHash())) {
             tx.setMinedTxHash(minedTxHash);
         }
-        tx.setErrorMessage(success ? null : "Transaction reverted on-chain");
+        finish(tx, success, success ? null : "Transaction reverted on-chain");
+    }
+
+    /**
+     * Completes {@code tx} for a chain without EVM receipts, from an outcome the cluster has finalised.
+     *
+     * @param failure why the transaction failed, or {@code null} when it succeeded
+     */
+    @Transactional
+    public void completeFinalized(BlockchainTransaction tx, Long blockNumber, String blockHash, String failure) {
+        tx = lockIfUnchanged(tx);
+        if (tx == null) return;
+        if (blockNumber != null) tx.setBlockNumber(blockNumber);
+        if (blockHash != null) tx.setBlockHash(blockHash);
+        finish(tx, failure == null, failure);
+    }
+
+    private void finish(BlockchainTransaction tx, boolean success, String failure) {
+        boolean late = tx.getStatus() == BlockchainTransaction.Status.TIMEOUT;
+        tx.setStatus(success ? BlockchainTransaction.Status.SUCCESS : BlockchainTransaction.Status.FAILED);
+        Instant completedAt = Instant.now();
+        tx.setCompletedAt(completedAt);
+        tx.setErrorMessage(failure);
         if (late) tx.setLateMinedAt(completedAt);
         repository.save(tx);
 

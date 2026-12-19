@@ -256,9 +256,15 @@ curl -X POST http://localhost:48000/api/v1/onboarding/tokens \
 
 Old tokens are invalidated automatically (partial unique index `WHERE used_at IS NULL`).
 
-## Confidential token transfer fails on Fhenix
+## Confidential token transfer fails or moves nothing
 
-1. Ensure the client is using `fhevmjs` to encrypt the amount
-2. Verify the investor's ONCHAINID has a valid KYC claim
-3. Check the investor address is whitelisted in the token's IdentityRegistry
-4. Fhenix testnet may have faucet-limited accounts — verify gas balance
+1. A transfer larger than the unfrozen balance **succeeds and moves zero** (ERC-7984). Compare the
+   `ConfidentialTransfer` amount handle or the decrypted balances, not the transaction status.
+2. `CONF_ERC3643`: the recipient (and the sender of an ordinary transfer) must be verified in the
+   token's identity registry, neither address may be blocked, the token must not be paused, and every
+   installed hook module must accept the transfer.
+3. Encrypt with the portal or `@zama-fhe/sdk` for the **submitting** address and this token: an input
+   proof is bound to both.
+4. Browser encryption failing with a network error usually means the Content-Security-Policy no longer
+   lists the host Zama's relayer names for its keys (see
+   [Confidential EVM](../blockchains/confidential-evm.md#browser-content-security-policy)).

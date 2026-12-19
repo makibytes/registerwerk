@@ -160,51 +160,51 @@ public class EcosystemDemoDataSeeder implements ApplicationRunner, Ordered, de.m
             return;
         }
 
-        Optional<LegalEntity> meridianOpt = entities.findByEntityNumber("DEMO-MC-001");
-        Optional<LegalEntity> auroraOpt = entities.findByEntityNumber("DEMO-AF-001");
+        Optional<LegalEntity> musterhafenOpt = entities.findByEntityNumber("DEMO-MC-001");
+        Optional<LegalEntity> abendmusterOpt = entities.findByEntityNumber("DEMO-AF-001");
         Optional<ChainConfig> chainOpt = chainConfigs.findByIdentifier(DEMO_CHAIN_IDENTIFIER);
-        if (meridianOpt.isEmpty() || auroraOpt.isEmpty() || chainOpt.isEmpty()) {
+        if (musterhafenOpt.isEmpty() || abendmusterOpt.isEmpty() || chainOpt.isEmpty()) {
             log.warn("Ecosystem demo data skipped — base demo data ({}) or chain config ({}) not present yet",
                     "DEMO-MC-001/DEMO-AF-001", DEMO_CHAIN_IDENTIFIER);
             return;
         }
-        LegalEntity meridian = meridianOpt.get();
-        LegalEntity aurora = auroraOpt.get();
+        LegalEntity musterhafen = musterhafenOpt.get();
+        LegalEntity abendmuster = abendmusterOpt.get();
         ChainConfig chain = chainOpt.get();
 
         // The 5 investor-type companies need org identity too, for an issuer/entity-wide
         // ASSET_TOKEN_ADMIN grant (the investor-scoped path doesn't need org identity, only
         // AssetHolder.whitelisted — see AssetTokenAdminGrantService.validateWalletEligibility).
-        LegalEntity nordbank = requireEntity("DEMO-NI-001");
-        LegalEntity rheinische = requireEntity("DEMO-RK-001");
-        LegalEntity elbe = requireEntity("DEMO-EA-001");
-        LegalEntity frankfurtDigital = requireEntity("DEMO-FD-001");
-        LegalEntity wuerttemberg = requireEntity("DEMO-WI-001");
+        LegalEntity nirgendbank = requireEntity("DEMO-NI-001");
+        LegalEntity rheinmuster = requireEntity("DEMO-RK-001");
+        LegalEntity elbmuster = requireEntity("DEMO-EA-001");
+        LegalEntity fantasiaDigital = requireEntity("DEMO-FD-001");
+        LegalEntity wunschland = requireEntity("DEMO-WI-001");
 
-        AppUser heinz = users.findByEmailIgnoreCase("heinz.weber@meridian-capital.de")
+        AppUser heinz = users.findByEmailIgnoreCase("heinz.weber@musterhafen-capital.example")
                 .orElseThrow(() -> new IllegalStateException(
-                        "Expected demo user heinz.weber@meridian-capital.de from DemoDataSeeder"));
-        AppUser thomas = users.findByEmailIgnoreCase("thomas.bauer@aurora-finance.de")
+                        "Expected demo user heinz.weber@musterhafen-capital.example from DemoDataSeeder"));
+        AppUser thomas = users.findByEmailIgnoreCase("thomas.bauer@abendmuster-finance.example")
                 .orElseThrow(() -> new IllegalStateException(
-                        "Expected demo user thomas.bauer@aurora-finance.de from DemoDataSeeder"));
+                        "Expected demo user thomas.bauer@abendmuster-finance.example from DemoDataSeeder"));
 
         log.info("Seeding ecosystem demo data (org identity, permissions, marketplace dApps)…");
 
-        AppUser publisher = user("dapps@meridian-capital.de", "Franziska Vogt",
-                AppUserRole.DAPP_PUBLISHER, meridian.getId());
+        AppUser publisher = user("dapps@musterhafen-capital.example", "Franziska Vogt",
+                AppUserRole.DAPP_PUBLISHER, musterhafen.getId());
 
-        OrgRegistration meridianOrg = orgRegistration(meridian, chain, "meridian-org");
-        OrgRegistration auroraOrg = orgRegistration(aurora, chain, "aurora-org");
+        OrgRegistration musterhafenOrg = orgRegistration(musterhafen, chain, "musterhafen-org");
+        OrgRegistration abendmusterOrg = orgRegistration(abendmuster, chain, "abendmuster-org");
 
-        ECKeyPair boardSecretaryKey = deriveDemoKeyPair("meridian-board-secretary");
-        ECKeyPair treasuryKey = deriveDemoKeyPair("meridian-treasury-publisher");
-        ECKeyPair auroraTreasuryKey = deriveDemoKeyPair("aurora-treasury");
+        ECKeyPair boardSecretaryKey = deriveDemoKeyPair("musterhafen-board-secretary");
+        ECKeyPair treasuryKey = deriveDemoKeyPair("musterhafen-treasury-publisher");
+        ECKeyPair abendmusterTreasuryKey = deriveDemoKeyPair("abendmuster-treasury");
 
-        memberWallet(meridianOrg, chain, heinz.getId(), boardSecretaryKey,
+        memberWallet(musterhafenOrg, chain, heinz.getId(), boardSecretaryKey,
                 List.of(BOARD_SECRETARY_ROLE), "Heinz Weber — Board Secretary");
-        memberWallet(meridianOrg, chain, publisher.getId(), treasuryKey,
+        memberWallet(musterhafenOrg, chain, publisher.getId(), treasuryKey,
                 List.of("TREASURY"), "Franziska Vogt — Treasury / dApp Publisher");
-        memberWallet(auroraOrg, chain, thomas.getId(), auroraTreasuryKey,
+        memberWallet(abendmusterOrg, chain, thomas.getId(), abendmusterTreasuryKey,
                 List.of("TREASURY"), "Thomas Bauer — Treasury");
 
         // Org identity for the 5 investor companies, each bound to the SAME wallet address
@@ -213,47 +213,47 @@ public class EcosystemDemoDataSeeder implements ApplicationRunner, Ordered, de.m
         // variables, and a real operator would bind the investor's existing custody wallet the
         // same way). This makes each investor eligible for a future ENTITY_WALLET_BINDING
         // (entity-wide) ASSET_TOKEN_ADMIN grant, not just the asset-scoped INVESTOR_WHITELIST
-        // path already demoed below for Nordbank.
-        memberWallet(orgRegistration(nordbank, chain, "nordbank-org"), chain,
-                requireUser("maria.braun@nordbank-invest.de").getId(),
-                "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", // = gbNordbank's wallet (Green Bond holder)
+        // path already demoed below for Nirgendbank.
+        memberWallet(orgRegistration(nirgendbank, chain, "nirgendbank-org"), chain,
+                requireUser("maria.braun@nirgendbank-invest.example").getId(),
+                "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", // = gbNirgendbank's wallet (Green Bond holder)
                 List.of("TREASURY"), "Maria Braun — Treasury");
-        memberWallet(orgRegistration(rheinische, chain, "rheinische-org"), chain,
-                requireUser("sabine.mueller@rheinische-kapital.de").getId(),
-                "0x2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C", // = gbRheinische's wallet
+        memberWallet(orgRegistration(rheinmuster, chain, "rheinmuster-org"), chain,
+                requireUser("sabine.mueller@rheinmuster-kapital.example").getId(),
+                "0x2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C", // = gbRheinmuster's wallet
                 List.of("TREASURY"), "Sabine Müller — Treasury");
-        memberWallet(orgRegistration(elbe, chain, "elbe-org"), chain,
-                requireUser("petra.zimmermann@elbe-asset-partners.de").getId(),
-                "0xB2C3D4E5F6A7B8C9D0A1B2C3D4E5F6A7B8C9D0A1", // = Elbe's Confidential Equity wallet
+        memberWallet(orgRegistration(elbmuster, chain, "elbmuster-org"), chain,
+                requireUser("petra.zimmermann@elbmuster-asset.example").getId(),
+                "0xB2C3D4E5F6A7B8C9D0A1B2C3D4E5F6A7B8C9D0A1", // = Elbmuster's Confidential Equity wallet
                 List.of("TREASURY"), "Petra Zimmermann — Treasury");
-        memberWallet(orgRegistration(frankfurtDigital, chain, "frankfurt-digital-org"), chain,
-                requireUser("sandra.richter@fd-fonds.de").getId(),
-                "0x9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C8D", // = inFrankfurt's wallet (Infra Note holder)
+        memberWallet(orgRegistration(fantasiaDigital, chain, "fantasia-digital-org"), chain,
+                requireUser("sandra.richter@fantasia-fonds.example").getId(),
+                "0x9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C8D", // = inFantasia's wallet (Infra Note holder)
                 List.of("TREASURY"), "Sandra Richter — Treasury");
-        memberWallet(orgRegistration(wuerttemberg, chain, "wuerttemberg-org"), chain,
-                requireUser("ute.koenig@wi-invest.de").getId(),
-                "0x8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C", // = inWuerttemberg's wallet
+        memberWallet(orgRegistration(wunschland, chain, "wunschland-org"), chain,
+                requireUser("ute.koenig@wunschland-invest.example").getId(),
+                "0x8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C", // = inWunschland's wallet
                 List.of("TREASURY"), "Ute König — Treasury");
 
         trustedIssuer(chain);
         seedPaymentRails(chain);
-        seedAssetTokenAdminGrants(meridian, nordbank, chain, boardSecretaryKey);
+        seedAssetTokenAdminGrants(musterhafen, nirgendbank, chain, boardSecretaryKey);
 
         // A platform-wide permission (namespace "registerwerk.") granted to both orgs —
         // distinct from the two dApp-namespaced permission sets below.
         PermissionDefinition platformPermission = platformPermission();
-        orgGrant(platformPermission, meridianOrg, false);
-        orgGrant(platformPermission, auroraOrg, false);
-        seedPaymasterPermissions(meridianOrg);
+        orgGrant(platformPermission, musterhafenOrg, false);
+        orgGrant(platformPermission, abendmusterOrg, false);
+        seedPaymasterPermissions(musterhafenOrg);
 
-        // Both reference dApps are published by Meridian and operated with the same
+        // Both reference dApps are published by Musterhafen and operated with the same
         // treasury wallet that signed their manifests.
-        PublisherContext meridianPublisher =
-                new PublisherContext(meridian, chain, meridianOrg, treasuryKey, publisher.getId());
-        SeedResult boardroom = seedDapp("boardroom", meridianPublisher);
-        SeedResult bondDesk = seedDapp("bond-desk", meridianPublisher);
-        SeedResult repoFacility = seedDapp("repo-facility", meridianPublisher);
-        SeedResult repoMarkets = seedDapp("repo-markets", meridianPublisher);
+        PublisherContext musterhafenPublisher =
+                new PublisherContext(musterhafen, chain, musterhafenOrg, treasuryKey, publisher.getId());
+        SeedResult boardroom = seedDapp("boardroom", musterhafenPublisher);
+        SeedResult bondDesk = seedDapp("bond-desk", musterhafenPublisher);
+        SeedResult repoFacility = seedDapp("repo-facility", musterhafenPublisher);
+        SeedResult repoMarkets = seedDapp("repo-markets", musterhafenPublisher);
 
         log.info("Ecosystem demo data seeded: 7 orgs, 8 member wallets, 1 trusted issuer, "
                 + "{} permission definitions, {} grants, 4 published dApps, 2 ASSET_TOKEN_ADMIN grants",
@@ -276,31 +276,31 @@ public class EcosystemDemoDataSeeder implements ApplicationRunner, Ordered, de.m
 
     /**
      * Seeds the two ASSET_TOKEN_ADMIN grants demonstrating {@code docs/compliance/token-admin-grants.md}:
-     * one issuer-scoped (Meridian, via its own board-secretary org wallet — ISSUER_WALLET_BINDING)
-     * and one investor-scoped (Nordbank, via its already-whitelisted Green Bond holder wallet —
+     * one issuer-scoped (Musterhafen, via its own board-secretary org wallet — ISSUER_WALLET_BINDING)
+     * and one investor-scoped (Nirgendbank, via its already-whitelisted Green Bond holder wallet —
      * INVESTOR_WHITELIST). Written directly in ACTIVE state via the repository — like the rest of
      * this seeder — rather than through {@code AssetTokenAdminGrantService}, since that service
      * lives in {@code asset.internal} and is intentionally not reachable from this module
      * (Modulith boundary: only {@code asset.api} is a cross-module surface). The eligibility bases
      * set here are exactly what that service's live validation would compute for these inputs.
      */
-    private void seedAssetTokenAdminGrants(LegalEntity meridian, LegalEntity nordbank, ChainConfig chain,
-                                            ECKeyPair meridianBoardSecretaryKey) {
+    private void seedAssetTokenAdminGrants(LegalEntity musterhafen, LegalEntity nirgendbank, ChainConfig chain,
+                                            ECKeyPair musterhafenBoardSecretaryKey) {
         Asset greenBond = assets.findByAssetNumber("DEMO-BOND-MC-001")
                 .orElseThrow(() -> new IllegalStateException("Expected demo asset DEMO-BOND-MC-001 from DemoDataSeeder"));
         UUID dualControlAdminId = requireUser("dual-control.admin@registerwerk-demo.internal").getId();
 
-        assetTokenAdminGrant(meridian.getId(), greenBond.getId(), walletAddress(meridianBoardSecretaryKey), chain.getId(),
+        assetTokenAdminGrant(musterhafen.getId(), greenBond.getId(), walletAddress(musterhafenBoardSecretaryKey), chain.getId(),
                 AssetTokenAdminGrant.EligibilityBasis.ISSUER_WALLET_BINDING,
-                "eWpG §24 Berichtigung — Meridian Capital AG, as issuer, delegated limited "
+                "eWpG §24 Berichtigung — Musterhafen Capital AG, as issuer, delegated limited "
                         + "self-service register-correction rights on its own Green Bond 2024 issuance "
                         + "via its board-secretary wallet (demo).",
                 dualControlAdminId);
 
-        assetTokenAdminGrant(nordbank.getId(), greenBond.getId(),
-                "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", null, // gbNordbank's wallet — investor path needs no chainConfigId
+        assetTokenAdminGrant(nirgendbank.getId(), greenBond.getId(),
+                "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B", null, // gbNirgendbank's wallet — investor path needs no chainConfigId
                 AssetTokenAdminGrant.EligibilityBasis.INVESTOR_WHITELIST,
-                "eWpG §24 Berichtigung — Nordbank Invest AG, a whitelisted Green Bond holder, granted "
+                "eWpG §24 Berichtigung — Nirgendbank Invest AG, a whitelisted Green Bond holder, granted "
                         + "limited self-service correction rights on its own position following a "
                         + "documented settlement-fails incident (demo).",
                 dualControlAdminId);
@@ -575,8 +575,8 @@ public class EcosystemDemoDataSeeder implements ApplicationRunner, Ordered, de.m
      * {@code paymaster.configure} is the operator safety valve (budget caps, policy deactivation,
      * EntryPoint stake) and the paymaster binds it to its {@code operatorOrg}. The demo has no
      * paymaster deployed, so these rows only make the permissions grantable from the operator
-     * console. {@code register-policy} goes to Meridian, the demo's issuer-sponsor (its default gas
-     * policy is ISSUER-sponsored); Aurora and the green-bond deployment are operator-sponsored, but
+     * console. {@code register-policy} goes to Musterhafen, the demo's issuer-sponsor (its default gas
+     * policy is ISSUER-sponsored); Abendmuster and the green-bond deployment are operator-sponsored, but
      * the demo data has no operator org, so no one is granted {@code configure} here (a real
      * deployment grants it to the operator org only, and {@code register-policy} to the operator
      * org plus each issuer that sponsors gas).

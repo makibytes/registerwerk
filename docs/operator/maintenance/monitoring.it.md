@@ -45,7 +45,7 @@ in `monitoring/grafana/dashboards/registerwerk-overview.json`.
 | Metrica | Descrizione | Soglia di avviso |
 |--------|-------------|----------------|
 | `registerwerk_audit_chain_valid` | 1 se l'ultima verifica della catena hash è stata superata, 0 se interrotta | 0 = CRITICAL (`AuditChainBroken`) |
-| `registerwerk_audit_signing_key_age_seconds` | Secondi trascorsi dalla creazione/rotazione della chiave di firma Ed25519 della catena di controllo attiva | > 90 giorni = WARN (`AuditSigningKeyAgeWarning`) |
+| `registerwerk_audit_signing_key_age_seconds` | Secondi trascorsi dalla creazione/rotazione della meno recente tra le chiavi di firma di audit attive (Ed25519, ML-DSA-65) | > 90 giorni = WARN (`AuditSigningKeyAgeWarning`) |
 
 ### Stato dell'indicizzatore (modulo `indexer`) { #indexer-health-indexer-module }
 
@@ -223,3 +223,25 @@ GET /api/v1/audit/events?eventType=ASSET_DEPLOYED&from=2026-01-01T00:00:00Z
 `IndexerMonitorService` viene eseguito ogni 5 minuti, aggiorna l'indicatore
 `registerwerk_indexer_last_sync_timestamp_seconds` per ogni indicizzatore e pubblica gli eventi di controllo
 `INDEXER_STALE` quando un indicizzatore non viene sincronizzato per più di 2 ore.
+
+## Test di carico e pianificazione della capacità
+
+```bash
+# Generatore di carico (k6): traffico di lettura reale contro lo stack in esecuzione, non un
+# endpoint di benchmark sintetico. Per impostazione predefinita è una breve esecuzione di prova; per
+# un vero test di durata, sovrascrivere VUS/RAMP_UP/HOLD/RAMP_DOWN.
+docker run --rm -i --network registerwerk_default \
+  -e BASE_URL=http://backend:8080 \
+  -e ADMIN_EMAIL=admin@local -e ADMIN_PASSWORD=changeme-please \
+  -e VUS=20 -e RAMP_UP=30s -e HOLD=10m -e RAMP_DOWN=30s \
+  grafana/k6 run - < scripts/load/registry-read-load.js
+
+# Proiezione della crescita del database: dimensioni reali attuali delle tabelle (partizioni
+# comprese) e un tasso empirico in byte al giorno ricavato dalla marca temporale della riga più
+# vecchia di ogni tabella, proiettato sugli orizzonti indicati. Leggere la documentazione dello
+# script prima di fidarsi dei numeri per una vera decisione di conservazione: un database che ha
+# contenuto solo dati demo produce una proiezione fuorviante, perché manca uno storico reale.
+scripts/project-db-growth.py --horizon-days 30 90 365 1095
+```
+
+Entrambi sono stati realizzati e verificati sullo stack demo di questo repository quando sono stati aggiunti: è stato confermato che il generatore di carico riutilizza correttamente il cookie di sessione tra le iterazioni di k6 (serve un `http.cookieJar()` esplicito; il jar implicito per VU si azzera a ogni iterazione, il che alla prima esecuzione reale ha prodotto in silenzio circa il 75 % di letture fallite), e lo script di proiezione è stato verificato su vere tabelle partizionate (`token_transfer`, `audit_event`) e non partizionate (`event_publication`) (`pg_partition_tree()` restituisce zero righe per una tabella non partizionata anziché la tabella stessa, il che richiede un ripiego esplicito su `pg_total_relation_size()`; anche questo è emerso solo eseguendolo davvero).

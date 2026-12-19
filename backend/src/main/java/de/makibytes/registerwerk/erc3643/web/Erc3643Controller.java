@@ -96,8 +96,7 @@ public class Erc3643Controller {
             @PathVariable UUID assetId,
             @PathVariable UUID deploymentId) {
         log.debug("GET suite for assetId={} deploymentId={}", assetId, deploymentId);
-        Erc3643Suite suite = lifecycleService.getSuiteDetails(assetId, deploymentId);
-        return ResponseEntity.ok(toSuiteResponse(suite));
+        return forSuite(assetId, deploymentId, this::toSuiteResponse);
     }
 
     // ── Compliance modules ────────────────────────────────────────────────────
@@ -168,12 +167,10 @@ public class Erc3643Controller {
     public ResponseEntity<List<TrustedIssuerResponse>> listTrustedIssuers(
             @PathVariable UUID assetId,
             @PathVariable UUID deploymentId) {
-        UUID suiteId = resolveSuiteId(assetId, deploymentId);
-        List<TrustedIssuerResponse> result = trustedIssuerRepo.findBySuiteIdAndRemovedAtIsNull(suiteId)
+        return forSuite(assetId, deploymentId, suite -> trustedIssuerRepo.findBySuiteIdAndRemovedAtIsNull(suite.getId())
                 .stream()
                 .map(this::toTrustedIssuerResponse)
-                .toList();
-        return ResponseEntity.ok(result);
+                .toList());
     }
 
     /**
@@ -219,12 +216,10 @@ public class Erc3643Controller {
     public ResponseEntity<List<ClaimTopicResponse>> listClaimTopics(
             @PathVariable UUID assetId,
             @PathVariable UUID deploymentId) {
-        UUID suiteId = resolveSuiteId(assetId, deploymentId);
-        List<ClaimTopicResponse> result = claimTopicRepo.findBySuiteId(suiteId)
+        return forSuite(assetId, deploymentId, suite -> claimTopicRepo.findBySuiteId(suite.getId())
                 .stream()
                 .map(this::toClaimTopicResponse)
-                .toList();
-        return ResponseEntity.ok(result);
+                .toList());
     }
 
     /**
@@ -255,9 +250,8 @@ public class Erc3643Controller {
             @PathVariable UUID assetId,
             @PathVariable UUID deploymentId,
             Authentication authentication) {
-        UUID suiteId = resolveSuiteId(assetId, deploymentId);
-        var entries = identityRegistryService.getRegisteredInvestors(suiteId);
-        return ResponseEntity.ok(entries.stream()
+        return forSuite(assetId, deploymentId, suite -> identityRegistryService.getRegisteredInvestors(suite.getId())
+                .stream()
                 .map(entry -> toRegistryEntryResponse(entry, authentication))
                 .toList());
     }
@@ -310,8 +304,7 @@ public class Erc3643Controller {
     public ResponseEntity<ComplianceStatusResponse> getComplianceStatus(
             @PathVariable UUID assetId,
             @PathVariable UUID deploymentId) {
-        UUID suiteId = resolveSuiteId(assetId, deploymentId);
-        return ResponseEntity.ok(lifecycleService.getComplianceStatus(suiteId));
+        return forSuite(assetId, deploymentId, suite -> lifecycleService.getComplianceStatus(suite.getId()));
     }
 
     // ── Agent operations ──────────────────────────────────────────────────────
@@ -468,6 +461,18 @@ public class Erc3643Controller {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * A read of the deployment's T-REX suite. A deployment without one answers {@code 204 No Content}: that is
+     * a normal state (a suite registered outside the register, or not yet recorded), and the portals ask before
+     * they know. A deployment of another asset is still not found.
+     */
+    private <T> ResponseEntity<T> forSuite(UUID assetId, UUID deploymentId,
+                                           java.util.function.Function<Erc3643Suite, T> read) {
+        return lifecycleService.findSuiteDetails(assetId, deploymentId)
+                .map(suite -> ResponseEntity.ok(read.apply(suite)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
 
     private UUID resolveSuiteId(UUID assetId, UUID deploymentId) {
         return lifecycleService.getSuiteDetails(assetId, deploymentId).getId();

@@ -58,7 +58,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Coupon schedule generation integration test")
 class CouponScheduleServiceIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final UUID OPERATOR = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Container
@@ -126,6 +126,12 @@ class CouponScheduleServiceIT {
         LocalDate today = registerClock.today();
         Asset asset = asset(AssetStatus.APPROVED);
         String path = "/api/v1/assets/" + asset.getId() + "/bond-terms";
+
+        // No terms is the normal state of most assets, not an error.
+        ResponseEntity<String> none = rest.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers(false)),
+                String.class);
+        assertThat(none.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(none.getBody()).isNull();
 
         // Upsert is step-up gated.
         assertThat(rest.exchange(url(path), HttpMethod.POST, new HttpEntity<>(terms(today.minusYears(2), today),

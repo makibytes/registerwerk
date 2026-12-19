@@ -24,6 +24,8 @@ export interface RegisterPeerRequest {
   vaspId: string;
   legalName?: string;
   lei?: string;
+  /** Rotating an existing peer: stop its earlier key at once (use when it may have leaked). */
+  immediate?: boolean;
 }
 
 /**

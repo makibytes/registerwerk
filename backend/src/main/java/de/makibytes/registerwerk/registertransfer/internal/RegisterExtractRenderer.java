@@ -5,7 +5,7 @@ import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.asset.api.RegisterReconciliationGuard;
 import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.registertransfer.api.InspectionLegalBasis;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -35,10 +35,10 @@ class RegisterExtractRenderer {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-    private final DocumentSigningService signingService;
+    private final DocumentSigner signingService;
     private final RegisterClock registerClock;
 
-    RegisterExtractRenderer(DocumentSigningService signingService, RegisterClock registerClock) {
+    RegisterExtractRenderer(DocumentSigner signingService, RegisterClock registerClock) {
         this.signingService = signingService;
         this.registerClock = registerClock;
     }
@@ -127,7 +127,7 @@ class RegisterExtractRenderer {
             }
 
             String signatureClaim = signingService.isConfigured()
-                    ? "Dieses Dokument wird digital signiert (PAdES-B-B, CMS/PKCS#7)."
+                    ? "Dieses Dokument wird digital signiert (" + signingService.claim() + ")."
                     : "Dieses Dokument ist NICHT digital signiert (kein Signaturzertifikat konfiguriert).";
             float footerY = margin + 20;
             write(c, margin, footerY, fontRegular, 8,

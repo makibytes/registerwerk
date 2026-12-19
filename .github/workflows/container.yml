@@ -14,12 +14,9 @@ on:
   release:
     types: [published]
 
+# Read-only by default; every job below asks for exactly what it needs.
 permissions:
   contents: read
-  packages: write
-  id-token: write  # for Cosign OIDC keyless signing
-  security-events: write
-  actions: read     # gate job reads the CI runs of the commit
 
 concurrency:
   group: container-${{ github.workflow }}-${{ github.event.workflow_run.head_sha || github.ref }}
@@ -30,6 +27,9 @@ jobs:
     name: CI Gate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # reads the CI runs of the commit
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       sha: ${{ steps.gate.outputs.sha }}
@@ -67,16 +67,21 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write         # push to GHCR
+      id-token: write         # Cosign OIDC keyless signing
+      security-events: write  # SARIF upload of the image scan
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -88,7 +93,7 @@ jobs:
       # failed .
       - name: Build (local, pre-scan)
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
           push: false
@@ -105,24 +110,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Trivy image scan (gate — must pass before push)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: ./.github/actions/trivy-image-scan
         with:
-          version: v0.73.0
           image-ref: ghcr.io/${{ github.repository }}/backend:${{ needs.gate.outputs.sha }}
-          format: sarif
-          output: trivy-backend.sarif
-          severity: HIGH,CRITICAL
-          limit-severities-for-sarif: true
-          exit-code: "1"
-
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: trivy-backend.sarif
+          sarif: trivy-backend.sarif
 
       - name: Push
         id: push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
           push: true
@@ -140,7 +135,7 @@ jobs:
           sbom: true
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with Cosign (keyless OIDC)
         run: |
@@ -172,16 +167,21 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write         # push to GHCR
+      id-token: write         # Cosign OIDC keyless signing
+      security-events: write  # SARIF upload of the image scan
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Build (local, pre-scan)
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           # Repo root, not ./frontend-operator: the Dockerfile COPYs frontend-shared/ (the
           # "@registerwerk/ui" path-alias library both frontends consume) from alongside
@@ -219,24 +219,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=frontend-operator
 
       - name: Trivy image scan (gate — must pass before push)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: ./.github/actions/trivy-image-scan
         with:
-          version: v0.73.0
           image-ref: ghcr.io/${{ github.repository }}/frontend-operator:${{ needs.gate.outputs.sha }}
-          format: sarif
-          output: trivy-frontend-operator.sarif
-          severity: HIGH,CRITICAL
-          limit-severities-for-sarif: true
-          exit-code: "1"
-
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: trivy-frontend-operator.sarif
+          sarif: trivy-frontend-operator.sarif
 
       - name: Push
         id: push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: frontend-operator/Dockerfile
@@ -250,7 +240,7 @@ jobs:
           sbom: true
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with Cosign (keyless OIDC)
         run: |
@@ -269,16 +259,21 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write         # push to GHCR
+      id-token: write         # Cosign OIDC keyless signing
+      security-events: write  # SARIF upload of the image scan
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -286,7 +281,7 @@ jobs:
 
       - name: Build (local, pre-scan)
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           # See build-frontend-operator's identical comment: repo root context for the same
           # frontend-shared/ COPY reason, this time from frontend-customer/Dockerfile.
@@ -303,24 +298,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=frontend-customer
 
       - name: Trivy image scan (gate — must pass before push)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: ./.github/actions/trivy-image-scan
         with:
-          version: v0.73.0
           image-ref: ghcr.io/${{ github.repository }}/frontend-customer:${{ needs.gate.outputs.sha }}
-          format: sarif
-          output: trivy-frontend-customer.sarif
-          severity: HIGH,CRITICAL
-          limit-severities-for-sarif: true
-          exit-code: "1"
-
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: trivy-frontend-customer.sarif
+          sarif: trivy-frontend-customer.sarif
 
       - name: Push
         id: push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: frontend-customer/Dockerfile
@@ -334,7 +319,7 @@ jobs:
           sbom: true
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with Cosign (keyless OIDC)
         run: |
@@ -353,16 +338,21 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write         # push to GHCR
+      id-token: write         # Cosign OIDC keyless signing
+      security-events: write  # SARIF upload of the image scan
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -370,7 +360,7 @@ jobs:
 
       - name: Build (local, pre-scan)
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           # Unlike the two frontends, this one's context is its own subdirectory (matching
           # docker-compose.yml's `context: ./zama-relayer`) — the Dockerfile has no
@@ -384,24 +374,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=zama-relayer
 
       - name: Trivy image scan (gate — must pass before push)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: ./.github/actions/trivy-image-scan
         with:
-          version: v0.73.0
           image-ref: ghcr.io/${{ github.repository }}/zama-relayer:${{ needs.gate.outputs.sha }}
-          format: sarif
-          output: trivy-zama-relayer.sarif
-          severity: HIGH,CRITICAL
-          limit-severities-for-sarif: true
-          exit-code: "1"
-
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: trivy-zama-relayer.sarif
+          sarif: trivy-zama-relayer.sarif
 
       - name: Push
         id: push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: zama-relayer
           push: true
@@ -412,7 +392,7 @@ jobs:
           sbom: true
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with Cosign (keyless OIDC)
         run: |
@@ -426,27 +406,57 @@ jobs:
             ghcr.io/${{ github.repository }}/zama-relayer@${{ steps.push.outputs.digest }}
 
   release-sbom:
-    name: Attach SBOM + Provenance
+    name: Attach signed SBOM and Helm charts
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write  # attaches the files to the release
+      id-token: write  # Cosign OIDC keyless signing
     # Waits on all four image builds (not just build-backend, as before ) so a release
     # never gets an SBOM/provenance attachment implying "everything shipped cleanly" if any one
     # image's Trivy gate actually failed.
     needs: [gate, build-backend, build-frontend-operator, build-frontend-customer, build-zama-relayer]
     if: github.event_name == 'release' && needs.gate.outputs.proceed == 'true'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Generate SBOM (Syft)
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           output-file: registerwerk-sbom.spdx.json
           format: spdx-json
 
-      - name: Upload SBOM to release
-        uses: softprops/action-gh-release@v3
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          files: registerwerk-sbom.spdx.json
+          version: "v4.3.1"
+
+      # The chart dependencies are committed under charts/, so packaging downloads nothing.
+      - name: Package the Helm charts
+        run: |
+          set -euo pipefail
+          mkdir release
+          mv registerwerk-sbom.spdx.json release/
+          helm package deploy/helm/registerwerk --destination release
+          helm package deploy/helm/backup --destination release
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # One .sigstore.json bundle per file; how to verify: docs/platform/continuous-integration.md
+      - name: Sign the SBOM and the charts (keyless OIDC)
+        run: |
+          set -euo pipefail
+          cd release
+          for file in registerwerk-sbom.spdx.json *.tgz; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+          done
+
+      - name: Upload to the release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          files: release/*
+          fail_on_unmatched_files: true

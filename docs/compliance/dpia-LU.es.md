@@ -40,7 +40,7 @@ description: Borrador de evaluación de impacto relativa a la protección de dat
 | Vulneración de datos del RBE (Registre des Bénéficiaires Effectifs) | Baja | Alta | Bajo | Rol COMPLIANCE_OFFICER restringido; doble control |
 | Transferencia de datos fuera del EEE | Baja | Media | Bajo | AWS eu-central-1; CCT |
 | Fallo en la lista de sanciones | Baja | Alta | Bajo | Actualización diaria de OpenSanctions; aceptación por doble control |
-| Manipulación del registro | Muy baja | Crítica | Bajo | Cadena de hash SHA-256; disparador WORM; ancla diaria |
+| Manipulación del registro | Muy baja | Crítica | Bajo | Cadena de hash SHA-384 con firmas híbridas; disparador WORM; ancla diaria firmada |
 | Retrasos en las solicitudes de acceso del interesado (SLA de 30 días) | Baja | Baja | Bajo | Endpoints DSAR implementados |
 
 **Riesgo general:** Medio — mitigado por medidas técnicas y organizativas.

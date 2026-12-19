@@ -50,14 +50,14 @@ The UI does not create or operate `EwpgPasskeyAccount` instances.
 ## `EwpgPaymaster` — sponsored transactions
 
 `contracts/src/ecosystem/EwpgPaymaster.sol` is an ERC-4337 **verifying paymaster** (against
-EntryPoint v0.8, for native EIP-7702 support) that sponsors gas for verified Registerwerk
+EntryPoint v0.9, with native EIP-7702 support) that sponsors gas for verified Registerwerk
 customers.
 
 **Vouchers.** A UserOperation is only sponsored if it carries a voucher signed by the
 policy's registered voucher signer:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 The signature is an EIP-191 (`personal_sign`) signature over `EwpgPaymaster.getHash(...)`. That
@@ -72,6 +72,11 @@ inside `paymasterAndData`, which is part of `userOpHash`, so a voucher cannot si
 inactive or unregistered, when `maxFeePerGas` is above the signed cap, when
 `paymasterPostOpGasLimit` is below 150,000 gas, or when the sender is not an active KYC'd
 member (defence in depth; the backend checks this too).
+
+The voucher signer a policy registers is an [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913) signer: a 20-byte
+address (an ECDSA key or an ERC-1271 wallet) or a verifier contract followed by a public key, so the signature length
+depends on it. The operator accounts that hold the registry's on-chain authority can be a hybrid
+[registry smart account](../operator/security/registry-smart-account.md).
 
 **Voucher issuer (backend).** `POST /api/v1/gas-sponsorship/vouchers` (customer JWT,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`)
@@ -97,11 +102,13 @@ takes the deployment id and the prepared UserOperation. Before signing it checks
   single organisation cannot exhaust an issuer's budget for every other holder.
 
 Each voucher is valid for `voucher-validity-seconds` (default 300) and emits the
-`GAS_SPONSORSHIP_VOUCHER_ISSUED` audit event. The dev signing key is
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). It
-is wrapped in the wallet module's `EvmSigner` abstraction; production moves it to KMS/HSM. It
-must **never** be the claim-signing (trusted-issuer) wallet: a voucher key can spend
-sponsorship budget. Blank disables sponsorship. Paymaster addresses are configured per chain
+`GAS_SPONSORSHIP_VOUCHER_ISSUED` audit event. The voucher signer is a dedicated EVM operator wallet,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+its key can sit in a PKCS#11 HSM or a cloud KMS like every other signing key.
+`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) is a raw
+hex key for development only; production mode refuses it. The voucher signer must **never** be the
+claim-signing (trusted-issuer) wallet: a voucher key can spend sponsorship budget. With neither set,
+sponsorship is disabled. Paymaster addresses are configured per chain
 under `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). The on-chain
 `policyId` for a `GasSponsorshipPolicy` row is `keccak256(id.toString())`.
 
@@ -116,7 +123,7 @@ under `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). The on
   sender org's cap against spent + reserved + `maxCost`. The cap is keyed by `orgOf(sender)`,
   so fresh wallets of one org cannot multiply it.
 - `postOp` never reverts. It books `min(maxCost, actualGasCost + (postOpGasLimit + 10,000) ×
-  feePerGas)` and refunds the rest of the reservation. EntryPoint v0.7/v0.8 hand `postOp` the
+  feePerGas)` and refunds the rest of the reservation. The EntryPoint hands `postOp` the
   cost *before* postOp's own gas and the unused-gas penalty are added, so booking only
   `actualGasCost` would let the books drift above the real deposit. The booked amount is an
   upper bound; the small difference stays in the deposit as surplus.
@@ -155,15 +162,15 @@ deactivated in the database but still active on chain. `GET /gas-sponsorship/vou
 returns the address each policy must register as its signer.
 
 - Deploy script: `contracts/script/DeployLiquidityDapps.s.sol` deploys `EwpgPaymaster` with
-  EntryPoint `ERC4337Utils.ENTRYPOINT_V08` alongside `EwpgRepoFacility`.
-- Demo data: `EcosystemDemoDataSeeder` seeds three `GasSponsorshipPolicy` rows — Meridian
-  Capital's own issuer-level default (`ISSUER` sponsor), Aurora Finance's issuer default funded
+  EntryPoint `ERC4337Utils.ENTRYPOINT_V09` alongside `EwpgRepoFacility`.
+- Demo data: `EcosystemDemoDataSeeder` seeds three `GasSponsorshipPolicy` rows — Musterhafen
+  Capital's own issuer-level default (`ISSUER` sponsor), Abendmuster Finance's issuer default funded
   by the operator instead (`OPERATOR` sponsor, showcasing the other sponsor type), and a
-  deployment-level override on Meridian's flagship Green Bond deployment (`OPERATOR`,
+  deployment-level override on Musterhafen's flagship Green Bond deployment (`OPERATOR`,
   demonstrating override-over-default precedence).
 - Tests: `contracts/test/ecosystem/EwpgPaymaster.t.sol` runs every sponsored path through
-  the **real EntryPoint v0.8.0** `handleOps` (test-only, the pinned git
-  submodule `contracts/lib/account-abstraction` at tag v0.8.0; GPL-3.0, never imported by `src/` or `script/`), including regressions for the drain scenarios listed under rollout below.
+  the **real EntryPoint v0.9.0** `handleOps` (test-only, the pinned git
+  submodule `contracts/lib/account-abstraction` at tag v0.9.0; GPL-3.0, never imported by `src/` or `script/`), including regressions for the drain scenarios listed under rollout below.
   `backend/.../asset/internal/GasSponsorshipVoucherServiceTest.java` and
   `unit/GasSponsorshipVoucherDigestTest.java` pin the Java digest to the Solidity one with a
   shared test vector.

@@ -3,7 +3,6 @@ pragma solidity ^0.8.36;
 
 import "../standards/erc3525/ERC3525.sol";
 import "../compliance/EwpgCompliance.sol";
-import {TransientSlot} from "@openzeppelin/contracts/utils/TransientSlot.sol";
 
 /// @title EwpgERC3525
 /// @notice Semi-fungible security token (EIP-3525) for eWpG-regulated bonds and fund shares.
@@ -38,32 +37,23 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
 
     struct SlotConfig {
         uint256 supplyCap;    // 0 = unlimited
-        uint256 totalMinted;
+        uint256 totalMinted;  // value outstanding in the slot: minted minus destroyed
         bool paused;
         bytes32 metadataHash; // keccak256 of off-chain JSON; 0 = not set
     }
 
     mapping(uint256 => SlotConfig) private _slots;
+    string private _contractURI;
+    mapping(uint256 => string) private _slotURIs;
     mapping(uint256 => bool) private _frozenTokens; // tokenId → frozen
-    /// @dev True only while a registry force operation runs (it lifts the whitelist/freeze/pause
-    ///      hooks). Transient (EIP-1153): it is set and cleared inside one transaction, and as a
-    ///      storage bool it would create a slot (~110k gas under EIP-8037) in every forced operation.
-    bytes32 private constant _FORCE_OP_SLOT = keccak256("registerwerk.EwpgERC3525.inForceOp");
-
-    function _inForceOp() private view returns (bool) {
-        return TransientSlot.tload(TransientSlot.asBoolean(_FORCE_OP_SLOT));
-    }
-
-    function _setForceOp(bool active) private {
-        TransientSlot.tstore(TransientSlot.asBoolean(_FORCE_OP_SLOT), active);
-    }
-
     // ── Events ────────────────────────────────────────────────────────────────
 
     event SlotPaused(uint256 indexed slot, address indexed by);
     event SlotUnpaused(uint256 indexed slot, address indexed by);
     event SlotSupplyCapSet(uint256 indexed slot, uint256 cap);
     event SlotMetadataHashSet(uint256 indexed slot, bytes32 metadataHash);
+    event ContractURISet(string uri);
+    event SlotURISet(uint256 indexed slot, string uri);
     event TokenFrozen(uint256 indexed tokenId, string reason);
     event TokenUnfrozen(uint256 indexed tokenId);
     event ForcedValueTransfer(
@@ -79,6 +69,31 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         bytes32 _assetId
     ) ERC3525(name, symbol) EwpgCompliance(registryWallet) {
         assetId = _assetId;
+    }
+
+    // ── ERC-3525 decimals and metadata ────────────────────────────────────────
+
+    /// @notice 0: the register counts whole units.
+    function valueDecimals() external pure override returns (uint8) {
+        return 0;
+    }
+
+    function contractURI() external view override returns (string memory) {
+        return _contractURI;
+    }
+
+    function slotURI(uint256 slot) external view override returns (string memory) {
+        return _slotURIs[slot];
+    }
+
+    function setContractURI(string calldata uri) external onlyRegistry {
+        _contractURI = uri;
+        emit ContractURISet(uri);
+    }
+
+    function setSlotURI(uint256 slot, string calldata uri) external onlyRegistry {
+        _slotURIs[slot] = uri;
+        emit SlotURISet(slot, uri);
     }
 
     // ── Issuance ──────────────────────────────────────────────────────────────
@@ -126,6 +141,8 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         emit SlotUnpaused(slot, msg.sender);
     }
 
+    /// @notice Caps the value outstanding in `slot` (0 = unlimited). Destroying value (burn, Einziehung)
+    ///         frees room under the cap again, as in the Cairo implementation.
     function setSlotSupplyCap(uint256 slot, uint256 cap) external onlyRegistry {
         _slots[slot].supplyCap = cap;
         emit SlotSupplyCapSet(slot, cap);
@@ -169,12 +186,10 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         uint256 toTokenId,
         uint256 value,
         string calldata legalBasis
-    ) external onlyRegistry {
+    ) external onlyRegistry forceOp {
         require(slotOf(fromTokenId) == slotOf(toTokenId),
                 "EwpgERC3525: tokens in different slots");
-        _setForceOp(true);
         _transferValue(fromTokenId, toTokenId, value);
-        _setForceOp(false);
         emit ForcedValueTransfer(fromTokenId, toTokenId, value, legalBasis);
     }
 
@@ -182,11 +197,9 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         uint256 tokenId,
         uint256 value,
         string calldata legalBasis
-    ) external onlyRegistry {
-        _setForceOp(true);
+    ) external onlyRegistry forceOp {
         require(balanceOf(tokenId) >= value, "EwpgERC3525: insufficient balance");
         _burnValue(tokenId, value);
-        _setForceOp(false);
         emit ForcedValueBurn(tokenId, value, legalBasis);
     }
 
@@ -204,21 +217,21 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
         address to,
         uint256 value,
         string calldata legalBasis
-    ) external override onlyRegistry {
-        _setForceOp(true);
+    ) external override onlyRegistry forceOp {
         _transfer(from, to, value);
-        _setForceOp(false);
         emit ForcedTransfer(from, to, value, legalBasis);
     }
 
     /// @notice Approves `spender` for the NFT with id `value` on behalf of `owner`,
-    ///         bypassing owner consent.
+    ///         bypassing owner consent. `owner` must be the token's owner, so the audit event
+    ///         can never name someone else.
     function forcedApprove(
         address owner,
         address spender,
         uint256 value,
         string calldata legalBasis
     ) external override onlyRegistry {
+        require(_requireOwned(value) == owner, "EwpgERC3525: not the token owner");
         _approve(spender, value, address(0));
         emit ForcedApprove(owner, spender, value, legalBasis);
     }
@@ -226,19 +239,19 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
     /// @notice Fully cancels the token with id `value`: burns all remaining balance and
     ///         deletes the NFT itself. Legal basis: eWpG §26 Einziehung. Unlike
     ///         forceBurnValue (which reduces a token's balance while keeping it alive),
-    ///         this removes the position entirely.
+    ///         this removes the position entirely. `from` must be the token's owner, so the audit
+    ///         event can never name someone else.
     function forceBurn(
         address from,
         uint256 value,
         string calldata legalBasis
-    ) external override onlyRegistry {
-        _setForceOp(true);
+    ) external override onlyRegistry forceOp {
+        require(_requireOwned(value) == from, "EwpgERC3525: not the token owner");
         uint256 remaining = balanceOf(value);
         if (remaining > 0) {
             _burnValue(value, remaining);
         }
         _burnToken(value);
-        _setForceOp(false);
         emit ForceBurned(from, value, legalBasis);
     }
 
@@ -291,6 +304,13 @@ contract EwpgERC3525 is ERC3525, EwpgCompliance {
             require(isWhitelisted(to), "EwpgERC3525: recipient not whitelisted");
         }
         return super._update(to, tokenId, auth);
+    }
+
+    /// @dev Every destruction of value (burn, forced burn, forced value burn) passes here.
+    function _burnValue(uint256 tokenId, uint256 value) internal virtual override {
+        uint256 slot = slotOf(tokenId);
+        super._burnValue(tokenId, value);
+        _slots[slot].totalMinted -= value;
     }
 
     function _transferValue(uint256 fromTokenId, uint256 toTokenId, uint256 value)

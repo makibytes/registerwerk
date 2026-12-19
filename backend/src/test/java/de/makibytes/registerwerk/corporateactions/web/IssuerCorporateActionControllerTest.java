@@ -118,7 +118,7 @@ class IssuerCorporateActionControllerTest {
 
     private static Authentication adminAuth(boolean impersonating) {
         org.springframework.security.oauth2.jwt.Jwt.Builder jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")
-                .header("alg", "HS256").subject(UUID.randomUUID().toString())
+                .header("alg", "HS512").subject(UUID.randomUUID().toString())
                 .claim("roles", List.of(impersonating ? "ISSUER" : "REGISTRY_ADMIN"));
         if (impersonating) {
             jwt.claim("imp", true);

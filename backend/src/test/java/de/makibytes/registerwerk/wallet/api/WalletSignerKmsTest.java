@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.wallet.api;
 
+import static de.makibytes.registerwerk.wallet.api.SignerAssertions.assertSignsThrough;
 import de.makibytes.registerwerk.wallet.internal.KmsEvmSigner;
 import de.makibytes.registerwerk.wallet.internal.KmsSignerService;
 import de.makibytes.registerwerk.wallet.internal.Pkcs11HsmService;
@@ -27,7 +28,10 @@ class WalletSignerKmsTest {
     private final OperatorWalletRepository wallets = mock(OperatorWalletRepository.class);
     private final WalletStorage storage = mock(WalletStorage.class);
     private final KmsSignerService kms = mock(KmsSignerService.class);
-    private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class), kms);
+    private final WalletSigner signer = new WalletSigner(defaults, wallets, storage, mock(Pkcs11HsmService.class), kms, mock(StarknetAccountKeys.class),
+            mock(de.makibytes.registerwerk.crypto.api.CustodyKeys.class),
+            de.makibytes.registerwerk.crypto.api.AlgorithmUseGate.OPEN,
+            mock(de.makibytes.registerwerk.wallet.api.WalletKeyRepository.class));
 
     private UUID kmsWalletDefault() {
         UUID chain = UUID.randomUUID();
@@ -40,7 +44,7 @@ class WalletSignerKmsTest {
         when(wallet.getAddress()).thenReturn(ADDRESS);
         WalletChainDefault def = mock(WalletChainDefault.class);
         when(def.getWallet()).thenReturn(wallet);
-        when(defaults.findByChainConfigId(chain)).thenReturn(Optional.of(def));
+        when(defaults.findByChainConfigIdAndRole(chain, WalletRole.TOKEN_AGENT)).thenReturn(Optional.of(def));
         when(wallets.findById(walletId)).thenReturn(Optional.of(wallet));
         return chain;
     }
@@ -52,8 +56,9 @@ class WalletSignerKmsTest {
         KmsEvmSigner kmsSigner = mock(KmsEvmSigner.class);
         when(kms.signerFor(KEY, ADDRESS)).thenReturn(kmsSigner);
 
-        assertThat(signer.evmSignerForChain(chain)).isSameAs(kmsSigner);
-        assertThat(signer.evmSignerForChain(chain)).isSameAs(kmsSigner);
+        EvmSigner handedOut = signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT);
+        assertThat(signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isSameAs(handedOut);
+        assertSignsThrough(handedOut, kmsSigner);
 
         verify(kms, times(1)).signerFor(KEY, ADDRESS);
         verifyNoInteractions(storage);
@@ -64,7 +69,7 @@ class WalletSignerKmsTest {
     void kmsFailureSurfaces() {
         UUID chain = kmsWalletDefault();
         when(kms.signerFor(KEY, ADDRESS)).thenThrow(new IllegalStateException("KMS signer support is not enabled"));
-        assertThatThrownBy(() -> signer.evmSignerForChain(chain)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> signer.evmSignerForChain(chain, WalletRole.TOKEN_AGENT)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not enabled");
         verifyNoInteractions(storage);
     }

@@ -10,13 +10,11 @@ import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import de.makibytes.registerwerk.stepup.api.StepUpAttributes;
 import jakarta.validation.constraints.NotBlank;
 import de.makibytes.registerwerk.asset.internal.LiveHolderService;
-import de.makibytes.registerwerk.blockchain.api.WhitelistService;
 import de.makibytes.registerwerk.externalref.ExternalRefApi;
 import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.customer.api.ExternalReferenceSubjectType;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.asset.web.dto.HolderCreateRequest;
-import de.makibytes.registerwerk.asset.web.dto.WhitelistHolderRequest;
 import de.makibytes.registerwerk.asset.web.dto.HolderResponse;
 import de.makibytes.registerwerk.asset.web.dto.LiveHolderResponse;
 import de.makibytes.registerwerk.shared.api.PageResponse;
@@ -49,7 +47,6 @@ public class HolderController {
     private final HolderService holderService;
     private final HolderChangeRequestService changeRequestService;
     private final LiveHolderService liveHolderService;
-    private final WhitelistService whitelistService;
     private final AssetDeploymentRepository assetDeploymentRepository;
     private final HolderMapper holderMapper;
     private final ExternalRefApi companyExternalReferenceService;
@@ -58,14 +55,12 @@ public class HolderController {
             HolderService holderService,
             HolderChangeRequestService changeRequestService,
             LiveHolderService liveHolderService,
-            WhitelistService whitelistService,
             AssetDeploymentRepository assetDeploymentRepository,
             HolderMapper holderMapper,
             ExternalRefApi companyExternalReferenceService) {
         this.holderService = holderService;
         this.changeRequestService = changeRequestService;
         this.liveHolderService = liveHolderService;
-        this.whitelistService = whitelistService;
         this.assetDeploymentRepository = assetDeploymentRepository;
         this.holderMapper = holderMapper;
         this.companyExternalReferenceService = companyExternalReferenceService;
@@ -255,25 +250,6 @@ public class HolderController {
     }
 
     /**
-     * Whitelists a holder's wallet address on-chain.
-     * Requires a deploymentId in the request body to identify which contract to call.
-     */
-    @PostMapping("/{holderId}/whitelist")
-    @PreAuthorize("hasRole('REGISTRY_ADMIN') or @assetAccessChecker.canActAsIssuer(#assetId, authentication)")
-    public ResponseEntity<Void> whitelistHolder(
-            @PathVariable UUID assetId,
-            @PathVariable UUID holderId,
-            @RequestBody @Valid WhitelistHolderRequest body) {
-        UUID deploymentId = body.deploymentId();
-        assetDeploymentRepository.findByIdAndAssetId(deploymentId, assetId)
-                .orElseThrow(() -> new de.makibytes.registerwerk.shared.EntityNotFoundException(
-                        "AssetDeployment", deploymentId));
-        AssetHolder holder = holderService.getHolder(assetId, holderId);
-        whitelistService.whitelist(deploymentId, holder.getWalletAddress());
-        return ResponseEntity.noContent().build();
-    }
-
-    /**
      * Retrieves live token holder balances and identity information from on-chain Transfer events.
      *
      * <p>Path: GET /api/v1/assets/{assetId}/deployments/{depId}/holders/live
@@ -290,8 +266,9 @@ public class HolderController {
     public ResponseEntity<List<LiveHolderResponse>> getLiveHolders(
             @PathVariable UUID assetId,
             @PathVariable UUID depId) {
-        List<LiveHolderResponse> liveHolders = liveHolderService.refreshLiveHolders(depId);
-        return ResponseEntity.ok(liveHolders);
+        // 204: no live view for this deployment (not an EVM chain, or encrypted amounts).
+        return liveHolderService.refreshLiveHolders(depId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     // POST /refresh (manual holder sync) lives in indexer.web.HolderSyncController (T2-18): an

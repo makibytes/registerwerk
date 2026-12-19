@@ -89,7 +89,7 @@ Dos filas de esta página son de **solo lectura**, y ambas las fija el operador 
 
 Su organización tiene una identidad **en la blockchain** además de en el registro. Es el anclaje de los permisos en el ecosistema: qué monederos actúan por usted y qué pueden hacer las aplicaciones en su nombre.
 
-### Vincular un monedero
+### Vincular un monedero { #binding-a-wallet }
 
 Para vincular un monedero a su organización acredita que lo controla firmando un **reto de un solo uso** — la plataforma emite un valor aleatorio, usted lo firma con la clave del monedero, y la firma prueba la posesión sin revelar jamás la clave.
 

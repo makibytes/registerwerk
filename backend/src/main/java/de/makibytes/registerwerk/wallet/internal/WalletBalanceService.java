@@ -36,11 +36,12 @@ public class WalletBalanceService implements WalletBalancePort {
     @Override
     public List<WalletBalanceResponse> getBalances(UUID walletId) {
         OperatorWallet wallet = walletService.getById(walletId);
-        ChainConfig.ChainType targetType = wallet.getType() == OperatorWallet.WalletType.EVM
-                ? ChainConfig.ChainType.EVM : ChainConfig.ChainType.SOLANA;
+        ChainConfig.ChainType targetType = wallet.getType().primaryChainType();
 
+        // Canton has no native currency or account balance.
         List<ChainConfig> chains = chainConfigService.listEnabled().stream()
-                .filter(c -> c.getChainType() == targetType).toList();
+                .filter(c -> c.getChainType() == targetType)
+                .filter(c -> c.getChainType() != ChainConfig.ChainType.CANTON).toList();
 
         List<WalletBalanceResponse> results = new ArrayList<>();
         for (ChainConfig chain : chains) {
@@ -52,9 +53,12 @@ public class WalletBalanceService implements WalletBalancePort {
     private WalletBalanceResponse fetchBalance(OperatorWallet wallet, ChainConfig chain) {
         String symbol = nativeCurrencySymbol(chain);
         try {
-            BigDecimal balance = chain.getChainType() == ChainConfig.ChainType.EVM
-                    ? chainBalanceFetcher.getEvmBalance(wallet.getAddress(), chain.getIdentifier())
-                    : chainBalanceFetcher.getSolanaBalance(wallet.getAddress(), chain.getIdentifier());
+            BigDecimal balance = switch (chain.getChainType()) {
+                case EVM -> chainBalanceFetcher.getEvmBalance(wallet.getAddress(), chain.getIdentifier());
+                case STARKNET -> chainBalanceFetcher.getStarknetBalance(wallet.getAddress(), chain.getIdentifier());
+                case STELLAR -> chainBalanceFetcher.getStellarBalance(wallet.getAddress(), chain.getIdentifier());
+                default -> chainBalanceFetcher.getSolanaBalance(wallet.getAddress(), chain.getIdentifier());
+            };
             return new WalletBalanceResponse(
                     chain.getId(), chain.getIdentifier(), chain.getDisplayName(), symbol, balance, null);
         } catch (Exception e) {
@@ -67,6 +71,8 @@ public class WalletBalanceService implements WalletBalancePort {
 
     private static String nativeCurrencySymbol(ChainConfig chain) {
         if (chain.getChainType() == ChainConfig.ChainType.SOLANA) return "SOL";
+        if (chain.getChainType() == ChainConfig.ChainType.STARKNET) return "STRK";
+        if (chain.getChainType() == ChainConfig.ChainType.STELLAR) return "XLM";
         String id = chain.getIdentifier().toUpperCase();
         if (id.contains("POLYGON") || id.contains("MATIC")) return "POL";
         if (id.contains("BNB") || id.contains("BSC")) return "BNB";

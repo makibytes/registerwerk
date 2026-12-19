@@ -13,6 +13,9 @@ Parece un cambio pequeño. No lo es. Una vez desaparecido el título físico, to
 
 ---
 
+!!! tip "Véalo primero"
+    [Una emisión de principio a fin](intro/walkthrough.md) sigue un bono desde el borrador del emisor hasta las posiciones de dos inversores, con vídeo y capturas.
+
 ## Elija su puerta de entrada
 
 <div class="grid cards" markdown>
@@ -128,7 +131,7 @@ Lo más importante de este esquema: **el backend lo decide todo.** La pasarela d
 |---|---|
 | **Jurisdicciones modeladas** | Alemania (eWpG), Luxemburgo (CSSF), Francia (AMF), Liechtenstein (TVTG) |
 | **Estándares de token** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, bonos DAML, además de las variantes confidenciales |
-| **Cadenas** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — mainnet y testnet |
+| **Cadenas** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — mainnet y testnet |
 | **Marcos regulatorios tocados** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · RGPD |
 
 ---

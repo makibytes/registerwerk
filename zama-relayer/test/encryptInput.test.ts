@@ -2,25 +2,20 @@ import request from 'supertest';
 import { describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { createServer } from '../src/server.js';
-import { getFheInstance } from '../src/fheInstance.js';
+import { API_KEY, baseEnv } from './helpers/env.js';
+import { getFheSdk } from '../src/fheSdk.js';
 
-vi.mock('../src/fheInstance.js');
+vi.mock('../src/fheSdk.js');
 
-const mockedGetFheInstance = getFheInstance as MockedFunction<typeof getFheInstance>;
-const API_KEY = 'test-relayer-api-key';
+const mockedGetFheSdk = getFheSdk as MockedFunction<typeof getFheSdk>;
 const AUTH_HEADER = `Bearer ${API_KEY}`;
 
 describe('POST /v1/encrypt-input', () => {
-  const config = loadConfig({ RELAYER_API_KEY: API_KEY });
+  const config = loadConfig(baseEnv());
 
-  it('encrypts a valid euint64 value and returns hex-encoded handle + proof', async () => {
-    const encrypt = vi.fn().mockResolvedValue({
-      handles: [new Uint8Array([0xaa, 0xbb])],
-      inputProof: new Uint8Array([0xcc, 0xdd, 0xee]),
-    });
-    const add64 = vi.fn().mockReturnThis();
-    const createEncryptedInput = vi.fn().mockReturnValue({ add64, encrypt });
-    mockedGetFheInstance.mockResolvedValue({ createEncryptedInput } as never);
+  it('encrypts a valid euint64 value and returns the handle and input proof', async () => {
+    const encrypt = vi.fn().mockResolvedValue({ encryptedValues: ['0xaabb'], inputProof: '0xccddee' });
+    mockedGetFheSdk.mockReturnValue({ encrypt } as never);
 
     const app = createServer(config);
     const res = await request(app)
@@ -29,8 +24,11 @@ describe('POST /v1/encrypt-input', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ciphertextHandle: '0xaabb', inputProof: '0xccddee' });
-    expect(createEncryptedInput).toHaveBeenCalledWith('0xContract', '0xUser');
-    expect(add64).toHaveBeenCalledWith(42n);
+    expect(encrypt).toHaveBeenCalledWith({
+      values: [{ type: 'euint64', value: 42n }],
+      contractAddress: '0xContract',
+      userAddress: '0xUser',
+    });
   });
 
   it('rejects a missing field', async () => {
@@ -64,7 +62,7 @@ describe('POST /v1/encrypt-input', () => {
   });
 
   it('surfaces an upstream relayer failure as 502, not a silent fallback', async () => {
-    mockedGetFheInstance.mockRejectedValue(new Error('relayer unreachable'));
+    mockedGetFheSdk.mockReturnValue({ encrypt: vi.fn().mockRejectedValue(new Error('relayer unreachable')) } as never);
     const app = createServer(config);
     const res = await request(app)
       .post('/v1/encrypt-input').set('Authorization', AUTH_HEADER)

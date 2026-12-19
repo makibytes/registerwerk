@@ -11,7 +11,7 @@ configuration and a supported deploy target with explicit contract sources.
 
 | Type | Examples |
 |---|---|
-| `EVM` | Ethereum, Polygon, Base, Arbitrum, Fhenix, Inco, any EVM-compatible |
+| `EVM` | Ethereum, Polygon, Base, Arbitrum, any EVM-compatible chain that [supports Amsterdam](../../platform/glamsterdam.md) |
 | `SOLANA` | Solana Mainnet, Devnet |
 
 ## Adding an EVM chain (full walkthrough)

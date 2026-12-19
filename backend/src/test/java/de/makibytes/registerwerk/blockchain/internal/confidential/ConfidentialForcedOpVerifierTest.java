@@ -74,12 +74,10 @@ class ConfidentialForcedOpVerifierTest {
     }
 
     @Test
-    @DisplayName("event topics match the Solidity signatures (euint64 is bytes32 in the ABI since fhevm-solidity 0.14)")
+    @DisplayName("the event topic is ERC-7984's ConfidentialTransfer (euint64 is bytes32 in the ABI)")
     void topicsMatchContractEvents() {
         assertThat(ConfidentialForcedOpVerifier.TRANSFER_TOPIC)
                 .isEqualTo(Hash.sha3String("ConfidentialTransfer(address,address,bytes32)"));
-        assertThat(ConfidentialForcedOpVerifier.BURN_TOPIC)
-                .isEqualTo(Hash.sha3String("ConfidentialBurn(address,bytes32)"));
     }
 
     @Test
@@ -193,17 +191,15 @@ class ConfidentialForcedOpVerifierTest {
     private static Log transferLog(String from, String to, BigInteger handle) {
         Log l = new Log();
         l.setAddress(TOKEN);
-        l.setTopics(List.of(ConfidentialForcedOpVerifier.TRANSFER_TOPIC, topicAddress(from), topicAddress(to)));
-        l.setData(Numeric.toHexStringWithPrefixZeroPadded(handle, 64));
+        // ERC-7984 indexes the amount handle: it is the fourth topic, and the log has no data.
+        l.setTopics(List.of(ConfidentialForcedOpVerifier.TRANSFER_TOPIC, topicAddress(from), topicAddress(to),
+                Numeric.toHexStringWithPrefixZeroPadded(handle, 64)));
+        l.setData("0x");
         return l;
     }
 
     private static Log burnLog(String from, BigInteger handle) {
-        Log l = new Log();
-        l.setAddress(TOKEN);
-        l.setTopics(List.of(ConfidentialForcedOpVerifier.BURN_TOPIC, topicAddress(from)));
-        l.setData(Numeric.toHexStringWithPrefixZeroPadded(handle, 64));
-        return l;
+        return transferLog(from, "0x" + "0".repeat(40), handle);
     }
 
     @SuppressWarnings("unchecked")

@@ -223,7 +223,7 @@ type AsyncVaultRequest @entity(immutable: false) {
   vault: Token!
   requestId: BigInt!
   requestType: String!           # 'DEPOSIT' | 'REDEEM' | 'UNKNOWN'
-  status: String!                # 'PENDING' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED'
+  status: String!                # 'PENDING' | 'FULFILLED' (claimable, ERC-7540) | 'CANCELLED' | 'FORCE_CANCELLED' | 'FORCE_RELEASED'
   controller: Bytes
   owner: Bytes
   assets: BigInt
@@ -246,7 +246,7 @@ type AsyncVaultRequestEvent @entity(immutable: true) {
   request: AsyncVaultRequest!
   vault: Token!
   requestId: BigInt!
-  eventKind: String!             # 'REQUESTED' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED'
+  eventKind: String!             # 'REQUESTED' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED' | 'FORCE_RELEASED'
   requestType: String!           # type known from the request event, otherwise 'UNKNOWN'
   actor: Bytes                   # controller on request; cancelling account on cancellation
   owner: Bytes
@@ -390,11 +390,11 @@ type RepoVaultEvent @entity(immutable: true) {
 }
 
 # ── Payment-leg contracts  ──────────────────────────────
-# DvpSettlement, EwpgBondDesk and StablecoinAmm previously had no event-log ingestion at
+# DvpSettlement and EwpgBondDesk previously had no event-log ingestion at
 # all — the on-chain cash legs these contracts move (DvP escrow/settlement, primary-market
-# bond subscriptions/coupons/redemptions, stablecoin AMM swaps) were invisible to the
+# bond subscriptions/coupons/redemptions) were invisible to the
 # backend's Travel Rule enforcement and audit trail, unlike backend-initiated forceTransfer
-# paths. Every configured BondDesk and AMM instance is rendered as an independent static data
+# paths. Every configured BondDesk instance is rendered as an independent static data
 # source. These are provisional event projections and are not payment confirmation or legal
 # settlement evidence.
 
@@ -464,27 +464,6 @@ type BondDeskEvent @entity(immutable: true) {
   period: BigInt                 # only populated for COUPON_PAID / COUPON_WITHHELD / WITHHELD_CLAIMED / WITHHELD_RELEASED
   forcedDestination: Bytes       # only populated for WITHHELD_RELEASED / FORCED_REDEMPTION
   legalBasis: String             # only populated for WITHHELD_RELEASED / FORCED_REDEMPTION
-  blockNumber: BigInt!
-  blockTimestamp: BigInt!
-  transactionHash: Bytes!
-  logIndex: BigInt!
-}
-
-"""
-A single StablecoinAmm lifecycle event. eventType differentiates the three possible kinds:
-  - LIQUIDITY_ADDED / LIQUIDITY_REMOVED: actor = provider, amountA/amountB/shares all populated
-  - SWAPPED: actor = trader, tokenIn/amountIn(as amountA)/amountOut(as amountB) populated
-"""
-type StablecoinAmmEvent @entity(immutable: true) {
-  id: ID!                        # {txHash}-{logIndex}
-  projectionStatus: ProjectionStatus!
-  pool: Bytes!                   # StablecoinAmm contract address
-  eventType: String!             # 'LIQUIDITY_ADDED' | 'LIQUIDITY_REMOVED' | 'SWAPPED'
-  actor: Bytes!
-  tokenIn: Bytes                 # only populated for SWAPPED
-  amountA: BigInt
-  amountB: BigInt
-  shares: BigInt                 # only populated for LIQUIDITY_ADDED / LIQUIDITY_REMOVED
   blockNumber: BigInt!
   blockTimestamp: BigInt!
   transactionHash: Bytes!

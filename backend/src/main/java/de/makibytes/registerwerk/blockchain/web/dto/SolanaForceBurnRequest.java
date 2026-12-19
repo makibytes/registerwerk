@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigInteger;
 
@@ -17,8 +16,7 @@ import java.math.BigInteger;
  * extension ({@link de.makibytes.registerwerk.blockchain.internal.SolanaTokenAdminService}).
  *
  * @param tokenAccount base58 token account whose tokens will be cancelled
- * @param amount       amount in smallest token unit
- * @param decimals     token decimals (typically 6)
+ * @param amount       amount in register units (Solana mints have 0 decimals)
  * @param legalBasis   mandatory reference to the legal authority
  */
 public record SolanaForceBurnRequest(
@@ -29,10 +27,6 @@ public record SolanaForceBurnRequest(
         @NotNull
         @Positive
         @JsonDeserialize(using = StrictAmount.BigIntegerAmount.class) BigInteger amount,
-
-        @NotNull
-        @PositiveOrZero
-        Integer decimals,
 
         @NotBlank(message = "legalBasis is required for compulsory cancellation")
         String legalBasis

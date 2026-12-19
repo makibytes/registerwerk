@@ -8,7 +8,9 @@ import { chromium } from 'playwright';
 const customerUrl = process.env.CUSTOMER_BASE_URL ?? 'http://localhost:44201';
 const operatorUrl = process.env.OPERATOR_BASE_URL ?? 'http://localhost:44200';
 const screenshotDir = process.env.BROWSER_SCREENSHOT_DIR ?? '/tmp/registerwerk-headless';
-const customerEmail = process.env.CUSTOMER_SMOKE_EMAIL ?? 'maria.braun@nordbank-invest.de';
+const customerEmail = process.env.CUSTOMER_SMOKE_EMAIL ?? 'maria.braun@nirgendbank-invest.example';
+const issuerEmail = process.env.ISSUER_SMOKE_EMAIL ?? 'heinz.weber@musterhafen-capital.example';
+const issuerPassword = process.env.ISSUER_SMOKE_PASSWORD ?? 'demo1234!';
 const customerPassword = process.env.CUSTOMER_SMOKE_PASSWORD ?? 'demo1234!';
 const operatorEmail = process.env.DEFAULT_ADMIN_EMAIL ?? 'admin@local';
 const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please';
@@ -18,7 +20,16 @@ const operatorPassword = process.env.DEFAULT_ADMIN_PASSWORD ?? 'changeme-please'
 const supportEmail = process.env.SUPPORT_SMOKE_EMAIL ?? 'dual-control.admin@registerwerk-demo.internal';
 const supportPassword = process.env.SUPPORT_SMOKE_PASSWORD ?? 'demo1234!';
 const supportTotpSecret = process.env.SUPPORT_SMOKE_TOTP_SECRET ?? 'JBSWY3DPEHPK3PXP';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'operator' | 'impersonation' — default: everything
+const approverEmail = process.env.APPROVER_SMOKE_EMAIL ?? 'compliance.officer@registerwerk-demo.internal';
+// The demo chain. Its unlocked development accounts 8 and 9 are used by no seeded holder: the wallet an executed
+// key migration moves away from, and the wallet it moves to.
+const anvilUrl = process.env.ANVIL_URL ?? 'http://localhost:48545';
+const newWallet = process.env.KEY_MIGRATION_NEW_WALLET ?? '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720';
+const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo investor's seeded wallet
+const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
+// '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
+const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -29,6 +40,18 @@ function totp(secret, now = Date.now()) {
   const h = createHmac('sha1', key).update(counter).digest();
   const o = h[19] & 15;
   return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1_000_000).padStart(6, '0');
+}
+
+// An authenticator code is accepted once per 30 s step, and at most one step ahead of the server's clock.
+const usedTotpSteps = new Map();
+async function unusedTotp(account, secret) {
+  // The first use skips the current step, so that a run started shortly after another one does not replay its code.
+  const now = Math.floor(Date.now() / 30_000);
+  const step = Math.max(now, (usedTotpSteps.get(account) ?? now) + 1);
+  const wait = (step - 1) * 30_000 - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 500));
+  usedTotpSteps.set(account, step);
+  return totp(secret, step * 30_000);
 }
 
 await mkdir(screenshotDir, { recursive: true });
@@ -77,6 +100,16 @@ async function assertVisualFoundation(page, label) {
   assert.match(result.iconFontFamily, /Material Icons/i, `${label}: Material Icons font must be active`);
   assert.ok(result.iconWidth > 0 && result.iconHeight > 0, `${label}: icons must occupy visible space`);
   assert.ok(result.horizontalOverflow <= 1, `${label}: page must not overflow the desktop viewport`);
+}
+
+/** Retries a check for a few seconds: a dialog's controls settle one change-detection pass after it opens. */
+async function eventually(check, message) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    if (await check()) return;
+    assert.ok(Date.now() < deadline, message);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 async function visit(page, baseUrl, path, expectedText) {
@@ -167,6 +200,41 @@ async function verifyCustomer() {
     assert.deepEqual(failures, [], `Customer runtime failures:\n${failures.join('\n')}`);
   } catch (error) {
     await page.screenshot({ path: `${screenshotDir}/customer-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyIssuer() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  try {
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(issuerEmail);
+    await page.locator('#password').fill(issuerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Issuer');
+    await waitForDashboard(page, 'Issuer', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+    await visit(page, customerUrl, '/issuances', 'Issuances');
+    // The primary-market card sits on an approved or issued issuance: open the first one that shows it.
+    const links = page.locator('a[href^="/issuances/"]');
+    const count = await links.count();
+    let found = false;
+    for (let i = 0; i < count && !found; i++) {
+      const href = await links.nth(i).getAttribute('href');
+      if (!href || href.endsWith('/new')) continue;
+      await visit(page, customerUrl, href, 'Issuance');
+      found = (await page.getByText('Subscription orders', { exact: true }).count()) > 0;
+    }
+    assert.ok(found, 'An approved or issued issuance must show the issuer\'s Subscription orders card');
+    await assertVisualFoundation(page, 'issuer subscription orders');
+    await page.screenshot({ path: `${screenshotDir}/issuer-subscription-orders.png`, fullPage: true });
+    assert.deepEqual(failures, [], `Issuer runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/issuer-failure.png`, fullPage: true });
     throw error;
   } finally {
     await context.close();
@@ -264,6 +332,7 @@ async function verifyImpersonation() {
     await page.screenshot({ path: `${screenshotDir}/support-wrong-code.png`, fullPage: true });
 
     // The real code starts the session. A code is single-use per 30 s step, so use the next step's.
+    usedTotpSteps.set(supportEmail, Math.floor(Date.now() / 30_000) + 1);
     await page.getByLabel('Authenticator code').fill(totp(supportTotpSecret, Date.now() + 30_000));
     await page.getByRole('button', { name: 'Start session' }).click();
     await page.waitForURL('**/dashboard', { timeout: 30_000 });
@@ -289,11 +358,710 @@ async function verifyImpersonation() {
   }
 }
 
+/**
+ * The operator portal's wallet screens (keys, roles, algorithm badges), against the real backend. It reads the
+ * seeded SoftHSM demo wallet and opens the dialogs and checks their validation; it submits nothing, because every
+ * change of a wallet needs step-up and a second approver and the bootstrap admin has no authenticator.
+ */
+async function verifyWallets() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dialog = page.locator('mat-dialog-container');
+  try {
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(operatorEmail);
+    await page.locator('input[formcontrolname="password"]').fill(operatorPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    // The list: an algorithm badge per wallet and the roles behind each default chip.
+    await visit(page, operatorUrl, '/wallets', 'Operator signing wallets');
+    const row = page.locator('tr', { hasText: 'Demo Operator (SoftHSM)' }).first();
+    await row.waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /wallets');
+    assert.match(await row.locator('app-algorithm-badge').innerText(), /ecdsa-secp256k1/, 'The wallet row must show its key algorithm');
+    assert.match(await row.innerText(), /\d+ roles/, 'The default chips must count the roles the wallet holds');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets.png`, fullPage: true });
+
+    // Attach an Ed25519 key: nothing can be submitted until the form is complete and consistent.
+    await page.getByRole('button', { name: /Attach Ed25519 key/ }).click();
+    await dialog.getByText('Attach Ed25519 key (Solana, Stellar)').waitFor({ state: 'visible' });
+    const attach = dialog.getByRole('button', { name: /Verify & attach/ });
+    await eventually(() => attach.isDisabled(), 'Attach must stay disabled for an empty form');
+    await dialog.getByLabel('Wallet name').fill('Solana HSM');
+    await dialog.getByLabel('KMS key reference').fill('projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1');
+    await eventually(() => attach.isEnabled(), 'A cloud-KMS key needs only a name and a reference');
+    await dialog.getByRole('radio', { name: /PKCS#11 token/ }).check();
+    await eventually(() => attach.isDisabled(), 'A PKCS#11 token does not report its key: the public key is required');
+    await dialog.getByLabel('Public key (32 bytes, hex)').fill('0x' + 'ab'.repeat(32));
+    await dialog.getByLabel('PKCS#11 URI').fill('pkcs11:token=rw;object=sol');
+    await eventually(() => attach.isEnabled(), 'A PKCS#11 key with its public key can be submitted');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-attach-key.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // Set as default: a role can be chosen, and the registry-bound roles are not offered on their own.
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /Set as default/ }).click();
+    await dialog.getByText('Role', { exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByRole('radio', { name: 'All roles of the chain' }).waitFor({ state: 'visible' });
+    await dialog.getByRole('radio', { name: 'Claim issuer only' }).waitFor({ state: 'visible' });
+    assert.equal(await dialog.getByRole('radio', { name: 'Deployer only' }).count(), 0, 'The deployer cannot be given on its own');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-set-default.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // The detail page: keys and roles.
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /View details/ }).click();
+    await page.getByRole('heading', { name: 'Keys' }).waitFor({ state: 'visible' });
+    await settle(page);
+    await assertVisualFoundation(page, 'operator wallet detail');
+    const keys = page.getByRole('table', { name: 'Keys of this wallet' });
+    assert.match(await keys.innerText(), /ecdsa-secp256k1[\s\S]*Primary \(signs\)[\s\S]*ACTIVE/, 'The primary key must be listed as active');
+    const roles = page.getByRole('table', { name: 'Roles of this wallet per chain' });
+    const roleText = await roles.innerText();
+    for (const role of ['Deployer', 'Token owner', 'Token agent']) {
+      assert.ok(roleText.includes(role), `The roles card must list ${role}`);
+    }
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-detail-keys.png`, fullPage: true });
+
+    // Record a recovery key: the algorithm id and the public key are checked before anything is sent.
+    await page.getByRole('button', { name: /Record key/ }).click();
+    const record = dialog.getByRole('button', { name: 'Record key' });
+    await eventually(() => record.isDisabled(), 'Record must stay disabled for an empty form');
+    await dialog.getByLabel('Algorithm').fill('ml-dsa-65');
+    await dialog.getByLabel('Public key (hex)').fill('not hex');
+    await eventually(() => record.isDisabled(), 'A public key that is not hex must be refused');
+    await dialog.getByLabel('Public key (hex)').fill('0xab12cd34');
+    await eventually(() => record.isEnabled(), 'A recovery key held elsewhere needs an algorithm and its public key');
+    await page.waitForTimeout(450); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-record-key.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // The same two routes on a phone-sized screen: nothing may push the page wider than the viewport.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(page, operatorUrl, '/wallets', 'Operator signing wallets');
+    await assertVisualFoundation(page, 'operator /wallets (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallets-mobile.png`, fullPage: true });
+    await page.locator('tr', { hasText: 'Demo Operator (SoftHSM)' }).first().getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /View details/ }).click();
+    await page.getByRole('heading', { name: 'Keys' }).waitFor({ state: 'visible' });
+    await settle(page);
+    await assertVisualFoundation(page, 'operator wallet detail (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-wallet-detail-mobile.png`, fullPage: true });
+
+    assert.deepEqual(failures, [], `Wallet screen runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/wallets-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+/** A user's own API session on the operator portal: a separate cookie jar, so no signed-in page changes. */
+async function apiSession(email) {
+  const context = await browser.newContext();
+  const send = async (method, path, data, headers = {}) => {
+    const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value;
+    const response = await context.request.fetch(new URL(path, operatorUrl).href,
+      { method, data, headers: { ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}), ...headers } });
+    const text = await response.text();
+    assert.ok(response.ok(), `${email}: ${method} ${path} returned HTTP ${response.status()}: ${text}`);
+    return text ? JSON.parse(text) : null;
+  };
+  // The public read that hands a browser its XSRF token.
+  await send('GET', '/api/v1/public/auth/config');
+  await send('POST', '/api/v1/public/auth/login', { email, password: supportPassword });
+  return {
+    send,
+    stepUp: async (binding = {}) => (await send('POST', '/api/v1/auth/step-up',
+      { code: await unusedTotp(email, supportTotpSecret), method: 'TOTP', ...binding })).stepUpToken,
+    close: () => context.close(),
+  };
+}
+
+/** A second approver's single-use token for one request. */
+async function approverToken(action, target, targetBody) {
+  const approver = await apiSession(approverEmail);
+  try {
+    return await approver.stepUp({ action, target, targetBody });
+  } finally {
+    await approver.close();
+  }
+}
+
+/**
+ * The chain capability page and the emergency switch, against the real backend. Signed in as the demo's
+ * TOTP-enrolled second admin, it changes one capability note under step-up and puts it back. What it checks about
+ * the emergency switch follows the backend: with nothing declared broken neither portal may show a banner; with an
+ * algorithm declared BROKEN (start the backend with it to exercise this) both must, and a break-glass window is
+ * opened under dual control and closed again.
+ */
+async function verifyChainCrypto() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dialog = page.locator('mat-dialog-container');
+  const confirmStepUp = async () => {
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  let status;
+  try {
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Second admin');
+    await waitForDashboard(page, 'Second admin', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    const statusResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/crypto/status'));
+    await visit(page, operatorUrl, '/chain-crypto', 'Chain capabilities');
+    status = await (await statusResponse).json();
+    const table = page.getByRole('table', { name: 'Chain capabilities' });
+    await table.waitFor({ state: 'visible' });
+    assert.match(await table.innerText(), /Externally owned account[\s\S]*ecdsa-secp256k1/, 'EVM chains list their EOA');
+    await assertVisualFoundation(page, 'operator /chain-crypto');
+    await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto.png`, fullPage: true });
+
+    // A pair nothing can sign yet cannot be activated; its note can be changed under step-up.
+    const planned = table.locator('tr', { hasText: 'ml-dsa' }).first();
+    assert.match(await planned.innerText(), /No adapter/, 'A post-quantum pair has no adapter yet');
+    const editButton = planned.getByRole('button', { name: /^Edit / });
+    let originalNote;
+    for (const change of ['Browser check', null]) {
+      await editButton.click();
+      await dialog.getByLabel('Note').waitFor({ state: 'visible' });
+      originalNote ??= await dialog.getByLabel('Note').inputValue();
+      const note = change ?? originalNote;
+      await dialog.getByRole('combobox', { name: 'Status' }).click();
+      assert.equal(await page.getByRole('option', { name: 'Active' }).getAttribute('aria-disabled'), 'true',
+        'A pair without an adapter must not be activatable');
+      await page.keyboard.press('Escape');
+      await dialog.getByLabel('Note').fill(note);
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await confirmStepUp();
+      await page.getByText('Capability saved').first().waitFor({ state: 'visible' });
+      await eventually(async () => (await planned.innerText()).includes('Browser check') === (change !== null),
+        `The saved note "${note}" must show in the table`);
+    }
+    assert.ok((await planned.innerText()).includes(originalNote), 'The original note must be back');
+
+    const banner = page.locator('rw-crypto-alarm-banner [role="alert"]');
+    if (status.level === 'BROKEN') {
+      await banner.waitFor({ state: 'visible' });
+      assert.match(await banner.innerText(), /Signature algorithm declared broken/, 'The operator banner must say why');
+      await assertVisualFoundation(page, 'operator emergency banner');
+      await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-broken.png`, fullPage: true });
+
+      const algorithm = status.brokenAlgorithms[0];
+      await page.getByRole('button', { name: /Open break-glass window/ }).click();
+      const combobox = dialog.getByRole('combobox', { name: 'Algorithm' });
+      if (status.brokenAlgorithms.length > 1) {
+        await combobox.click();
+        await page.getByRole('option', { name: algorithm }).click();
+      }
+      await dialog.getByLabel('Reason').fill('Browser check: pause tokens');
+      await dialog.getByLabel('Minutes').fill('5');
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      const grant = { algorithm, reason: 'Browser check: pause tokens', minutes: 5 };
+      const token = await approverToken('CRYPTO_ALGORITHM_OVERRIDE',
+        'POST /api/v1/admin/crypto/algorithm-overrides', grant);
+      await dialog.getByText('Manual fallback', { exact: false }).click();
+      await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+      await confirmStepUp();
+      await page.getByText('Break-glass window opened').first().waitFor({ state: 'visible' });
+      const windows = page.getByRole('table', { name: 'Break-glass windows' });
+      await eventually(async () => /Browser check[\s\S]*Open/.test(await windows.innerText()), 'The window is listed as open');
+      await eventually(async () => (await banner.innerText()).includes('Break-glass window open until'),
+        'The banner must announce the open window');
+      await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-break-glass.png`, fullPage: true });
+      await windows.getByRole('button', { name: 'Close window' }).first().click();
+      await confirmStepUp();
+      await page.getByText('Break-glass window closed').first().waitFor({ state: 'visible' });
+      await eventually(async () => !(await banner.innerText()).includes('Break-glass window open until'),
+        'The banner must drop the closed window');
+    } else {
+      assert.equal(await banner.count(), 0, 'No banner while nothing is declared broken');
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(page, operatorUrl, '/chain-crypto', 'Chain capabilities');
+    await page.getByRole('table', { name: 'Chain capabilities' }).waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /chain-crypto (mobile)');
+    await page.screenshot({ path: `${screenshotDir}/operator-chain-crypto-mobile.png`, fullPage: true });
+
+    assert.deepEqual(failures, [], `Chain crypto runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/chain-crypto-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+  await verifyCustomerEmergencyBanner(status);
+}
+
+/** The customer portal shows the banner exactly when something is declared broken, without the staff details. */
+async function verifyCustomerEmergencyBanner(operatorStatus) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const failures = [];
+  try {
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(customerEmail);
+    await page.locator('#password').fill(customerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Customer');
+    await waitForDashboard(page, 'Customer', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+    const statusResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/crypto/status'));
+    await visit(page, customerUrl, '/positions', 'Positions');
+    const status = await (await statusResponse).json();
+    assert.equal(status.level, operatorStatus.level, 'Both portals must report the same level');
+    assert.deepEqual([status.blockedChains, status.breakGlass], [[], []], 'Customers get no staff details');
+    const banner = page.locator('rw-crypto-alarm-banner [role="alert"]');
+    if (status.level === 'BROKEN') {
+      await banner.waitFor({ state: 'visible' });
+      assert.match(await banner.innerText(), /Ask your registry operator/, 'The customer banner must say what to do');
+      await assertVisualFoundation(page, 'customer emergency banner');
+      await page.screenshot({ path: `${screenshotDir}/customer-emergency-banner.png`, fullPage: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await banner.waitFor({ state: 'visible' });
+      await page.screenshot({ path: `${screenshotDir}/customer-emergency-banner-mobile.png`, fullPage: true });
+    } else {
+      assert.equal(await banner.count(), 0, 'No banner while nothing is declared broken');
+    }
+    assert.deepEqual(failures, [], `Customer banner runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/customer-banner-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+/** An EIP-1193 wallet holding {@link newWallet}, whose signatures the demo chain makes. */
+async function injectWallet(context) {
+  await context.exposeFunction('demoChainRpc', async (method, params) => {
+    const response = await fetch(anvilUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params ?? [] }),
+    });
+    const body = await response.json();
+    if (body.error) throw new Error(body.error.message);
+    return body.result;
+  });
+  await context.addInitScript((address) => {
+    window.ethereum = {
+      request: async ({ method, params }) => (method === 'eth_requestAccounts' || method === 'eth_accounts'
+        ? [address] : window.demoChainRpc(method, params)),
+      on() {},
+      removeListener() {},
+    };
+  }, newWallet);
+}
+
+/**
+ * A registry ERC-20 of its own, held by the demo investor at {@link issuedWallet} and issued through the operator
+ * API. The demo's own bonds are plain mock tokens on the demo chain, without freeze or forced transfer.
+ */
+async function issueToken(units) {
+  const admin = await apiSession(supportEmail);
+  try {
+    const assets = (await admin.send('GET', '/api/v1/assets?size=200')).content;
+    const demoBond = assets.find((asset) => asset.name === 'Musterhafen Green Bond 2024');
+    const demoHolders = (await admin.send('GET', `/api/v1/assets/${demoBond.id}/holders?size=200`)).content;
+    const investorId = demoHolders.find((holder) => holder.walletAddress.toLowerCase() === demoWallet).investorId;
+
+    const asset = await admin.send('POST', '/api/v1/assets', {
+      issuerId: demoBond.issuerId, name: `Browser Check Note ${Date.now()}`, tokenStandard: 'ERC20', chain: 'ETHEREUM',
+      network: 'TESTNET', onchainLevel: 'SIMPLE', jurisdiction: 'DE_EWPG', currency: 'EUR', issueSize: units,
+      denomination: 1, issueDate: '2026-01-15', maturityDate: '2030-01-15',
+    });
+    await admin.send('POST', `/api/v1/assets/${asset.id}/submit`, {});
+    await admin.send('POST', `/api/v1/assets/${asset.id}/approve`, {});
+    let deployment = await admin.send('POST', `/api/v1/assets/${asset.id}/deploy`, { chain: 'ETHEREUM', network: 'TESTNET' });
+    const path = `/api/v1/assets/${asset.id}/deployments/${deployment.id}`;
+    for (let wait = 0; wait < 40 && deployment.deploymentStatus === 'PENDING'; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      deployment = await admin.send('GET', path);
+    }
+    assert.equal(deployment.deploymentStatus, 'CONFIRMED', 'The token must deploy on the demo chain');
+
+    await admin.send('POST', `/api/v1/assets/${asset.id}/holders`, {
+      investorId, walletAddress: issuedWallet, nominalAmount: 0, acquisitionDate: '2026-01-15',
+      instructingParty: 'ISSUER_TERMS_CHANGE', instructionReference: 'Browser check',
+    }, { Authorization: `Bearer ${await admin.stepUp()}` });
+    const dualControl = async (action, target, body) => {
+      const second = await approverToken(action, `POST ${target}`, body);
+      await admin.send('POST', target, body, {
+        Authorization: `Bearer ${await admin.stepUp()}`,
+        'X-Dual-Control-Token': second,
+        'Idempotency-Key': `browser-check-${action}-${asset.id}`,
+      });
+    };
+    await dualControl('WHITELIST_CHANGE', `${path}/admin/whitelist`, { address: issuedWallet });
+    await new Promise((resolve) => setTimeout(resolve, 8_000)); // the whitelist entry has to be mined first
+    await dualControl('ISSUER_MINT', `${path}/issuer/mint`, { toAddress: issuedWallet, amount: units });
+    await admin.send('POST', `/api/v1/assets/${asset.id}/issue`, {});
+
+    // Nothing can be moved before the indexer has read the mint.
+    const history = async () => (await admin.send('GET', `${path}/history?size=5`)).content;
+    for (let wait = 0; wait < 60 && !(await history()).length; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+    assert.ok((await history()).length, 'The indexer must have read the mint');
+  } finally {
+    await admin.close();
+  }
+}
+
+/**
+ * A Sperrvermerk on the demo investor's wallet, against the real backend and the demo chain: the freeze has to arrive,
+ * the operator portal has to show how far it got per deployment, and the block is lifted again afterwards.
+ */
+async function verifyHolderBlocks() {
+  const admin = await apiSession(supportEmail);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dualControl = async (action, target, body) => {
+    const second = await approverToken(action, `POST ${target}`, body);
+    return admin.send('POST', target, body,
+      { Authorization: `Bearer ${await admin.stepUp()}`, 'X-Dual-Control-Token': second });
+  };
+  let block;
+  try {
+    block = await dualControl('SPERRVERMERK_CREATE', '/api/v1/holder-blocks',
+      { walletAddress: demoWallet, blockType: 'GERICHTSBESCHLUSS', legalBasis: 'Browser check' });
+    const freezes = async () => (await admin.send('GET', '/api/v1/holder-blocks/freezes'))
+      .filter((freeze) => freeze.holderBlockId === block.id);
+    let sent = await freezes();
+    for (let wait = 0; wait < 60 && !(sent.length && sent.every((f) => f.status !== 'SUBMITTED')); wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      sent = await freezes();
+    }
+    assert.ok(sent.some((f) => f.status === 'CONFIRMED'),
+      `The freeze must be confirmed on the demo chain: ${JSON.stringify(sent.map((f) => [f.assetName, f.status, f.detail]))}`);
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(operatorEmail);
+    await page.locator('input[formcontrolname="password"]').fill(operatorPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    await visit(page, operatorUrl, '/compliance/holder-blocks', 'Holder Blocks');
+    const row = page.locator('tr', { hasText: 'Browser check' }).first();
+    await row.getByText(/\d+ of \d+ confirmed/).waitFor({ state: 'visible' });
+    // The rows arrive after the table is first shown: the pager has to count them all the same.
+    await page.locator('.mat-mdc-paginator-range-label', { hasText: /of [1-9]/ }).waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /compliance/holder-blocks');
+    await page.screenshot({ path: `${screenshotDir}/operator-holder-blocks.png`, fullPage: true });
+    await row.getByRole('button', { name: /Chain status/ }).click();
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.getByText('Frozen').first().waitFor({ state: 'visible' });
+    assert.equal(await dialog.locator('tbody tr').count(), sent.length, 'One line per deployment the freeze was sent to');
+    await page.waitForTimeout(600); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-holder-block-chain-status.png` });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    assert.deepEqual(failures, [], `holder blocks: ${failures.join('\n')}`);
+  } finally {
+    // The other journeys use this wallet.
+    if (block) await dualControl('SPERRVERMERK_LIFT', `/api/v1/holder-blocks/${block.id}/lift`, { reason: 'Browser check done' });
+    await context.close();
+    await admin.close();
+  }
+}
+
+/**
+ * A connection between an issuer and an investor, against the real backend: the issuer's admin looks the investor up
+ * and asks, the investor's company admin accepts, the issuer can then pick them in a holder request, the operator sees
+ * it, and the issuer ends it again (which leaves no cool-down, so the run can be repeated).
+ */
+async function verifyConnections() {
+  const issuerAdmin = 'heinz.weber@musterhafen-capital.example';
+  const investorAdmin = 'stefan.koch@nirgendbank-invest.example';
+  const investorName = 'Nirgendbank Invest AG';
+
+  // An earlier run that stopped halfway may have left the pair open.
+  const api = await apiSession(issuerAdmin);
+  try {
+    for (const open of (await api.send('GET', '/api/v1/connections/outgoing'))
+      .filter((c) => c.target.name === investorName && ['REQUESTED', 'ACCEPTED'].includes(c.status))) {
+      await api.send('POST', `/api/v1/connections/${open.id}/${open.status === 'ACCEPTED' ? 'revoke' : 'withdraw'}`, {});
+    }
+  } finally {
+    await api.close();
+  }
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    if (url === operatorUrl) {
+      await page.locator('input[formcontrolname="email"]').fill(email);
+      await page.locator('input[formcontrolname="password"]').fill(password);
+    } else {
+      await page.locator('#email').fill(email);
+      await page.locator('#password').fill(password);
+    }
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  try {
+    const issuer = await signIn(customerUrl, issuerAdmin, issuerPassword, 'Issuer');
+    await visit(issuer, customerUrl, '/connections', 'Find an investor');
+    await issuer.getByLabel('Entity number or e-mail address').fill('DEMO-NI-001');
+    await issuer.getByRole('button', { name: /Look up/ }).click();
+    await issuer.getByRole('button', { name: 'Send request' }).waitFor({ state: 'visible' });
+    await issuer.waitForTimeout(600); // the field label and button states animate
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connection-lookup.png`, fullPage: true });
+    await issuer.getByRole('button', { name: 'Send request' }).click();
+    const sent = issuer.locator('.row', { hasText: investorName }).first();
+    await sent.getByText('Waiting for an answer').waitFor({ state: 'visible' });
+    await assertVisualFoundation(issuer, 'issuer /connections');
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connections.png`, fullPage: true });
+
+    const investor = await signIn(customerUrl, investorAdmin, customerPassword, 'Investor admin');
+    await visit(investor, customerUrl, '/connections', 'Issuers who asked you');
+    const asked = investor.locator('.row', { hasText: 'Musterhafen Capital AG' }).first();
+    await asked.getByRole('button', { name: 'Accept' }).click();
+    await asked.getByText('Connected').waitFor({ state: 'visible' });
+    await assertVisualFoundation(investor, 'investor /connections');
+    await investor.screenshot({ path: `${screenshotDir}/investor-connections.png`, fullPage: true });
+
+    // The accepted investor can be picked in a holder request on an issued asset.
+    await visit(issuer, customerUrl, '/issuances', 'Issuances');
+    const links = issuer.locator('a[href^="/issuances/"]');
+    const holderButton = issuer.getByRole('button', { name: /Request Holder Entry/ });
+    await links.first().waitFor({ state: 'visible' });
+    const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+    let issued = false;
+    for (const href of hrefs.filter((h) => !h.endsWith('/new'))) {
+      await visit(issuer, customerUrl, href, 'Issuance');
+      issued = (await holderButton.count()) > 0;
+      if (issued) break;
+    }
+    assert.ok(issued, 'The issuer must have an issued asset to request a holder entry on');
+    await holderButton.click();
+    const dialog = issuer.locator('mat-dialog-container');
+    await dialog.getByRole('combobox', { name: 'Connected investor' }).click();
+    await issuer.getByRole('option', { name: new RegExp(investorName) }).click();
+    await eventually(async () => /^[0-9a-f-]{36}$/.test(await dialog.getByLabel('Investor legal entity ID').inputValue()),
+      'Picking a connected investor must fill in their ID');
+    await issuer.waitForTimeout(600); // the list closes and the field label floats up
+    await issuer.screenshot({ path: `${screenshotDir}/issuer-connected-investor.png` });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    const operator = await signIn(operatorUrl, operatorEmail, operatorPassword, 'Operator');
+    await visit(operator, operatorUrl, '/connections', 'Connections');
+    const listed = operator.locator('tr', { hasText: investorName }).first();
+    await listed.getByText(/accepted/i).waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator /connections');
+    await operator.screenshot({ path: `${screenshotDir}/operator-connections.png`, fullPage: true });
+
+    await visit(issuer, customerUrl, '/connections', 'Your investors');
+    const connected = issuer.locator('.row', { hasText: investorName }).first();
+    await connected.getByRole('button', { name: 'End connection' }).click();
+    await connected.getByRole('button', { name: 'Yes, end it' }).click();
+    await connected.getByText('Ended').waitFor({ state: 'visible' });
+    assert.deepEqual(failures, [], `connections: ${failures.join('\n')}`);
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+}
+
+/**
+ * A holder moves a wallet, against the real backend: filed in the customer portal and signed with the new wallet,
+ * identity check in the operator portal, then a rejection, which leaves the demo data as it was. With
+ * {@code KEY_MIGRATION_EXECUTE=1} it instead issues its own token first and moves it on the demo chain, with a second
+ * operator's approval: run that on a stack that can be thrown away.
+ */
+async function verifyKeyMigration() {
+  const customerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await injectWallet(customerContext);
+  const customer = await customerContext.newPage();
+  const operatorContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const operator = await operatorContext.newPage();
+  const failures = [];
+  const dialog = operator.locator('mat-dialog-container');
+  const confirmStepUp = async () => {
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  const oldWallet = executeMigration ? issuedWallet : demoWallet;
+  try {
+    if (executeMigration) await issueToken(700);
+    await customer.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await customer.locator('#email').fill(customerEmail);
+    await customer.locator('#password').fill(customerPassword);
+    await submitLogin(customer, customer.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Customer');
+    await waitForDashboard(customer, 'Customer', failures);
+    await settle(customer);
+    monitor(customer, new URL(customerUrl).origin, failures);
+
+    await visit(customer, customerUrl, '/positions', 'Positions');
+    await customer.getByRole('link', { name: /Move to a new wallet/ }).click();
+    await customer.getByRole('heading', { name: 'Your wallets in the register' }).waitFor({ state: 'visible' });
+    await settle(customer);
+    await assertVisualFoundation(customer, 'customer /key-migration');
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration.png`, fullPage: true });
+
+    // A request left waiting by an earlier run is withdrawn first.
+    const withdraw = customer.getByRole('button', { name: 'Withdraw' });
+    if (await withdraw.count()) {
+      await withdraw.first().click();
+      await customer.getByText('The request has been withdrawn').waitFor({ state: 'visible' });
+    }
+    await customer.locator('.row', { hasText: oldWallet })
+      .getByRole('button', { name: 'Move this wallet' }).click();
+    await customer.getByLabel('New wallet address').fill(newWallet);
+    await customer.getByLabel('What happened to the old key').fill('Browser check: the old key is no longer trusted');
+    await customer.getByRole('button', { name: /Sign with browser wallet/ }).click();
+    await eventually(async () => /^0x[0-9a-f]{130}$/i.test(await customer.getByLabel('Signature').inputValue()),
+      'The new wallet must have signed the text');
+    assert.match(await customer.locator('pre').innerText(), /Registerwerk holder key migration[\s\S]*to wallet: 0x/,
+      'The signed text must be shown');
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-sign.png`, fullPage: true });
+    // Read the answer on its way to the page: the browser does not keep the body of a finished POST.
+    let migration;
+    await customer.route('**/api/v1/me/key-migrations', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      if (response.status() === 201) migration = await response.json();
+      return route.fulfill({ response });
+    });
+    await customer.getByRole('button', { name: 'Send request' }).click();
+    await eventually(() => migration !== undefined, 'The request must be accepted');
+    assert.equal(migration.newWalletProof, 'SIGNATURE', 'The signature must have been verified');
+    await customer.getByText('Your request has been sent', { exact: false }).waitFor({ state: 'visible' });
+    await customer.getByText('Waiting for your identity check').waitFor({ state: 'visible' });
+
+    await operator.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await operator.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await operator.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(operator, operator.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Second admin');
+    await waitForDashboard(operator, 'Second admin', failures);
+    await settle(operator);
+    monitor(operator, new URL(operatorUrl).origin, failures);
+    await visit(operator, operatorUrl, '/key-migrations', 'Migrations');
+    // Newest first.
+    const section = operator.locator('section.migration', { hasText: migration.oldWalletAddress }).first();
+    await section.waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator /key-migrations');
+    await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-requested.png`, fullPage: true });
+
+    await section.getByRole('button', { name: 'Record identity check' }).click();
+    await dialog.getByRole('combobox', { name: 'Method' }).click();
+    await operator.getByRole('option', { name: 'Video identification' }).click();
+    await dialog.getByLabel('Where the evidence is filed').fill('Browser check, recording 1');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await confirmStepUp();
+    await operator.getByText('Identity check recorded').first().waitFor({ state: 'visible' });
+    await section.getByText('Waiting for approval').waitFor({ state: 'visible' });
+
+    const state = async () => (await section.locator('.migration-head .pill').innerText()).trim();
+    if (executeMigration) {
+      const freeze = section.getByRole('button', { name: 'Freeze old wallet' });
+      if (await freeze.count()) {
+        await freeze.click();
+        await operator.getByText('Freeze sent').first().waitFor({ state: 'visible' });
+      }
+
+      // Execute with a second approver; a standard that registers the new wallet first needs a second round.
+      for (let round = 0; round < 4 && (await state()) !== 'Completed'; round++) {
+        const send = section.getByRole('button', { name: /Move positions|Send what is due/ });
+        const due = await section.locator('table .pill', { hasText: /PENDING|PREPARING/ }).count();
+        if (round === 0 || due) {
+          await send.click();
+          const token = await approverToken('HOLDER_KEY_MIGRATION',
+            `POST /api/v1/holder-key-migrations/${migration.id}/execute`);
+          await dialog.getByText('Manual fallback', { exact: false }).click();
+          await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+          await confirmStepUp();
+          await operator.getByText('Sent', { exact: true }).first().waitFor({ state: 'visible' });
+        }
+        // The indexer and the job confirm the transfer; ask until they have.
+        for (let wait = 0; wait < 12 && (await state()) !== 'Completed'; wait++) {
+          await new Promise((resolve) => setTimeout(resolve, 5_000));
+          await section.getByRole('button', { name: 'Check the chain' }).click().catch(() => {});
+          await settle(operator);
+        }
+      }
+      await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-moved.png`, fullPage: true });
+      assert.equal(await state(), 'Completed', `The migration did not complete: ${await section.innerText()}`);
+    } else {
+      await section.getByRole('button', { name: 'Move positions' }).waitFor({ state: 'visible' });
+      await section.getByRole('button', { name: 'Reject' }).click();
+      await dialog.getByLabel('Reason').fill('Browser check: not executed');
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+      await confirmStepUp();
+      await eventually(async () => (await state()) === 'Rejected', 'The rejected request must show as rejected');
+    }
+    const outcome = executeMigration ? 'Completed' : 'Rejected';
+
+    await operator.setViewportSize({ width: 390, height: 844 });
+    await visit(operator, operatorUrl, '/key-migrations', 'Migrations');
+    await assertVisualFoundation(operator, 'operator /key-migrations (mobile)');
+    await operator.screenshot({ path: `${screenshotDir}/operator-key-migrations-mobile.png`, fullPage: true });
+
+    await visit(customer, customerUrl, '/key-migration', outcome);
+    await customer.getByText(migration.newWalletAddress).first().waitFor({ state: 'visible' });
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-outcome.png`, fullPage: true });
+    await customer.setViewportSize({ width: 390, height: 844 });
+    await customer.waitForTimeout(250);
+    const overflow = await customer.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    await customer.screenshot({ path: `${screenshotDir}/customer-key-migration-mobile.png`, fullPage: true });
+    assert.ok(overflow <= 1, `customer /key-migration must not overflow a mobile viewport (${overflow}px)`);
+
+    assert.deepEqual(failures, [], `Key migration runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await customer.screenshot({ path: `${screenshotDir}/key-migration-customer-failure.png`, fullPage: true });
+    await operator.screenshot({ path: `${screenshotDir}/key-migration-operator-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    await customerContext.close();
+    await operatorContext.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
+  if (!only || only === 'issuer') await verifyIssuer();
   if (!only || only === 'operator') await verifyOperator();
   if (!only || only === 'impersonation') await verifyImpersonation();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, operator, impersonation'}). Screenshots: ${screenshotDir}`);
+  if (!only || only === 'wallets') await verifyWallets();
+  if (!only || only === 'chain-crypto') await verifyChainCrypto();
+  // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
+  if (!only || only === 'holder-blocks') await verifyHolderBlocks();
+  if (!only || only === 'connections') await verifyConnections();
+  if (!only || only === 'key-migration') await verifyKeyMigration();
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

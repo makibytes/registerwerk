@@ -23,11 +23,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
-@DisplayName("Audit module — Scenario-based event flow (Modulith 2.1)")
+@DisplayName("Audit module — Scenario-based event flow (Modulith 2.2)")
 class AuditModuleScenarioIT {
 
     @Container

@@ -1,0 +1,104 @@
+-- | A position in a registered instrument, as a CIP-0056 holding.
+--
+-- Only the registry (the instrument's admin) signs a holding and the owner observes it. Under eWpG the
+-- register is authoritative: it must be able to correct, freeze and cancel entries without the holder's
+-- signature (§§ 24, 26 eWpG), as on the other chains Registerwerk supports. A holder moves units only
+-- through the transfer and allocation factories, which require the holder's authority.
+module Registerwerk.Registry.Holding where
+
+import Splice.Api.Token.HoldingV1 qualified as HoldingV1
+import Splice.Api.Token.MetadataV1
+
+-- | Lock context of a holding the registry has frozen (Sperrvermerk).
+freezeContext : Text
+freezeContext = "registerwerk.de/frozen"
+
+template RegisteredHolding with
+    owner : Party
+    instrumentId : HoldingV1.InstrumentId
+    amount : Decimal
+    lock : Optional HoldingV1.Lock
+      -- ^ None (free), a freeze by the registry, or the lock of one pending transfer or allocation.
+  where
+    signatory instrumentId.admin
+    observer owner
+    ensure isWholeAndPositive amount
+
+    interface instance HoldingV1.Holding for RegisteredHolding where
+      view = HoldingV1.HoldingView with
+        owner
+        instrumentId
+        amount
+        lock
+        meta = emptyMetadata
+
+    choice RegisteredHolding_Freeze : ContractId RegisteredHolding
+      with
+        reason : Text
+      controller instrumentId.admin
+      do
+        assertMsg "Only a free holding can be frozen; cancel its pending transfer first" (isNone lock)
+        create this with lock = Some (freezeLock instrumentId.admin)
+
+    choice RegisteredHolding_Unfreeze : ContractId RegisteredHolding
+      controller instrumentId.admin
+      do
+        assertMsg "The holding is not frozen" (isFrozen lock)
+        create this with lock = None
+
+    -- | Registry correction (§ 24 eWpG): moves units to another holder without the owner's consent. The
+    -- remainder stays with the owner and keeps a freeze.
+    choice RegisteredHolding_ForceTransfer : (ContractId RegisteredHolding, Optional (ContractId RegisteredHolding))
+      with
+        receiver : Party
+        transferAmount : Decimal
+        reason : Text
+      controller instrumentId.admin
+      do
+        assertMsg "Cancel the pending transfer or allocation first" (isNone lock || isFrozen lock)
+        assertMsg "A reason is required" (reason /= "")
+        assertMsg "Amount must not exceed the holding" (transferAmount <= amount)
+        received <- create this with
+          owner = receiver
+          amount = transferAmount
+          lock = None
+        remainder <- createRemainder this (amount - transferAmount)
+        pure (received, remainder)
+
+    -- | Cancellation of units (§ 26 eWpG), e.g. after redemption.
+    choice RegisteredHolding_Burn : Optional (ContractId RegisteredHolding)
+      with
+        burnAmount : Decimal
+        reason : Text
+      controller instrumentId.admin
+      do
+        assertMsg "Cancel the pending transfer or allocation first" (isNone lock || isFrozen lock)
+        assertMsg "A reason is required" (reason /= "")
+        assertMsg "Amount must be positive and not exceed the holding" (burnAmount > 0.0 && burnAmount <= amount)
+        createRemainder this (amount - burnAmount)
+
+-- | The register counts whole units.
+isWholeAndPositive : Decimal -> Bool
+isWholeAndPositive value = value > 0.0 && value == intToDecimal (truncate value)
+
+isNone : Optional a -> Bool
+isNone None = True
+isNone (Some _) = False
+
+freezeLock : Party -> HoldingV1.Lock
+freezeLock registry = HoldingV1.Lock with
+  holders = [registry]
+  expiresAt = None
+  expiresAfter = None
+  context = Some freezeContext
+
+isFrozen : Optional HoldingV1.Lock -> Bool
+isFrozen lock = case lock of
+  Some held -> held.context == Some freezeContext
+  None -> False
+
+createRemainder : RegisteredHolding -> Decimal -> Update (Optional (ContractId RegisteredHolding))
+createRemainder holding rest =
+  if rest == 0.0
+    then pure None
+    else Some <$> create holding with amount = rest

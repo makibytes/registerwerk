@@ -85,6 +85,17 @@ schémas officiels, de transmission authentifiée, d'accusés de réception, de 
 rejets, ni d'acceptation par une autorité. Enregistrer qu'un incident a été signalé ne constitue pas une preuve
 de dépôt.
 
+## Contrôles cryptographiques et clés { #cryptographic-controls-and-keys }
+
+La norme DORA de gestion des risques (règlement délégué (UE) 2024/1774, articles 6 et 7) demande une politique sur le chiffrement et les contrôles cryptographiques, y compris la mise à jour de la technologie en fonction des progrès de la cryptanalyse, et la gestion des clés cryptographiques tout au long de leur cycle de vie. Le dépôt propose des éléments techniques sur lesquels un opérateur peut s’appuyer. Ce n’est pas la politique de l’opérateur, et rien ici n’a été évalué au regard de ces articles.
+
+| Sujet | Documentation |
+|---|---|
+| Ce qui est protégé par quel algorithme, et ce qui ne l’est pas | [Cryptographie post-quantique](../platform/post-quantum.md), l’[inventaire et le CBOM](crypto-inventory.md) générés |
+| Changer ou désactiver un algorithme | [Crypto-agilité](../platform/crypto-agility.md) |
+| Cycle de vie et rotation des clés | [Rotation des clés et des secrets](../platform/crypto-agility.md#rotating-keys-and-secrets) |
+| Réagir à un algorithme cassé | [Guide de réaction](../operator/security/algorithm-break-playbook.md) |
+
 ## Contrôles des incidents (phase 6)
 
 - **Moment de prise de connaissance** : `awarenessAt` est saisi à la création (par défaut maintenant, jamais dans le futur) et est immuable ; les délais de 24 h et d'un mois courent à partir de celui-ci.

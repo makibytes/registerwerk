@@ -229,7 +229,7 @@ public class StarknetTransferSyncService {
                 }
                 int ordinal = ordinalByTx.merge(txHash, 1, Integer::sum) - 1;
                 // ONE scheme only: the RPC's optional event_index (whole-transaction position, all
-                // contracts) is deliberately ignored - rows already stored use this ordinal, and V19's
+                // contracts) is deliberately ignored - rows already stored use this ordinal, and the
                 // cursor rewind re-reads them; mixing schemes would insert every such event twice.
                 events.add(new PositionedEvent(entry.getKey(), event, txHash, ordinal));
             }

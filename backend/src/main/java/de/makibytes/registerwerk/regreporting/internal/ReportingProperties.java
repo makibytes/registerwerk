@@ -55,6 +55,8 @@ public class ReportingProperties {
         private String username;
         private String privateKeyPath;
         private String remoteDir = "/incoming/";
+        private String hostKeyFingerprint;
+        private boolean allowUnverifiedHostKey;
 
         public String getHost() { return host; }
         public void setHost(String host) { this.host = host; }
@@ -70,6 +72,18 @@ public class ReportingProperties {
 
         public String getRemoteDir() { return remoteDir; }
         public void setRemoteDir(String remoteDir) { this.remoteDir = remoteDir; }
+
+        /**
+         * The server's host-key fingerprint as {@code ssh-keygen -lf} prints it ({@code SHA256:...}). Without it
+         * the endpoint is not contacted: an SSH client that accepts any host key lets whoever sits on the path
+         * pose as the regulator.
+         */
+        public String getHostKeyFingerprint() { return hostKeyFingerprint; }
+        public void setHostKeyFingerprint(String hostKeyFingerprint) { this.hostKeyFingerprint = hostKeyFingerprint; }
+
+        /** Explicit acknowledgement to connect without a pinned host key (a local lab server). Never for a regulator. */
+        public boolean isAllowUnverifiedHostKey() { return allowUnverifiedHostKey; }
+        public void setAllowUnverifiedHostKey(boolean allowUnverifiedHostKey) { this.allowUnverifiedHostKey = allowUnverifiedHostKey; }
 
         public boolean isConfigured() { return host != null && !host.isBlank(); }
     }

@@ -23,7 +23,7 @@ public class AppUser {
     @Column(name = "full_name", length = 200)
     private String fullName;
 
-    @Column(name = "password_hash", length = 100)
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)
@@ -65,6 +65,10 @@ public class AppUser {
     /** Name of the KEK provider that wrapped {@link #totpSecret}'s data key (K3, 6-09). */
     @Column(name = "totp_secret_kid", length = 200)
     private String totpSecretKid;
+
+    /** AlgorithmId of the HMAC behind this user's TOTP codes; null = hmac-sha1 (enrolled before the column existed). */
+    @Column(name = "totp_algorithm", length = 40)
+    private String totpAlgorithm;
 
     @Column(name = "totp_enabled", nullable = false)
     private boolean totpEnabled = false;
@@ -249,6 +253,8 @@ public class AppUser {
     public void setTotpSecret(String totpSecret) { this.totpSecret = totpSecret; }
     public String getTotpSecretKid() { return totpSecretKid; }
     public void setTotpSecretKid(String totpSecretKid) { this.totpSecretKid = totpSecretKid; }
+    public String getTotpAlgorithm() { return totpAlgorithm; }
+    public void setTotpAlgorithm(String totpAlgorithm) { this.totpAlgorithm = totpAlgorithm; }
     public boolean isTotpEnabled() { return totpEnabled; }
     public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
     public Instant getTotpEnrolledAt() { return totpEnrolledAt; }

@@ -20,12 +20,30 @@ nicht in ganzen Einheiten zählt.
 | Standard | Dezimalstellen einer neuen Bereitstellung |
 |---|---|
 | ERC-20 (`EwpgERC20`), ERC-3643 (T-REX), ERC-721, ERC-1155, ERC-3525 (EVM und Starknet), SPL / Token-2022, Daml-Anleihen | **0** |
-| Starknet-ERC-20 (Cairo, fest 18), Stellar-Assets (fest 7) | wie vom Vertrag vorgegeben - von den folgenden Abläufen **verweigert** |
 | ERC-4626 / ERC-7540 Vault-Anteile (folgen dem Basiswert), vertrauliche Token, Canton-Token | nicht in der Hand der Registerführung - als *unbekannt* erfasst und **verweigert** |
 
 Die Dezimalstellen werden an der Bereitstellung gespeichert (`asset_deployment.token_decimals`). Bereitstellungen
 aus der Zeit vor dieser Regel behalten, was der frühere Code bereitgestellt hat (z. B. 18 für ERC-20 und
 ERC-3643) und werden deshalb ebenfalls verweigert.
+
+## Einheiten und Nennwert { #units-and-nominal }
+
+Der Bestand eines Inhabers ist eine Anzahl Einheiten. Was eine Einheit wert ist, ist eine eigene Größe: der Nennwert
+der Anleihe, ohne Anleihebedingungen die Stückelung des Vermögenswerts. Der Nennbetrag, den die Portale zeigen, ist
+Einheiten × dieser Wert in der Währung des Vermögenswerts.
+
+- Das **Emissionsvolumen** ist ein Geldbetrag, der Gesamtnennbetrag in der Währung des Vermögenswerts. Eine Zuteilung
+  wird so begrenzt, dass Einheiten × Wert einer Einheit es nicht überschreiten. Der Emissionsassistent verlangt zum
+  Emissionsvolumen eine Stückelung, und die API lehnt ein Emissionsvolumen ab, das kein ganzzahliges Vielfaches der
+  Stückelung ist.
+- Der **Zahlbetrag** einer Zeichnung ist zugeteilte Einheiten × Wert einer Einheit × Ausgabekurs (100 %, sofern die
+  Anleihebedingungen nichts anderes sagen), auf die kleinste Einheit der Währung gerundet, und steht mit der Zuteilung
+  fest. Eine Unterzahlung wird abgelehnt.
+- Ein Vermögenswert ohne Nennwert und ohne Stückelung **schlägt geschlossen fehl**: Zuteilung und Zahlungsbestätigung
+  antworten mit `409`. Ein vor dieser Regel angelegter Vermögenswert ohne Stückelung braucht zuerst eine (eine
+  Betreiber-Änderung).
+- Die Portale zeigen Einheiten und Nennbetrag in getrennten Spalten. Ein Vermögenswert ohne Stückelung zeigt nur
+  Einheiten und bleibt aus den Währungssummen heraus.
 
 ## Was verweigert wird { #what-is-refused }
 

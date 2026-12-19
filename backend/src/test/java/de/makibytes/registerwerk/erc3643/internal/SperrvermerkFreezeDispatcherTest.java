@@ -146,9 +146,29 @@ class SperrvermerkFreezeDispatcherTest {
         assertThatThrownBy(() -> dispatcher.release(route, dep, WALLET)).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @Test
+    @DisplayName("the Cairo ERC-20 and the Soroban RWA token are frozen through the token admin port, the Starknet SFT through the ERC-3525 port")
+    void nativeTokensHaveATrackedFreeze() {
+        assertThat(dispatcher.route(deployment(Chain.STARKNET, TokenStandard.STARKNET_ERC20)).path())
+                .isEqualTo(Path.TOKEN_ADMIN);
+        assertThat(dispatcher.route(deployment(Chain.STELLAR, TokenStandard.SOROBAN_RWA)).path())
+                .isEqualTo(Path.TOKEN_ADMIN);
+        assertThat(dispatcher.route(deployment(Chain.STARKNET, TokenStandard.STARKNET_ERC3525)).path())
+                .isEqualTo(Path.ERC3525_ADMIN);
+    }
+
+    @Test
+    @DisplayName("Solana and Canton tokens, and a Stellar token of another standard, stay UNSUPPORTED")
+    void otherNonEvmTokensStayUnsupported() {
+        assertThat(dispatcher.route(deployment(Chain.SOLANA, TokenStandard.SPL)).path()).isEqualTo(Path.UNSUPPORTED);
+        assertThat(dispatcher.route(deployment(Chain.CANTON, TokenStandard.CANTON_TOKEN)).path())
+                .isEqualTo(Path.UNSUPPORTED);
+        assertThat(dispatcher.route(deployment(Chain.STELLAR, TokenStandard.ERC20)).path()).isEqualTo(Path.UNSUPPORTED);
+    }
+
     @ParameterizedTest(name = "{0} has no automated freeze")
     @EnumSource(value = TokenStandard.class, names = {"CONF_ERC20", "SPL", "SPL_2022", "SPL_2022_BOND", "SPL_2022_CONFIDENTIAL",
-            "STARKNET_ERC20", "STARKNET_ERC3525", "STELLAR_ASSET", "CANTON_TOKEN", "DAML_BOND_FIXED", "DAML_BOND_FLOATING",
+            "STARKNET_ERC20", "STARKNET_ERC3525", "SOROBAN_RWA", "CANTON_TOKEN", "DAML_BOND_FIXED", "DAML_BOND_FLOATING",
             "DAML_BOND_ZERO"})
     void standardsWithoutAFreezeAreUnsupported(TokenStandard standard) {
         AssetDeployment dep = deployment(Chain.ETHEREUM, standard);

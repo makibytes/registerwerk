@@ -76,7 +76,7 @@ import { MatInputModule } from '@angular/material/input';
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      background: linear-gradient(135deg, #1a237e 0%, #00695c 100%);
+      background: linear-gradient(135deg, var(--rw-onboarding-indigo) 0%, var(--rw-onboarding-teal) 100%);
       padding: 24px;
     }
     .onboarding-card {
@@ -84,7 +84,7 @@ import { MatInputModule } from '@angular/material/input';
       padding: 8px;
       background: color-mix(in srgb, var(--rw-surface) 92%, transparent);
       border: 1px solid color-mix(in srgb, var(--rw-border) 88%, white 12%);
-      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.28);
+      box-shadow: 0 24px 60px rgba(var(--rw-onboarding-shadow-rgb), 0.28);
       backdrop-filter: blur(18px);
     }
     mat-card-header {
@@ -96,7 +96,7 @@ import { MatInputModule } from '@angular/material/input';
       width: 56px;
       height: 56px;
       border-radius: 50%;
-      background: #00695c;
+      background: var(--rw-onboarding-teal);
       display: flex;
       align-items: center;
       justify-content: center;

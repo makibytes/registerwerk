@@ -6,6 +6,7 @@ public record WalletDefaultResponse(
         UUID chainConfigId,
         String chainIdentifier,
         String chainDisplayName,
+        String role,
         UUID walletId,
         String walletName,
         String walletAddress

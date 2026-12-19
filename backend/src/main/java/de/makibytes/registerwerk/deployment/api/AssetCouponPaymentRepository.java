@@ -21,7 +21,7 @@ public interface AssetCouponPaymentRepository extends JpaRepository<AssetCouponP
     /**
      * T3-05: SCHEDULED coupons whose announcement date has been reached — the rows
      * {@code CouponPaymentJob} raises. Legacy rows without an announcement date (created before
-     * V12) are returned up to {@code legacyHorizon} by payment date; the job derives their dates.
+     * these columns) are returned up to {@code legacyHorizon} by payment date; the job derives their dates.
      */
     @Query("SELECT p FROM AssetCouponPayment p WHERE p.couponStatus = :status AND "
             + "(p.announcementDate <= :today OR (p.announcementDate IS NULL AND p.scheduledDate <= :legacyHorizon))")

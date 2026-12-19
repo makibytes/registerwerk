@@ -23,9 +23,8 @@ interface IOwnable2StepRepo {
     function acceptOwnership() external;
 }
 
-/// @dev The T-REX sources are pinned to solc =0.8.30 while {EwpgRepoMarket} needs ^0.8.36, so
-///      the two cannot share a compilation unit: the market is deployed from its build artifact
-///      with `vm.deployCode` and driven through this local interface.
+/// @dev The market is deployed from its build artifact with `vm.deployCode` and driven through this
+///      local interface, so the test exercises the same bytecode a deployment script would.
 interface IEwpgRepoMarket {
     function BORROW() external view returns (bytes32);
     function supply(uint256 amount) external returns (uint256);
@@ -40,7 +39,7 @@ interface IEwpgRepoMarket {
     function claimLiquidationSurplus() external returns (uint256);
 }
 
-/// @dev Minimal settable price feed with the `IRepoOracle` shape (that interface file is ^0.8.36).
+/// @dev Minimal settable price feed with the `IRepoOracle` shape.
 contract SettableRepoOracle {
     mapping(address => uint256) public prices;
     address public immutable quoteToken;

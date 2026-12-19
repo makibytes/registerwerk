@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.webhook.internal;
 
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
 import de.makibytes.registerwerk.webhook.api.WebhookDelivery;
 import de.makibytes.registerwerk.webhook.api.WebhookDeliveryOutcome;
 import de.makibytes.registerwerk.webhook.api.WebhookDeliveryRepository;
@@ -47,8 +48,8 @@ class WebhookDispatchServiceTest {
     @Mock private WebhookHttpSender sender;
     @Mock private ApplicationEventPublisher eventPublisher;
 
-    private final WebhookSigningService signingService = new WebhookSigningService();
-    private final WebhookSecretCipher cipher = new WebhookSecretCipher(WebhookSecretCipherTest.XOR_KEK);
+    private final WebhookSigningService signingService = new WebhookSigningService(de.makibytes.registerwerk.crypto.api.MacService.defaults());
+    private final WebhookSecretCipher cipher = new WebhookSecretCipher(EnvelopeCipherFactory.defaults(), WebhookSecretCipherTest.XOR_KEK);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final WebhookProperties props = new WebhookProperties();
     private final Map<UUID, WebhookDelivery> deliveries = new HashMap<>();

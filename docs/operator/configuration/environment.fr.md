@@ -25,13 +25,19 @@ Toute la configuration se fait via des variables d'environnement. Copiez `.env.e
 | `ENTRA_ENABLED` | `false` | `false` → formulaire nom d'utilisateur/mot de passe dans le frontend opérateur ; `true` → bouton Microsoft |
 | `DEFAULT_ADMIN_EMAIL` | — | E-mail de l'utilisateur administrateur prédéfini (mode intégré uniquement) |
 | `DEFAULT_ADMIN_PASSWORD` | — | Mot de passe en texte brut haché avec BCrypt à la création de l'administrateur ; utilisé uniquement si aucun `REGISTRY_ADMIN` n'existe, jamais réappliqué à un compte existant |
-| `JWT_DEV_SECRET` | intégré | Clé de signature HS256 utilisée en mode développement/démo ; laisser non défini pour le local, remplacer dans l'environnement de staging |
+| `JWT_DEV_SECRET` | intégré | Clé de signature HS512 des jetons propres à Registerwerk, d'au moins 64 octets ; ne pas la définir en local, la remplacer partout ailleurs |
+| `JWT_PREVIOUS_SECRETS` | — | Anciens secrets séparés par des virgules, qui ne servent plus qu'à vérifier les jetons qu'ils ont signés jusqu'à leur expiration ; voir la [rotation du secret des jetons](../security/token-key-rotation.md) |
+| `REGISTERWERK_CRYPTO_PKCS11_ENABLED` / `_LIBRARY` / `_TOKEN_LABEL` / `_PIN` | `false` / — | Clés de signature du module crypto dans un jeton PKCS#11 3.2 (ML-DSA, SLH-DSA, Ed25519, ECDSA), voir les [clés de signature PKCS#11](../security/pkcs11-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_KMS_AWS_ENABLED` / `REGISTERWERK_CRYPTO_KMS_GCP_ENABLED` | `false` | Clés de signature du module crypto dans AWS KMS ou Cloud KMS pour tout usage (ML-DSA, SLH-DSA sur GCP, Ed25519, ECDSA), voir les [clés de signature KMS](../security/kms-signing-keys.md) |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | Durée d'une fenêtre d'urgence pendant laquelle un algorithme déclaré `BROKEN` continue de signer sur la chaîne |
+| `REGISTERWERK_DOCSIG_KEYSTORE_PATH`, `REGISTERWERK_DOCSIG_TSA_URL`, `REGISTERWERK_DOCSIG_LEVEL` | — | Signatures PAdES sur les PDF du registre (clé dans un fichier PKCS#12, ou dans un HSM/KMS via le registre des clés avec son certificat ; horodatage RFC 3161 ; de B-B à B-LTA), voir les [documents de registre signés](../security/document-signing.md) |
+| `REGISTERWERK_AUTH_PASSWORD_HASH` | `bcrypt` | Schéma dans lequel les nouvelles empreintes de mot de passe sont écrites (`bcrypt` ou `argon2`) ; les empreintes stockées nomment leur schéma et sont recalculées à la prochaine connexion réussie, voir la [crypto-agilité](../../platform/crypto-agility.md#passwords-and-the-second-factor) |
 
 ### OAuth2 / OIDC (production)
 
 | Variables | Description |
 |---|---|
-| `JWT_ISSUER_URI` | URL de l'émetteur OIDC — laisser vide pour le mode développement HS256 ; définir pour la production (par exemple `https://login.microsoftonline.com/<tenant>/v2.0`) |
+| `JWT_ISSUER_URI` | URL de l'émetteur OIDC — laisser vide pour n'utiliser que la connexion locale (HS512) ; définir pour la production (par exemple `https://login.microsoftonline.com/<tenant>/v2.0`) |
 | `ENTRA_CLIENT_ID` | ID client de l'enregistrement d'application de l'API ; utilisé avec le secret pour l'accès Microsoft Graph en mode application seule (statut à deux facteurs, console de support). Non utilisé par Kong, qui ne fait pas d'OIDC |
 | `ENTRA_CLIENT_SECRET` | Secret client de l'enregistrement d'application de l'API (identifiant Graph en mode application seule ; obligatoire si `ENTRA_SUPPORT_ENABLED=true`) |
 

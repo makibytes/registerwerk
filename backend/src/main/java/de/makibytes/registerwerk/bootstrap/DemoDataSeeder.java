@@ -98,6 +98,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
     private final ThirdPartyProviderRepository thirdPartyProviders;
     private final ResilienceTestRepository resilienceTests;
     private final PasswordEncoder encoder;
+    private final de.makibytes.registerwerk.stepup.api.TotpSecrets totpSecrets;
     private final KycDocumentRepository kycDocuments;
     private final KycDocumentContentRepository kycDocumentContents;
     private final KycJurisdictionApprovalRepository kycJurisdictionApprovals;
@@ -145,6 +146,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
             ThirdPartyProviderRepository thirdPartyProviders,
             ResilienceTestRepository resilienceTests,
             PasswordEncoder encoder,
+            de.makibytes.registerwerk.stepup.api.TotpSecrets totpSecrets,
             KycDocumentRepository kycDocuments,
             KycDocumentContentRepository kycDocumentContents,
             KycJurisdictionApprovalRepository kycJurisdictionApprovals,
@@ -171,6 +173,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         this.thirdPartyProviders = thirdPartyProviders;
         this.resilienceTests = resilienceTests;
         this.encoder = encoder;
+        this.totpSecrets = totpSecrets;
         this.kycDocuments = kycDocuments;
         this.kycDocumentContents = kycDocumentContents;
         this.kycJurisdictionApprovals = kycJurisdictionApprovals;
@@ -232,31 +235,31 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // ── Companies ────────────────────────────────────────────────────────
 
-        LegalEntity meridian = entity("DEMO-MC-001", "Meridian Capital AG",
+        LegalEntity musterhafen = entity("DEMO-MC-001", "Musterhafen Capital AG",
                 EntityType.ISSUER, "529900T8BM49AURSDO55", "HRB 12345 B",
                 LocalDate.of(2008, 3, 14));
 
-        LegalEntity aurora = entity("DEMO-AF-001", "Aurora Finance GmbH",
+        LegalEntity abendmuster = entity("DEMO-AF-001", "Abendmuster Finance GmbH",
                 EntityType.ISSUER, "391200XXJH3KFGH78210", "HRB 67890 M",
                 LocalDate.of(2015, 7, 1));
 
-        LegalEntity nordbank = entity("DEMO-NI-001", "Nordbank Invest AG",
+        LegalEntity nirgendbank = entity("DEMO-NI-001", "Nirgendbank Invest AG",
                 EntityType.INVESTOR, "529900W18LQJJN6SJ336", "HRB 11111 B",
                 LocalDate.of(2001, 1, 15));
 
-        LegalEntity rheinische = entity("DEMO-RK-001", "Rheinische Kapital GmbH",
+        LegalEntity rheinmuster = entity("DEMO-RK-001", "Rheinmuster Kapital GmbH",
                 EntityType.INVESTOR, "529900QJE5G0YX1JA741", "HRB 22222 K",
                 LocalDate.of(1998, 6, 20));
 
-        LegalEntity elbe = entity("DEMO-EA-001", "Elbe Asset Partners GmbH",
+        LegalEntity elbmuster = entity("DEMO-EA-001", "Elbmuster Asset Partners GmbH",
                 EntityType.INVESTOR, "529900HNOAA1KXQJUQ27", "HRB 33333 H",
                 LocalDate.of(2011, 4, 3));
 
-        LegalEntity frankfurtDigital = entity("DEMO-FD-001", "Frankfurt Digital Fonds AG",
+        LegalEntity fantasiaDigital = entity("DEMO-FD-001", "Fantasia Digital Fonds AG",
                 EntityType.INVESTOR, "5299001QLSJPNRVTPW90", "HRB 44444 F",
                 LocalDate.of(2019, 2, 28));
 
-        LegalEntity wuerttemberg = entity("DEMO-WI-001", "Württemberg Invest GmbH",
+        LegalEntity wunschland = entity("DEMO-WI-001", "Wunschland Invest GmbH",
                 EntityType.INVESTOR, "529900HBC3QRQHZ6QF57", "HRB 55555 S",
                 LocalDate.of(2005, 9, 12));
 
@@ -268,7 +271,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // in Germany (registrationCountry="DE" — see entity()).
         java.util.UUID complianceOfficerId = users.findByEmailIgnoreCase("compliance.officer@registerwerk-demo.internal")
                 .map(AppUser::getId).orElse(null);
-        for (LegalEntity e : List.of(meridian, aurora, nordbank, rheinische, elbe, frankfurtDigital, wuerttemberg)) {
+        for (LegalEntity e : List.of(musterhafen, abendmuster, nirgendbank, rheinmuster, elbmuster, fantasiaDigital, wunschland)) {
             seedKycBasics(e, complianceOfficerId);
         }
 
@@ -284,48 +287,48 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // customer frontend's matching WorkspaceService.ELIGIBILITY map) — so the entire
         // Investor workspace / "My Investments" screen was unreachable by any seeded user.
 
-        userWithRoles("heinz.weber@meridian-capital.de", "Heinz Weber",
-                Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), meridian.getId());
-        user("anna.schreiber@meridian-capital.de", "Anna Schreiber",
-                AppUserRole.TRADER, meridian.getId());
+        issuerAdminWithTotp("heinz.weber@musterhafen-capital.example", "Heinz Weber",
+                Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), musterhafen.getId());
+        user("anna.schreiber@musterhafen-capital.example", "Anna Schreiber",
+                AppUserRole.TRADER, musterhafen.getId());
 
-        userWithRoles("thomas.bauer@aurora-finance.de", "Thomas Bauer",
-                Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), aurora.getId());
-        user("lisa.hoffmann@aurora-finance.de", "Lisa Hoffmann",
-                AppUserRole.TRADER, aurora.getId());
+        issuerAdminWithTotp("thomas.bauer@abendmuster-finance.example", "Thomas Bauer",
+                Set.of(AppUserRole.COMPANY_ADMIN, AppUserRole.ISSUER), abendmuster.getId());
+        user("lisa.hoffmann@abendmuster-finance.example", "Lisa Hoffmann",
+                AppUserRole.TRADER, abendmuster.getId());
 
-        user("stefan.koch@nordbank-invest.de", "Stefan Koch",
-                AppUserRole.COMPANY_ADMIN, nordbank.getId());
-        userWithRoles("maria.braun@nordbank-invest.de", "Maria Braun",
-                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), nordbank.getId());
+        user("stefan.koch@nirgendbank-invest.example", "Stefan Koch",
+                AppUserRole.COMPANY_ADMIN, nirgendbank.getId());
+        userWithRoles("maria.braun@nirgendbank-invest.example", "Maria Braun",
+                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), nirgendbank.getId());
 
-        user("klaus.fischer@rheinische-kapital.de", "Klaus Fischer",
-                AppUserRole.COMPANY_ADMIN, rheinische.getId());
-        userWithRoles("sabine.mueller@rheinische-kapital.de", "Sabine Müller",
-                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), rheinische.getId());
+        user("klaus.fischer@rheinmuster-kapital.example", "Klaus Fischer",
+                AppUserRole.COMPANY_ADMIN, rheinmuster.getId());
+        userWithRoles("sabine.mueller@rheinmuster-kapital.example", "Sabine Müller",
+                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), rheinmuster.getId());
 
-        user("juergen.wagner@elbe-asset-partners.de", "Jürgen Wagner",
-                AppUserRole.COMPANY_ADMIN, elbe.getId());
-        userWithRoles("petra.zimmermann@elbe-asset-partners.de", "Petra Zimmermann",
-                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), elbe.getId());
+        user("juergen.wagner@elbmuster-asset.example", "Jürgen Wagner",
+                AppUserRole.COMPANY_ADMIN, elbmuster.getId());
+        userWithRoles("petra.zimmermann@elbmuster-asset.example", "Petra Zimmermann",
+                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), elbmuster.getId());
 
-        user("christoph.hartmann@fd-fonds.de", "Christoph Hartmann",
-                AppUserRole.COMPANY_ADMIN, frankfurtDigital.getId());
-        userWithRoles("sandra.richter@fd-fonds.de", "Sandra Richter",
-                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), frankfurtDigital.getId());
+        user("christoph.hartmann@fantasia-fonds.example", "Christoph Hartmann",
+                AppUserRole.COMPANY_ADMIN, fantasiaDigital.getId());
+        userWithRoles("sandra.richter@fantasia-fonds.example", "Sandra Richter",
+                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), fantasiaDigital.getId());
 
-        user("bernd.lange@wi-invest.de", "Bernd Lange",
-                AppUserRole.COMPANY_ADMIN, wuerttemberg.getId());
-        userWithRoles("ute.koenig@wi-invest.de", "Ute König",
-                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), wuerttemberg.getId());
+        user("bernd.lange@wunschland-invest.example", "Bernd Lange",
+                AppUserRole.COMPANY_ADMIN, wunschland.getId());
+        userWithRoles("ute.koenig@wunschland-invest.example", "Ute König",
+                Set.of(AppUserRole.TRADER, AppUserRole.INVESTOR), wunschland.getId());
 
         // ── Assets ───────────────────────────────────────────────────────────
 
         // Issued bond (end-of-lifecycle, fully distributed)
         Asset greenBond = asset("DEMO-BOND-MC-001",
-                "Meridian Green Bond 2024",
+                "Musterhafen Green Bond 2024",
                 "DE000A3H2XK1",
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.ERC20,
                 AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG,
@@ -348,9 +351,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // Issued equity (ERC-3643 with compliance, being managed)
         Asset equityToken = asset("DEMO-EQ-MC-001",
-                "Meridian Digital Equity Series A",
+                "Musterhafen Digital Equity Series A",
                 "DE000A3H2XL9",
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.ERC3643,
                 AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG,
@@ -360,7 +363,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                         "currency", "EUR",
                         "nominalValue", 100,
                         "totalSupply", 50000,
-                        "description", "Tokenized equity of Meridian Capital AG — Series A preferred shares"
+                        "description", "Tokenized equity of Musterhafen Capital AG — Series A preferred shares"
                 ));
 
         AssetDeployment equityDeploy = deployment(equityToken.getId(),
@@ -369,11 +372,11 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x3b9c7d1f5e2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4",
                 daysAgo(120));
 
-        // Issued fund (Aurora, SPL on Solana)
+        // Issued fund (Abendmuster, SPL on Solana)
         Asset solarFund = asset("DEMO-FUND-AF-001",
-                "Aurora Solar Infrastructure Fund",
+                "Abendmuster Solar Infrastructure Fund",
                 "DE000A3H9PL0",
-                aurora.getId(),
+                abendmuster.getId(),
                 TokenStandard.SPL,
                 AssetStatus.ISSUED,
                 Jurisdiction.LU_CSSF,
@@ -392,11 +395,11 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "5Jkm3PqR8tNvXcF2eYsZ9oLjA4uNgTiXp8vQwE6MnB7wKxY1dHrC4sFtJgVzPq",
                 daysAgo(90));
 
-        // Issued infrastructure note (Aurora, ERC20, active settlement in progress)
+        // Issued infrastructure note (Abendmuster, ERC20, active settlement in progress)
         Asset infraNote = asset("DEMO-NOTE-AF-001",
-                "Aurora Infrastructure Note 2025-I",
+                "Abendmuster Infrastructure Note 2025-I",
                 "DE000A3H9PM8",
-                aurora.getId(),
+                abendmuster.getId(),
                 TokenStandard.ERC20,
                 AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG,
@@ -418,9 +421,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 daysAgo(30));
 
         Asset uniqueNote = asset("DEMO-NFT-MC-001",
-                "Meridian Unique Asset Notes",
+                "Musterhafen Unique Asset Notes",
                 "DE000A3H2XR8",
-                meridian.getId(), TokenStandard.ERC721, AssetStatus.ISSUED,
+                musterhafen.getId(), TokenStandard.ERC721, AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG, OnchainLevel.SIMPLE,
                 Map.of("assetType", "NOTE", "currency", "EUR", "totalSupply", 5,
                         "description", "Five individually identifiable asset-backed notes demonstrating ERC-721"));
@@ -428,9 +431,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x1111111111111111111111111111111111111111", "0x" + "11".repeat(32), daysAgo(20));
 
         Asset maturityNote = asset("DEMO-SFT-MC-001",
-                "Meridian Maturity Notes 2030/31",
+                "Musterhafen Maturity Notes 2030/31",
                 "DE000A3H2XS6",
-                meridian.getId(), TokenStandard.ERC3525, AssetStatus.ISSUED,
+                musterhafen.getId(), TokenStandard.ERC3525, AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG, OnchainLevel.CONTROL,
                 Map.of("assetType", "BOND", "currency", "EUR", "totalSupply", 750000,
                         "description", "Semi-fungible positions grouped into maturity slots using ERC-3525"));
@@ -438,9 +441,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x2222222222222222222222222222222222222222", "0x" + "22".repeat(32), daysAgo(18));
 
         Asset liquidityFund = asset("DEMO-VAULT-AF-001",
-                "Aurora Registerwerk Liquidity Fund",
+                "Abendmuster Registerwerk Liquidity Fund",
                 "DE000A3H9PP1",
-                aurora.getId(), TokenStandard.ERC4626, AssetStatus.ISSUED,
+                abendmuster.getId(), TokenStandard.ERC4626, AssetStatus.ISSUED,
                 Jurisdiction.LU_CSSF, OnchainLevel.SIMPLE,
                 Map.of("assetType", "FUND", "currency", "EUR", "navPerToken", 1.0,
                         "description", "Synchronous tokenized liquidity fund demonstrating ERC-4626 deposits and redemptions"));
@@ -448,9 +451,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x3333333333333333333333333333333333333333", "0x" + "33".repeat(32), daysAgo(15));
 
         Asset privateCreditFund = asset("DEMO-VAULT-AF-002",
-                "Aurora Private Credit Fund",
+                "Abendmuster Private Credit Fund",
                 "DE000A3H9PQ9",
-                aurora.getId(), TokenStandard.ERC7540, AssetStatus.ISSUED,
+                abendmuster.getId(), TokenStandard.ERC7540, AssetStatus.ISSUED,
                 Jurisdiction.LU_CSSF, OnchainLevel.CONTROL,
                 Map.of("assetType", "FUND", "currency", "EUR", "navPerToken", 1.025,
                         "description", "Asynchronous fund with operator-reviewed request settlement using ERC-7540"));
@@ -459,9 +462,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // Issued semi-fungible bond on Starknet (Cairo ERC-3525 — slot+value)
         Asset starknetBond = asset("DEMO-BOND-MC-003",
-                "Meridian Starknet Note 2026",
+                "Musterhafen Starknet Note 2026",
                 "DE000A3H2XP2",
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.STARKNET_ERC3525,
                 AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG,
@@ -482,12 +485,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x07a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5",
                 daysAgo(45));
 
-        // Issued classic asset on Stellar (Horizon)
+        // Issued Soroban RWA token on Stellar
         Asset stellarNote = asset("DEMO-NOTE-AF-002",
-                "Aurora Stellar Trade Note",
+                "Abendmuster Stellar Trade Note",
                 "DE000A3H9PN6",
-                aurora.getId(),
-                TokenStandard.STELLAR_ASSET,
+                abendmuster.getId(),
+                TokenStandard.SOROBAN_RWA,
                 AssetStatus.ISSUED,
                 Jurisdiction.LU_CSSF,
                 OnchainLevel.SIMPLE,
@@ -498,20 +501,20 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                         "totalSupply", 20000,
                         "maturityDate", "2027-12-31",
                         "interestRate", 3.8,
-                        "description", "Short-dated trade-finance note issued as a classic Stellar asset (Horizon)"
+                        "description", "Short-dated trade-finance note issued as a Soroban RWA token on Stellar"
                 ));
 
         deployment(stellarNote.getId(),
                 Chain.STELLAR, Network.TESTNET,
-                "GDQP2KPQGKIHYJGXNUIYOMHARUARCA7DJT5FO2FFOOKY3B2WSQHG4W37",
+                "CAC6W5WVRQQ22WKA2R6YCMH5DS25IEJF7HQSDOHOZC66NTPTTWUFMCMS",
                 "3b9c7d1f5e2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c",
                 daysAgo(60));
 
         // Issued fixed-rate bond using Registerwerk's custom Canton Daml lifecycle template.
         Asset cantonBond = asset("DEMO-BOND-MC-004",
-                "Meridian Canton Institutional Bond",
+                "Musterhafen Canton Institutional Bond",
                 "DE000A3H2XQ0",
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.DAML_BOND_FIXED,
                 AssetStatus.ISSUED,
                 Jurisdiction.LI_TVTG,
@@ -528,16 +531,18 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         deployment(cantonBond.getId(),
                 Chain.CANTON, Network.TESTNET,
-                "1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3",
+                // An instrument address (registry party # asset id); no such instrument exists on a participant.
+                "RegisterwerkDemo::1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5#"
+                        + cantonBond.getId(),
                 "1220a3f5bc99e1d38a7406db4e8c1db7e3a4e2d1c0b9a3f5e7d2c4b6a8e0f1d3c5",
                 daysAgo(75));
         seedCantonBondTerms(cantonBond.getId());
 
         // Asset pending approval (in review, no deployment yet)
         Asset infraBond2025 = asset("DEMO-BOND-MC-002",
-                "Meridian Infrastructure Bond 2025",
+                "Musterhafen Infrastructure Bond 2025",
                 "DE000A3H2XN5",
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.ERC20,
                 AssetStatus.PENDING_APPROVAL,
                 Jurisdiction.DE_EWPG,
@@ -554,9 +559,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // Draft asset (early stage, not yet submitted)
         Asset commodityToken = asset("DEMO-COMM-AF-001",
-                "Aurora Commodity Access Token",
+                "Abendmuster Commodity Access Token",
                 null,
-                aurora.getId(),
+                abendmuster.getId(),
                 TokenStandard.ERC1155,
                 AssetStatus.ISSUED,
                 Jurisdiction.LI_TVTG,
@@ -572,9 +577,9 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // Confidential ERC-20 (showcase of Zama fhEVM)
         Asset confEquity = asset("DEMO-CONF-MC-001",
-                "Meridian Confidential Equity Token",
+                "Musterhafen Confidential Equity Token",
                 null,
-                meridian.getId(),
+                musterhafen.getId(),
                 TokenStandard.CONF_ERC20,
                 AssetStatus.ISSUED,
                 Jurisdiction.DE_EWPG,
@@ -588,100 +593,100 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         AssetDeployment confEquityDeploy = deployment(confEquity.getId(),
                 Chain.ETHEREUM, Network.TESTNET,
-                "0xC8dE33B5D9F1E2A4B6C8D0E2F4A6B8C0D2E4F6A8",
+                "0xc8dE33b5d9F1E2A4b6C8D0E2f4a6B8c0d2E4F6A8",
                 "0x9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8",
                 daysAgo(45));
 
         // ── Holders ──────────────────────────────────────────────────────────
 
-        holder(uniqueNote.getId(), nordbank.getId(),
+        holder(uniqueNote.getId(), nirgendbank.getId(),
                 "0x1111111111111111111111111111111111111111", "0x" + "61".repeat(32), bd("1"), daysAgo(19));
-        holder(commodityToken.getId(), rheinische.getId(),
+        holder(commodityToken.getId(), rheinmuster.getId(),
                 "0x2222222222222222222222222222222222222222", "0x" + "62".repeat(32), bd("200"), daysAgo(9));
-        holder(maturityNote.getId(), nordbank.getId(),
+        holder(maturityNote.getId(), nirgendbank.getId(),
                 "0x3333333333333333333333333333333333333333", "0x" + "63".repeat(32), bd("50000"), daysAgo(17));
-        holder(liquidityFund.getId(), aurora.getId(),
+        holder(liquidityFund.getId(), abendmuster.getId(),
                 "0x4444444444444444444444444444444444444444", "0x" + "64".repeat(32), bd("100000"), daysAgo(14));
-        holder(privateCreditFund.getId(), frankfurtDigital.getId(),
+        holder(privateCreditFund.getId(), fantasiaDigital.getId(),
                 "0x5555555555555555555555555555555555555555", "0x" + "65".repeat(32), bd("75000"), daysAgo(11));
 
-        // Meridian Green Bond holders
-        AssetHolder gbNordbank = holder(greenBond.getId(), nordbank.getId(),
+        // Musterhafen Green Bond holders
+        AssetHolder gbNirgendbank = holder(greenBond.getId(), nirgendbank.getId(),
                 "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B",
                 "0xd4a5e6f7d8c9b0a1e2f3d4c5b6a7e8f9d0c1b2a3",
                 bd("5000"), daysAgo(175));
 
-        AssetHolder gbRheinische = holder(greenBond.getId(), rheinische.getId(),
+        AssetHolder gbRheinmuster = holder(greenBond.getId(), rheinmuster.getId(),
                 "0x2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C",
                 "0xe5b6f7a8e9c0d1b2f3e4d5c6b7a8f9e0d1c2b3a4",
                 bd("3000"), daysAgo(175));
 
-        AssetHolder gbAurora = holder(greenBond.getId(), aurora.getId(),
+        AssetHolder gbAbendmuster = holder(greenBond.getId(), abendmuster.getId(),
                 "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D",
                 "0xf6c7a8b9f0d1e2c3a4f5e6d7c8b9a0f1e2d3c4b5",
                 bd("2000"), daysAgo(170));
 
-        // Meridian Equity Token holders
-        AssetHolder eqElbe = holder(equityToken.getId(), elbe.getId(),
+        // Musterhafen Equity Token holders
+        AssetHolder eqElbe = holder(equityToken.getId(), elbmuster.getId(),
                 "0x4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E",
                 "0xa7d8b9c0a1e2f3d4b5c6a7d8e9f0a1b2c3d4e5f6",
                 bd("10000"), daysAgo(115));
 
-        AssetHolder eqFrankfurt = holder(equityToken.getId(), frankfurtDigital.getId(),
+        AssetHolder eqFantasia = holder(equityToken.getId(), fantasiaDigital.getId(),
                 "0x5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F",
                 "0xb8e9c0d1b2f3a4e5c6d7b8e9f0a1b2c3d4e5f6a7",
                 bd("8000"), daysAgo(115));
 
-        AssetHolder eqWuerttemberg = holder(equityToken.getId(), wuerttemberg.getId(),
+        AssetHolder eqWunschland = holder(equityToken.getId(), wunschland.getId(),
                 "0x6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A",
                 "0xc9f0d1e2c3a4b5f6d7e8c9f0a1b2c3d4e5f6a7b8",
                 bd("12000"), daysAgo(118));
 
-        // Aurora Solar Fund holders
-        AssetHolder sfNordbank = holder(solarFund.getId(), nordbank.getId(),
+        // Abendmuster Solar Fund holders
+        AssetHolder sfNirgendbank = holder(solarFund.getId(), nirgendbank.getId(),
                 "ApUVE9cHPeUJPFVnqmzQXP3K8j3tBHdFkLxY7mWoQ8S",
                 null,
                 bd("15000"), daysAgo(85));
 
-        AssetHolder sfElbe = holder(solarFund.getId(), elbe.getId(),
+        AssetHolder sfElbe = holder(solarFund.getId(), elbmuster.getId(),
                 "BqWF0dIPfVKQGWyornARYQ4L9k4uCIeGlMzZ8nXpR9T",
                 null,
                 bd("10000"), daysAgo(85));
 
-        AssetHolder sfRheinische = holder(solarFund.getId(), rheinische.getId(),
+        AssetHolder sfRheinmuster = holder(solarFund.getId(), rheinmuster.getId(),
                 "CrXG1eJQgWLRHXzpsoBSZR5M0l5vDJfHmNaA9oYqS0U",
                 null,
                 bd("10000"), daysAgo(88));
 
-        // Aurora infra note holders (active settlement — recently acquired)
-        AssetHolder inRheinische = holder(infraNote.getId(), rheinische.getId(),
+        // Abendmuster infra note holders (active settlement — recently acquired)
+        AssetHolder inRheinmuster = holder(infraNote.getId(), rheinmuster.getId(),
                 "0x7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B",
                 "0xd0a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9",
                 bd("20000"), daysAgo(25));
 
-        AssetHolder inWuerttemberg = holder(infraNote.getId(), wuerttemberg.getId(),
+        AssetHolder inWunschland = holder(infraNote.getId(), wunschland.getId(),
                 "0x8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C",
                 "0xe1b2c3d4e5f6a7b8c9d0e1b2c3d4e5f6a7b8c9d0",
                 bd("15000"), daysAgo(25));
 
-        AssetHolder inFrankfurt = holder(infraNote.getId(), frankfurtDigital.getId(),
+        AssetHolder inFantasia = holder(infraNote.getId(), fantasiaDigital.getId(),
                 "0x9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F5A6B7C8D",
                 "0xf2c3d4e5f6a7b8c9d0f2c3d4e5f6a7b8c9d0e1b2",
                 bd("10000"), daysAgo(28));
 
-        // Meridian Confidential Equity holders
-        holder(confEquity.getId(), nordbank.getId(),
-                "0xA1B2C3D4E5F6A7B8C9D0A1B2C3D4E5F6A7B8C9D0",
+        // Musterhafen Confidential Equity holders
+        holder(confEquity.getId(), nirgendbank.getId(),
+                "0xA1B2c3D4e5f6a7b8c9d0a1B2c3d4e5f6A7B8C9d0",
                 "0xa3b4c5d6e7f8a9b0c1d2a3b4c5d6e7f8a9b0c1d2",
                 bd("1500"), daysAgo(40));
 
-        holder(confEquity.getId(), elbe.getId(),
+        holder(confEquity.getId(), elbmuster.getId(),
                 "0xB2C3D4E5F6A7B8C9D0A1B2C3D4E5F6A7B8C9D0A1",
                 "0xb4c5d6e7f8a9b0c1d2b4c5d6e7f8a9b0c1d2e3f4",
                 bd("2000"), daysAgo(40));
 
         // ── Sperrvermerk (§16 eWpG holder block) ─────────────────────────────
-        // A pledge notation on Rheinische Kapital's Green Bond position — demonstrates the
+        // A pledge notation on Rheinmuster Kapital's Green Bond position — demonstrates the
         // HolderBlock lifecycle (docs/compliance/sperrvermerk.md) with real data instead of an
         // empty table. Written directly in its terminal ACTIVE state, so the seeder submits no
         // on-chain freeze itself: the nightly Sperrvermerk reconcile (SperrvermerkFreezeService)
@@ -691,112 +696,112 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // createdBy/dualControlApproverId both point at the demo dual-control
         // admin since the seeder has only one extra distinct operator identity readily at hand
         // — this is a fixture, not a simulation of the live 4-eyes approval flow itself.
-        holderBlock(rheinische.getId(), greenBond.getId(), gbRheinische.getWalletAddress(),
+        holderBlock(rheinmuster.getId(), greenBond.getId(), gbRheinmuster.getWalletAddress(),
                 HolderBlock.BlockType.PFANDRECHT,
-                "Pfandvertrag zwischen Rheinische Kapital GmbH und Sparkasse Köln-Bonn vom 2026-05-03, Az. PF-2026-0417",
+                "Pfandvertrag zwischen Rheinmuster Kapital GmbH und Beispielsparkasse Musterstadt vom 2026-05-03, Az. PF-2026-0417",
                 dualControlAdmin.getId());
 
         // ── Trade listings (active) ───────────────────────────────────────────
 
-        // Nordbank selling Green Bond — OPEN
-        TradeListing listGBNordbank = listing(
+        // Nirgendbank selling Green Bond — OPEN
+        TradeListing listGBNirgendbank = listing(
                 greenBond.getId(), "DEMO-BOND-MC-001",
-                "Meridian Green Bond 2024", "DE000A3H2XK1",
+                "Musterhafen Green Bond 2024", "DE000A3H2XK1",
                 TradingAssetType.BOND, TokenStandard.ERC20, Chain.ETHEREUM,
-                nordbank.getId(), gbNordbank.getId(),
+                nirgendbank.getId(), gbNirgendbank.getId(),
                 bd("2000"), bd("2000"), bd("1050.00"),
                 ListingStatus.OPEN,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.STABLECOIN));
 
-        // Elbe selling Equity Token — PARTIALLY_FILLED (3000 of 5000 sold)
-        TradeListing listEQElbe = listing(
+        // Elbmuster selling Equity Token — PARTIALLY_FILLED (3000 of 5000 sold)
+        TradeListing listEQElbmuster = listing(
                 equityToken.getId(), "DEMO-EQ-MC-001",
-                "Meridian Digital Equity Series A", "DE000A3H2XL9",
+                "Musterhafen Digital Equity Series A", "DE000A3H2XL9",
                 TradingAssetType.EQUITY, TokenStandard.ERC3643, Chain.POLYGON,
-                elbe.getId(), eqElbe.getId(),
+                elbmuster.getId(), eqElbe.getId(),
                 bd("5000"), bd("2000"), bd("120.00"),
                 ListingStatus.PARTIALLY_FILLED,
                 Set.of(PaymentOption.OFFCHAIN_SEPA));
 
-        // Rheinische selling Solar Fund — OPEN
-        TradeListing listSFRheinische = listing(
+        // Rheinmuster selling Solar Fund — OPEN
+        TradeListing listSFRheinmuster = listing(
                 solarFund.getId(), "DEMO-FUND-AF-001",
-                "Aurora Solar Infrastructure Fund", "DE000A3H9PL0",
+                "Abendmuster Solar Infrastructure Fund", "DE000A3H9PL0",
                 TradingAssetType.FUND, TokenStandard.SPL, Chain.SOLANA,
-                rheinische.getId(), sfRheinische.getId(),
+                rheinmuster.getId(), sfRheinmuster.getId(),
                 bd("4000"), bd("4000"), bd("98.50"),
                 ListingStatus.OPEN,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.CBMT));
 
-        // Wuerttemberg selling Infra Note — OPEN (active settlement showcase)
+        // Wunschland selling Infra Note — OPEN (active settlement showcase)
         listing(
                 infraNote.getId(), "DEMO-NOTE-AF-001",
-                "Aurora Infrastructure Note 2025-I", "DE000A3H9PM8",
+                "Abendmuster Infrastructure Note 2025-I", "DE000A3H9PM8",
                 TradingAssetType.NOTE, TokenStandard.ERC20, Chain.ETHEREUM,
-                wuerttemberg.getId(), inWuerttemberg.getId(),
+                wunschland.getId(), inWunschland.getId(),
                 bd("5000"), bd("5000"), bd("502.50"),
                 ListingStatus.OPEN,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.STABLECOIN, PaymentOption.CBMT));
 
         // ── Trade executions (historical) ────────────────────────────────────
 
-        // Frankfurt bought 3000 equity from Elbe's partially-filled listing
-        execution(listEQElbe.getId(),
+        // Fantasia bought 3000 equity from Elbmuster's partially-filled listing
+        execution(listEQElbmuster.getId(),
                 TradingAssetType.EQUITY, TokenStandard.ERC3643, Chain.POLYGON,
-                equityToken.getId(), "DEMO-EQ-MC-001", "Meridian Digital Equity Series A", "DE000A3H2XL9",
-                elbe.getId(), eqElbe.getId(),
-                frankfurtDigital.getId(), eqFrankfurt.getId(),
+                equityToken.getId(), "DEMO-EQ-MC-001", "Musterhafen Digital Equity Series A", "DE000A3H2XL9",
+                elbmuster.getId(), eqElbe.getId(),
+                fantasiaDigital.getId(), eqFantasia.getId(),
                 OrderType.MARKET, bd("3000"), bd("3000"), bd("118.00"),
                 PaymentOption.OFFCHAIN_SEPA, SettlementStatus.SETTLED,
                 "0xE3F4A5B6C7D8A1B2C3D4E5F6A7B8C9D0E1F2A3B4",
                 daysAgo(15), daysAgo(15));
 
-        // Nordbank bought 1000 Aurora Solar Fund (past filled listing — simulate history)
+        // Nirgendbank bought 1000 Abendmuster Solar Fund (past filled listing — simulate history)
         TradeListing pastSFListing = listing(
                 solarFund.getId(), "DEMO-FUND-AF-001",
-                "Aurora Solar Infrastructure Fund", "DE000A3H9PL0",
+                "Abendmuster Solar Infrastructure Fund", "DE000A3H9PL0",
                 TradingAssetType.FUND, TokenStandard.SPL, Chain.SOLANA,
-                elbe.getId(), sfElbe.getId(),
+                elbmuster.getId(), sfElbe.getId(),
                 bd("2000"), bd("0"), bd("96.00"),
                 ListingStatus.FILLED,
                 Set.of(PaymentOption.OFFCHAIN_SEPA));
 
         execution(pastSFListing.getId(),
                 TradingAssetType.FUND, TokenStandard.SPL, Chain.SOLANA,
-                solarFund.getId(), "DEMO-FUND-AF-001", "Aurora Solar Infrastructure Fund", "DE000A3H9PL0",
-                elbe.getId(), sfElbe.getId(),
-                nordbank.getId(), sfNordbank.getId(),
+                solarFund.getId(), "DEMO-FUND-AF-001", "Abendmuster Solar Infrastructure Fund", "DE000A3H9PL0",
+                elbmuster.getId(), sfElbe.getId(),
+                nirgendbank.getId(), sfNirgendbank.getId(),
                 OrderType.LIMIT, bd("2000"), bd("2000"), bd("96.00"),
                 PaymentOption.OFFCHAIN_SEPA, SettlementStatus.SETTLED,
                 "9xKz7YvRmT4jNpWoQ2bFcGhDsAuE8iLX5eMnPtVwHsJ",
                 daysAgo(75), daysAgo(74));
 
-        // Rheinische bought 1500 Green Bond from a previous (now-filled) listing by Nordbank
+        // Rheinmuster bought 1500 Green Bond from a previous (now-filled) listing by Nirgendbank
         TradeListing pastGBListing = listing(
                 greenBond.getId(), "DEMO-BOND-MC-001",
-                "Meridian Green Bond 2024", "DE000A3H2XK1",
+                "Musterhafen Green Bond 2024", "DE000A3H2XK1",
                 TradingAssetType.BOND, TokenStandard.ERC20, Chain.ETHEREUM,
-                nordbank.getId(), gbNordbank.getId(),
+                nirgendbank.getId(), gbNirgendbank.getId(),
                 bd("1500"), bd("0"), bd("1020.00"),
                 ListingStatus.FILLED,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.STABLECOIN));
 
         execution(pastGBListing.getId(),
                 TradingAssetType.BOND, TokenStandard.ERC20, Chain.ETHEREUM,
-                greenBond.getId(), "DEMO-BOND-MC-001", "Meridian Green Bond 2024", "DE000A3H2XK1",
-                nordbank.getId(), gbNordbank.getId(),
-                rheinische.getId(), gbRheinische.getId(),
+                greenBond.getId(), "DEMO-BOND-MC-001", "Musterhafen Green Bond 2024", "DE000A3H2XK1",
+                nirgendbank.getId(), gbNirgendbank.getId(),
+                rheinmuster.getId(), gbRheinmuster.getId(),
                 OrderType.MARKET, bd("1500"), bd("1500"), bd("1020.00"),
                 PaymentOption.OFFCHAIN_SEPA, SettlementStatus.SETTLED,
                 "0xF4A5B6C7D8E9F0A1B2C3D4E5F6A7B8C9D0E1F2A3",
                 daysAgo(160), daysAgo(160));
 
-        // Wuerttemberg bought Aurora Infra Note from Frankfurt (pending settlement — recent)
-        execution(listGBNordbank.getId(),
+        // Wunschland bought Abendmuster Infra Note from Fantasia (pending settlement — recent)
+        execution(listGBNirgendbank.getId(),
                 TradingAssetType.NOTE, TokenStandard.ERC20, Chain.ETHEREUM,
-                infraNote.getId(), "DEMO-NOTE-AF-001", "Aurora Infrastructure Note 2025-I", "DE000A3H9PM8",
-                frankfurtDigital.getId(), inFrankfurt.getId(),
-                wuerttemberg.getId(), inWuerttemberg.getId(),
+                infraNote.getId(), "DEMO-NOTE-AF-001", "Abendmuster Infrastructure Note 2025-I", "DE000A3H9PM8",
+                fantasiaDigital.getId(), inFantasia.getId(),
+                wunschland.getId(), inWunschland.getId(),
                 OrderType.MARKET, bd("3000"), bd("3000"), bd("501.00"),
                 PaymentOption.STABLECOIN, SettlementStatus.PENDING,
                 "0xA5B6C7D8E9F0A1B2C3D4E5F6A7B8C9D0E1F2A3B4",
@@ -804,17 +809,17 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
 
         // ── Gas sponsorship (ERC-4337 paymaster budgets) ─────────────────────
 
-        // Meridian's default: it sponsors gas for its own customers' transactions on every
+        // Musterhafen's default: it sponsors gas for its own customers' transactions on every
         // future deployment unless a specific deployment overrides it below.
-        gasSponsorshipPolicy(null, meridian.getId(), GasSponsorshipPolicy.Sponsor.ISSUER, bd("0.5"));
+        gasSponsorshipPolicy(null, musterhafen.getId(), GasSponsorshipPolicy.Sponsor.ISSUER, bd("0.5"));
 
-        // Aurora doesn't sponsor gas itself — the operator subsidizes Aurora's customers as
+        // Abendmuster doesn't sponsor gas itself — the operator subsidizes Abendmuster's customers as
         // a growth incentive, demonstrating the other sponsor type at the issuer-default level.
-        gasSponsorshipPolicy(null, aurora.getId(), GasSponsorshipPolicy.Sponsor.OPERATOR, bd("0.2"));
+        gasSponsorshipPolicy(null, abendmuster.getId(), GasSponsorshipPolicy.Sponsor.OPERATOR, bd("0.2"));
 
         // Deployment-level override: the operator sponsors gas specifically for the flagship
         // Green Bond deployment (a larger budget, to drive adoption of this issuance),
-        // taking precedence over Meridian's own ISSUER-sponsored default above.
+        // taking precedence over Musterhafen's own ISSUER-sponsored default above.
         gasSponsorshipPolicy(greenBondDeploy.getId(), null, GasSponsorshipPolicy.Sponsor.OPERATOR, bd("1.0"));
 
         // ── Indexed transfer history (green bond on Ethereum Sepolia) ────────
@@ -822,12 +827,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // tab and HolderDataService's transfer aggregation reconcile exactly.
         chainConfigs.findByIdentifier("ETHEREUM_SEPOLIA").ifPresent(sepolia -> {
             String gbContract = greenBondDeploy.getContractAddress();
-            String nordbankW  = "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B";
+            String nirgendbankW  = "0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B";
             String rheinW     = "0x2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C";
-            String auroraW    = "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D";
+            String abendmusterW    = "0x3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D";
             String zero       = "0x0000000000000000000000000000000000000000";
             tokenTransfer(greenBond.getId(), greenBondDeploy.getId(), sepolia.getId(), gbContract,
-                    zero, nordbankW, bd("5500"), TokenTransfer.EventType.MINT,
+                    zero, nirgendbankW, bd("5500"), TokenTransfer.EventType.MINT,
                     "0x71a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c01",
                     7_412_100L, 0, daysAgo(175));
             tokenTransfer(greenBond.getId(), greenBondDeploy.getId(), sepolia.getId(), gbContract,
@@ -835,11 +840,11 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                     "0x71a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c02",
                     7_412_101L, 0, daysAgo(175));
             tokenTransfer(greenBond.getId(), greenBondDeploy.getId(), sepolia.getId(), gbContract,
-                    zero, auroraW, bd("1500"), TokenTransfer.EventType.MINT,
+                    zero, abendmusterW, bd("1500"), TokenTransfer.EventType.MINT,
                     "0x71a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c03",
                     7_448_990L, 0, daysAgo(170));
             tokenTransfer(greenBond.getId(), greenBondDeploy.getId(), sepolia.getId(), gbContract,
-                    nordbankW, auroraW, bd("500"), TokenTransfer.EventType.TRANSFER,
+                    nirgendbankW, abendmusterW, bd("500"), TokenTransfer.EventType.TRANSFER,
                     "0x71a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c04",
                     7_991_204L, 2, daysAgo(100));
         });
@@ -847,7 +852,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         // ── DORA (Digital Operational Resilience Act) demo data ──────────────
 
         ThirdPartyProvider cloudProvider = thirdPartyProvider(
-                "NordCloud Infrastructure AG", "CLOUD_HOSTING", ThirdPartyProvider.Criticality.CRITICAL,
+                "Beispielwolke Infrastructure AG", "CLOUD_HOSTING", ThirdPartyProvider.Criticality.CRITICAL,
                 "DE", LocalDate.now().minusYears(2), LocalDate.now().plusMonths(8));
         thirdPartyProvider(
                 "OpenSanctions Screening API", "SCREENING_PROVIDER", ThirdPartyProvider.Criticality.IMPORTANT,
@@ -872,7 +877,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 ResilienceTest.Result.FINDINGS_OPEN,
                 "Threat-led penetration test per RTS (EU) 2025/301 — two medium findings remediated, "
                 + "one low-severity finding open (rate-limiting on claim issuance endpoint).",
-                "Redteam Cyber GmbH");
+                "Mustertest Cyber GmbH");
 
         log.info("Demo data seeded: 3 operator users (TOTP-enrolled), 7 companies, 14 company users, "
                 + "14 KYC documents + 7 jurisdiction approvals, 15 assets, 1 holder block, "
@@ -887,11 +892,11 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
     }
 
     private void reconcileEvmProductCatalog() {
-        LegalEntity meridian = requireDemoEntity("DEMO-MC-001");
-        LegalEntity aurora = requireDemoEntity("DEMO-AF-001");
-        LegalEntity nordbank = requireDemoEntity("DEMO-NI-001");
-        LegalEntity rheinische = requireDemoEntity("DEMO-RK-001");
-        LegalEntity frankfurt = requireDemoEntity("DEMO-FD-001");
+        LegalEntity musterhafen = requireDemoEntity("DEMO-MC-001");
+        LegalEntity abendmuster = requireDemoEntity("DEMO-AF-001");
+        LegalEntity nirgendbank = requireDemoEntity("DEMO-NI-001");
+        LegalEntity rheinmuster = requireDemoEntity("DEMO-RK-001");
+        LegalEntity fantasia = requireDemoEntity("DEMO-FD-001");
 
         // Older fixtures placed this row on Polygon. Keep the historical deployment and add
         // the Ethereum row which the Anvil linker replaces with the live ERC-3643 proxy.
@@ -899,40 +904,40 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 .orElseThrow(() -> new IllegalStateException("Demo equity asset is missing"));
         ensureEthereumDeployment(equity, "0x9C3dF55A7cE1b86B5dFe3b3E1c2A4B6D8F0E2A4C", "66");
 
-        Asset uniqueNote = ensureDemoAsset("DEMO-NFT-MC-001", "Meridian Unique Asset Notes",
-                "DE000A3H2XR8", meridian.getId(), TokenStandard.ERC721, Jurisdiction.DE_EWPG,
+        Asset uniqueNote = ensureDemoAsset("DEMO-NFT-MC-001", "Musterhafen Unique Asset Notes",
+                "DE000A3H2XR8", musterhafen.getId(), TokenStandard.ERC721, Jurisdiction.DE_EWPG,
                 OnchainLevel.SIMPLE, Map.of("assetType", "NOTE", "currency", "EUR", "totalSupply", 5,
                         "description", "Five individually identifiable asset-backed notes demonstrating ERC-721"));
         ensureEthereumDeployment(uniqueNote, "0x1111111111111111111111111111111111111111", "11");
-        ensureDemoHolder(uniqueNote, nordbank, "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "61", "1");
+        ensureDemoHolder(uniqueNote, nirgendbank, "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "61", "1");
 
-        Asset maturityNote = ensureDemoAsset("DEMO-SFT-MC-001", "Meridian Maturity Notes 2030/31",
-                "DE000A3H2XS6", meridian.getId(), TokenStandard.ERC3525, Jurisdiction.DE_EWPG,
+        Asset maturityNote = ensureDemoAsset("DEMO-SFT-MC-001", "Musterhafen Maturity Notes 2030/31",
+                "DE000A3H2XS6", musterhafen.getId(), TokenStandard.ERC3525, Jurisdiction.DE_EWPG,
                 OnchainLevel.CONTROL, Map.of("assetType", "BOND", "currency", "EUR", "totalSupply", 750000,
                         "description", "Semi-fungible positions grouped into maturity slots using ERC-3525"));
         ensureEthereumDeployment(maturityNote, "0x2222222222222222222222222222222222222222", "22");
-        ensureDemoHolder(maturityNote, nordbank, "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "63", "50000");
+        ensureDemoHolder(maturityNote, nirgendbank, "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "63", "50000");
 
-        Asset liquidityFund = ensureDemoAsset("DEMO-VAULT-AF-001", "Aurora Registerwerk Liquidity Fund",
-                "DE000A3H9PP1", aurora.getId(), TokenStandard.ERC4626, Jurisdiction.LU_CSSF,
+        Asset liquidityFund = ensureDemoAsset("DEMO-VAULT-AF-001", "Abendmuster Registerwerk Liquidity Fund",
+                "DE000A3H9PP1", abendmuster.getId(), TokenStandard.ERC4626, Jurisdiction.LU_CSSF,
                 OnchainLevel.SIMPLE, Map.of("assetType", "FUND", "currency", "EUR", "navPerToken", 1.0,
                         "description", "Synchronous tokenized liquidity fund demonstrating ERC-4626 deposits and redemptions"));
         ensureEthereumDeployment(liquidityFund, "0x3333333333333333333333333333333333333333", "33");
-        ensureDemoHolder(liquidityFund, aurora, "0x90f79bf6eb2c4f870365e785982e1f101e93b906", "64", "100000");
+        ensureDemoHolder(liquidityFund, abendmuster, "0x90f79bf6eb2c4f870365e785982e1f101e93b906", "64", "100000");
 
-        Asset privateCredit = ensureDemoAsset("DEMO-VAULT-AF-002", "Aurora Private Credit Fund",
-                "DE000A3H9PQ9", aurora.getId(), TokenStandard.ERC7540, Jurisdiction.LU_CSSF,
+        Asset privateCredit = ensureDemoAsset("DEMO-VAULT-AF-002", "Abendmuster Private Credit Fund",
+                "DE000A3H9PQ9", abendmuster.getId(), TokenStandard.ERC7540, Jurisdiction.LU_CSSF,
                 OnchainLevel.CONTROL, Map.of("assetType", "FUND", "currency", "EUR", "navPerToken", 1.025,
                         "description", "Asynchronous fund with operator-reviewed request settlement using ERC-7540"));
         ensureEthereumDeployment(privateCredit, "0x4444444444444444444444444444444444444444", "44");
-        ensureDemoHolder(privateCredit, frankfurt, "0x15d34aaf54267db7d7c367839aaf71a00a2c6a65", "65", "75000");
+        ensureDemoHolder(privateCredit, fantasia, "0x15d34aaf54267db7d7c367839aaf71a00a2c6a65", "65", "75000");
 
-        Asset commodity = ensureDemoAsset("DEMO-COMM-AF-001", "Aurora Commodity Access Token",
-                null, aurora.getId(), TokenStandard.ERC1155, Jurisdiction.LI_TVTG,
+        Asset commodity = ensureDemoAsset("DEMO-COMM-AF-001", "Abendmuster Commodity Access Token",
+                null, abendmuster.getId(), TokenStandard.ERC1155, Jurisdiction.LI_TVTG,
                 OnchainLevel.SIMPLE, Map.of("assetType", "COMMODITY", "currency", "EUR", "totalSupply", 1500,
                         "description", "Multi-class commodity exposure token demonstrating ERC-1155 tranches"));
         ensureEthereumDeployment(commodity, "0x5555555555555555555555555555555555555555", "55");
-        ensureDemoHolder(commodity, rheinische, "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc", "62", "200");
+        ensureDemoHolder(commodity, rheinmuster, "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc", "62", "200");
     }
 
     private LegalEntity requireDemoEntity(String entityNumber) {
@@ -1129,18 +1134,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 // Optimism Sepolia
                 new NodeDef("OPTIMISM_SEPOLIA", "https://sepolia.optimism.io", "OP Labs", true),
                 new NodeDef("OPTIMISM_SEPOLIA", "https://optimism-sepolia.publicnode.com", "PublicNode", true),
-                // Fhenix/Inco endpoints remain visible in the UI but disabled for health checks.
-                new NodeDef("FHENIX_MAINNET", "https://api.fhenix.zone:7747", "Fhenix", false),
-                new NodeDef("FHENIX_HELIUM", "https://api.helium.fhenix.zone:7747", "Fhenix", false),
-                new NodeDef("INCO_MAINNET", "https://mainnet.inco.org", "Inco", false),
-                new NodeDef("INCO_RIVEST", "https://validator.rivest.inco.org", "Inco", false),
                 // Starknet (stub chains — disabled nodes visible in operator UI)
                 new NodeDef("STARKNET_MAINNET", "https://rpc.starknet.lava.build", "Lava", false),
                 new NodeDef("STARKNET_MAINNET", "https://api.cartridge.gg/x/starknet/mainnet", "Cartridge", false),
                 new NodeDef("STARKNET_SEPOLIA", "https://api.cartridge.gg/x/starknet/sepolia", "Cartridge", false),
-                // Stellar (Horizon REST API, not JSON-RPC — informational only)
-                new NodeDef("STELLAR_MAINNET", "https://horizon.stellar.org", "SDF Horizon", false),
-                new NodeDef("STELLAR_TESTNET", "https://horizon-testnet.stellar.org", "SDF Horizon Testnet", false),
+                // Stellar RPC (informational only). The SDF runs no public mainnet RPC.
+                new NodeDef("STELLAR_TESTNET", "https://soroban-testnet.stellar.org", "SDF Stellar RPC Testnet", false),
                 // Canton: operators wire their own participant via CANTON_DEVNET_LEDGER_URL.
                 // The devnet rpc_url is populated from that env var at runtime (see below).
                 new NodeDef("CANTON_DEVNET", cantonDevnetUrl(), "Local Participant", !cantonDevnetUrl().isBlank())
@@ -1227,7 +1226,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
      * between DIRECT_RPC and CHAINCACHE on its own, e.g. after a transient probe failure). Keying
      * on {@code kind} previously meant exactly that kind of blip made this method fail to find
      * "the" chaincache node on the next boot and seed a second, duplicate row for the same URL —
-     * V16's unique index on {@code (chain_config_id, lower(url))} now also guards against that at
+     * The unique index on {@code (chain_config_id, lower(url))} now also guards against that at
      * the schema level.
      *
      * <p>For that same reason, an <em>existing</em> row found by URL never has its
@@ -1333,6 +1332,23 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         });
     }
 
+    /**
+     * An issuer's company admin, TOTP-enrolled with {@link #DEMO_TOTP_SECRET}: the issuer's own primary-market
+     * actions (confirm payment, settle, release) need the user's own step-up, which under built-in sign-in is a
+     * TOTP code. Settling also needs a second approver, who is an operator.
+     */
+    private AppUser issuerAdminWithTotp(String email, String fullName, Set<AppUserRole> roles, java.util.UUID entityId) {
+        AppUser u = userWithRoles(email, fullName, roles, entityId);
+        if (!u.isTotpEnabled()) {
+            u.setTotpEnabled(true);
+            u.setTotpEnrolledAt(Instant.now());
+            u.setTotpSecret(totpSecrets.encrypt(u.getId(), DEMO_TOTP_SECRET));
+            u.setTotpSecretKid(totpSecrets.kid());
+            u = users.save(u);
+        }
+        return u;
+    }
+
     /** Seeds an operator (REGISTRY_ADMIN / COMPLIANCE_OFFICER / AUDIT) user, TOTP-enrolled with
      *  {@link #DEMO_TOTP_SECRET} so step-up + dual-control flows are exercisable in demo mode. */
     private AppUser operatorUser(String email, String fullName, AppUserRole role) {
@@ -1344,10 +1360,13 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
             u.setRole(role);
             u.setAuthProvider(UserAuthProvider.LOCAL);
             u.setEnabled(true);
-            u.setTotpSecret(DEMO_TOTP_SECRET);
             u.setTotpEnabled(true);
             u.setTotpEnrolledAt(Instant.now());
-            return users.save(u);
+            AppUser saved = users.save(u);
+            // Stored as enrolment stores it: encrypted, bound to the new row's id.
+            saved.setTotpSecret(totpSecrets.encrypt(saved.getId(), DEMO_TOTP_SECRET));
+            saved.setTotpSecretKid(totpSecrets.kid());
+            return users.save(saved);
         });
     }
 
@@ -1409,12 +1428,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
     }
 
     private static String sha256Hex(byte[] content) {
-        try {
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(content);
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 not available", ex);
-        }
+        return de.makibytes.registerwerk.crypto.api.Hashes.sha256Hex(content);
     }
 
     private Asset asset(String number, String name, String isin,
@@ -1458,7 +1472,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
      * {@code AssetBondTerms} had zero rows anywhere in the demo instance, so an issuer-proposed
      * CALL (see {@code CorporateActionProposalValidator}) had no bond to attach to and was
      * untestable end-to-end in the demo stack. {@code callable = true} with a two-entry
-     * {@code callSchedule} lets the demo issuer ({@code heinz.weber@meridian-capital.de}) propose
+     * {@code callSchedule} lets the demo issuer ({@code heinz.weber@musterhafen-capital.example}) propose
      * a CALL by {@code callScheduleIndex} against a real schedule, not just a custom date.
      */
     private void seedCantonBondTerms(java.util.UUID assetId) {

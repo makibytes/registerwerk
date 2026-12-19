@@ -33,7 +33,7 @@ public class AddressEndpoint {
     @Column(name = "owner_id")
     private UUID ownerId;
 
-    @Column(nullable = false, length = 66)
+    @Column(nullable = false, length = 255)
     @NotBlank
     private String address;
 

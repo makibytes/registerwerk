@@ -56,23 +56,24 @@ export interface ComplianceStatus {
 
 @Injectable({ providedIn: 'root' })
 export class Erc3643Service {
+  // The suite reads answer null (204) for a deployment without a T-REX suite.
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiUrl;
 
-  getSuite(assetId: string, deploymentId: string): Observable<Erc3643Suite> {
-    return this.http.get<Erc3643Suite>(
+  getSuite(assetId: string, deploymentId: string): Observable<Erc3643Suite | null> {
+    return this.http.get<Erc3643Suite | null>(
       `${this.base}/assets/${assetId}/erc3643/${deploymentId}/suite`
     );
   }
 
-  getIdentityRegistry(assetId: string, deploymentId: string): Observable<IdentityRegistryEntry[]> {
-    return this.http.get<IdentityRegistryEntry[]>(
+  getIdentityRegistry(assetId: string, deploymentId: string): Observable<IdentityRegistryEntry[] | null> {
+    return this.http.get<IdentityRegistryEntry[] | null>(
       `${this.base}/assets/${assetId}/erc3643/${deploymentId}/identity-registry`
     );
   }
 
-  getComplianceStatus(assetId: string, deploymentId: string): Observable<ComplianceStatus> {
-    return this.http.get<ComplianceStatus>(
+  getComplianceStatus(assetId: string, deploymentId: string): Observable<ComplianceStatus | null> {
+    return this.http.get<ComplianceStatus | null>(
       `${this.base}/assets/${assetId}/erc3643/${deploymentId}/compliance-status`
     );
   }

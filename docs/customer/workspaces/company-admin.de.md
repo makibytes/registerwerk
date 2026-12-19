@@ -89,7 +89,7 @@ Zwei Zeilen dieser Seite sind **schreibgeschützt**, und beide setzt der Registe
 
 Ihre Organisation hat eine Identität **auf der Blockchain** ebenso wie im Register. Sie ist der Anker für Berechtigungen im Ökosystem: welche Wallets für Sie handeln und was Anwendungen in Ihrem Namen dürfen.
 
-### Eine Wallet binden
+### Eine Wallet binden { #binding-a-wallet }
 
 Um eine Wallet an Ihre Organisation zu binden, weisen Sie deren Kontrolle nach, indem Sie eine **Nonce-Challenge** signieren — die Plattform gibt einen Zufallswert aus, Sie signieren ihn mit dem Schlüssel der Wallet, und die Signatur belegt den Besitz, ohne den Schlüssel je preiszugeben.
 

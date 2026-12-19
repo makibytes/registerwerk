@@ -2,7 +2,8 @@ package de.makibytes.registerwerk.indexer.internal;
 
 import com.daml.ledger.javaapi.data.*;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
-import de.makibytes.registerwerk.blockchain.api.CantonTokenService;
+import de.makibytes.registerwerk.blockchain.api.CantonInstrument;
+import de.makibytes.registerwerk.blockchain.api.CantonRegistryModel;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
@@ -13,7 +14,6 @@ import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.indexer.api.IndexerStateRepository;
 import de.makibytes.registerwerk.indexer.api.TokenTransferRepository;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,33 +23,28 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
- * Indexes Canton token transfers by streaming the Ledger API transaction feed.
+ * Indexes the registry's Canton instruments from the Ledger API update stream.
  *
- * <p>At startup, opens one {@code TransactionService.getTransactions} gRPC stream per enabled
- * CANTON chain config and resumes from the last persisted offset in
- * {@code indexer_state.last_synced_signature}. We filter for {@code Created} and {@code Archived}
- * events on the Daml Token Standard {@code Holding} template. Daml's Archived event carries only the
- * consumed contract's ID, never its former argument payload, so {@link CantonHoldingSnapshot} is a
- * durable mirror of the currently open Holdings, keyed by contract ID.
+ * <p>Keeps one {@code UpdateService.GetUpdates} stream open per enabled Canton chain, resuming from the
+ * offset in {@code indexer_state.last_synced_signature}. It follows the CIP-0056 holding interface and
+ * books only the registry's own holdings ({@link #registryHolding}). An archive carries only the consumed
+ * contract id, so {@link CantonHoldingSnapshot} durably mirrors the open holdings.
  *
- * <p>Movements are derived per update from the net change per (instrument, owner)
- * ({@link CantonHoldingMovements}): a split books one TRANSFER of the moved part (the change stays
- * with the sender and books nothing), a merge books nothing, real issuance/redemption remain
- * MINT/BURN. Every row carries an increasing {@code log_index} within the update, so several rows
- * for one update id no longer collide, and the {@code deployment_id}/{@code asset_id} resolved from
- * the instrument. An instrument no CONFIRMED deployment on the chain maps to is not booked (counted
- * in {@code registerwerk.indexer.canton.untracked_instrument}); its snapshots are still maintained
- * so a later deployment does not start from unknown holdings.
+ * <p>Movements are the net change per (instrument, owner) of each update ({@link CantonHoldingMovements}): a
+ * transfer's split books the moved part (the change stays with the sender), locking and freezing book
+ * nothing, issuance and cancellation are MINT and BURN. An instrument no confirmed deployment on the chain
+ * has as its contract address is not booked (counted in
+ * {@code registerwerk.indexer.canton.untracked_instrument}); its snapshots are still kept.
  *
- * <p>Coverage evidence: the stream only produces state writes when the ledger is busy, so a
- * scheduled heartbeat re-stamps {@code last_synced_at} while the subscription is alive and the
- * indexer is ACTIVE. A broken stream drops its subscription, stops the heartbeat and lets the
- * coverage guard go stale.
+ * <p>The stream writes state only when the ledger is busy, so a heartbeat re-stamps {@code last_synced_at}
+ * while the subscription is alive. A broken stream drops its subscription, so the coverage goes stale.
  */
 @Service
 public class CantonTransferSyncService {
@@ -70,9 +65,13 @@ public class CantonTransferSyncService {
     private final IndexerSyncSupport syncSupport;
     private final MeterRegistry meterRegistry;
 
-    /** chainConfigId -> active stream subscription (for cleanup on shutdown). */
-    private final Map<UUID, CantonLedgerClient.Subscription> activeSubscriptions =
-            new ConcurrentHashMap<>();
+    private static final Duration SETTLED_AFTER = Duration.ofMinutes(1);
+
+    /** A live subscription of one chain. */
+    private record Stream(CantonLedgerClient client, CantonLedgerClient.Subscription subscription, Instant since) {}
+
+    /** chainConfigId -> live stream. */
+    private final Map<UUID, Stream> activeSubscriptions = new ConcurrentHashMap<>();
 
     public CantonTransferSyncService(
             BlockchainClientRegistry registry,
@@ -93,51 +92,77 @@ public class CantonTransferSyncService {
         this.meterRegistry             = meterRegistry;
     }
 
-    // ── Startup ───────────────────────────────────────────────────────────────
+    // ── Subscriptions ─────────────────────────────────────────────────────────
 
-    @PostConstruct
-    public void startStreamSubscriptions() {
-        List<ChainConfig> cantonChains = chainConfigRepository.findByEnabledTrue()
-                .stream()
+    /**
+     * Subscribes every enabled Canton chain that has no live stream: at start, for chains enabled later, and
+     * after a broken stream. Chains in ERROR are retried too, since the monitor puts a chain that has never
+     * synced into ERROR; {@link #heartbeat()} returns a healthy one to ACTIVE.
+     */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 15_000)
+    public synchronized void subscribeEnabledChains() {
+        List<ChainConfig> enabled = chainConfigRepository.findByEnabledTrue().stream()
                 .filter(c -> c.getChainType() == ChainConfig.ChainType.CANTON)
+                .filter(c -> c.getRpcUrl() != null && !c.getRpcUrl().isBlank())
                 .toList();
-
-        for (ChainConfig chain : cantonChains) {
+        // A disabled chain is no longer followed.
+        Set<UUID> enabledIds = enabled.stream().map(ChainConfig::getId).collect(Collectors.toSet());
+        activeSubscriptions.keySet().stream().filter(id -> !enabledIds.contains(id)).toList()
+                .forEach(this::unsubscribe);
+        for (ChainConfig chain : enabled) {
+            if (activeSubscriptions.containsKey(chain.getId())) {
+                continue;
+            }
             try {
                 subscribeToChain(chain);
             } catch (Exception e) {
-                log.error("Failed to start Canton stream for chain {}: {}",
-                        chain.getIdentifier(), e.getMessage(), e);
+                log.error("Failed to start Canton stream for chain {}: {}", chain.getIdentifier(), e.getMessage(), e);
+                syncSupport.recordFailure(chain.getId(), chain.getIdentifier(),
+                        IndexerState.IndexerType.CANTON_STREAM, e, MAX_CONSECUTIVE_ERRORS);
             }
         }
-        log.info("Canton indexer started: {} chain(s)", cantonChains.size());
+    }
+
+    private void unsubscribe(UUID chainId) {
+        Stream stream = activeSubscriptions.remove(chainId);
+        if (stream != null) {
+            stream.subscription().close();
+        }
     }
 
     @PreDestroy
     public void stopSubscriptions() {
-        activeSubscriptions.values().forEach(CantonLedgerClient.Subscription::close);
+        activeSubscriptions.values().forEach(stream -> stream.subscription().close());
         activeSubscriptions.clear();
         log.info("Canton indexer subscriptions stopped.");
     }
 
     /**
-     * Liveness evidence for the coverage guard: while the stream subscription is up and the indexer
-     * is ACTIVE the ledger is being followed, even when it is quiet and no update arrives.
+     * Liveness evidence for the coverage guard: a stream that has stayed up for a minute, on a participant
+     * that answers, is following the ledger, even when it is quiet and no update arrives.
      */
     @SchedulerLock(name = "cantonStreamHeartbeat", lockAtMostFor = "PT4M")
     @Scheduled(fixedDelay = 300_000, initialDelay = 120_000)
     public void heartbeat() {
-        for (UUID chainId : activeSubscriptions.keySet()) {
+        Instant settled = Instant.now().minus(SETTLED_AFTER);
+        for (Map.Entry<UUID, Stream> entry : activeSubscriptions.entrySet()) {
+            Stream stream = entry.getValue();
+            if (stream.since().isAfter(settled)) {
+                continue;
+            }
             try {
+                stream.client().getLedgerEnd();
                 syncSupport.inTransaction(() -> indexerStateRepository
-                        .findByChainConfigIdAndIndexerType(chainId, IndexerState.IndexerType.CANTON_STREAM)
-                        .filter(s -> s.getStatus() == IndexerState.IndexerStatus.ACTIVE)
-                        .ifPresent(s -> {
-                            s.setLastSyncedAt(Instant.now());
-                            indexerStateRepository.save(s);
+                        .findByChainConfigIdAndIndexerType(entry.getKey(), IndexerState.IndexerType.CANTON_STREAM)
+                        .ifPresent(state -> {
+                            state.setLastSyncedAt(Instant.now());
+                            state.setStatus(IndexerState.IndexerStatus.ACTIVE);
+                            state.setConsecutiveErrors(0);
+                            state.setLastError(null);
+                            indexerStateRepository.save(state);
                         }));
             } catch (Exception e) {
-                log.warn("Canton heartbeat failed for chain {}: {}", chainId, e.getMessage());
+                log.warn("Canton heartbeat failed for chain {}: {}", entry.getKey(), e.getMessage());
             }
         }
     }
@@ -145,17 +170,16 @@ public class CantonTransferSyncService {
     // ── Per-chain subscription ────────────────────────────────────────────────
 
     private void subscribeToChain(ChainConfig chain) {
-        CantonLedgerClient client = (CantonLedgerClient)
-                registry.getCantonClientByIdentifier(chain.getIdentifier());
+        CantonLedgerClient client = registry.getCantonClientByIdentifier(chain.getIdentifier());
 
         IndexerState state = getOrCreateIndexerState(chain);
         long beginOffset = resolveBeginOffset(state);
-        CantonLedgerClient.Subscription sub = client.subscribeTransactions(
-                beginOffset,
+        CantonLedgerClient.Subscription sub = client.subscribeInterface(
+                CantonRegistryModel.HOLDING_INTERFACE, beginOffset,
                 tx -> handleTransaction(chain, tx),
                 err -> handleStreamError(chain, err));
 
-        activeSubscriptions.put(chain.getId(), sub);
+        activeSubscriptions.put(chain.getId(), new Stream(client, sub, Instant.now()));
         log.info("Canton stream subscription started for chain {}", chain.getIdentifier());
     }
 
@@ -171,13 +195,10 @@ public class CantonTransferSyncService {
         List<String> archivedContractIds = new ArrayList<>();
 
         for (Event event : tx.getEvents()) {
-            if (event instanceof CreatedEvent created && isHoldingTemplate(created.getTemplateId())) {
-                creates.add(new CantonHoldingMovements.Holding(
-                        created.getContractId(),
-                        extractPartyField(created.getArguments(), "owner"),
-                        extractInstrumentField(created.getArguments()),
-                        extractNumericField(created.getArguments(), "amount")));
-            } else if (event instanceof ArchivedEvent archived && isHoldingTemplate(archived.getTemplateId())) {
+            if (event instanceof CreatedEvent created) {
+                registryHolding(created).ifPresent(creates::add);
+            } else if (event instanceof ArchivedEvent archived
+                    && isRegistryHoldingTemplate(archived.getPackageName(), archived.getTemplateId())) {
                 archivedContractIds.add(archived.getContractId());
             }
         }
@@ -274,26 +295,10 @@ public class CantonTransferSyncService {
 
     private void handleStreamError(ChainConfig chain, Throwable err) {
         log.error("Canton stream error for chain {}: {}", chain.getIdentifier(), err.getMessage(), err);
-        CantonLedgerClient.Subscription broken = activeSubscriptions.remove(chain.getId());
-        if (broken != null) {
-            broken.close();
-        }
+        // The next run of subscribeEnabledChains reconnects from the last committed offset.
+        unsubscribe(chain.getId());
         syncSupport.recordFailure(chain.getId(), chain.getIdentifier(), IndexerState.IndexerType.CANTON_STREAM,
                 err instanceof Exception ex ? ex : new IllegalStateException(err), MAX_CONSECUTIVE_ERRORS);
-
-        boolean inError = indexerStateRepository
-                .findByChainConfigIdAndIndexerType(chain.getId(), IndexerState.IndexerType.CANTON_STREAM)
-                .map(s -> s.getStatus() == IndexerState.IndexerStatus.ERROR).orElse(false);
-        // Attempt reconnect after a brief delay unless the indexer is in ERROR
-        if (!inError) {
-            try {
-                Thread.sleep(5_000);
-                subscribeToChain(chain);
-            } catch (Exception ex) {
-                log.error("Failed to reconnect Canton stream for chain {}: {}",
-                        chain.getIdentifier(), ex.getMessage());
-            }
-        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -321,32 +326,40 @@ public class CantonTransferSyncService {
         }
     }
 
-    private boolean isHoldingTemplate(Identifier templateId) {
-        return CantonTokenService.TOKEN_STANDARD_PACKAGE.equals(templateId.getPackageId())
-                && "Lfdt.Tokenstandard.Holding".equals(templateId.getModuleName() + "." + templateId.getEntityName());
+    private static boolean isRegistryHoldingTemplate(String packageName, Identifier templateId) {
+        return CantonRegistryModel.PACKAGE_NAME.equals(packageName)
+                && CantonRegistryModel.HOLDING.getModuleName().equals(templateId.getModuleName())
+                && CantonRegistryModel.HOLDING.getEntityName().equals(templateId.getEntityName());
     }
 
-    private String extractPartyField(DamlRecord args, String fieldName) {
-        return args.getFields().stream()
-                .filter(f -> fieldName.equals(f.getLabel().orElse("")))
+    /**
+     * The holding a create adds, read from its CIP-0056 view. Empty unless it is a holding of the registry's
+     * template signed by exactly the instrument's admin: other templates can implement the interface and
+     * claim any instrument and amount.
+     */
+    static Optional<CantonHoldingMovements.Holding> registryHolding(CreatedEvent created) {
+        if (!isRegistryHoldingTemplate(created.getPackageName(), created.getTemplateId())) {
+            return Optional.empty();
+        }
+        DamlRecord view = created.getInterfaceViews().entrySet().stream()
+                .filter(e -> CantonRegistryModel.HOLDING_INTERFACE.getModuleName().equals(e.getKey().getModuleName())
+                        && CantonRegistryModel.HOLDING_INTERFACE.getEntityName().equals(e.getKey().getEntityName()))
+                .map(Map.Entry::getValue)
                 .findFirst()
-                .map(f -> ((Party) f.getValue()).getValue())
-                .orElse("unknown");
-    }
-
-    private BigDecimal extractNumericField(DamlRecord args, String fieldName) {
-        return args.getFields().stream()
-                .filter(f -> fieldName.equals(f.getLabel().orElse("")))
-                .findFirst()
-                .map(f -> ((Numeric) f.getValue()).getValue())
-                .orElse(BigDecimal.ZERO);
-    }
-
-    private String extractInstrumentField(DamlRecord args) {
-        return args.getFields().stream()
-                .filter(f -> "instrument".equals(f.getLabel().orElse("")))
-                .findFirst()
-                .map(f -> f.getValue().toString())
-                .orElse("unknown");
+                .orElseThrow(() -> new IllegalStateException(
+                        "Canton holding " + created.getContractId() + " arrived without its interface view"));
+        Map<String, Value> fields = view.getFieldsMap();
+        Map<String, Value> instrumentFields = ((DamlRecord) fields.get("instrumentId")).getFieldsMap();
+        CantonInstrument instrument = new CantonInstrument(
+                ((Party) instrumentFields.get("admin")).getValue(),
+                ((Text) instrumentFields.get("id")).getValue());
+        if (!created.getSignatories().equals(Set.of(instrument.admin()))) {
+            return Optional.empty();
+        }
+        return Optional.of(new CantonHoldingMovements.Holding(
+                created.getContractId(),
+                ((Party) fields.get("owner")).getValue(),
+                instrument.address(),
+                ((Numeric) fields.get("amount")).getValue()));
     }
 }

@@ -30,8 +30,6 @@ export class ChainIconComponent {
       ETHEREUM:  'Ethereum',
       POLYGON:   'Polygon',
       BASE:      'Base',
-      FHENIX:    'Fhenix',
-      INCO:      'Inco',
       SOLANA:    'Solana',
       ARBITRUM:  'Arbitrum One',
       AVALANCHE: 'Avalanche',

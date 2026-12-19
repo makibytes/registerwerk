@@ -24,7 +24,7 @@ class UserSessionGuardFilterTest {
     private final UUID userId = UUID.randomUUID();
 
     private Jwt jwt(String iss, Instant iat, String jti, boolean imp) {
-        Jwt.Builder b = Jwt.withTokenValue("t").header("alg", "HS256").subject(userId.toString())
+        Jwt.Builder b = Jwt.withTokenValue("t").header("alg", "HS512").subject(userId.toString())
                 .issuer(iss).issuedAt(iat).expiresAt(iat.plusSeconds(3600)).claim("roles", java.util.List.of("TRADER"));
         if (jti != null) b.claim("jti", jti);
         if (imp) b.claim("imp", true);
@@ -47,11 +47,11 @@ class UserSessionGuardFilterTest {
     void approverTokenIsNoSession() {
         when(state.user(userId)).thenReturn(Optional.of(user(true, null)));
         Instant now = Instant.now();
-        Jwt marked = Jwt.withTokenValue("t").header("alg", "HS256").subject(userId.toString())
+        Jwt marked = Jwt.withTokenValue("t").header("alg", "HS512").subject(userId.toString())
                 .issuer("registerwerk-local").issuedAt(now).expiresAt(now.plusSeconds(300))
                 .claim("use", "dual_control").claim("acr", "stepup").claim("jti", "a1")
                 .audience(java.util.List.of("registerwerk-dual-control")).build();
-        Jwt scopedOnly = Jwt.withTokenValue("t").header("alg", "HS256").subject(userId.toString())
+        Jwt scopedOnly = Jwt.withTokenValue("t").header("alg", "HS512").subject(userId.toString())
                 .issuer("registerwerk-local").issuedAt(now).expiresAt(now.plusSeconds(300))
                 .claim("acr", "stepup").claim("stepup_scope", "FORCE_BURN_EWG26").claim("jti", "a2").build();
 
@@ -60,7 +60,7 @@ class UserSessionGuardFilterTest {
     }
 
     @Test
-    @DisplayName("a disabled user's token is rejected (HS256)")
+    @DisplayName("a disabled user's token is rejected (HS512)")
     void disabledLocal() {
         when(state.user(userId)).thenReturn(Optional.of(user(false, null)));
         assertThat(guard.rejectionReason(jwt("registerwerk-local", Instant.now(), "j", false))).isEqualTo("disabled");

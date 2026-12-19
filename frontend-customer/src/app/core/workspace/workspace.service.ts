@@ -47,6 +47,7 @@ const WORKSPACES: Record<WorkspaceKey, WorkspaceDef> = {
       { label: 'My Positions', route: '/positions', icon: 'account_balance_wallet' },
       { label: 'Investments', route: '/investments', icon: 'savings', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
       { label: 'My Orders', route: '/investments/orders', icon: 'receipt_long', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
+      { label: 'Connections', route: '/connections', icon: 'handshake', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
       { label: 'Marketplace', route: '/marketplace', icon: 'storefront' },
     ],
   },
@@ -57,6 +58,8 @@ const WORKSPACES: Record<WorkspaceKey, WorkspaceDef> = {
     links: [
       { label: 'Dashboard', route: '/dashboard', icon: 'grid_view' },
       { label: 'Issuances', route: '/issuances', icon: 'description', roles: ['ISSUER', 'REGISTRY_ADMIN'] },
+      // A company admin of an investor lands in this workspace too: the page shows the side of their company.
+      { label: 'Connections', route: '/connections', icon: 'handshake', roles: ['ISSUER', 'COMPANY_ADMIN', 'REGISTRY_ADMIN'] },
       { label: 'My dApps', route: '/publisher', icon: 'widgets', roles: ['DAPP_PUBLISHER', 'COMPANY_ADMIN', 'REGISTRY_ADMIN'] },
       { label: 'Company Admin', route: '/company-admin', icon: 'manage_accounts', roles: ['COMPANY_ADMIN', 'REGISTRY_ADMIN'] },
       { label: 'Marketplace', route: '/marketplace', icon: 'storefront' },

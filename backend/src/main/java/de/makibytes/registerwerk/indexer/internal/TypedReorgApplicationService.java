@@ -10,7 +10,7 @@ import de.makibytes.registerwerk.blockchain.api.ReorgProjectionPort;
 import de.makibytes.registerwerk.indexer.api.TokenTransferRepository;
 import de.makibytes.registerwerk.indexer.api.IndexerState;
 import de.makibytes.registerwerk.indexer.api.IndexerStateRepository;
-import de.makibytes.registerwerk.indexer.api.TypedReorgCompensationException;
+import de.makibytes.registerwerk.blockchain.api.TypedReorgCompensationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

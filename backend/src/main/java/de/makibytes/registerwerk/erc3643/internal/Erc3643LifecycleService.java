@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 import java.math.BigDecimal;
@@ -190,7 +191,7 @@ public class Erc3643LifecycleService {
                         suite.getAssetDeploymentId()));
         ChainDescriptor descriptor = new ChainDescriptor(dep.getChain(), dep.getNetwork());
         Web3j web3j = blockchainClientRegistry.getEvmClient(descriptor);
-        EvmSigner signer = evmContractService.signer(descriptor);
+        EvmSigner signer = evmContractService.signer(descriptor, WalletRole.TOKEN_ADMIN);
         if (dep.getChainConfigId() == null) {
             throw new IllegalStateException("EVM deployment is missing chainConfigId: " + dep.getId());
         }
@@ -252,7 +253,7 @@ public class Erc3643LifecycleService {
         if (dep.getChainConfigId() == null) {
             throw new IllegalStateException("Confirmed EVM deployment is missing chainConfigId: " + dep.getId());
         }
-        String txHash = evmTransactions.submit(dep.getChainConfigId(), contractAddress, fn, params);
+        String txHash = evmTransactions.submit(dep.getChainConfigId(), WalletRole.TOKEN_AGENT, contractAddress, fn, params);
 
         eventPublisher.publishEvent(new TokenAdminActionEvent(dep.getId(), fn.getName(), actorId, actorRole, params));
 
@@ -1016,12 +1017,23 @@ public class Erc3643LifecycleService {
      */
     @Transactional(readOnly = true)
     public Erc3643Suite getSuiteDetails(UUID assetId, UUID assetDeploymentId) {
+        requireDeploymentOfAsset(assetId, assetDeploymentId);
+        return getSuiteDetails(assetDeploymentId);
+    }
+
+    /** Like {@link #getSuiteDetails(UUID, UUID)}, but empty when the asset's deployment has no suite. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Erc3643Suite> findSuiteDetails(UUID assetId, UUID assetDeploymentId) {
+        requireDeploymentOfAsset(assetId, assetDeploymentId);
+        return suiteRepository.findByAssetDeploymentId(assetDeploymentId);
+    }
+
+    private void requireDeploymentOfAsset(UUID assetId, UUID assetDeploymentId) {
         AssetDeployment deployment = deploymentRepository.findById(assetDeploymentId)
                 .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", assetDeploymentId));
         if (!deployment.getAssetId().equals(assetId)) {
             throw new EntityNotFoundException("AssetDeployment", assetDeploymentId);
         }
-        return getSuiteDetails(assetDeploymentId);
     }
 
     /**

@@ -1,10 +1,6 @@
-import {
-  ConfidentialTransfer as ConfidentialTransferEvent,
-  ConfidentialMint as ConfidentialMintEvent,
-  ConfidentialBurn as ConfidentialBurnEvent,
-} from '../generated/templates/ConfidentialERC20/ConfidentialERC20'
+import { ConfidentialTransfer as ConfidentialTransferEvent } from '../generated/templates/ConfidentialERC20/ConfidentialERC20'
 import { ConfidentialToken, ConfidentialTokenEvent } from '../generated/schema'
-import { BigInt, Bytes } from '@graphprotocol/graph-ts'
+import { Address, BigInt, Bytes } from '@graphprotocol/graph-ts'
 
 /**
  * `handle` is a bytes32 since fhevm-solidity 0.14 (it was a uint256 in FHEVM 0.6). The schema keeps it as a
@@ -31,42 +27,18 @@ function newEvent(tokenId: string, txHash: string, logIndex: string, eventType: 
   return e
 }
 
+/** ERC-7984 reports a mint as a transfer from, and a burn as a transfer to, the zero address. */
 export function handleConfidentialTransfer(event: ConfidentialTransferEvent): void {
   let token = ConfidentialToken.load(event.address.toHexString())
   if (token == null) return
 
-  let e = newEvent(token.id, event.transaction.hash.toHexString(), event.logIndex.toString(), 'TRANSFER')
-  e.from = event.params.from
-  e.to = event.params.to
-  e.handle = handleAsBigInt(event.params.handle)
-  e.blockNumber = event.block.number
-  e.blockTimestamp = event.block.timestamp
-  e.transactionHash = event.transaction.hash
-  e.logIndex = event.logIndex
-  e.save()
-}
-
-export function handleConfidentialMint(event: ConfidentialMintEvent): void {
-  let token = ConfidentialToken.load(event.address.toHexString())
-  if (token == null) return
-
-  let e = newEvent(token.id, event.transaction.hash.toHexString(), event.logIndex.toString(), 'MINT')
-  e.to = event.params.to
-  e.handle = handleAsBigInt(event.params.handle)
-  e.blockNumber = event.block.number
-  e.blockTimestamp = event.block.timestamp
-  e.transactionHash = event.transaction.hash
-  e.logIndex = event.logIndex
-  e.save()
-}
-
-export function handleConfidentialBurn(event: ConfidentialBurnEvent): void {
-  let token = ConfidentialToken.load(event.address.toHexString())
-  if (token == null) return
-
-  let e = newEvent(token.id, event.transaction.hash.toHexString(), event.logIndex.toString(), 'BURN')
-  e.from = event.params.from
-  e.handle = handleAsBigInt(event.params.handle)
+  let isMint = event.params.from.equals(Address.zero())
+  let isBurn = event.params.to.equals(Address.zero())
+  let e = newEvent(token.id, event.transaction.hash.toHexString(), event.logIndex.toString(),
+    isMint ? 'MINT' : isBurn ? 'BURN' : 'TRANSFER')
+  if (!isMint) e.from = event.params.from
+  if (!isBurn) e.to = event.params.to
+  e.handle = handleAsBigInt(event.params.amount)
   e.blockNumber = event.block.number
   e.blockTimestamp = event.block.timestamp
   e.transactionHash = event.transaction.hash

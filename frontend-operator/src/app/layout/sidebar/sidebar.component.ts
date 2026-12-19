@@ -273,6 +273,7 @@ export class SidebarComponent {
         { label: 'Customers',  icon: 'people_outline',         route: '/customers' },
         { label: 'Registry',   icon: 'hub',                    route: '/registry' },
         { label: 'Onboarding', icon: 'person_add_alt', route: '/onboarding', roles: ['REGISTRY_ADMIN'] },
+        { label: 'Connections', icon: 'handshake', route: '/connections', roles: ['REGISTRY_ADMIN'] },
       ],
     },
     {
@@ -299,6 +300,8 @@ export class SidebarComponent {
         { label: 'Reporting', icon: 'assessment', route: '/compliance/reporting', roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER'] },
         { label: 'DSAR Erasure', icon: 'person_off', route: '/compliance/dsar', roles: ['REGISTRY_ADMIN'] },
         { label: 'Support Tickets', icon: 'support_agent', route: '/compliance/support-tickets', roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+        { label: 'Key Migration', icon: 'sync_lock', route: '/key-migrations', roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+        { label: 'Chain Crypto', icon: 'enhanced_encryption', route: '/chain-crypto', roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
         { label: 'Approvals', icon: 'how_to_reg', route: '/approvals', roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER'] },
         { label: 'Audit Log', icon: 'receipt_long', route: '/audit', roles: ['REGISTRY_ADMIN', 'AUDIT'] },
       ],

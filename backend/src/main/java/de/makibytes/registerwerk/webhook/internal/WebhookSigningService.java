@@ -2,8 +2,10 @@ package de.makibytes.registerwerk.webhook.internal;
 
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.MacService;
+
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -25,8 +27,12 @@ import java.util.stream.Collectors;
 class WebhookSigningService {
 
     static final String SCHEME = "v1";
-    private static final String HMAC_ALGORITHM = "HmacSHA256";
     private final SecureRandom random = new SecureRandom();
+    private final MacService macs;
+
+    WebhookSigningService(MacService macs) {
+        this.macs = macs;
+    }
 
     String generateSecret() {
         byte[] bytes = new byte[32];
@@ -36,14 +42,10 @@ class WebhookSigningService {
 
     /** Hex HMAC over {@code timestamp.deliveryId.body}. */
     String sign(long timestamp, UUID deliveryId, String body, String secret) {
-        try {
-            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM));
-            byte[] digest = mac.doFinal((timestamp + "." + deliveryId + "." + body).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to sign webhook payload", e);
-        }
+        // The algorithm is part of the v1 wire scheme receivers verify, so it is named here, not taken from policy.
+        return HexFormat.of().formatHex(macs.mac(CryptoPurpose.WEBHOOK_MAC, AlgorithmId.HMAC_SHA256,
+                secret.getBytes(StandardCharsets.UTF_8),
+                (timestamp + "." + deliveryId + "." + body).getBytes(StandardCharsets.UTF_8)));
     }
 
     /** The {@code X-Registerwerk-Signature} header value: {@code v1=<hex>[,v1=<hex>]}. */

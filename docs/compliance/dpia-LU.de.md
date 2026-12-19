@@ -41,7 +41,7 @@ description: Entwurf einer Datenschutz-Folgenabschätzung für die Jurisdiktion 
 | Verletzung der RBE-Daten (Register des Bénéficiaires Effectifs) | Niedrig | Hoch | Niedrig | Eingeschränkte `COMPLIANCE_OFFICER`-Rolle; Vier-Augen-Prinzip |
 | Datenübertragung außerhalb des EWR | Niedrig | Mittel | Niedrig | AWS eu-central-1; Standardvertragsklauseln (SCCs) |
 | Sanktionsliste verpasst | Niedrig | Hoch | Niedrig | Tägliche Aktualisierung von OpenSanctions; Vier-Augen-Annahme |
-| Manipulation des Registers | Sehr niedrig | Kritisch | Niedrig | SHA-256-Hash-Kette; WORM-Trigger; täglicher Anker |
+| Manipulation des Registers | Sehr niedrig | Kritisch | Niedrig | SHA-384-Hash-Kette mit hybriden Signaturen; WORM-Trigger; täglicher signierter Anker |
 | Verzögerungen bei Betroffenenanfragen (30-Tage-SLA) | Niedrig | Niedrig | Niedrig | Implementierte DSAR-Endpunkte |
 
 **Gesamtrisiko:** Mittel — gemindert durch technische und organisatorische Maßnahmen.

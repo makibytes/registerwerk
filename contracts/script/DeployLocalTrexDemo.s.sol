@@ -7,8 +7,8 @@ import "@onchain-id/solidity/contracts/ClaimIssuer.sol";
 import "../src/compliance/EwpgModularCompliance.sol";
 import "../test/helpers/TrexSuiteDeployer.sol";
 
-/// @notice ERC-3643 is pinned by upstream to Solidity 0.8.30, so its local demo deployment is
-/// intentionally compiled separately from the 0.8.36 token suite and merged into demo.env.
+/// @notice The local demo's ERC-3643 deployment, run after the other token standards and merged into
+/// demo.env.
 contract DeployLocalTrexDemo is Script {
     function run() external {
         uint256 deployerKey = vm.envOr(

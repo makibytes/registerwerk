@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -42,7 +43,7 @@ class ProductionReadinessCheckTest {
         users = mock(AppUserRepository.class);
         encoder = mock(PasswordEncoder.class);
         props = new RegisterwerkAuthProperties();
-        props.setDevSecret("0123456789-0123456789-0123456789-xyz");
+        props.setDevSecret("0123456789-".repeat(6)); // 66 bytes
         props.getDefaultAdmin().setEmail("root@example.org");
         props.getDefaultAdmin().setPassword("a-real-password-9");
         env = new MockEnvironment()
@@ -76,6 +77,17 @@ class ProductionReadinessCheckTest {
                 .hasMessageContaining("SEED_DEMO_DATA");
         env.setProperty("REGISTERWERK_PRODUCTION_MODE", "false");
         assertThatCode(() -> check().check()).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("production + Swagger UI / OpenAPI document enabled is refused (they are served without authentication)")
+    void swaggerRefused() {
+        env.setProperty("springdoc.swagger-ui.enabled", "true");
+        assertThatThrownBy(() -> check().check()).hasMessageContaining("SWAGGER_ENABLED");
+
+        env.setProperty("springdoc.swagger-ui.enabled", "false");
+        env.setProperty("springdoc.api-docs.enabled", "true");
+        assertThatThrownBy(() -> check().check()).hasMessageContaining("SWAGGER_ENABLED");
     }
 
     @Test
@@ -128,10 +140,9 @@ class ProductionReadinessCheckTest {
     }
 
     @Test
-    @DisplayName("production + 31-byte JWT dev secret is refused (HS256 mode)")
+    @DisplayName("production + 63-byte JWT dev secret is refused (HS512 needs 64)")
     void shortJwtSecret() {
-        props.setDevSecret("0123456789-0123456789-012345");
-        props.setDevSecret("x".repeat(31));
+        props.setDevSecret("x".repeat(63));
         assertThatThrownBy(() -> check().check()).hasMessageContaining("JWT_DEV_SECRET");
     }
 
@@ -154,6 +165,26 @@ class ProductionReadinessCheckTest {
         env.setProperty("registerwerk.zama.relayer-api-key", "unique");
         env.setProperty("registerwerk.chaincache.jwt-secret", ProductionReadinessCheck.DEFAULT_CHAINCACHE_SECRET);
         assertThatThrownBy(() -> check().check()).hasMessageContaining("CHAINCACHE_JWT_SECRET");
+    }
+
+    @Test
+    @DisplayName("production refuses a raw paymaster voucher key in the environment; a wallet reference is fine")
+    void rawVoucherKeyRefused() {
+        env.setProperty("registerwerk.paymaster.voucher-signer-key", "0x" + "11".repeat(32));
+        assertThatThrownBy(() -> check().check())
+                .hasMessageContaining("PAYMASTER_VOUCHER_SIGNER_KEY")
+                .hasMessageContaining("VOUCHER_SIGNER_WALLET_ID");
+
+        // With a wallet reference instead, the voucher no longer objects. Whether anything else does depends on the
+        // machine: the wallet master key is read from the OS environment, which CI sets and a unit test cannot.
+        env.setProperty("registerwerk.paymaster.voucher-signer-key", "");
+        env.setProperty("registerwerk.paymaster.voucher-signer-wallet-id", "5b1f0c1e-7a41-4d6b-9a55-0a6d3a4a9c10");
+        Throwable unrelated = catchThrowable(() -> check().check());
+        if (unrelated != null) {
+            assertThat(unrelated)
+                    .hasMessageContaining("REGISTERWERK_WALLET_MASTER_KEY")
+                    .hasMessageNotContaining("VOUCHER_SIGNER");
+        }
     }
 
     @Test

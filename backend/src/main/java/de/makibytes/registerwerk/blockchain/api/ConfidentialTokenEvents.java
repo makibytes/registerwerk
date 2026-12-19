@@ -9,7 +9,7 @@ import org.web3j.protocol.core.methods.response.TransactionReceipt;
 public final class ConfidentialTokenEvents {
 
     public static final String TOKEN_DEPLOYED_TOPIC =
-            "0x" + org.web3j.crypto.Hash.sha3String("ConfidentialTokenDeployed(bytes32,uint8,address)");
+            org.web3j.crypto.Hash.sha3String("ConfidentialTokenDeployed(bytes32,uint8,address)");
 
     private ConfidentialTokenEvents() {}
 

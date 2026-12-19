@@ -24,11 +24,6 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
     /// @notice Links this contract to the off-chain registry asset record.
     bytes32 public immutable assetId;
 
-    /// @dev Guards _update: when set to true, compliance checks are skipped for
-    ///      the current call frame. Used by forcedTransfer and forceBurn so that
-    ///      regulatory override operations bypass whitelist/freeze/pause.
-    bool private _inForceOp;
-
     constructor(
         string memory name,
         string memory symbol,
@@ -67,6 +62,20 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
         _burn(from, amount);
     }
 
+    /// @notice Admits `to` to the whitelist and mints to it in one transaction: the settlement of a primary-market
+    ///         subscription, whose subscriber may hold nothing yet. Atomic: when the mint is refused (frozen, paused,
+    ///         supply cap), the wallet is not whitelisted either. Only callable by the registry wallet; the backend
+    ///         requires a second approver for the settlement that calls it.
+    /// @param to     Subscriber's wallet (must not be frozen).
+    /// @param amount Number of tokens to mint in smallest unit.
+    function mintAndWhitelist(address to, uint256 amount) external onlyRegistry {
+        if (!isWhitelisted(to)) {
+            _addToWhitelist(to);
+        }
+        _requireWithinCap(totalSupply(), amount);
+        _mint(to, amount);
+    }
+
     // ── Forced transfer — eWpG §24 Berichtigung ───────────────────────────────
 
     /// @notice Transfers tokens from `from` to `to` regardless of whitelist, freeze, or pause.
@@ -80,10 +89,8 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
         address to,
         uint256 amount,
         string calldata legalBasis
-    ) external override onlyRegistry {
-        _inForceOp = true;
+    ) external override onlyRegistry forceOp {
         _transfer(from, to, amount);
-        _inForceOp = false;
         emit ForcedTransfer(from, to, amount, legalBasis);
     }
 
@@ -116,10 +123,8 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
         address from,
         uint256 amount,
         string calldata legalBasis
-    ) external override onlyRegistry {
-        _inForceOp = true;
+    ) external override onlyRegistry forceOp {
         _burn(from, amount);
-        _inForceOp = false;
         emit ForceBurned(from, amount, legalBasis);
     }
 
@@ -134,7 +139,7 @@ contract EwpgERC20 is ERC20, Ownable, EwpgCompliance, EwpgDocumentManagement {
     /// @dev Enforce whitelist, freeze, and pause on all non-mint, non-burn transfers,
     ///      unless the call is a force operation (which bypasses compliance by design).
     function _update(address from, address to, uint256 amount) internal override {
-        if (!_inForceOp) {
+        if (!_inForceOp()) {
             if (from != address(0) && to != address(0)) {
                 // Normal transfer: check whitelist, freeze, pause
                 _requireTransferable(from, to);

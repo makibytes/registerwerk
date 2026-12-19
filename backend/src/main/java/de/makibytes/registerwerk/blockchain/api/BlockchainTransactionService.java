@@ -1,10 +1,12 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.blockchain.events.BlockchainTxReviewedEvent;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransaction;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransactionCompletionWriter;
 import de.makibytes.registerwerk.blockchain.internal.tx.BlockchainTransactionRepository;
 import de.makibytes.registerwerk.blockchain.internal.tx.OutboxNonceResolver;
+import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
@@ -57,6 +59,10 @@ public class BlockchainTransactionService {
     private final OutboxNonceResolver nonceResolver;
     private final SecondSourceConfirmer secondSource;
     private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
+    private final AssetDeploymentRepository deploymentRepository;
+    private final SolanaFinalityReader solanaFinalityReader;
+    private final StarknetFinalityReader starknetFinalityReader;
+    private final StellarFinalityReader stellarFinalityReader;
     private final java.util.concurrent.atomic.AtomicInteger pendingPage = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger lateMinedPage = new java.util.concurrent.atomic.AtomicInteger();
 
@@ -70,9 +76,14 @@ public class BlockchainTransactionService {
             EvmFinalityResolver finalityResolver,
             ChainConfigRepository chainConfigRepository,
             OutboxNonceResolver nonceResolver,
-            SecondSourceConfirmer secondSource) {
+            SecondSourceConfirmer secondSource,
+            AssetDeploymentRepository deploymentRepository,
+            SolanaFinalityReader solanaFinalityReader,
+            StarknetFinalityReader starknetFinalityReader,
+            StellarFinalityReader stellarFinalityReader) {
         this(repository, clientRegistry, evmContractService, eventPublisher, txProperties, completionWriter,
-                finalityResolver, chainConfigRepository, nonceResolver, secondSource,
+                finalityResolver, chainConfigRepository, nonceResolver, secondSource, deploymentRepository,
+                solanaFinalityReader, starknetFinalityReader, stellarFinalityReader,
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -88,7 +99,15 @@ public class BlockchainTransactionService {
             ChainConfigRepository chainConfigRepository,
             OutboxNonceResolver nonceResolver,
             SecondSourceConfirmer secondSource,
+            AssetDeploymentRepository deploymentRepository,
+            SolanaFinalityReader solanaFinalityReader,
+            StarknetFinalityReader starknetFinalityReader,
+            StellarFinalityReader stellarFinalityReader,
             io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+        this.stellarFinalityReader = stellarFinalityReader;
+        this.starknetFinalityReader = starknetFinalityReader;
+        this.deploymentRepository = deploymentRepository;
+        this.solanaFinalityReader = solanaFinalityReader;
         this.meterRegistry = meterRegistry;
         this.repository = repository;
         this.clientRegistry = clientRegistry;
@@ -140,13 +159,25 @@ public class BlockchainTransactionService {
         }
         String actorName = resolveActorName();
         String actorRole = resolveActorRole();
-        UUID chainConfigId = null;
-        if (chain != null && network != null) {
-            chainConfigId = chainConfigRepository.findByIdentifier(chain + "_" + network)
-                    .map(de.makibytes.registerwerk.chain.api.ChainConfig::getId).orElse(null);
-        }
-        return createPending(txHash, methodName, deploymentId, assetId, chainConfigId,
+        return createPending(txHash, methodName, deploymentId, assetId, chainConfigIdOf(deploymentId, chain, network),
                 chain, network, contractAddress, params, actorName, actorRole);
+    }
+
+    /**
+     * The chain row a submission belongs to: the deployment's, since identifiers name the concrete network
+     * (ETHEREUM_SEPOLIA, SOLANA_DEVNET), otherwise the row literally named {@code <chain>_<network>}.
+     */
+    private UUID chainConfigIdOf(UUID deploymentId, String chain, String network) {
+        Optional<ChainConfig> ofDeployment = deploymentId == null ? Optional.empty()
+                : deploymentRepository.findById(deploymentId)
+                        .flatMap(deployment -> DeploymentChainConfig.resolve(chainConfigRepository, deployment));
+        if (ofDeployment.isPresent()) {
+            return ofDeployment.get().getId();
+        }
+        if (chain == null || network == null) {
+            return null;
+        }
+        return chainConfigRepository.findByIdentifier(chain + "_" + network).map(ChainConfig::getId).orElse(null);
     }
 
     /**
@@ -204,6 +235,26 @@ public class BlockchainTransactionService {
         BlockchainTransaction saved = repository.save(tx);
         log.info("Recorded blockchain tx={} method={} actor={}", txHash, methodName, actorName);
         return saved.getId();
+    }
+
+    /** Whether the registry submitted the transaction with this hash (as opposed to some key holder directly). */
+    @Transactional(readOnly = true)
+    public boolean isRegistrySubmitted(String txHash) {
+        if (txHash == null) {
+            return false;
+        }
+        return repository.findByTxHash(txHash).isPresent()
+                || (txHash.startsWith("0x") && repository.findByTxHash(txHash.toLowerCase(java.util.Locale.ROOT)).isPresent());
+    }
+
+    /** The hash of a recorded transaction, and whether it failed on chain or never got there. */
+    public record Outcome(String txHash, boolean failed) {}
+
+    @Transactional(readOnly = true)
+    public Optional<Outcome> outcomeOf(UUID transactionId) {
+        return repository.findById(transactionId).map(tx -> new Outcome(tx.getTxHash(),
+                tx.getStatus() == BlockchainTransaction.Status.FAILED
+                        || tx.getStatus() == BlockchainTransaction.Status.TIMEOUT));
     }
 
     /**
@@ -379,6 +430,21 @@ public class BlockchainTransactionService {
                 return;
             }
 
+            ChainConfig chainConfig = tx.getChainConfigId() == null ? null
+                    : chainConfigRepository.findById(tx.getChainConfigId()).orElse(null);
+            if (chainConfig != null && chainConfig.getChainType() == ChainConfig.ChainType.SOLANA) {
+                pollSolana(tx, timedOutRow);
+                return;
+            }
+            if (chainConfig != null && chainConfig.getChainType() == ChainConfig.ChainType.STARKNET) {
+                pollStarknet(tx, timedOutRow);
+                return;
+            }
+            if (chainConfig != null && chainConfig.getChainType() == ChainConfig.ChainType.STELLAR) {
+                complete(tx, timedOutRow, stellarFinalityReader.read(tx.getChainConfigId(), tx.getTxHash()));
+                return;
+            }
+
             // getEvmClient(ChainDescriptor) is the legacy static-client tier —
             // it bypasses BlockchainClientRegistry's node pool entirely, so this poller
             // never benefited from multi-node failover/health-aware selection and would
@@ -386,7 +452,8 @@ public class BlockchainTransactionService {
             // property entry). getEvmClientByIdentifier picks the best currently-healthy
             // rpc_node every tick (RpcNodeHealthService refreshes health ~every 30s), so a
             // node that starts failing is avoided on the very next poll instead of never.
-            String identifier = tx.getChain() + "_" + tx.getNetwork();
+            String identifier = chainConfig != null ? chainConfig.getIdentifier()
+                    : tx.getChain() + "_" + tx.getNetwork();
             Web3j web3j = clientRegistry.getEvmClientByIdentifier(identifier);
             Optional<TransactionReceipt> receipt =
                     web3j.ethGetTransactionReceipt(tx.getTxHash()).send().getTransactionReceipt();
@@ -476,6 +543,44 @@ public class BlockchainTransactionService {
             completionWriter.complete(tx, r, minedHash);
         } catch (Exception e) {
             log.warn("Error polling tx={}: {}", tx.getTxHash(), e.getMessage());
+        }
+    }
+
+    /** Solana has no receipt: the signature's finalized status is the outcome. */
+    private void pollSolana(BlockchainTransaction tx, boolean timedOutRow) {
+        SolanaFinalityReader.Result result = solanaFinalityReader.read(tx.getChainConfigId(), tx.getTxHash());
+        switch (result.state()) {
+            case FINALIZED -> completionWriter.completeFinalized(tx, result.slot(), result.blockHash(), null);
+            case FAILED -> completionWriter.completeFinalized(tx, result.slot(), result.blockHash(),
+                    "Transaction failed on-chain: " + result.failure());
+            case PENDING -> {
+                if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
+            }
+        }
+    }
+
+    private void pollStarknet(BlockchainTransaction tx, boolean timedOutRow) {
+        StarknetFinalityReader.Result result = starknetFinalityReader.read(tx.getChainConfigId(), tx.getTxHash());
+        switch (result.state()) {
+            case FINALIZED -> completionWriter.completeFinalized(tx, result.blockNumber(), result.blockHash(), null);
+            case FAILED -> completionWriter.completeFinalized(tx, result.blockNumber(), result.blockHash(),
+                    "Transaction failed on-chain: " + result.failure());
+            // Accepted on L2: like a mined EVM transaction below finality, it waits and never times out.
+            case INCLUDED -> { }
+            case PENDING -> {
+                if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
+            }
+        }
+    }
+
+    private void complete(BlockchainTransaction tx, boolean timedOutRow, NativeTransactionOutcome outcome) {
+        switch (outcome.state()) {
+            case FINALIZED -> completionWriter.completeFinalized(tx, outcome.blockNumber(), outcome.blockHash(), null);
+            case FAILED -> completionWriter.completeFinalized(tx, outcome.blockNumber(), outcome.blockHash(),
+                    "Transaction failed on-chain: " + outcome.failure());
+            case PENDING -> {
+                if (!timedOutRow && isTimedOut(tx)) completionWriter.markTimeout(tx, txProperties.getTimeoutSeconds());
+            }
         }
     }
 

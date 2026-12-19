@@ -4,6 +4,11 @@ import de.makibytes.registerwerk.auth.api.AppUser;
 import de.makibytes.registerwerk.auth.api.AppUserRepository;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
 import de.makibytes.registerwerk.auth.api.UserAuthProvider;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
+import de.makibytes.registerwerk.crypto.api.CryptoException;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.MacService;
+import de.makibytes.registerwerk.crypto.api.Totp;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.api.CodedAccessDeniedException;
 import de.makibytes.registerwerk.stepup.api.DualControlTarget;
@@ -18,10 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.net.URLEncoder;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -64,7 +66,6 @@ public class StepUpTokenIssuer {
 
     private static final int TOTP_WINDOW = 1;     // ±1 step = ±30s tolerance
     private static final int TOTP_STEP_SECONDS = 30;
-    private static final int TOTP_DIGITS = 6;
     private static final int SECRET_BYTES = 20; // 160 bits — standard TOTP/HMAC-SHA1 secret strength
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -73,6 +74,7 @@ public class StepUpTokenIssuer {
     private final JwtMintingService jwtMintingService;
     private final TotpSecretStore secrets;
     private final TotpStateRepository state;
+    private final MacService macs;
     private final PasswordEncoder passwordEncoder;
     private final DualControlProperties dualControl;
     private final ApplicationEventPublisher events;
@@ -86,7 +88,7 @@ public class StepUpTokenIssuer {
 
     StepUpTokenIssuer(AppUserRepository userRepository, JwtMintingService jwtMintingService,
                       TotpSecretStore secrets, TotpStateRepository state, PasswordEncoder passwordEncoder,
-                      DualControlProperties dualControl, ApplicationEventPublisher events,
+                      DualControlProperties dualControl, ApplicationEventPublisher events, MacService macs,
                       @Value("${registerwerk.auth.step-up.allow-unenrolled:false}") boolean allowUnenrolled,
                       PlatformTransactionManager txManager) {
         this.tx = new TransactionTemplate(txManager);
@@ -97,6 +99,7 @@ public class StepUpTokenIssuer {
         this.passwordEncoder = passwordEncoder;
         this.dualControl = dualControl;
         this.events = events;
+        this.macs = macs;
         this.allowUnenrolled = allowUnenrolled;
     }
 
@@ -260,6 +263,11 @@ public class StepUpTokenIssuer {
             throw new AccessDeniedException(
                     "TOTP is already enrolled for this account. Disenrol before re-enrolling.");
         }
+        // The hash behind the codes is the policy's choice for new enrolments and is kept with the enrolment, so a
+        // later change of the policy does not turn authenticator apps that are already set up into wrong codes.
+        AlgorithmId totpAlgorithm = macs.algorithm(CryptoPurpose.TOTP);
+        String uriAlgorithm = Totp.uriName(totpAlgorithm).orElseThrow(() -> new CryptoException(
+                "TOTP: " + totpAlgorithm + " has no authenticator-app name; use hmac-sha1, hmac-sha256 or hmac-sha512"));
         String secret = generateBase32Secret();
         String encrypted = secrets.encrypt(userId, secret);
         String kid = secrets.kid();
@@ -272,11 +280,12 @@ public class StepUpTokenIssuer {
             }
             fresh.setTotpSecret(encrypted);
             fresh.setTotpSecretKid(kid);
+            fresh.setTotpAlgorithm(totpAlgorithm.id());
             userRepository.save(fresh);
             events.publishEvent(new TotpLifecycleEvent("ENROLMENT_STARTED", userId, userId, null, null));
         });
         String otpauthUri = "otpauth://totp/Registerwerk:" + urlEncode(user.getEmail())
-                + "?secret=" + secret + "&issuer=Registerwerk&algorithm=SHA1&digits=6&period=30";
+                + "?secret=" + secret + "&issuer=Registerwerk&algorithm=" + uriAlgorithm + "&digits=" + Totp.DIGITS + "&period=" + TOTP_STEP_SECONDS;
         return new EnrollmentStart(secret, otpauthUri);
     }
 
@@ -343,6 +352,7 @@ public class StepUpTokenIssuer {
     private void clearEnrolment(AppUser user) {
         user.setTotpSecret(null);
         user.setTotpSecretKid(null);
+        user.setTotpAlgorithm(null);
         user.setTotpEnabled(false);
         user.setTotpEnrolledAt(null);
         user.revokeSessions();
@@ -371,17 +381,28 @@ public class StepUpTokenIssuer {
         try {
             secret = secrets.decrypt(userId, user.getTotpSecret());
         } catch (IllegalStateException e) {
-            // A secret that is not envelope ciphertext: never use it as-is (H14). TotpSecretMigration moves
+            // A secret that is not envelope ciphertext: never use it as-is (H14). TotpSecretFormatCheck refuses
             // plaintext rows at startup; a row that is still plaintext needs an operator reset.
             log.error("TOTP secret of user {} cannot be read (not envelope-encrypted or undecryptable)", userId);
             throw new AccessDeniedException(
                     "Step-up is unavailable for this account: its authenticator secret is not stored securely. "
                     + "An administrator must reset the authenticator enrolment.");
         }
+        AlgorithmId algorithm;
+        byte[] key = decodeBase32(secret);
+        try {
+            algorithm = Totp.enrolled(user.getTotpAlgorithm());
+            Totp.code(macs, algorithm, key, 0); // refuses an algorithm the policy no longer accepts before any guess counts
+        } catch (CryptoException e) {
+            log.error("TOTP enrolment of user {} cannot be verified: {}", userId, e.getMessage());
+            throw new AccessDeniedException(
+                    "Step-up is unavailable for this account: its authenticator uses an algorithm this deployment no "
+                    + "longer accepts. An administrator must reset the authenticator enrolment.");
+        }
         long currentStep = Instant.now().getEpochSecond() / TOTP_STEP_SECONDS;
         long matched = -1;
         for (int delta = -TOTP_WINDOW; delta <= TOTP_WINDOW; delta++) {
-            if (constantTimeEquals(generateTotp(secret, currentStep + delta), code) && matched < 0) {
+            if (constantTimeEquals(Totp.code(macs, algorithm, key, currentStep + delta), code) && matched < 0) {
                 matched = currentStep + delta;
             }
         }
@@ -429,23 +450,12 @@ public class StepUpTokenIssuer {
                 a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** RFC 6238 / RFC 4226 HOTP — generates a 6-digit code for the given time step. */
+    /**
+     * RFC 6238 code for a time step with HMAC-SHA-1 (what authenticator apps use unless the enrolment says otherwise),
+     * for tests and the demo seeder; verification goes through {@link Totp} with the enrolment's own algorithm.
+     */
     public static String generateTotp(String base32Secret, long timeStep) {
-        try {
-            byte[] key = decodeBase32(base32Secret);
-            byte[] data = ByteBuffer.allocate(8).putLong(timeStep).array();
-            Mac hmac = Mac.getInstance("HmacSHA1");
-            hmac.init(new SecretKeySpec(key, "HmacSHA1"));
-            byte[] hash = hmac.doFinal(data);
-            int offset = hash[hash.length - 1] & 0x0F;
-            int binary = ((hash[offset] & 0x7F) << 24)
-                       | ((hash[offset + 1] & 0xFF) << 16)
-                       | ((hash[offset + 2] & 0xFF) << 8)
-                       | (hash[offset + 3] & 0xFF);
-            return String.format("%0" + TOTP_DIGITS + "d", binary % (int) Math.pow(10, TOTP_DIGITS));
-        } catch (Exception e) {
-            throw new IllegalStateException("TOTP generation failed", e);
-        }
+        return Totp.code(MacService.defaults(), AlgorithmId.HMAC_SHA1, decodeBase32(base32Secret), timeStep);
     }
 
     /** RFC 4648 Base32 decode — TOTP secrets are Base32-encoded (Google Authenticator standard). */

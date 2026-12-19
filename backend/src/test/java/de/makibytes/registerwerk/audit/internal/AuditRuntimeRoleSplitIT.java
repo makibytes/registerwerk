@@ -28,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * application datasource is the DML-only runtime login {@code registerwerk_app}, created by the very
  * same script compose and Helm use ({@code postgres-init/roles/ensure-runtime-role.sh}). Proves that
  * the whole app context boots and appends/verifies the audit chain as the restricted role, and that the
- * V36 REVOKEs and the ownership boundary now bind it.
+ * The REVOKEs and the ownership boundary now bind it.
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @DisplayName("Runtime role split (T6-17)")
@@ -102,7 +102,7 @@ class AuditRuntimeRoleSplitIT {
                 .andVerify(count -> assertThat(count).isGreaterThan(0));
         verificationService.verify();
         assertThat(verificationService.health().getStatus().getCode()).isEqualTo("UP");
-        // a table added by a LATER migration (V54) is reachable: default privileges, not just V1's snapshot grant
+        // a table added by a LATER migration is reachable: default privileges, not just the baseline's snapshot grant
         assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_request", Integer.class)).isNotNull();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM shedlock", Integer.class)).isNotNull();
     }
@@ -137,7 +137,7 @@ class AuditRuntimeRoleSplitIT {
         Integer partitions = jdbc.queryForObject(
                 "SELECT count(*) FROM pg_inherits WHERE inhparent = 'audit_event'::regclass", Integer.class);
         assertThat(partitions).isGreaterThan(30);
-        // partitions created through the definer function carry the V36 WORM guard for the runtime role
+        // partitions created through the definer function carry the WORM guard for the runtime role
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
                 WHERE i.inhparent = 'audit_event'::regclass

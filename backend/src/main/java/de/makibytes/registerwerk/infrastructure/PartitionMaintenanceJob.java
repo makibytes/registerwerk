@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Only ever calls the "ensure" (create) side of the generic partition mechanism, never
  * {@code rw_retire_partitions} — retiring/detaching old partitions of these two tables is a
- * separate, not-yet-made policy decision (see the V3 migration header and
+ * separate, not-yet-made policy decision (see the migration header and
  * {@code RetentionSweepJob}'s class Javadoc for what deliberately leaves unautomated).
  */
 @Component

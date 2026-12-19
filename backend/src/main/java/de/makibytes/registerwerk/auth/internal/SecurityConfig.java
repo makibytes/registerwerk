@@ -7,6 +7,10 @@ import java.util.stream.Collectors;
 
 import de.makibytes.registerwerk.auth.api.PrincipalResolver;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
+import de.makibytes.registerwerk.auth.api.TokenKeyRing;
+import de.makibytes.registerwerk.crypto.api.CryptoPolicy;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -21,14 +25,13 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.session.SessionManagementFilter;
 
@@ -39,10 +42,10 @@ public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
-    private static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production!!";
+    private static final String DEFAULT_DEV_SECRET = "registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!";
 
     /**
-     * The HS256 decoder for tokens Registerwerk minted itself — session, impersonation and
+     * The HS512 decoder for tokens Registerwerk minted itself — session, impersonation and
      * step-up tokens.
      *
      * <p>Exposed as a distinct, named bean so that {@code StepUpTokenValidator} and
@@ -52,9 +55,10 @@ public class SecurityConfig {
      * decoder outright whenever an OIDC issuer was configured, which made every 4-eyes endpoint
      * unreachable in Entra mode.
      */
-    @Bean("localHs256JwtDecoder")
-    public JwtDecoder localHs256JwtDecoder(RegisterwerkAuthProperties props, Environment env) {
+    @Bean("localJwtDecoder")
+    public JwtDecoder localJwtDecoder(RegisterwerkAuthProperties props, Environment env) {
         String devSecret = props.getDevSecret();
+        TokenKeyRing ring = TokenKeyRing.from(props);
         boolean isDevProfile = List.of(env.getActiveProfiles()).contains("dev")
                 || List.of(env.getActiveProfiles()).contains("test");
         if (DEFAULT_DEV_SECRET.equals(devSecret) && !isDevProfile) {
@@ -63,12 +67,12 @@ public class SecurityConfig {
                 "before running in any non-dev environment — it signs operator session tokens and " +
                 "step-up tokens even when Entra sign-in is enabled.");
         }
-        return JwtDecoderFactory.localHs256(devSecret, props.getAudience());
+        return JwtDecoderFactory.local(ring, props.getAudience());
     }
 
     /**
      * The decoder the resource server uses. Routes on the JWS {@code alg} header so a
-     * deployment can run Entra sign-in for customers while operators keep built-in HS256
+     * deployment can run Entra sign-in for customers while operators keep built-in HS512
      * login and local TOTP step-up — both portals share URLs, so path-scoped filter chains
      * cannot make that distinction.
      *
@@ -79,15 +83,19 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(
             @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
-            @Qualifier("localHs256JwtDecoder") JwtDecoder localDecoder,
-            RegisterwerkAuthProperties props) {
+            @Qualifier("localJwtDecoder") JwtDecoder localDecoder,
+            RegisterwerkAuthProperties props,
+            CryptoPolicy cryptoPolicy,
+            ObjectProvider<MeterRegistry> meters) {
+        TokenKeyRing ring = TokenKeyRing.from(props);
         if (issuerUri != null && !issuerUri.isBlank()) {
-            log.info("Configuring JWT decoder: OIDC issuer {} for RS*/ES* tokens, HS256 for locally minted tokens",
+            log.info("Configuring JWT decoder: OIDC issuer {} for RS*/ES* tokens, HS512 for locally minted tokens",
                     issuerUri);
-            return new DelegatingJwtDecoder(localDecoder, JwtDecoderFactory.issuerBacked(issuerUri, props));
+            return new DelegatingJwtDecoder(localDecoder, JwtDecoderFactory.issuerBacked(issuerUri, props),
+                    cryptoPolicy, ring, meters.getIfAvailable());
         }
-        log.warn("JWT_ISSUER_URI not set — HS256 mode only. Ensure JWT_DEV_SECRET is a strong random value.");
-        return new DelegatingJwtDecoder(localDecoder, null);
+        log.warn("JWT_ISSUER_URI not set — HS512 mode only. Ensure JWT_DEV_SECRET is a strong random value.");
+        return new DelegatingJwtDecoder(localDecoder, null, cryptoPolicy, ring, meters.getIfAvailable());
     }
 
     @Bean
@@ -96,7 +104,7 @@ public class SecurityConfig {
             HttpSecurity http,
             PrincipalResolver principalResolver,
             SessionCookieService sessionCookieService,
-            // Named explicitly: two JwtDecoder beans exist (this one and localHs256JwtDecoder),
+            // Named explicitly: two JwtDecoder beans exist (this one and localJwtDecoder),
             // so resolving the resource server's decoder by type alone is ambiguous.
             @Qualifier("jwtDecoder") JwtDecoder jwtDecoder,
             SessionStateService sessionState,
@@ -112,7 +120,12 @@ public class SecurityConfig {
             // unguessable token in the request body rather than the ambient cookie, the same
             // reasoning step-up/dual-control endpoints already rely on.
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(sessionCookieService.csrfTokenRepository())
+                // No new token on every request. Spring's default replaces it whenever a request authenticates,
+                // and with stateless sessions that is every request: a write whose header was read just before a
+                // concurrent read swapped the cookie was refused, and the portal signed the user out. The token is
+                // replaced where a session starts or ends instead (SessionCookieService.replaceCsrfToken).
+                .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
                 .csrfTokenRequestHandler(new SpaCsrfConfig.SpaCsrfTokenRequestHandler())
                 .ignoringRequestMatchers("/api/v1/public/**", "/actuator/**"))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -168,20 +181,15 @@ public class SecurityConfig {
             .addFilterAfter(new ImpersonationGuardFilter(sessionState, authProps.getImpersonationDenyPatterns(),
                     de.makibytes.registerwerk.shared.ProductionMode.resolve(environment)),
                             UserSessionGuardFilter.class)
-            // SessionManagementFilter invokes CsrfAuthenticationStrategy after a cookie-backed
-            // bearer token is authenticated. That strategy deliberately expires the pre-login
-            // token and installs a fresh deferred token. This filter therefore MUST run after
-            // SessionManagementFilter: running it after BasicAuthenticationFilter is still too
-            // early and leaves the deletion cookie as the final response header, so Angular has
-            // no XSRF-TOKEN for its first mutating request (notably impersonation).
+            // Writes the XSRF-TOKEN cookie once the request is authenticated, for a browser that has none yet.
             .addFilterAfter(new SpaCsrfConfig.CsrfCookieFilter(), SessionManagementFilter.class);
 
         return http.build();
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    public PasswordEncoder passwordEncoder(RegisterwerkAuthProperties authProps) {
+        return PasswordEncoders.create(authProps.getPasswordHash());
     }
 
     @Bean

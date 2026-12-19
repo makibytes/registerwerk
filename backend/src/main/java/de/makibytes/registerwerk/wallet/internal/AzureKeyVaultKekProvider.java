@@ -12,9 +12,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Azure Key Vault envelope encryption for wallet DEKs.
+ * Azure envelope encryption for wallet DEKs with AES-256 key wrap ({@code A256KW}): a symmetric key, so a
+ * recorded wrapped DEK stays safe against a future quantum computer, which RSA-OAEP would not. Symmetric
+ * ({@code oct-HSM}) keys exist only in <b>Azure Key Vault Managed HSM</b>, not in standard vaults.
  * Activate: REGISTERWERK_WALLET_KEK_PROVIDER=AZURE_KEY_VAULT
- * Requires: registerwerk.wallet.kms.key-id = https://VAULT.vault.azure.net/keys/KEY/VERSION
+ * Requires: registerwerk.wallet.kms.key-id = https://HSM.managedhsm.azure.net/keys/KEY/VERSION (an
+ * AES-256 oct-HSM key with wrapKey/unwrapKey)
  *           AZURE_CLIENT_ID + AZURE_CLIENT_SECRET + AZURE_TENANT_ID, or Managed Identity
  */
 @Component("azureKeyVaultKekProvider")
@@ -22,18 +25,23 @@ import org.springframework.stereotype.Component;
 class AzureKeyVaultKekProvider implements KekProvider {
 
     private static final Logger log = LoggerFactory.getLogger(AzureKeyVaultKekProvider.class);
-    private static final KeyWrapAlgorithm ALGORITHM = KeyWrapAlgorithm.RSA_OAEP_256;
+    static final KeyWrapAlgorithm ALGORITHM = KeyWrapAlgorithm.A256KW;
 
     private final CryptographyClient crypto;
     private final String keyId;
 
+    @org.springframework.beans.factory.annotation.Autowired
     AzureKeyVaultKekProvider(@Value("${registerwerk.wallet.kms.key-id}") String keyId) {
-        this.keyId = keyId;
-        this.crypto = new CryptographyClientBuilder()
+        this(keyId, new CryptographyClientBuilder()
                 .keyIdentifier(keyId)
                 .credential(new DefaultAzureCredentialBuilder().build())
-                .buildClient();
+                .buildClient());
         log.info("AzureKeyVaultKekProvider initialized with keyId={}", keyId);
+    }
+
+    AzureKeyVaultKekProvider(String keyId, CryptographyClient crypto) {
+        this.keyId = keyId;
+        this.crypto = crypto;
     }
 
     @Override

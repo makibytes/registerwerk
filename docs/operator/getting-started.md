@@ -81,18 +81,19 @@ At `:44200`. It bypasses the gateway entirely and uses built-in username/passwor
 ## Fifteen minutes to a local registry
 
 ```bash
-git clone <your-registerwerk-remote> && cd registerwerk
-git submodule update --init --recursive
+git clone https://github.com/makibytes/registerwerk.git && cd registerwerk
 cp .env.example.test .env
-# Supply Chaincache under CHAINCACHE_IMAGE (pull, docker load, or build it independently).
-docker build -t chaincache:latest ../chaincache  # example for a sibling checkout
 docker compose up -d --build
 ```
 
-The test template sets `CHAINCACHE_ENABLED=true`; the normal command therefore starts both
-Chaincache workloads and their private Postgres service. Set it to `false` when you want the
-Registerwerk-only stack. See [Chaincache integration](blockchain/chaincache-integration.md) for the
-image contract and profile bridge.
+No Git submodule is needed to run the stack. The test template leaves Chaincache off
+(`CHAINCACHE_ENABLED=false`) and builds placeholder pages for its docs, because Chaincache is not published. If you
+have its image, see [Chaincache integration](blockchain/chaincache-integration.md).
+
+!!! warning "The demo uses published passwords"
+    The portals, the gateway and the documentation server listen on all network interfaces, and the test template
+    also exposes the backend API with Swagger UI. Run it on a machine and network you trust, or set
+    `FRONTEND_BIND_ADDR`, `KONG_BIND_ADDR`, `DOCS_BIND_ADDR` and `BACKEND_BIND_ADDR` to `127.0.0.1` in `.env`.
 
 !!! danger "Leave `JWT_ISSUER_URI` blank for a local start"
     Setting it switches the customer portal into OIDC mode, which needs a real Entra tenant, app registrations and Conditional Access. A half-configured issuer URI produces sign-in failures that look like bugs.
@@ -140,13 +141,13 @@ The demo maps company users to these derived accounts:
 
 | Customer login (password `demo1234!`) | Company | Anvil account |
 |---|---|---|
-| `maria.braun@nordbank-invest.de` | Nordbank Invest | account 1 |
-| `sabine.mueller@rheinische-kapital.de` | Rheinische Kapital | account 2 |
-| `lisa.hoffmann@aurora-finance.de` | Aurora Finance | account 3 |
-| `sandra.richter@fd-fonds.de` | Frankfurt Digital Fonds | account 4 |
-| `ute.koenig@wi-invest.de` | Württemberg Invest | account 5 |
+| `maria.braun@nirgendbank-invest.example` | Nirgendbank Invest | account 1 |
+| `sabine.mueller@rheinmuster-kapital.example` | Rheinmuster Kapital | account 2 |
+| `lisa.hoffmann@abendmuster-finance.example` | Abendmuster Finance | account 3 |
+| `sandra.richter@fantasia-fonds.example` | Fantasia Digital Fonds | account 4 |
+| `ute.koenig@wunschland-invest.example` | Wunschland Invest | account 5 |
 
-All five can use the Repo Desk. The first three hold Green Bond collateral; Rheinische, Frankfurt and Württemberg hold Infrastructure Note collateral. The on-chain lending demo is reset/redeployed by the one-shot `demo-onchain-deploy` service, while the Repo Desk starts with three RFQs and two private quotes.
+All five can use the Repo Desk. The first three hold Green Bond collateral; Rheinmuster, Fantasia and Wunschland hold Infrastructure Note collateral. The on-chain lending demo is reset/redeployed by the one-shot `demo-onchain-deploy` service, while the Repo Desk starts with three RFQs and two private quotes.
 
 Kong runs DB-less from `gateway/kong.yml`, so there are no gateway database credentials, and there is no `kong` or `konga` database. Its admin API is bound to loopback — reach it with `docker compose exec kong kong health`, never expose it.
 

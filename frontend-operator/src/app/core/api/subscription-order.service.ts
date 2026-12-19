@@ -29,10 +29,15 @@ export class SubscriptionOrderService {
       { headers: stepUp(stepUpToken) });
   }
 
-  /** Enters the position (compliance gates re-run server-side; mint on a deployed asset). Step-up `SUBSCRIPTION_SETTLE`. */
-  settle(orderId: string, stepUpToken: string): Observable<SubscriptionOrder> {
-    return this.http.post<SubscriptionOrder>(`${this.base}/orders/${orderId}/settle`, {},
-      { headers: stepUp(stepUpToken) });
+  /**
+   * Enters the position (compliance gates re-run server-side; mint on a deployed asset, which admits an ERC-20
+   * subscriber's wallet to the token's whitelist). Step-up `SUBSCRIPTION_SETTLE` and a second approver; the second
+   * token may only be missing while fewer than two admins are enrolled, and the backend decides that.
+   */
+  settle(orderId: string, stepUpToken: string, dualControlToken?: string): Observable<SubscriptionOrder> {
+    let headers = stepUp(stepUpToken);
+    if (dualControlToken) headers = headers.set('X-Dual-Control-Token', dualControlToken);
+    return this.http.post<SubscriptionOrder>(`${this.base}/orders/${orderId}/settle`, {}, { headers });
   }
 
   /** Gives an allocation back (a paid order is marked for refund). Step-up `SUBSCRIPTION_RELEASE`. */

@@ -44,7 +44,7 @@ public class TravelRulePeerController {
     @RequiresStepUp(requireSecondApprover = true, reason = "TRAVEL_RULE_PEER_REGISTER")
     public TravelRulePeerService.CreatedPeer register(@RequestBody @Valid PeerRequest request, Authentication auth,
             @RequestAttribute(name = StepUpAttributes.DUAL_CONTROL_APPROVER_ID, required = false) UUID approverId) {
-        return peers.register(request.vaspId(), request.legalName(), request.lei(),
+        return peers.register(request.vaspId(), request.legalName(), request.lei(), Boolean.TRUE.equals(request.immediate()),
                 SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), approverId);
     }
 
@@ -75,6 +75,10 @@ public class TravelRulePeerController {
         return service.openItems();
     }
 
+    /**
+     * @param immediate when re-registering an existing peer: stop its earlier key at once instead of letting it verify
+     *                  for the overlap ({@code registerwerk.travel-rule.key-rotation-overlap-seconds})
+     */
     public record PeerRequest(@NotBlank @Size(max = 255) String vaspId, @Size(max = 1000) String legalName,
-                              @Size(max = 20) String lei) {}
+                              @Size(max = 20) String lei, Boolean immediate) {}
 }

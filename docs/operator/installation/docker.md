@@ -45,8 +45,8 @@ services:
 docker compose up -d
 ```
 
-For the full showcase, copy `.env.example.test` to `.env`, set
-`CHAINCACHE_IMAGE` to an image you have independently built, loaded or can pull, and keep
+For the full showcase with Chaincache, which is not published, copy `.env.example.test` to `.env`, set
+`CHAINCACHE_IMAGE` to an image you have independently built, loaded or can pull, and set
 `CHAINCACHE_ENABLED=true`. The same ordinary command then starts both Chaincache workloads,
 which share the same `postgres` service Registerwerk itself uses (a second `chaincache` database
 on that one instance, not a dedicated Chaincache Postgres container). Registerwerk never builds

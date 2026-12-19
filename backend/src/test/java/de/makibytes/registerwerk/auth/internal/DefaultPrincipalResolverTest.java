@@ -71,7 +71,7 @@ class DefaultPrincipalResolverTest {
         when(repository.findById(appUserId)).thenReturn(Optional.of(existing));
 
         Optional<AppUser> resolved = resolver.resolve(auth(Jwt.withTokenValue("t")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .claim("iss", JwtMintingService.LOCAL_ISSUER)
                 .claim("sub", appUserId.toString())
                 .issuedAt(Instant.now())

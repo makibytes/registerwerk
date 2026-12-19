@@ -66,6 +66,7 @@ class DemoDataSeederTest {
     @Mock private ThirdPartyProviderRepository thirdPartyProviderRepository;
     @Mock private ResilienceTestRepository resilienceTestRepository;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private de.makibytes.registerwerk.stepup.api.TotpSecrets totpSecrets;
     @Mock private KycDocumentRepository kycDocumentRepository;
     @Mock private KycDocumentContentRepository kycDocumentContentRepository;
     @Mock private KycJurisdictionApprovalRepository kycJurisdictionApprovalRepository;
@@ -92,6 +93,7 @@ class DemoDataSeederTest {
                 thirdPartyProviderRepository,
                 resilienceTestRepository,
                 passwordEncoder,
+                totpSecrets,
                 kycDocumentRepository,
                 kycDocumentContentRepository,
                 kycJurisdictionApprovalRepository,

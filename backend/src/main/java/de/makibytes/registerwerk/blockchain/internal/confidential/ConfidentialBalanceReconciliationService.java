@@ -220,13 +220,9 @@ public class ConfidentialBalanceReconciliationService {
             String handleHex = EvmUtils.uint256ToBytes32Hex(handleValue);
 
             BigInteger onchainAmount = zamaRelayerClient.requestOperatorDecrypt(handleHex, dep.getContractAddress());
-            // onchainAmount is raw base units (ConfidentialERC20.decimals() = 6); nominalAmount is
-            // already human-readable/scaled, exactly like ConfidentialTravelRuleScreeningService's
-            // own decrypt-and-compare path — without this scaling, every
-            // holder with a nonzero balance would be reported as a mismatch.
+            // Both sides count whole units: the confidential tokens have 0 decimals.
             boolean matches = onchainAmount != null
                     && new BigDecimal(onchainAmount)
-                            .movePointLeft(ConfidentialTravelRuleScreeningService.MAX_HANDLE_DECIMALS)
                             .compareTo(holder.getNominalAmount()) == 0;
             return new HolderReconciliation(
                     holder.getId(), holder.getWalletAddress(), holder.getNominalAmount(), onchainAmount, matches, null);

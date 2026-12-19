@@ -37,7 +37,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** V28 + the webhook API against a real database: SSRF refusal, encryption at rest, no status oracle, role gate, SKIP LOCKED claim, legacy-secret backfill. */
+/** The webhook API against a real database: SSRF refusal, encryption at rest, no status oracle, role gate, SKIP LOCKED claim, legacy-secret backfill. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 @Testcontainers
@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Webhook hardening integration test (K4)")
 class WebhookHardeningIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(de.makibytes.registerwerk.TestPostgres.IMAGE);
@@ -105,7 +105,7 @@ class WebhookHardeningIT {
         UUID id = UUID.fromString((String) created.getBody().get("id"));
         assertThat(plaintext).isNotBlank();
         String stored = jdbc.queryForObject("SELECT secret FROM webhook_subscription WHERE id = ?", String.class, id);
-        assertThat(stored).startsWith("enc:v1:").doesNotContain(plaintext);
+        assertThat(stored).startsWith("enc:v2:").doesNotContain(plaintext);
         assertThat(cipher.decrypt(stored, id)).isEqualTo(plaintext);
 
         // list never shows the secret
@@ -156,7 +156,7 @@ class WebhookHardeningIT {
         maintenance.runOnce();
 
         String stored = jdbc.queryForObject("SELECT secret FROM webhook_subscription WHERE id = ?", String.class, id);
-        assertThat(stored).startsWith("enc:v1:");
+        assertThat(stored).startsWith("enc:v2:");
         assertThat(cipher.decrypt(stored, id)).isEqualTo("legacy-plain-secret");
         assertThat(jdbc.queryForObject("SELECT enabled FROM webhook_subscription WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT disabled_reason FROM webhook_subscription WHERE id = ?", String.class, bad))

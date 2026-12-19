@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Configuration;
  * class only owns the registries and their metrics binding.
  *
  * <p><strong>Scope:</strong> applied to {@code GraphNodeClient} (retry + circuit
- * breaker around the HTTP call) and the Starknet/Stellar per-address fan-out (bulkhead, capping
+ * breaker around the HTTP call) and the Starknet per-address fan-out (bulkhead, capping
  * concurrency against the shared ForkJoinPool). Not applied blanket across every outbound
  * RPC/HTTP call in the codebase (Web3j chain calls, screening/travel-rule providers, trading
  * venues, the Zama relayer) — that would be a much larger, separately-scoped effort; this phase

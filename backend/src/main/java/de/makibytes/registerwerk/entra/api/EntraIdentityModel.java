@@ -11,7 +11,7 @@ package de.makibytes.registerwerk.entra.api;
  */
 public enum EntraIdentityModel {
 
-    /** Local HS256 account ({@code auth_provider = 'LOCAL'}) — Entra is not involved. */
+    /** Local HS512 account ({@code auth_provider = 'LOCAL'}) — Entra is not involved. */
     LOCAL(false),
 
     /** A member of the operator's workforce tenant. Full method set, TAP available. */

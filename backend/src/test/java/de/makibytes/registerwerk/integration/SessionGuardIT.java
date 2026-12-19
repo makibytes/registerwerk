@@ -224,7 +224,7 @@ class SessionGuardIT {
     @DisplayName("a token for a user with no account row is rejected")
     void unknownUserRejected() {
         String token = de.makibytes.registerwerk.TestJwt.mint(
-                "registerwerk-test-jwt-secret-not-for-production!!", UUID.randomUUID(), false, null, null, "REGISTRY_ADMIN");
+                "registerwerk-test-jwt-secret-not-for-production-hs512-64-bytes!!", UUID.randomUUID(), false, null, null, "REGISTRY_ADMIN");
         assertThat(get(token, "/api/v1/entities")).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 

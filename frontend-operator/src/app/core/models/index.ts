@@ -1,7 +1,7 @@
 // ── Token standards ───────────────────────────────────────────────────────────
 export type TokenStandard =
   | 'ERC20' | 'ERC721' | 'ERC1155' | 'ERC3643' | 'CONF_ERC20' | 'CONF_ERC3643'
-  | 'SPL' | 'SPL_2022' | 'STARKNET_ERC20' | 'STELLAR_ASSET' | 'CANTON_TOKEN'
+  | 'SPL' | 'SPL_2022' | 'STARKNET_ERC20' | 'SOROBAN_RWA' | 'CANTON_TOKEN'
   | 'ERC3525' | 'ERC4626' | 'ERC7540' | 'STARKNET_ERC3525'
   | 'DAML_BOND_FIXED' | 'DAML_BOND_FLOATING' | 'DAML_BOND_ZERO'
   | 'SPL_2022_BOND' | 'SPL_2022_CONFIDENTIAL';
@@ -102,11 +102,11 @@ export interface VaultRequest {
   controllerAddr: string;
   ownerAddr: string;
   /** Who funded a deposit request — cancel refunds go here. */
-  payerAddr?: string;
   /** BigInteger base units; exact strings above 2^53 (see parseJsonPreservingBigNumbers). */
   assetAmount?: string;
   shareAmount?: string;
-  requestStatus: 'PENDING' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED';
+  /** FULFILLED = claimable on-chain by the controller (ERC-7540). */
+  requestStatus: 'PENDING' | 'FULFILLED' | 'CANCELLED' | 'FORCE_CANCELLED' | 'FORCE_RELEASED';
   requestedAt: string;
   fulfilledAt?: string;
   fulfilledTx?: string;
@@ -589,7 +589,7 @@ export interface AssetDocument {
 export interface AssetDeployment {
   id: string;
   assetId: string;
-  chain: 'ETHEREUM' | 'POLYGON' | 'BASE' | 'FHENIX' | 'INCO' | 'SOLANA' | 'ARBITRUM' | 'AVALANCHE' | 'OPTIMISM' | 'STARKNET' | 'STELLAR' | 'CANTON';
+  chain: 'ETHEREUM' | 'POLYGON' | 'BASE' | 'SOLANA' | 'ARBITRUM' | 'AVALANCHE' | 'OPTIMISM' | 'STARKNET' | 'STELLAR' | 'CANTON';
   network: 'MAINNET' | 'TESTNET';
   contractAddress?: string;
   deploymentStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';
@@ -666,7 +666,7 @@ export interface TokenTransferResponse {
 export interface IndexerStateResponse {
   id: string;
   chainConfigId: string;
-  indexerType: 'GRAPH_NODE' | 'SOLANA_GEYSER' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_HORIZON';
+  indexerType: 'GRAPH_NODE' | 'SOLANA_POLL' | 'CANTON_STREAM' | 'STARKNET_POLL' | 'STELLAR_RPC' | 'EVM_RPC';
   status: 'ACTIVE' | 'PAUSED' | 'ERROR';
   lastSyncedBlock: number | null;
   lastFinalBlock: number | null;
@@ -856,22 +856,87 @@ export interface WalletBalance {
   error: string | null;
 }
 
+export type WalletRole =
+  'DEPLOYER' | 'TOKEN_ADMIN' | 'TOKEN_AGENT' | 'CLAIM_ISSUER' | 'ECOSYSTEM_OPERATOR' | 'PAYMASTER_VOUCHER' | 'GAS_PAYER';
+
+export type AccountModel =
+  'EOA' | 'SMART_ACCOUNT_4337' | 'STARKNET_ACCOUNT' | 'SOLANA_ACCOUNT' | 'STELLAR_ACCOUNT' | 'CANTON_PARTY';
+
+/** What the crypto policy currently says about an algorithm; null when the id is not in the registry. */
+export type AlgorithmState = 'RECOMMENDED' | 'ACCEPTED' | 'DEPRECATED' | 'BROKEN';
+
+export interface WalletKey {
+  id: string;
+  /** Algorithm id of the crypto registry, e.g. `ecdsa-secp256k1`, `ed25519`, `ml-dsa-65`. */
+  keyType: string;
+  algorithmFamily: string | null;
+  quantumResistant: boolean;
+  algorithmState: AlgorithmState | null;
+  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS' | 'PARTICIPANT' | 'EXTERNAL';
+  keyRef: string | null;
+  /** Hex; wallets created before keys were recorded show none. */
+  publicKey: string | null;
+  role: 'PRIMARY' | 'RECOVERY' | 'COSIGNER';
+  state: 'ACTIVE' | 'RETIRED' | 'COMPROMISED';
+  createdAt: string;
+  retiredAt: string | null;
+}
+
+export interface WalletRoleAssignment {
+  chainConfigId: string;
+  role: WalletRole;
+}
+
 export interface OperatorWallet {
   id: string;
   name: string;
-  type: 'EVM' | 'SOLANA' | 'CANTON';
+  type: 'EVM' | 'SOLANA' | 'STARKNET' | 'STELLAR' | 'CANTON';
+  accountModel: AccountModel;
   address: string;
-  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS';
+  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS' | 'PARTICIPANT';
   keyReference: string | null;
   defaultForChains: string[]; // chain config UUIDs
+  /** One entry per chain and role the wallet is the default of. */
+  roles: WalletRoleAssignment[];
+  keys: WalletKey[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** The roles a wallet can hold, what each signs, and which chain types have them. */
+export const WALLET_ROLES: { role: WalletRole; label: string; description: string; evmOnly: boolean;
+  /** The deployed contracts bind this role to one registry address: it moves only together with the others. */
+  registryBound: boolean }[] = [
+  { role: 'DEPLOYER', label: 'Deployer', description: 'Creates tokens, suites and factories', evmOnly: false, registryBound: true },
+  { role: 'TOKEN_ADMIN', label: 'Token owner', description: 'Owner operations on token contracts', evmOnly: false, registryBound: true },
+  { role: 'TOKEN_AGENT', label: 'Token agent', description: 'Mint, burn, freeze, forced transfer', evmOnly: false, registryBound: true },
+  { role: 'CLAIM_ISSUER', label: 'Claim issuer', description: 'ONCHAINID claims', evmOnly: true, registryBound: false },
+  { role: 'ECOSYSTEM_OPERATOR', label: 'Ecosystem operator', description: 'Org, permission and dApp registries', evmOnly: true, registryBound: false },
+  { role: 'PAYMASTER_VOUCHER', label: 'Voucher signer', description: 'Gas-sponsorship vouchers', evmOnly: true, registryBound: false },
+  { role: 'GAS_PAYER', label: 'Gas payer', description: 'Pays gas, holds no authority', evmOnly: false, registryBound: false },
+];
+
+export function walletRoleLabel(role: WalletRole): string {
+  return WALLET_ROLES.find(r => r.role === role)?.label ?? role;
+}
+
+/** The roles a wallet of this type can hold on a chain of its own type. */
+export function rolesFor(type: OperatorWallet['type']): typeof WALLET_ROLES {
+  return WALLET_ROLES.filter(r => type === 'EVM' || !r.evmOnly);
+}
+
+/** The signer account of a Starknet chain's default wallet. */
+export interface StarknetAccountStatus {
+  address: string;
+  deployed: boolean;
 }
 
 export interface WalletDefault {
   chainConfigId: string;
   chainIdentifier: string;
   chainDisplayName: string;
+  /** One row per chain and role. */
+  role: WalletRole;
   walletId: string;
   walletName: string;
   walletAddress: string;
@@ -964,6 +1029,8 @@ export interface ChainConfig {
   avgBlockSeconds?: number;
   finalitySource: FinalitySource;
   enabled: boolean;
+  /** EVM only: confirmed to run the Glamsterdam rules; deployment is refused otherwise. */
+  supportsAmsterdam: boolean;
 }
 
 export interface RegistryOverviewSummary {
@@ -1091,6 +1158,23 @@ export type BlockType =
 
 /** EXPIRY_REVIEW: the stated expiry passed but the block keeps blocking until a confirmed lift (4-eyes). */
 export type BlockStatus = 'ACTIVE' | 'EXPIRY_REVIEW' | 'LIFTED' | 'EXPIRED' | 'SUPERSEDED';
+
+/** How far one block has arrived on one deployment (GET /holder-blocks/freezes). */
+export interface HolderBlockFreeze {
+  holderBlockId: string;
+  deploymentId: string;
+  assetName: string | null;
+  chain: string | null;
+  network: string | null;
+  walletAddress: string;
+  status: 'SUBMITTED' | 'CONFIRMED' | 'FAILED' | 'UNSUPPORTED_ON_CHAIN'
+    | 'RELEASE_SUBMITTED' | 'RELEASED' | 'RELEASE_FAILED';
+  detail: string | null;
+  txHash: string | null;
+  attempts: number;
+  updatedAt: string;
+  verifiedAt: string | null;
+}
 
 export interface HolderBlock {
   id: string;
@@ -1597,10 +1681,161 @@ export function custodyLabel(type: OperatorWallet['custodyType']): string {
   switch (type) {
     case 'PKCS11': return 'PKCS#11 HSM (non-exportable)';
     case 'KMS': return 'Cloud KMS (non-exportable)';
+    case 'PARTICIPANT': return 'Canton participant (non-exportable)';
     default: return 'Encrypted software keystore';
   }
 }
 
 export function isExportableCustody(type: OperatorWallet['custodyType']): boolean {
   return type === 'SOFTWARE';
+}
+
+export type CapabilityStatus = 'ACTIVE' | 'PLANNED' | 'POSSIBLE' | 'DISABLED';
+
+/** One account model with one signature scheme on one chain (`GET /api/v1/admin/chain-capabilities`). */
+export interface ChainCapability {
+  id: string;
+  chainConfigId: string;
+  chainIdentifier: string;
+  chainDisplayName: string;
+  chainType: string;
+  accountModel: AccountModel;
+  scheme: string;
+  quantumResistant: boolean;
+  status: CapabilityStatus;
+  schemeState: AlgorithmState | null;
+  /** Whether the backend has an adapter that can sign this pair; only then may it be ACTIVE. */
+  implemented: boolean;
+  /** The scheme is declared BROKEN and no break-glass window is open. */
+  blocked: boolean;
+  /** The scheme is declared BROKEN and a break-glass window is open. */
+  overridden: boolean;
+  accountClassHash: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+/** The whole editable state: what is not sent is cleared. */
+export interface ChainCapabilityUpdate {
+  status: CapabilityStatus;
+  accountClassHash: string | null;
+  note: string | null;
+}
+
+export interface AlgorithmOverride {
+  id: string;
+  algorithm: string;
+  reason: string;
+  grantedBy: string;
+  approvedBy: string | null;
+  grantedAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  open: boolean;
+}
+
+export interface AlgorithmOverrideGrant {
+  algorithm: string;
+  reason: string;
+  minutes: number;
+}
+
+export function accountModelLabel(model: AccountModel): string {
+  switch (model) {
+    case 'EOA': return 'Externally owned account';
+    case 'SMART_ACCOUNT_4337': return 'Smart account (ERC-4337)';
+    case 'STARKNET_ACCOUNT': return 'Starknet account contract';
+    case 'SOLANA_ACCOUNT': return 'Solana account';
+    case 'STELLAR_ACCOUNT': return 'Stellar account';
+    case 'CANTON_PARTY': return 'Canton party';
+  }
+}
+
+// ─── Holder key migration and register divergence ────────────────────────────
+
+export type KeyMigrationStatus = 'REQUESTED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+export type KeyMigrationItemStatus = 'PENDING' | 'PREPARING' | 'SUBMITTED' | 'CONFIRMED' | 'DONE';
+export type IdentityMethod =
+  | 'IN_PERSON' | 'VIDEO_IDENTIFICATION' | 'NOTARISED_DECLARATION' | 'CALLBACK_TO_KNOWN_CONTACT' | 'OTHER';
+
+/** One position of a migration: an asset's register entry on one deployment (none for a register-only position). */
+export interface KeyMigrationItem {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  isin: string | null;
+  deploymentId: string | null;
+  chain: string | null;
+  /** TRANSFER: the registry forces it. MANUAL: moved with the standard's own tools and recorded. REGISTER: no chain. */
+  mode: 'TRANSFER' | 'MANUAL' | 'REGISTER';
+  status: KeyMigrationItemStatus;
+  amount: number;
+  frozen: boolean;
+  txHash: string | null;
+  note: string | null;
+}
+
+export interface KeyMigration {
+  id: string;
+  legalEntityId: string;
+  legalEntityName: string | null;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+  status: KeyMigrationStatus;
+  newWalletProof: 'SIGNATURE' | 'NONE';
+  requestedAt: string;
+  identityMethod: IdentityMethod | null;
+  identityEvidence: string | null;
+  identityVerifiedAt: string | null;
+  approvedAt: string | null;
+  completedAt: string | null;
+  closedReason: string | null;
+  items: KeyMigrationItem[];
+  /** Rights the old wallet keeps: a migration moves holdings only. */
+  warnings: string[];
+}
+
+export interface KeyMigrationRequest {
+  legalEntityId: string;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+}
+
+/** Units that moved on chain without the registry. */
+export interface RegisterDivergenceCase {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  deploymentId: string;
+  txHash: string;
+  fromAddress: string;
+  toAddress: string | null;
+  amount: number;
+  occurredAt: string;
+  detectionReason: 'MIGRATING_WALLET' | 'BROKEN_SCHEME';
+  migrationId: string | null;
+  status: 'OPEN' | 'RESOLVED';
+  pauseOutcome: string | null;
+  openedAt: string;
+  resolvedAt: string | null;
+  resolution: string | null;
+}
+
+/** One side of a connection, as the other side sees it. */
+export interface ConnectionParty {
+  entityId: string;
+  entityNumber: string;
+  name: string;
+}
+
+/** An issuer's request to do business with an investor, and what became of it. */
+export interface Connection {
+  id: string;
+  status: 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'REVOKED';
+  requester: ConnectionParty;
+  target: ConnectionParty;
+  requestedAt: string;
+  decidedAt: string | null;
 }

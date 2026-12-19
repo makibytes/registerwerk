@@ -155,6 +155,7 @@ import { DualControlTokens } from '../../core/api/dual-control-headers';
     .badge-mainnet { background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
     .badge-testnet { background: var(--rw-pending-bg); color: var(--rw-pending-fg); }
     .badge-disabled { background: rgba(140, 152, 174, 0.15); color: var(--rw-text-muted); }
+    .amsterdam-chip { border: none; font-family: inherit; cursor: pointer; }
 
     .add-node-btn {
       font-size: 12px;
@@ -382,6 +383,18 @@ import { DualControlTokens } from '../../core/api/dual-control-headers';
             </span>
             @if (!chain.enabled) {
               <span class="badge badge-disabled">disabled</span>
+            }
+            @if (chain.chainType === 'EVM') {
+              @if (chainConfigOf(chain); as config) {
+                <button type="button" class="badge amsterdam-chip" [class.badge-mainnet]="config.supportsAmsterdam"
+                        [class.badge-disabled]="!config.supportsAmsterdam"
+                        [matTooltip]="config.supportsAmsterdam
+                          ? 'Confirmed to run Glamsterdam: contract deployment is allowed. Click to withdraw.'
+                          : 'Not confirmed to run Glamsterdam: contract deployment is refused. Click to confirm.'"
+                        (click)="toggleAmsterdamSupport(config)">
+                  {{ config.supportsAmsterdam ? 'Glamsterdam' : 'no Glamsterdam' }}
+                </button>
+              }
             }
             <span class="finality-source-chip" [matTooltip]="finalitySourceTooltip(chain)">
               {{ chainConfigOf(chain)?.finalitySource === 'CHAINCACHE' ? 'via chaincache' : 'self-probed' }}
@@ -712,6 +725,25 @@ export class NetworkNodesComponent implements OnInit, OnDestroy {
 
   chainConfigOf(chain: ChainHealth) {
     return this.chainConfigs().find(c => c.id === chain.id);
+  }
+
+  /** Confirms or withdraws that a chain runs Glamsterdam. The backend refuses deployment otherwise. */
+  toggleAmsterdamSupport(config: ChainConfig): void {
+    const supported = !config.supportsAmsterdam;
+    const reason = supported
+      ? `Confirm that ${config.displayName} runs Glamsterdam`
+      : `Withdraw Glamsterdam support for ${config.displayName}`;
+    openStepUp(this.dialog, { requireDualControl: false, reason, action: 'CHAIN_AMSTERDAM_SUPPORT' })
+      .subscribe((result: StepUpDialogResult | undefined) => {
+        if (!result?.stepUpToken) return;
+        this.chainService.setAmsterdamSupport(config.id, supported, result.stepUpToken).subscribe({
+          next: updated => {
+            this.chainConfigs.update(configs => configs.map(c => c.id === updated.id ? updated : c));
+            this.snackBar.open(supported ? 'Glamsterdam support confirmed' : 'Glamsterdam support withdrawn', 'OK', { duration: 2500 });
+          },
+          error: () => this.snackBar.open('Failed to update Glamsterdam support', 'OK', { duration: 3000 }),
+        });
+      });
   }
 
   finalitySourceTooltip(chain: ChainHealth): string {

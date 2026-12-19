@@ -60,7 +60,7 @@ class AdminImpersonationServiceTest {
     }
 
     private JwtAuthenticationToken caller(AppUserRole role) {
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject(actorId.toString())
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS512").subject(actorId.toString())
                 .claim("roles", List.of(role.name())).issuedAt(Instant.now()).build();
         return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role.name())));
     }

@@ -64,7 +64,7 @@ Wie der zweite Faktor nachgewiesen wird, hängt davon ab, wer die Sitzungstoken 
 
 ### Lokales TOTP — `ENTRA_ENABLED=false`, und im Betreiberportal immer { #local-totp-entraenabledfalse-and-the-operator-portal-always }
 
-RFC 6238 TOTP (HMAC-SHA1, 30-Sekunden-Fenster, 6 Ziffern), verifiziert durch `StepUpTokenIssuer`. Registrieren Sie sich bei `POST /api/v1/auth/step-up/enroll`, bestätigen Sie bei `/enroll/confirm`, und tauschen Sie dann bei `POST /api/v1/auth/step-up` einen Code gegen ein kurzlebiges Token mit `acr=stepup` ein, das 10 Minuten gültig ist. Der Aufrufer sendet dieses Token anstelle seines Sitzungstokens bei der geschützten Anfrage. Die Ablehnung erfolgt mit **403**.
+RFC 6238 TOTP (HMAC-SHA1 als Vorgabe, der Hash wird je Registrierung gespeichert und durch den Krypto-Zweck `totp` gewählt; 30-Sekunden-Fenster, 6 Ziffern), verifiziert durch `StepUpTokenIssuer`. Registrieren Sie sich bei `POST /api/v1/auth/step-up/enroll`, bestätigen Sie bei `/enroll/confirm`, und tauschen Sie dann bei `POST /api/v1/auth/step-up` einen Code gegen ein kurzlebiges Token mit `acr=stepup` ein, das 10 Minuten gültig ist. Der Aufrufer sendet dieses Token anstelle seines Sitzungstokens bei der geschützten Anfrage. Die Ablehnung erfolgt mit **403**.
 
 > **WebAuthn/FIDO2 ist nicht implementiert.** Das Feld `method` in der Step-up-Anfrage wird akzeptiert und ignoriert. Frühere Versionen dieses Dokuments beschrieben es als primären Faktor; es existierte nie im Code. Bei der Entra-Anmeldung ist phishingresistente MFA verfügbar — allerdings über Conditional Access, nicht über dieses Modul.
 
@@ -106,7 +106,7 @@ Ein Entra-Zugriffstoken lebt 60–90 Minuten, und `acrs` bleibt für seine gesam
 
 Der zweite Genehmiger muss ein anderer Nutzer sein, der aktuell als `REGISTRY_ADMIN` **oder** `COMPLIANCE_OFFICER` aktiviert ist (`StepUpTokenValidator.ELIGIBLE_APPROVER_ROLES`; die Rollen des Genehmigers werden aus der Datenbank neu gelesen). Eine eigene Rolle `SECOND_APPROVER` gibt es nicht. Auslösende von KYC- und Prüftreffer-Entscheidungen können selbst `REGISTRY_ADMIN` oder `COMPLIANCE_OFFICER` sein, sodass für diese Vorgänge ein `COMPLIANCE_OFFICER`-Paar möglich ist; niemand kann den eigenen Antrag genehmigen.
 
-**Das Vier-Augen-Prinzip ist in beiden Wegen identisch**: Ein Doppelkontroll-Token wird immer lokal nach TOTP-Verifizierung geprägt und immer gegen den lokalen HS256-Decoder validiert; es hängt also nicht davon ab, wie der primäre Faktor nachgewiesen wurde.
+**Das Vier-Augen-Prinzip ist in beiden Wegen identisch**: Ein Doppelkontroll-Token wird immer lokal nach TOTP-Verifizierung geprägt und immer gegen den lokalen HS512-Decoder validiert; es hängt also nicht davon ab, wie der primäre Faktor nachgewiesen wurde.
 
 ```mermaid
 sequenceDiagram
@@ -115,7 +115,7 @@ sequenceDiagram
     participant Backend
 
     Approver->>Backend: POST /api/v1/auth/step-up { code, action, target[, targetBody] }
-    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti; 5 min, single use)
+    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti, 5 min, single use)
     Approver->>Initiator: Hand over the approver token
     Initiator->>Backend: POST /api/v1/auth/step-up { code, action }
     Backend-->>Initiator: initiator step-up token

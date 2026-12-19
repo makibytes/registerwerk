@@ -108,7 +108,7 @@ class EvmFactoryDeploymentSupportTest {
 
         assertThat(result.contractAddress()).isEqualTo(PREDICTED);
         assertThat(result.txHash()).isEqualTo(CREATION_TX);
-        verify(evmContractService, never()).send(any(UUID.class), any(), any(), any(), any(Function.class));
+        verify(evmContractService, never()).sendDeployment(any(UUID.class), any(), any(), any(), any(Function.class));
     }
 
     @Test
@@ -120,7 +120,7 @@ class EvmFactoryDeploymentSupportTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(PREDICTED)
                 .hasMessageContaining("not ours");
-        verify(evmContractService, never()).send(any(UUID.class), any(), any(), any(), any(Function.class));
+        verify(evmContractService, never()).sendDeployment(any(UUID.class), any(), any(), any(), any(Function.class));
     }
 
     @Test
@@ -133,7 +133,7 @@ class EvmFactoryDeploymentSupportTest {
                 Numeric.toHexStringWithPrefixZeroPadded(BigInteger.ZERO, 64),
                 "0x000000000000000000000000" + Numeric.cleanHexPrefix(PREDICTED)));
         receipt.setLogs(List.of(event));
-        when(evmContractService.send(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
+        when(evmContractService.sendDeployment(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
                 .thenReturn(receipt);
 
         TokenDeploymentResult result = deploy();
@@ -144,7 +144,7 @@ class EvmFactoryDeploymentSupportTest {
 
     @Test
     void revertAfterFrontRunAdoptsTheSquattedContract() {
-        when(evmContractService.send(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
+        when(evmContractService.sendDeployment(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
                 .thenAnswer(inv -> {
                     code = "0x6080"; // front-runner's identical tx landed first
                     throw new RuntimeException("Transaction reverted on-chain: CREATE2 failed");
@@ -159,7 +159,7 @@ class EvmFactoryDeploymentSupportTest {
     @Test
     void revertWithEmptySlotRethrowsOriginalFailure() {
         RuntimeException failure = new RuntimeException("Transaction reverted on-chain: out of gas");
-        when(evmContractService.send(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
+        when(evmContractService.sendDeployment(any(), eq(web3j), eq(signer), eq(FACTORY), any(Function.class)))
                 .thenThrow(failure);
 
         assertThatThrownBy(this::deploy).isSameAs(failure);

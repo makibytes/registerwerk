@@ -20,7 +20,7 @@ import java.util.Map;
  *
  * <p>When {@code registerwerk.zama.relayer-url} is unset, {@link #isConfigured()} returns false
  * and every method throws — matching the honesty bar set elsewhere in this codebase (e.g.
- * {@code DocumentSigningService}, {@code NoopSubmissionGateway}): silently returning fake data
+ * {@code DocumentSigner}, {@code NoopSubmissionGateway}): silently returning fake data
  * would be worse than failing loudly.
  */
 @Component
@@ -103,7 +103,7 @@ public class HttpZamaRelayerClient implements ZamaRelayerClient {
             throw new IllegalStateException(
                     "Zama relayer sidecar is not configured (registerwerk.zama.relayer-url is unset). "
                     + "Confidential-token encrypt/decrypt operations are unavailable until a relayer "
-                    + "sidecar wrapping @zama-fhe/relayer-sdk is deployed and configured.");
+                    + "sidecar (zama-relayer) is deployed and configured.");
         }
     }
 }

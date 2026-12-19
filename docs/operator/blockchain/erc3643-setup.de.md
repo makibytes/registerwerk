@@ -94,6 +94,8 @@ Das Backend stellt diese Topics automatisch bereit, wenn eine neue T-REX-Emissio
 
 Wenn ein Investor onboardet wird, stellt das Backend für ihn einen ONCHAINID-Vertrag bereit und registriert ihn im Identity Registry. Das geschieht automatisch, wenn Sie einen Investor über das Operator-Frontend auf die Whitelist setzen.
 
+Die Identität wird mit `createIdentityWithManagementKeys` auf der `IdFactory` der Chain angelegt, eine je Rechtsträger und Chain, mit dem Registry-Signer als einzigem Management-Key. Die Factory verknüpft eine Identität mit genau einer Wallet; das Backend verknüpft sie daher mit einer aus der Rechtsträger-ID abgeleiteten Anker-Adresse, für die niemand einen Schlüssel besitzt. Die eigenen Wallets des Investors werden im Identity Registry der Identität zugeordnet. Die `createIdentity`-Aufrufe der Factory sind `onlyOwner`: **Der Registry-Signer der Chain muss die `IdFactory` besitzen** (`transferOwnership` nach dem Deployment; das Demo-Deployment erledigt das). Die Adresse wird als `ID_FACTORY_<CHAIN>_<NETWORK>` konfiguriert.
+
 Jede Registrierung benötigt ein numerisches Land nach ISO 3166-1. Der Operator-Dialog
 übernimmt es vorab aus dem KYC-Registrierungsland der juristischen Person; die API weist ein
 fehlendes Land oder das Land `0` ab. Sobald für einen Token ein Land gesperrt ist, weist

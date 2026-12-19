@@ -54,6 +54,8 @@ out/
 
 # Foundry
 contracts/out/
+# Generated from the ERC-3643 submodule by contracts/tools/prepare-trex.mjs
+contracts/.trex/
 contracts/cache/
 contracts/.forge-cache/
 

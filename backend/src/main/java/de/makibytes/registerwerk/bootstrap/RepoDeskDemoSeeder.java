@@ -28,18 +28,18 @@ public class RepoDeskDemoSeeder implements ApplicationRunner, Ordered, de.makiby
     @Override public int getOrder(){return 30;}
     @Override @Transactional public void run(ApplicationArguments args){
         if(!capability.isReleased()) return;
-        var nord=entity("DEMO-NI-001");var rhein=entity("DEMO-RK-001");var aurora=entity("DEMO-AF-001");
-        var frankfurt=entity("DEMO-FD-001");var wuerttemberg=entity("DEMO-WI-001");
+        var nord=entity("DEMO-NI-001");var rhein=entity("DEMO-RK-001");var abendmuster=entity("DEMO-AF-001");
+        var fantasia=entity("DEMO-FD-001");var wunschland=entity("DEMO-WI-001");
         // Participation is opt-in (K3). Runs before the marker check so an already-seeded database is repaired too.
-        for(LegalEntity demo:List.of(nord,rhein,aurora,frankfurt,wuerttemberg)) optIn(demo);
+        for(LegalEntity demo:List.of(nord,rhein,abendmuster,fantasia,wunschland)) optIn(demo);
         List<RepoRfq> seeded=rfqs.findAll().stream().filter(r->r.getNotes()!=null&&r.getNotes().startsWith(MARKER)).toList();
         if(!seeded.isEmpty()){ refreshStale(seeded); return; }
         var green=asset("DEMO-BOND-MC-001");var infra=asset("DEMO-NOTE-AF-001");
-        RepoRfq first=rfq(nord,Side.BORROW_CASH,Visibility.TARGETED,green,"500","465000",3.15,200,Set.of(rhein.getId(),aurora.getId()),"Nordbank treasury funding against Green Bond inventory");
+        RepoRfq first=rfq(nord,Side.BORROW_CASH,Visibility.TARGETED,green,"500","465000",3.15,200,Set.of(rhein.getId(),abendmuster.getId()),"Nirgendbank treasury funding against Green Bond inventory");
         quote(first,rhein,"463500",3.32,225,"Firm subject to same-day DvP affirmation");
-        RepoRfq second=rfq(rhein,Side.LEND_CASH,Visibility.BROADCAST,infra,"750","720000",3.05,250,Set.of(),"Rheinische cash desk seeks high-quality tokenised collateral");
-        quote(second,frankfurt,"715000",3.18,275,"Can settle at opening date");
-        rfq(aurora,Side.BORROW_CASH,Visibility.TARGETED,green,"200","184000",3.45,300,Set.of(rhein.getId(),wuerttemberg.getId()),"Aurora working-capital RFQ");
+        RepoRfq second=rfq(rhein,Side.LEND_CASH,Visibility.BROADCAST,infra,"750","720000",3.05,250,Set.of(),"Rheinmuster cash desk seeks high-quality tokenised collateral");
+        quote(second,fantasia,"715000",3.18,275,"Can settle at opening date");
+        rfq(abendmuster,Side.BORROW_CASH,Visibility.TARGETED,green,"200","184000",3.45,300,Set.of(rhein.getId(),wunschland.getId()),"Abendmuster working-capital RFQ");
     }
     /**
      * Demo-only: the seeded RFQs live 18h and their quotes 6h, so a long-lived demo volume would otherwise go stale

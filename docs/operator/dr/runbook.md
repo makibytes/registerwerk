@@ -11,7 +11,7 @@ description: Draft operational runbook for Postgres and backend restore, audit c
     exercise, and reconcile it with current legal, regulatory, contractual, and infrastructure requirements.
 
 **Service:** Registerwerk eWpG Registry  
-**RPO:** target ≤ 15 minutes with WAL archiving enabled (`archive_timeout` 300 s); last drill (2026-10-07) measured 286.8 s between the last committed row and its archived WAL segment. Without WAL archiving (bundled dev/test database) the RPO is the last daily base backup, up to 24 hours  
+**RPO:** target ≤ 15 minutes with WAL archiving enabled (`archive_timeout` 300 s); last drill (2026-10-07) measured 286.8 s between the last committed row and its archived WAL segment. Without WAL archiving (bundled dev/test database) the RPO is the last daily dump, up to 24 hours  
 **RTO:** measured 2.3 s on the drill's near-empty database (2026-10-07, `scripts/pitr-drill.sh`); not yet measured on production-sized data, so no RTO is promised  
 **Owner:** Registry Operations Team  
 **DORA classification:** see the illustrative table in section 1
@@ -56,7 +56,7 @@ authority, deadline, form, and channel below is a review input that must be veri
     Point-in-time recovery needs a WAL archive: the opt-in `docker-compose.wal.yml` overlay (WAL-G),
     a managed PostgreSQL with PITR, or CloudNativePG with Barman Cloud (see
     [Backups and Recovery](../maintenance/backups.md)). The bundled dev/test database and the stock
-    Compose demo archive nothing; there the recovery point is the last base backup or pg_dump.
+    Compose demo archive nothing; there the recovery point is the last dump.
 
 ### 2a. Point-in-time restore from WAL-G (primary path)
 
@@ -74,7 +74,7 @@ docker volume create pgdata-restore
 # 2. Fetch the base backup and write the recovery settings (what scripts/pitr-drill.sh does)
 docker run --rm -i --user postgres -e RECOVERY_TARGET='2026-01-01 12:00:00+00' \
   -v pgdata-restore:/var/lib/postgresql -v <project>_pgarchive:/wal-archive \
-  --entrypoint sh registerwerk/postgres-wal:18.6 -s <<'EOS'
+  --entrypoint sh registerwerk/postgres-wal:18.7 -s <<'EOS'
 set -eu
 . /usr/local/bin/walg-env.sh                 # PGDATA + the WALG_* archive location
 install -d -m 0700 "$PGDATA"
@@ -90,7 +90,7 @@ EOS
 # 3. Start Postgres on the restored volume and wait for recovery to finish
 docker run -d --name postgres-restore -e POSTGRES_USER=registerwerk -e POSTGRES_DB=registerwerk \
   -e POSTGRES_PASSWORD=<password> -v pgdata-restore:/var/lib/postgresql \
-  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.6
+  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.7
 docker logs -f postgres-restore 2>&1 | grep -E "recovery stopping|archive recovery complete|ready to accept"
 
 # 4. Validate
@@ -112,8 +112,10 @@ indexers.
 
 ### 2b. Restore from pg_dump (fallback — RPO = last dump)
 ```bash
-pg_restore -h new-host -U registerwerk -d registerwerk \
-  --clean --if-exists \
+# The target database must be empty (dropdb first if it exists); --clean fails on the partitioned tables.
+# The roles registerwerk and registerwerk_app must exist (postgres-init/roles/ensure-runtime-role.sh creates the second one).
+createdb -h new-host -U <superuser> -O registerwerk registerwerk
+pg_restore --exit-on-error -h new-host -U registerwerk -d registerwerk \
   /backups/registerwerk_$(date +%Y%m%d).dump
 ```
 
@@ -152,36 +154,7 @@ scripts/pitr-drill.sh                                   # drill only
 scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # drill + DORA record
 ```
 
-### 2c. Promoting the read replica (Helm/Kubernetes, `values-production.yaml` only)
-
-`values-production.yaml` optionally runs one streaming Postgres read replica alongside the
-primary (`postgresql.architecture: replication`) — a real-time warm standby, not a periodic
-backup. It is **not** automatic failover: nothing repoints the backend's `DB_URL` at the replica
-if the primary dies, and the replica stays read-only until explicitly promoted. If the primary is
-lost and the replica is intact, this is faster than a full WAL-G restore (§2a):
-
-```bash
-# 1. Confirm the replica's replication lag is low enough to accept the data loss
-kubectl exec -it <release-name>-postgresql-read-0 -- \
-  psql -U postgres -c "SELECT now() - pg_last_xact_replay_timestamp() AS replication_lag;"
-
-# 2. Promote the replica out of recovery mode
-kubectl exec -it <release-name>-postgresql-read-0 -- pg_ctl promote -D /bitnami/postgresql/data
-
-# 3. Point the backend at the promoted instance
-kubectl set env deployment/<release-name> \
-  DB_URL="jdbc:postgresql://<release-name>-postgresql-read:5432/registerwerk"
-
-# 4. Once the old primary is recoverable, either rebuild it as a new replica (do NOT let it
-#    rejoin as primary — it and the promoted instance have now diverged) or run a fresh
-#    `helm upgrade` to let the subchart recreate the primary/replica topology from scratch.
-```
-
-Any transaction not yet streamed to the replica at promotion time is lost — this is a real RPO,
-not zero; like the WAL-G path above, the RPO is bounded by what was last captured (here: by replication lag, not by the archive). Practice this promotion in a
-non-production namespace before relying on it during an actual incident.
-
-### 2d. Rows in a DEFAULT partition
+### 2c. Rows in a DEFAULT partition
 
 `token_transfer`, `blockchain_transaction` and `audit_event` are partitioned by month. A row whose
 `occurred_at` falls outside the existing partitions (for example a mis-clocked indexer source or a
@@ -210,7 +183,9 @@ decision); the table, month and dates above are examples.
 ## 3. Backend Restore
 ```bash
 # Pull signed image (verify Cosign signature first)
-cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION
+cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION \
+  --certificate-identity "https://github.com/makibytes/registerwerk/.github/workflows/container.yml@refs/tags/VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # Deploy with production environment
 docker run -d \

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -26,8 +27,8 @@ import { openStepUp } from '../../../shared/components/step-up/open-step-up';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule, MatButtonModule, MatIconModule, MatDialogModule, MatFormFieldModule, MatInputModule,
-    MatTooltipModule, DataTableComponent, PageHeaderComponent,
+    FormsModule, MatButtonModule, MatCheckboxModule, MatIconModule, MatDialogModule, MatFormFieldModule,
+    MatInputModule, MatTooltipModule, DataTableComponent, PageHeaderComponent,
   ],
   styles: [`
     .key-box {
@@ -36,6 +37,7 @@ import { openStepUp } from '../../../shared/components/step-up/open-step-up';
       color: var(--rw-code-fg); background: var(--rw-code-bg); border-radius: var(--rw-radius);
     }
     .warn { color: var(--rw-text-warning); font-size: 13px; }
+    .hint { color: var(--rw-text-secondary); font-size: 12px; margin: 0; }
     .status-disabled { color: var(--rw-text-danger); font-weight: 600; }
     .status-active { color: var(--rw-text-success); font-weight: 600; }
   `],
@@ -94,6 +96,13 @@ import { openStepUp } from '../../../shared/components/step-up/open-step-up';
           <mat-label>LEI (optional)</mat-label>
           <input matInput [(ngModel)]="form.lei" maxlength="20" />
         </mat-form-field>
+        <mat-checkbox [(ngModel)]="form.immediate">
+          Stop the previous key at once (it may have leaked)
+        </mat-checkbox>
+        <p class="hint">
+          Otherwise an existing peer's previous key keeps working for the overlap period, so the peer can switch
+          without a gap.
+        </p>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button type="button" mat-button mat-dialog-close>Cancel</button>
@@ -129,7 +138,7 @@ export class TravelRulePeersComponent implements OnInit {
   peers: TravelRulePeer[] = [];
   state: AsyncSectionStatus = 'pending';
   created: CreatedTravelRulePeer | null = null;
-  form = { vaspId: '', legalName: '', lei: '' };
+  form = { vaspId: '', legalName: '', lei: '', immediate: false };
 
   /** Register / disable / enable are REGISTRY_ADMIN only on the backend. */
   readonly canManage = this.auth.hasRole('REGISTRY_ADMIN');
@@ -163,7 +172,7 @@ export class TravelRulePeersComponent implements OnInit {
   }
 
   openRegister(): void {
-    this.form = { vaspId: '', legalName: '', lei: '' };
+    this.form = { vaspId: '', legalName: '', lei: '', immediate: false };
     this.dialog.open(this.registerDialogTpl, { width: '500px', maxWidth: '95vw' });
   }
 
@@ -172,6 +181,7 @@ export class TravelRulePeersComponent implements OnInit {
     const body: RegisterPeerRequest = { vaspId: this.form.vaspId.trim() };
     if (this.form.legalName.trim()) body.legalName = this.form.legalName.trim();
     if (this.form.lei.trim()) body.lei = this.form.lei.trim();
+    if (this.form.immediate) body.immediate = true;
     this.dialog.closeAll();
     openStepUp(this.dialog, {
       requireDualControl: true,

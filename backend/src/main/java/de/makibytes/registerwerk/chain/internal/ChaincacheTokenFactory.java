@@ -18,7 +18,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Mints a short-lived HS256 bearer token for chaincache's read APIs — the same
+ * Mints a short-lived HMAC bearer token (HS256 unless {@code registerwerk.chaincache.jwt-algorithm} says otherwise;
+ * chaincache must be configured with the same algorithm) for chaincache's read APIs — the same
  * {@code NimbusJwtEncoder}/{@code JwsHeader}/{@code JwtClaimsSet} shape
  * {@code auth.api.JwtMintingService} already uses for Registerwerk's own tokens, but against a
  * <em>separate</em> signing key ({@code registerwerk.chaincache.jwt-secret}) — sharing
@@ -46,9 +47,43 @@ class ChaincacheTokenFactory implements ChaincacheCredentials {
     /** Null when {@code registerwerk.chaincache.jwt-secret} is unset — see {@link #bearerFor}. */
     private final AtomicReference<CachedToken> cached = new AtomicReference<>();
 
-    ChaincacheTokenFactory(@Value("${registerwerk.chaincache.jwt-secret:}") String secret) {
-        this.encoder = secret == null || secret.isBlank() ? null
-                : new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(secret.getBytes(StandardCharsets.UTF_8)));
+    private final MacAlgorithm algorithm;
+
+    ChaincacheTokenFactory(@Value("${registerwerk.chaincache.jwt-secret:}") String secret,
+                           @Value("${registerwerk.chaincache.jwt-algorithm:HS256}") String algorithm) {
+        this.algorithm = algorithmNamed(algorithm);
+        if (secret == null || secret.isBlank()) {
+            this.encoder = null;
+            return;
+        }
+        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
+        int minimum = minimumKeyBytes(this.algorithm);
+        if (key.length < minimum) {
+            throw new IllegalStateException("registerwerk.chaincache.jwt-secret must be at least " + minimum
+                    + " bytes for " + this.algorithm.getName() + " (it is " + key.length + ").");
+        }
+        this.encoder = new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(key));
+    }
+
+    /** The HMAC algorithms chaincache's decoder can be told to expect; a name outside them is a configuration error. */
+    static MacAlgorithm algorithmNamed(String name) {
+        String wanted = name == null || name.isBlank() ? "HS256" : name.trim().toUpperCase(java.util.Locale.ROOT);
+        return switch (wanted) {
+            case "HS256" -> MacAlgorithm.HS256;
+            case "HS384" -> MacAlgorithm.HS384;
+            case "HS512" -> MacAlgorithm.HS512;
+            default -> throw new IllegalStateException("registerwerk.chaincache.jwt-algorithm must be HS256, HS384 or "
+                    + "HS512, not '" + name + "'.");
+        };
+    }
+
+    /** RFC 7518 §3.2: an HMAC key must be at least as long as the hash output. */
+    private static int minimumKeyBytes(MacAlgorithm algorithm) {
+        return switch (algorithm) {
+            case HS384 -> 48;
+            case HS512 -> 64;
+            default -> 32;
+        };
     }
 
     @Override
@@ -67,7 +102,7 @@ class ChaincacheTokenFactory implements ChaincacheCredentials {
     }
 
     private String mint(Instant now) {
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        JwsHeader header = JwsHeader.with(algorithm).build();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject("registerwerk")
                 .claim("roles", List.of("OPERATOR"))

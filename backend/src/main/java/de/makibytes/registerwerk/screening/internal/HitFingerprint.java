@@ -1,11 +1,9 @@
 package de.makibytes.registerwerk.screening.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.screening.api.SanctionsScreeningPort.ScreeningSubjectDto;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
-import java.util.HexFormat;
 import java.util.Locale;
 
 /**
@@ -25,12 +23,7 @@ final class HitFingerprint {
                      String recordVersion, String subjectDigest) {
         String canonical = String.join("|", norm(provider), norm(listSource), norm(externalId), norm(matchedValue),
                 recordVersion == null ? "" : recordVersion.trim(), subjectDigest == null ? "" : subjectDigest);
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Hashes.sha256Hex(canonical);
     }
 
     /** Digest of everything the registry itself knows that identifies the screened subject. */
@@ -38,12 +31,7 @@ final class HitFingerprint {
         String canonical = String.join("|", norm(subject.subjectType()), norm(subject.name()),
                 norm(subject.countryCode()), norm(subject.lei()), norm(subject.registrationNumber()),
                 subject.dateOfBirth() == null ? "" : subject.dateOfBirth().toString(), norm(subject.nationality()));
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Hashes.sha256Hex(canonical);
     }
 
     static String norm(String s) {

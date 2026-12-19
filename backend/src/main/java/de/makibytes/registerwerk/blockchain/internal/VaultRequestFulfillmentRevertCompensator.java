@@ -62,10 +62,16 @@ class VaultRequestFulfillmentRevertCompensator implements ChainEffectCompensator
             return new CompensationOutcome.NotApplicable(
                     "VaultRequest " + id + " is already PENDING (already reverted, or never resolved)");
         }
+        if (request.getRequestStatus() == VaultRequestStatus.FORCE_RELEASED) {
+            // A release is a later occurrence with its own compensator; the fulfilment it followed is not
+            // undone while the release still stands.
+            return new CompensationOutcome.NotApplicable(
+                    "VaultRequest " + id + " has since been force-released; compensate the release first");
+        }
         String currentTxHash = switch (request.getRequestStatus()) {
             case FULFILLED -> request.getFulfilledTx();
             case CANCELLED, FORCE_CANCELLED -> request.getCancelledTx();
-            case PENDING -> null;
+            case PENDING, FORCE_RELEASED -> null;
         };
         if (!effect.chainConfigId().equals(request.getChainConfigId())
                 || !BlockIdentity.sameIncarnation(
@@ -100,8 +106,9 @@ class VaultRequestFulfillmentRevertCompensator implements ChainEffectCompensator
                 request.setForcedToAddr(null);
                 request.setLegalBasis(null);
             }
-            case PENDING -> throw new IllegalStateException(
-                    "VaultRequest " + id + " is PENDING here despite the PENDING check above — unreachable");
+            case PENDING, FORCE_RELEASED -> throw new IllegalStateException(
+                    "VaultRequest " + id + " is " + request.getRequestStatus()
+                            + " here despite the checks above — unreachable");
         }
         request.setRequestStatus(VaultRequestStatus.PENDING);
         request.setConfirmed(false);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
+import {EwpgConfidentialBase} from "../../src/confidential/EwpgConfidentialBase.sol";
 import "forge-std/Test.sol";
 import {euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import "../../src/confidential/ConfidentialERC20.sol";
@@ -17,11 +18,11 @@ abstract contract FhevmMockSetup is Test {
     MockKmsVerifier internal kms;
     uint256 private _inputNonce;
 
-    function _deployFhevmMocks() internal returns (ConfidentialERC20.FhevmInfra memory infra) {
+    function _deployFhevmMocks() internal returns (EwpgConfidentialBase.FhevmInfra memory infra) {
         acl = new MockACL();
         executor = new MockFhevmExecutor(acl);
         kms = new MockKmsVerifier(vm.addr(KMS_SIGNER_KEY));
-        infra = ConfidentialERC20.FhevmInfra({
+        infra = EwpgConfidentialBase.FhevmInfra({
             aclAddress: address(acl),
             coprocessorAddress: address(executor),
             kmsVerifierAddress: address(kms)

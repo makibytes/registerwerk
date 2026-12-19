@@ -35,7 +35,7 @@ description: Borrador de evaluación de impacto relativa a la protección de dat
 | Riesgo | Probabilidad | Gravedad | Riesgo residual | Control |
 |---|---|---|---|---|
 | Divulgación no autorizada de datos KYC | Medio | Alto | Bajo | Acceso basado en roles; AES-256 en reposo; TLS 1.3; registro de auditoría |
-| Manipulación del registro de auditoría | Bajo | Crítico | Bajo | Cadena hash SHA-256 + disparador WORM + ancla pública diaria |
+| Manipulación del registro de auditoría | Bajo | Crítico | Bajo | Cadena hash SHA-384 con firmas híbridas + disparador WORM + ancla diaria firmada |
 | Compromiso de la clave del monedero | Bajo | Crítico | Bajo | Cifrado de sobre (envelope) con KMS; sin endpoint exportRaw; acceso registrado |
 | Fallo en el filtrado de sanciones | Bajo | Alto | Bajo | Reevaluación diaria; lista dual (OpenSanctions + Refinitiv); aceptación por doble control |
 | Violación de datos (hacker) | Bajo | Alto | Medio | Aislamiento de red; WAF (detección de bots de Kong + restricción de IP); prueba de penetración anual |

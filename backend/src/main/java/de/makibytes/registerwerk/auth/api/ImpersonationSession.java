@@ -78,12 +78,7 @@ public class ImpersonationSession {
 
     /** SHA-256 hex of a handoff code; only the hash is ever stored. */
     public static String hashHandoffCode(String code) {
-        try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(code.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return de.makibytes.registerwerk.crypto.api.Hashes.sha256Hex(code);
     }
 
     public boolean isActive(Instant now) {

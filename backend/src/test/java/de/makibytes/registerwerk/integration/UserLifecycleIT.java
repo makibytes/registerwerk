@@ -65,7 +65,7 @@ class UserLifecycleIT {
 
     private static final String ADMIN_EMAIL = "k2-admin@test.local";
     private static final String PASSWORD = "Sup3rSecret!";
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
@@ -195,7 +195,7 @@ class UserLifecycleIT {
         assertThat(invited.getStatusCode()).isEqualTo(HttpStatus.OK);
         var invitedEvent = recorded.stream(OperatorUserInvitedNotificationEvent.class)
                 .filter(e -> e.email().equals(email)).findFirst().orElseThrow();
-        assertThat(invitedEvent.inviteLink()).startsWith("enc:v1:");
+        assertThat(invitedEvent.inviteLink()).startsWith("enc:v2:");
         String link = links.open(invitedEvent.inviteLink(), invitedEvent.userId());
         String registrationToken = link.substring(link.lastIndexOf('/') + 1);
         AppUser invitee = users.findByEmailIgnoreCase(email).orElseThrow();

@@ -11,7 +11,7 @@ und ein unterstütztes Bereitstellungsziel mit expliziten Vertragsquellen.
 
 | Typ | Beispiele |
 |---|---|
-| `EVM` | Ethereum, Polygon, Base, Arbitrum, Fhenix, Inco, jede EVM-kompatible Chain |
+| `EVM` | Ethereum, Polygon, Base, Arbitrum, jede EVM-kompatible Chain, die [Amsterdam unterstützt](../../platform/glamsterdam.md) |
 | `SOLANA` | Solana Mainnet, Devnet |
 
 ## Eine EVM-Chain hinzufügen (vollständige Anleitung)

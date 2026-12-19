@@ -3,14 +3,13 @@ name: Contracts CI
 on:
   push:
     branches: [main, feat/**, fix/**, develop, review/**]
-    paths: [contracts/**, .github/workflows/contracts.yml]
+    paths: [contracts/**, backend/src/test/resources/evm-fixtures/**, scripts/gen-evm-fixtures.mjs, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
   pull_request:
     branches: [main, develop]
-    paths: [contracts/**, .github/workflows/contracts.yml]
+    paths: [contracts/**, backend/src/test/resources/evm-fixtures/**, scripts/gen-evm-fixtures.mjs, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
 
 permissions:
   contents: read
-  security-events: write
 
 concurrency:
   group: contracts-ci-${{ github.ref }}
@@ -22,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/contract-libs
 
       - name: Install Foundry
@@ -50,38 +49,34 @@ jobs:
       # Forge's own `--sizes` margins still measure against EIP-170/EIP-3860, so the wrapper checks the
       # EIP-7954 limits (64 KiB runtime / 128 KiB initcode) itself and prints deploy gas. It supports a
       # shrink-only exemption list for owned debt; that list is empty (see the script header).
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      - name: Test the ERC-3643 source generator
+        run: node --test contracts/tools/prepare-trex.test.mjs
       - name: Test the contract-size checker
         run: node scripts/check-contract-sizes.test.mjs
       - name: Enforce deployable contract sizes
         run: node scripts/check-contract-sizes.mjs
+      # RegistrySmartAccountIT deploys these on a local chain; a contract change must reach them.
+      - name: Check the bytecode the backend tests deploy
+        run: (cd contracts && forge build) && node scripts/gen-evm-fixtures.mjs --check
 
       # `forge coverage` compiles unoptimised and instruments the code, which breaks the build on
       # "stack too deep" unless `--ir-minimum` is passed (Foundry's own remedy). That build changes gas
-      # and call behaviour, so 11 tests that pass under `forge test` above fail only here: the
-      # ERC-4337 paymaster validation-gas tests (AA33), two NAV-oracle `expectRevert` call-order tests
+      # and call behaviour, so these tests, which pass under `forge test` above, fail only here: the
+      # ERC-4337 paymaster validation-gas tests (AA3x), two NAV-oracle `expectRevert` call-order tests
       # and one timestamp-stub test. They are excluded from this run only, by exact name (forge matches
       # filters against the full signature, hence the trailing `\(`); every other test still has to pass
       # for the report to be produced.
-      #
-      # The report is compiled for Osaka, not Amsterdam: `forge coverage --ir-minimum` (Foundry 1.8.5)
-      # does not carry `experimental = true` into its own solc settings, so with `evm_version =
-      # "amsterdam"` it dies with "EVM version 'amsterdam' is experimental and can only be used with
-      # the 'settings.experimental' option enabled". Coverage only needs line hits; the Amsterdam
-      # gas schedule is exercised by `forge test` above.
       - name: Coverage report
-        env:
-          FOUNDRY_EVM_VERSION: osaka
-          FOUNDRY_EXPERIMENTAL: "false"
         run: >-
           forge coverage --ir-minimum --report lcov --report-file lcov.info
-          --no-match-test '^(test_bundle_cannotOverspendPolicy|test_constructor_deploysWhenMinedAfterTheScriptTimestamp|test_expiredVoucher_rejected|test_honestOp_bookedChargeCoversRealDepositDelta|test_orgCap_isSharedAcrossWalletsOfOneOrg|test_org_withoutValidKycClaim_isNotSponsored|test_pushPrice_oldMarksAreForgottenOnlyAfterMoreThanOneWindow|test_pushPrice_skippedWindowDoesNotResetTheBand|test_voucherForAnotherSender_failsSignature|test_voucherFromWrongSigner_failsSignature|test_voucherGasFieldsAreSigned)\('
+          --no-match-test '^(test_bundle_cannotOverspendPolicy|test_firstSponsorshipOfAnOrg_fitsInTheMinimumPostOpGas|test_constructor_deploysWhenMinedAfterTheScriptTimestamp|test_expiredVoucher_rejected|test_honestOp_bookedChargeCoversRealDepositDelta|test_orgCap_isSharedAcrossWalletsOfOneOrg|test_org_withoutValidKycClaim_isNotSponsored|test_pushPrice_oldMarksAreForgottenOnlyAfterMoreThanOneWindow|test_pushPrice_skippedWindowDoesNotResetTheBand|test_voucherForAnotherSender_failsSignature|test_voucherFromWrongSigner_failsSignature|test_voucherGasFieldsAreSigned)\('
         working-directory: contracts
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: contracts/lcov.info
           flags: solidity
@@ -90,8 +85,11 @@ jobs:
     name: Slither Static Analysis
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write  # SARIF upload
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/contract-libs
 
       # crytic/slither-action@v0.4.0 builds with its own, older Foundry, which cannot resolve this
@@ -100,9 +98,9 @@ jobs:
       # (Slither shells out to `forge build` for Foundry projects).
       - name: Install Foundry
         uses: ./.github/actions/setup-foundry
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Install Slither
         run: python -m pip install slither-analyzer==0.11.6
 
@@ -114,12 +112,12 @@ jobs:
         run: >-
           slither .
           --exclude-informational
-          --filter-paths "lib/"
+          --filter-paths "lib/|\.trex/|node_modules/"
           --fail-high
           --sarif "$GITHUB_WORKSPACE/slither.sarif"
 
       - name: Upload Slither SARIF
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('slither.sarif') != ''
         with:
           sarif_file: slither.sarif

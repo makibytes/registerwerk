@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { issueSizeInWholeUnits } from './issuance-size.validator';
 import { MatStepperModule } from '@angular/material/stepper';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -131,13 +132,21 @@ import { Chain, Network, OnchainLevel, TokenStandard, Jurisdiction, Jurisdiction
                   <mat-form-field appearance="outline">
                     <mat-label>Issue Size</mat-label>
                     <input matInput type="number" formControlName="issueSize" placeholder="50000000" />
-                    <mat-hint>Total nominal amount</mat-hint>
+                    <mat-hint>Total nominal amount{{ detailsForm.get('currency')?.value ? ' in ' + detailsForm.get('currency')?.value : '' }}</mat-hint>
                   </mat-form-field>
 
                   <mat-form-field appearance="outline">
                     <mat-label>Denomination</mat-label>
                     <input matInput type="number" formControlName="denomination" placeholder="1000" />
-                    <mat-hint>Minimum tradable unit</mat-hint>
+                    <mat-hint>
+                      Value of one unit (the register counts whole units){{ unitsHint }}
+                    </mat-hint>
+                    @if (detailsForm.hasError('denominationRequired')) {
+                      <mat-error>Required when an issue size is set</mat-error>
+                    }
+                    @if (detailsForm.hasError('notWholeUnits')) {
+                      <mat-error>The issue size must be a whole multiple of the denomination</mat-error>
+                    }
                   </mat-form-field>
                 </div>
 
@@ -259,7 +268,7 @@ import { Chain, Network, OnchainLevel, TokenStandard, Jurisdiction, Jurisdiction
                   </div>
                   <div class="review-item">
                     <span class="review-label">Issue Size</span>
-                    <span class="review-value">{{ detailsForm.get('issueSize')?.value || '—' }}</span>
+                    <span class="review-value">{{ detailsForm.get('issueSize')?.value || '—' }}{{ unitsHint }}</span>
                   </div>
                   <div class="review-item">
                     <span class="review-label">Denomination</span>
@@ -428,7 +437,16 @@ export class IssuanceWizardComponent implements OnInit {
     denomination: [null as number | null, Validators.min(0.00000001)],
     issueDate:    [''],
     maturityDate: [''],
-  });
+  }, { validators: issueSizeInWholeUnits });
+
+  /** " · 1,000 units" once issue size and denomination are both set; empty otherwise. */
+  get unitsHint(): string {
+    const { issueSize, denomination } = this.detailsForm.value;
+    if (!issueSize || !denomination || denomination <= 0 || !Number.isInteger(Math.round(issueSize / denomination * 1e6) / 1e6)) {
+      return '';
+    }
+    return ` · ${(issueSize / denomination).toLocaleString('en-US')} units`;
+  }
 
   readonly chainForm = this.fb.group({
     chain:         ['ETHEREUM' as Chain, Validators.required],
@@ -448,8 +466,6 @@ export class IssuanceWizardComponent implements OnInit {
     { value: 'ETHEREUM',  label: 'Ethereum' },
     { value: 'POLYGON',   label: 'Polygon' },
     { value: 'BASE',      label: 'Base' },
-    { value: 'FHENIX',    label: 'Fhenix' },
-    { value: 'INCO',      label: 'Inco' },
     { value: 'SOLANA',    label: 'Solana' },
     { value: 'ARBITRUM',  label: 'Arbitrum One' },
     { value: 'AVALANCHE', label: 'Avalanche C-Chain' },
@@ -463,21 +479,17 @@ export class IssuanceWizardComponent implements OnInit {
     ETHEREUM: [
       { value: 'ERC20',        label: 'ERC-20' },
       { value: 'ERC3643',      label: 'ERC-3643 (T-REX)' },
+      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
+      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     POLYGON: [
       { value: 'ERC20',        label: 'ERC-20' },
       { value: 'ERC3643',      label: 'ERC-3643 (T-REX)' },
+      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
+      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     BASE: [
       { value: 'ERC20',        label: 'ERC-20' },
-    ],
-    FHENIX: [
-      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
-      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
-    ],
-    INCO: [
-      { value: 'CONF_ERC20',   label: 'Confidential ERC-20 (ERC-7984, Zama fhEVM)' },
-      { value: 'CONF_ERC3643', label: 'Confidential ERC-3643 (Zama fhEVM + T-REX)' },
     ],
     SOLANA: [
       { value: 'SPL',      label: 'SPL Token' },
@@ -499,7 +511,7 @@ export class IssuanceWizardComponent implements OnInit {
       { value: 'STARKNET_ERC20', label: 'Cairo ERC-20 (via UDC)' },
     ],
     STELLAR: [
-      { value: 'STELLAR_ASSET', label: 'Stellar Asset (classic trustline)' },
+      { value: 'SOROBAN_RWA', label: 'Soroban RWA token' },
     ],
     CANTON: [
       { value: 'CANTON_TOKEN', label: 'Canton / Daml Token Standard (CIP-0056)' },

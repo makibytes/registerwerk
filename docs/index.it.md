@@ -13,6 +13,9 @@ Sembra un cambiamento piccolo. Non lo è. Una volta scomparso il certificato, og
 
 ---
 
+!!! tip "Guardalo prima"
+    [Un'emissione dall'inizio alla fine](intro/walkthrough.md) segue un'obbligazione dalla bozza dell'emittente alle posizioni di due investitori, con video e schermate.
+
 ## Scegli il tuo ingresso
 
 <div class="grid cards" markdown>
@@ -128,7 +131,7 @@ La cosa più importante di questo schema: **decide tutto il backend.** Il gatewa
 |---|---|
 | **Giurisdizioni modellate** | Germania (eWpG), Lussemburgo (CSSF), Francia (AMF), Liechtenstein (TVTG) |
 | **Standard di token** | ERC-20, ERC-721, ERC-1155, ERC-3525, ERC-3643, ERC-4626, ERC-7540, SPL-2022, obbligazioni DAML, più le varianti riservate |
-| **Chain** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar, Fhenix, Inco — mainnet e testnet |
+| **Chain** | Ethereum, Polygon, Base, Arbitrum, Avalanche, Optimism, Solana, Canton, StarkNet, Stellar — mainnet e testnet |
 | **Quadri normativi toccati** | eWpG · GwG/AMLD6 · TFR · MiFIR RTS 22 · DAC8/CARF · DORA · MiCAR · TVTG · CSSF · AMF · GDPR |
 
 ---

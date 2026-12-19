@@ -87,6 +87,16 @@ public class GlobalExceptionHandler {
                 .body(body);
     }
 
+    @ExceptionHandler(de.makibytes.registerwerk.shared.TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequests(
+            de.makibytes.registerwerk.shared.TooManyRequestsException ex, HttpServletRequest request) {
+        ErrorResponse body = new ErrorResponse(HttpStatus.TOO_MANY_REQUESTS.value(), ex.getMessage(),
+                Instant.now(), request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()))
+                .body(body);
+    }
+
     @ExceptionHandler(LoginDisabledException.class)
     public ResponseEntity<ErrorResponse> handleLoginDisabled(LoginDisabledException ex, HttpServletRequest request) {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI());

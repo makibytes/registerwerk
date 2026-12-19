@@ -21,7 +21,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Per-request account check for every authenticated JWT (HS256 session/step-up/impersonation and
+ * Per-request account check for every authenticated JWT (HS512 session/step-up/impersonation and
  * Entra/OIDC alike), 6-01. A valid signature alone is not enough: the account must still exist and
  * be enabled, the token must not predate {@code app_user.tokens_valid_after} (set by every
  * disable/role/entity/password change and explicit revocation), its {@code jti} must not be in

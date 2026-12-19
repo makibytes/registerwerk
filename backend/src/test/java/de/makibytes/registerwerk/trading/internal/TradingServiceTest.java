@@ -164,10 +164,9 @@ class TradingServiceTest {
         return a;
     }
 
-    private static CompanyTraderSettings settings(boolean immediateSettlement, PaymentOption defaultOption) {
+    private static CompanyTraderSettings settings(PaymentOption defaultOption) {
         CompanyTraderSettings s = new CompanyTraderSettings();
         s.setDefaultPaymentOption(defaultOption);
-        s.setImmediateSettlementEnabled(immediateSettlement);
         return s;
     }
 
@@ -826,8 +825,8 @@ class TradingServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("5A-01: the buyer's legacy company flag never moves the seller's register - default buy stays PENDING")
-    void buy_ignoresTheBuyersLegacyImmediateSettlementFlag() {
+    @org.junit.jupiter.api.DisplayName("5A-01: only the seller's listing can opt into instant settlement - a default buy stays PENDING")
+    void buy_defaultBuyStaysPending() {
         UUID listingId = UUID.randomUUID();
         TradeListing listing = openListing(BigDecimal.TEN, BigDecimal.ONE, Set.of(PaymentOption.STABLECOIN));
         when(tradeListingRepository.findByIdForUpdate(listingId)).thenReturn(Optional.of(listing));
@@ -2008,19 +2007,6 @@ class TradingServiceTest {
         assertThatThrownBy(() -> service.settlePendingTrade(BUYER, UUID.randomUUID(), executionId, "tx"))
                 .isInstanceOf(InvalidStateTransitionException.class);
         assertThat(execution.getSettlementStatus()).isEqualTo(SettlementStatus.PENDING);
-    }
-
-    @Test
-    @org.junit.jupiter.api.DisplayName("5A-01: saveSettings ignores the retired buyer flag and reports it as off")
-    void saveSettings_ignoresImmediateSettlementFlag() {
-        var request = new de.makibytes.registerwerk.trading.web.dto.UpdateCompanyTraderSettingsRequest(
-                PaymentOption.OFFCHAIN_SEPA, true, List.of());
-        var response = service.saveSettings(BUYER, UUID.randomUUID(), request);
-
-        assertThat(response.immediateSettlementEnabled()).isFalse();
-        ArgumentCaptor<CompanyTraderSettings> captor = ArgumentCaptor.forClass(CompanyTraderSettings.class);
-        verify(settingsRepository).save(captor.capture());
-        assertThat(captor.getValue().isImmediateSettlementEnabled()).isFalse();
     }
 
     // ── operator resolution of PAYMENT_UNRESOLVED ──

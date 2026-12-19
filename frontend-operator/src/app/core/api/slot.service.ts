@@ -28,6 +28,14 @@ export class SlotService {
       { headers: dualControlHeaders(tokens) });
   }
 
+  /** ERC-3525 holder whitelist (`WHITELIST_CHANGE`): step-up and a second approver, like the other tokens. */
+  setHolderWhitelisted(deploymentId: string, address: string, whitelisted: boolean, tokens: DualControlTokens):
+      Observable<{ txId: string }> {
+    return this.http.post<{ txId: string }>(
+      `${this.base}/deployments/${deploymentId}/holders/${whitelisted ? 'whitelist' : 'unwhitelist'}`,
+      { address }, { headers: dualControlHeaders(tokens) });
+  }
+
   pauseSlot(deploymentId: string, slotId: string): Observable<{ txId: string }> {
     return this.http.post<{ txId: string }>(`${this.base}/deployments/${deploymentId}/slots/${slotId}/pause`, {});
   }

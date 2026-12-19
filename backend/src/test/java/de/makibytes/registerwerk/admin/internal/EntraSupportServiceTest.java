@@ -187,7 +187,7 @@ class EntraSupportServiceTest {
 
     private Authentication actor() {
         Jwt jwt = Jwt.withTokenValue("t")
-                .header("alg", "HS256")
+                .header("alg", "HS512")
                 .claim("sub", actorId.toString())
                 .claim("roles", List.of("REGISTRY_ADMIN"))
                 .issuedAt(Instant.now())

@@ -19,7 +19,7 @@ export class SolanaAdminService {
 
   forcedTransfer(
     assetId: string, depId: string,
-    body: { fromTokenAccount: string; toTokenAccount: string; toOwnerWallet: string; amount: string; decimals: number; legalBasis: string },
+    body: { fromTokenAccount: string; toTokenAccount: string; toOwnerWallet: string; amount: string; legalBasis: string },
     stepUpToken: string, dualControlToken: string,
   ): Observable<TxSubmissionResponse> {
     const headers = new HttpHeaders({
@@ -31,7 +31,7 @@ export class SolanaAdminService {
 
   forceBurn(
     assetId: string, depId: string,
-    body: { tokenAccount: string; amount: string; decimals: number; legalBasis: string },
+    body: { tokenAccount: string; amount: string; legalBasis: string },
     stepUpToken: string, dualControlToken: string,
   ): Observable<TxSubmissionResponse> {
     const headers = new HttpHeaders({
@@ -45,7 +45,21 @@ export class SolanaAdminService {
     return this.http.post<TxSubmissionResponse>(`${this.base(assetId, depId)}/freeze`, { tokenAccount });
   }
 
-  thaw(assetId: string, depId: string, tokenAccount: string): Observable<TxSubmissionResponse> {
-    return this.http.post<TxSubmissionResponse>(`${this.base(assetId, depId)}/thaw`, { tokenAccount });
+  thaw(
+    assetId: string, depId: string, tokenAccount: string, stepUpToken: string, dualControlToken: string,
+  ): Observable<TxSubmissionResponse> {
+    const headers = new HttpHeaders({
+      Authorization: `Bearer ${stepUpToken}`,
+      'X-Dual-Control-Token': dualControlToken,
+    });
+    return this.http.post<TxSubmissionResponse>(`${this.base(assetId, depId)}/thaw`, { tokenAccount }, { headers });
+  }
+
+  pause(assetId: string, depId: string): Observable<TxSubmissionResponse> {
+    return this.http.post<TxSubmissionResponse>(`${this.base(assetId, depId)}/pause`, {});
+  }
+
+  resume(assetId: string, depId: string): Observable<TxSubmissionResponse> {
+    return this.http.post<TxSubmissionResponse>(`${this.base(assetId, depId)}/resume`, {});
   }
 }

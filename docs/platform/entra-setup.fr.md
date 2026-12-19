@@ -179,7 +179,7 @@ avec les mêmes clés ; sans contrôle d'audience, un jeton émis pour *n'import
 application de votre locataire* serait accepté ici comme une session Registerwerk.
 `ProductionReadinessCheck` refuse de démarrer sans ce réglage.
 
-Le portail opérateur n'est affecté par rien de tout cela : il conserve la connexion HS256 intégrée
+Le portail opérateur n'est affecté par rien de tout cela : il conserve la connexion HS512 intégrée
 et le step-up TOTP local, ce qui explique pourquoi `JWT_DEV_SECRET` reste important même dans un
 déploiement entièrement basé sur Entra.
 

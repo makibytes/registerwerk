@@ -50,14 +50,14 @@ instancias de `EwpgPasskeyAccount`.
 ## `EwpgPaymaster` — transacciones patrocinadas { #ewpgpaymaster-sponsored-transactions }
 
 `contracts/src/ecosystem/EwpgPaymaster.sol` es un **paymaster verificador** ERC-4337 (contra
-EntryPoint v0.8, para soporte nativo de EIP-7702) que patrocina el gas de los clientes verificados
+EntryPoint v0.9, con soporte nativo de EIP-7702) que patrocina el gas de los clientes verificados
 de Registerwerk.
 
 **Vales.** Una UserOperation solo se patrocina si lleva un vale firmado por el firmante de vales
 registrado para la política:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma es una firma EIP-191 (`personal_sign`) sobre `EwpgPaymaster.getHash(...)`. Ese digest
@@ -72,6 +72,12 @@ dentro de `paymasterAndData`, que forma parte de `userOpHash`, así que un vale 
 inactiva o no registrada, si `maxFeePerGas` supera el tope firmado, si `paymasterPostOpGasLimit` es
 inferior a 150.000 de gas o si el sender no es un miembro activo con KYC (defensa en profundidad; el
 backend también lo comprueba).
+
+El firmante de vales que registra una política es un firmante
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): una dirección de 20 bytes (una clave ECDSA o un monedero ERC-1271)
+o un contrato verificador seguido de una clave pública, por lo que la longitud de la firma depende de él. Las cuentas
+del operador que tienen la autoridad on-chain del registro pueden ser una
+[cuenta inteligente del registro](../operator/security/registry-smart-account.md) híbrida.
 
 **Emisor de vales (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT de cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) recibe
@@ -98,11 +104,14 @@ el id del despliegue y la UserOperation preparada. Antes de firmar comprueba:
   titulares.
 
 Cada vale es válido durante `voucher-validity-seconds` (por defecto 300) y emite el evento de
-auditoría `GAS_SPONSORSHIP_VOUCHER_ISSUED`. La clave de firma de desarrollo es
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). Está
-envuelta en la abstracción `EvmSigner` del módulo de monederos; en producción pasa a KMS/HSM.
-**Nunca** debe ser el monedero de firma de claims (emisor de confianza): una clave de vales puede
-gastar presupuesto de patrocinio. Vacía, desactiva el patrocinio. Las direcciones del paymaster se
+auditoría `GAS_SPONSORSHIP_VOUCHER_ISSUED`. El firmante de vales es un monedero EVM de operador dedicado,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+su clave puede residir en un HSM PKCS#11 o en un KMS en la nube, como cualquier otra clave de
+firma. `registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) es
+una clave hexadecimal en bruto solo para desarrollo; el modo de producción la rechaza. El firmante
+de vales **nunca** debe ser el monedero de firma de claims (emisor de confianza): una clave de
+vales puede gastar presupuesto de patrocinio. Si no se define ninguna de las dos, el patrocinio
+queda desactivado. Las direcciones del paymaster se
 configuran por cadena en `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). El
 `policyId` on-chain de una fila `GasSponsorshipPolicy` es `keccak256(id.toString())`.
 
@@ -118,7 +127,7 @@ configuran por cadena en `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_
   comprueba el tope de la org del sender frente a gastado + reservado + `maxCost`. El tope se asocia
   a `orgOf(sender)`, así que monederos nuevos de la misma org no lo multiplican.
 - `postOp` nunca revierte. Contabiliza `min(maxCost, actualGasCost + (postOpGasLimit + 10.000) ×
-  feePerGas)` y devuelve el resto de la reserva. EntryPoint v0.7/v0.8 entregan a `postOp` el coste
+  feePerGas)` y devuelve el resto de la reserva. El EntryPoint entrega a `postOp` el coste
   *antes* de sumar el gas propio de postOp y la penalización por gas no usado; contabilizar solo
   `actualGasCost` haría que los libros superasen con el tiempo el depósito real. El importe
   contabilizado es una cota superior; la pequeña diferencia queda en el depósito como excedente.
@@ -159,15 +168,15 @@ desactivada en la base de datos pero sigue activa on-chain. `GET /gas-sponsorshi
 devuelve la dirección que cada política debe registrar como firmante.
 
 - Script de despliegue: `contracts/script/DeployLiquidityDapps.s.sol` despliega `EwpgPaymaster` con
-  el EntryPoint `ERC4337Utils.ENTRYPOINT_V08` junto a `EwpgRepoFacility`.
+  el EntryPoint `ERC4337Utils.ENTRYPOINT_V09` junto a `EwpgRepoFacility`.
 - Datos de demostración: `EcosystemDemoDataSeeder` crea tres filas `GasSponsorshipPolicy`: el valor
-  por defecto propio de Meridian Capital (patrocinador `ISSUER`), el valor por defecto de Aurora
+  por defecto propio de Musterhafen Capital (patrocinador `ISSUER`), el valor por defecto de Abendmuster
   Finance financiado en cambio por el operador (patrocinador `OPERATOR`, para mostrar el otro tipo)
-  y una excepción a nivel de despliegue en el Green Bond insignia de Meridian (`OPERATOR`, que
+  y una excepción a nivel de despliegue en el Green Bond insignia de Musterhafen (`OPERATOR`, que
   muestra la precedencia de la excepción sobre el valor por defecto).
 - Pruebas: `contracts/test/ecosystem/EwpgPaymaster.t.sol` ejecuta cada ruta patrocinada a través de
-  `handleOps` del **EntryPoint v0.8.0 real** (solo para pruebas, submódulo git fijado
-  `contracts/lib/account-abstraction` en la etiqueta v0.8.0; GPL-3.0, nunca importado por `src/` ni `script/`), con pruebas de regresión para los escenarios de vaciado citados en el
+  `handleOps` del **EntryPoint v0.9.0 real** (solo para pruebas, submódulo git fijado
+  `contracts/lib/account-abstraction` en la etiqueta v0.9.0; GPL-3.0, nunca importado por `src/` ni `script/`), con pruebas de regresión para los escenarios de vaciado citados en el
   despliegue más abajo. `backend/.../asset/internal/GasSponsorshipVoucherServiceTest.java` y
   `unit/GasSponsorshipVoucherDigestTest.java` fijan el digest de Java al de Solidity con un vector de
   prueba compartido.

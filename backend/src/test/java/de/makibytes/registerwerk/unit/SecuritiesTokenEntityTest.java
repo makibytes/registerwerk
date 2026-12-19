@@ -183,7 +183,7 @@ class SecuritiesTokenEntityTest {
         assertThat(VaultRequestType.values()).containsExactlyInAnyOrder(VaultRequestType.DEPOSIT, VaultRequestType.REDEEM);
         assertThat(VaultRequestStatus.values()).containsExactlyInAnyOrder(
                 VaultRequestStatus.PENDING, VaultRequestStatus.FULFILLED, VaultRequestStatus.CANCELLED,
-                VaultRequestStatus.FORCE_CANCELLED);
+                VaultRequestStatus.FORCE_CANCELLED, VaultRequestStatus.FORCE_RELEASED);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService;
 import de.makibytes.registerwerk.blockchain.api.ClaimSigningService.SignedClaim;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
@@ -58,7 +59,7 @@ class ClaimSigningServiceTest {
 
     @Test
     void signClaim_withoutChain_usesAnyEvmWallet() {
-        when(walletSigner.evmSignerForAnyEvm()).thenReturn(signer);
+        when(walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).thenReturn(signer);
 
         SignedClaim signed = service.signClaim("0x" + "11".repeat(20), 1L, null);
 
@@ -68,7 +69,7 @@ class ClaimSigningServiceTest {
     @Test
     void signClaim_withChain_usesThatChainsWallet() {
         UUID chainConfigId = UUID.randomUUID();
-        when(walletSigner.evmSignerForChain(chainConfigId)).thenReturn(signer);
+        when(walletSigner.evmSignerForChain(chainConfigId, WalletRole.CLAIM_ISSUER)).thenReturn(signer);
 
         SignedClaim signed = service.signClaim(chainConfigId, "0x" + "22".repeat(20), 1L, null);
 
@@ -78,7 +79,7 @@ class ClaimSigningServiceTest {
 
     @Test
     void signClaim_signatureRecoversToTheSigningWalletsAddress() throws SignatureException {
-        when(walletSigner.evmSignerForAnyEvm()).thenReturn(signer);
+        when(walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         String identity = "0x" + "33".repeat(20);
         long topic = 1L;
 
@@ -119,7 +120,7 @@ class ClaimSigningServiceTest {
         // to 32 bytes and the dynamic `data` parameter's offset/length words entirely — so
         // reconstructing the OLD (wrong) way must NOT recover the same signer, proving the fix
         // actually changed what gets signed rather than merely refactoring the call site.
-        when(walletSigner.evmSignerForAnyEvm()).thenReturn(signer);
+        when(walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         String identity = "0x" + "66".repeat(20);
         long topic = 1L;
 
@@ -147,7 +148,7 @@ class ClaimSigningServiceTest {
 
     @Test
     void signClaim_differentTopics_produceDifferentClaimDataAndSignature() {
-        when(walletSigner.evmSignerForAnyEvm()).thenReturn(signer);
+        when(walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         String identity = "0x" + "44".repeat(20);
 
         SignedClaim topic1 = service.signClaim(identity, 1L, null);
@@ -159,7 +160,7 @@ class ClaimSigningServiceTest {
 
     @Test
     void signClaim_withExpiry_encodesDifferentClaimDataThanNoExpiry() {
-        when(walletSigner.evmSignerForAnyEvm()).thenReturn(signer);
+        when(walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER)).thenReturn(signer);
         String identity = "0x" + "55".repeat(20);
         Instant expiry = Instant.ofEpochSecond(1_800_000_000L);
 
@@ -189,7 +190,7 @@ class ClaimSigningServiceTest {
     @Test
     void signClaim_onBehalfOfClaimIssuerContract_matchesPinnedOnchainIdVector() {
         UUID chainConfigId = UUID.randomUUID();
-        when(walletSigner.evmSignerForChain(chainConfigId)).thenReturn(signer);
+        when(walletSigner.evmSignerForChain(chainConfigId, WalletRole.CLAIM_ISSUER)).thenReturn(signer);
 
         SignedClaim signed = service.signClaim(chainConfigId, PINNED_CLAIM_ISSUER, PINNED_IDENTITY, 1L, null);
 

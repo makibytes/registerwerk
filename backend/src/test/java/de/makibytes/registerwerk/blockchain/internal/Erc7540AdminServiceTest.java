@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -68,7 +69,6 @@ class Erc7540AdminServiceTest {
 
     private static final String OWNER = "0x00000000000000000000000000000000000000aa";
     private static final String CONTROLLER = "0x00000000000000000000000000000000000000cc";
-    private static final String PAYER = "0x00000000000000000000000000000000000000bb";
 
     private Erc7540AdminService service;
     private AssetDeployment deployment;
@@ -114,7 +114,7 @@ class Erc7540AdminServiceTest {
         when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(requestRepository.findByAssetIdAndChainConfigIdAndRequestId(deployment.getAssetId(), deployment.getChainConfigId(), requestId))
                 .thenReturn(Optional.of(request));
-        when(evmTransactions.submit(eq(deployment.getChainConfigId()),
+        when(evmTransactions.submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), any(Function.class), any()))
                 .thenReturn("0xtx");
         when(txService.record(eq("0xtx"), any(), any(), any(), any(), any(), any(), any()))
@@ -123,7 +123,7 @@ class Erc7540AdminServiceTest {
         service.fulfillRequest(deploymentId, requestId, UUID.randomUUID(), "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(deployment.getChainConfigId()),
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), function.capture(), any());
         assertThat(function.getValue().getName()).isEqualTo("fulfillRedeemRequest");
         // submit() returns before any receipt exists — status must stay PENDING until
@@ -149,7 +149,7 @@ class Erc7540AdminServiceTest {
                 deploymentId, requestId, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already FULFILLED");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -168,7 +168,7 @@ class Erc7540AdminServiceTest {
                 deploymentId, requestId, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("awaiting confirmation");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -178,7 +178,7 @@ class Erc7540AdminServiceTest {
         when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(requestRepository.findByAssetIdAndChainConfigIdAndRequestId(deployment.getAssetId(), deployment.getChainConfigId(), requestId))
                 .thenReturn(Optional.of(request));
-        when(evmTransactions.submit(eq(deployment.getChainConfigId()),
+        when(evmTransactions.submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), any(Function.class), any()))
                 .thenReturn("0xcanceltx");
         when(txService.record(eq("0xcanceltx"), any(), any(), any(), any(), any(), any(), any()))
@@ -204,7 +204,7 @@ class Erc7540AdminServiceTest {
                 .isInstanceOf(ComplianceGateException.class)
                 .hasMessageContaining(OWNER)
                 .hasMessageContaining("frozen");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
         assertThat(request.getFulfilledTx()).isNull();
     }
 
@@ -217,19 +217,20 @@ class Erc7540AdminServiceTest {
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(ComplianceGateException.class)
                 .hasMessageContaining("Sperrvermerk");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
-    void fulfilChecksTheOwnerNotTheController() {
-        // DEV veto: the controller never receives value — a frozen controller must not stall it.
+    void fulfilIsRefusedWhenTheControllerIsFrozen() {
+        // ERC-7540: the controller claims the result and picks its receiver, so it must not be held either.
         VaultRequest request = stubPending(BigInteger.valueOf(23), VaultRequestType.REDEEM);
         frozenOnChain.add(CONTROLLER);
-        stubSubmit("0xfulfil");
 
-        service.fulfillRequest(deploymentId, request.getRequestId(), UUID.randomUUID(), "REGISTRY_ADMIN");
-
-        assertThat(request.getFulfilledTx()).isEqualTo("0xfulfil");
+        assertThatThrownBy(() -> service.fulfillRequest(deploymentId, request.getRequestId(),
+                UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(ComplianceGateException.class)
+                .hasMessageContaining(CONTROLLER);
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -242,29 +243,28 @@ class Erc7540AdminServiceTest {
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(ComplianceGateException.class)
                 .hasMessageContaining("fail closed");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
-    void depositCancelChecksTheRefundRecipientWhichIsThePayer() {
+    void depositCancelIsRefusedWhenTheOwnerWhoGetsTheRefundIsFrozen() {
         VaultRequest request = stubPending(BigInteger.valueOf(25), VaultRequestType.DEPOSIT);
-        request.setPayerAddr(PAYER);
-        frozenOnChain.add(PAYER);
+        frozenOnChain.add(OWNER);
 
         assertThatThrownBy(() -> service.cancelRequest(deploymentId, request.getRequestId(),
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(ComplianceGateException.class)
-                .hasMessageContaining(PAYER);
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+                .hasMessageContaining(OWNER);
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
-    void listViewFlagsHeldRequestsAsComplianceHold() {
+    void listViewFlagsRequestsWithAHeldControllerAsComplianceHold() {
         VaultRequest held = request(BigInteger.valueOf(26), VaultRequestType.DEPOSIT, VaultRequestStatus.PENDING);
-        held.setPayerAddr(PAYER);
         VaultRequest clear = request(BigInteger.valueOf(27), VaultRequestType.REDEEM, VaultRequestStatus.PENDING);
         clear.setOwnerAddr("0x00000000000000000000000000000000000000dd");
-        frozenOnChain.add(PAYER);
+        clear.setControllerAddr("0x00000000000000000000000000000000000000dd");
+        frozenOnChain.add(CONTROLLER);
         when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
         when(requestRepository.findByAssetIdAndRequestStatus(deployment.getAssetId(), VaultRequestStatus.PENDING))
                 .thenReturn(List.of(held, clear));
@@ -272,7 +272,7 @@ class Erc7540AdminServiceTest {
         List<VaultRequestView> views = service.listRequestViews(deploymentId, VaultRequestStatus.PENDING);
 
         assertThat(views).extracting(VaultRequestView::complianceHold).containsExactly(true, false);
-        assertThat(views.get(0).complianceHoldReason()).contains(PAYER);
+        assertThat(views.get(0).complianceHoldReason()).contains(CONTROLLER);
     }
 
     // ── Revert translation (pre-flight) ──────────────────────────────────────
@@ -287,7 +287,7 @@ class Erc7540AdminServiceTest {
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(InvalidStateTransitionException.class)
                 .hasMessageContaining("settled liquidity");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     // ── T1-07: forward pricing / dealing cut-off ─────────────────────────────
@@ -321,7 +321,7 @@ class Erc7540AdminServiceTest {
         service.setDealingCutoff(deploymentId, 61_200, 86_400L, actor, "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(deployment.getChainConfigId()),
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), function.capture(), any());
         assertThat(function.getValue().getName()).isEqualTo("setDealingCutoff");
         assertThat(((Uint256) function.getValue().getInputParameters().get(0)).getValue()).isEqualTo(BigInteger.valueOf(61_200));
@@ -344,7 +344,7 @@ class Erc7540AdminServiceTest {
                     .as("cutoff=%d period=%d", bad[0], bad[1])
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -355,7 +355,7 @@ class Erc7540AdminServiceTest {
                 UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ERC-7540");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -366,7 +366,7 @@ class Erc7540AdminServiceTest {
 
         assertThatThrownBy(() -> service.setDealingCutoff(deploymentId, 61_200, 86_400L,
                 UUID.randomUUID(), "REGISTRY_ADMIN")).isInstanceOf(IllegalStateException.class);
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -378,7 +378,7 @@ class Erc7540AdminServiceTest {
         service.configureDealingCutoffAfterDeployment(deploymentId);
 
         ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(deployment.getChainConfigId()),
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), function.capture(), any());
         assertThat(function.getValue().getName()).isEqualTo("setDealingCutoff");
         assertThat(((Uint256) function.getValue().getInputParameters().get(0)).getValue()).isEqualTo(BigInteger.valueOf(61_200));
@@ -395,7 +395,7 @@ class Erc7540AdminServiceTest {
 
         service.configureDealingCutoffAfterDeployment(deploymentId);
 
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
@@ -405,14 +405,14 @@ class Erc7540AdminServiceTest {
 
         off.configureDealingCutoffAfterDeployment(deploymentId);
 
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     @Test
     void afterDeploymentAFailureNeverPropagatesToTheDeploymentConfirmation() {
         stubVaultAsset(TokenStandard.ERC7540);
         when(dealingReader.readState(deployment)).thenReturn(Optional.of(unconfiguredState()));
-        when(evmTransactions.submit(any(), any(), any(Function.class), any()))
+        when(evmTransactions.submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenThrow(new IllegalStateException("signer unavailable"));
 
         service.configureDealingCutoffAfterDeployment(deploymentId); // must not throw
@@ -553,7 +553,7 @@ class Erc7540AdminServiceTest {
                 "LG Frankfurt 2-04 O 1/26", UUID.randomUUID(), "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(deployment.getChainConfigId()),
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), function.capture(), any());
         assertThat(function.getValue().getName()).isEqualTo("forceCancelRedeemRequest");
         assertThat(((Address) function.getValue().getInputParameters().get(1)).getValue())
@@ -574,7 +574,7 @@ class Erc7540AdminServiceTest {
                 deployment.getContractAddress(), "court order", UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("vault itself");
-        verify(evmTransactions, never()).submit(any(), any(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any());
     }
 
     private VaultRequest stubPending(BigInteger requestId, VaultRequestType type) {
@@ -585,8 +585,36 @@ class Erc7540AdminServiceTest {
         return request;
     }
 
+    @Test
+    void forceCancelOfAFulfilledRequestReleasesItsUnclaimedPartAndStaysFulfilledUntilConfirmed() {
+        VaultRequest request = request(BigInteger.valueOf(31), VaultRequestType.DEPOSIT, VaultRequestStatus.FULFILLED);
+        request.setConfirmed(true);
+        request.setFulfilledTx("0xfulfil");
+        when(deploymentRepository.findById(deploymentId)).thenReturn(Optional.of(deployment));
+        when(requestRepository.findByAssetIdAndChainConfigIdAndRequestId(deployment.getAssetId(),
+                deployment.getChainConfigId(), request.getRequestId())).thenReturn(Optional.of(request));
+        stubSubmit("0xrelease");
+        String destination = "0x00000000000000000000000000000000000000ee";
+
+        service.forceCancelRequest(deploymentId, request.getRequestId(), destination, "court order",
+                UUID.randomUUID(), "REGISTRY_ADMIN");
+
+        ArgumentCaptor<Function> function = ArgumentCaptor.forClass(Function.class);
+        verify(evmTransactions).submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq(deployment.getContractAddress()),
+                function.capture(), any());
+        assertThat(function.getValue().getName()).isEqualTo("forceReleaseClaimableDeposit");
+        assertThat(request.getReleaseTx()).isEqualTo("0xrelease");
+        assertThat(request.getRequestStatus()).isEqualTo(VaultRequestStatus.FULFILLED);
+        assertThat(request.getFulfilledTx()).isEqualTo("0xfulfil");
+
+        assertThatThrownBy(() -> service.forceCancelRequest(deploymentId, request.getRequestId(), destination,
+                "again", UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("release awaiting confirmation");
+    }
+
     private void stubSubmit(String txHash) {
-        when(evmTransactions.submit(eq(deployment.getChainConfigId()),
+        when(evmTransactions.submit(eq(deployment.getChainConfigId()), eq(WalletRole.TOKEN_AGENT),
                 eq(deployment.getContractAddress()), any(Function.class), any()))
                 .thenReturn(txHash);
         when(txService.record(eq(txHash), any(), any(), any(), any(), any(), any(), any()))

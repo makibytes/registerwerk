@@ -8,10 +8,13 @@ public record WalletResponse(
         UUID id,
         String name,
         String type,
+        String accountModel,
         String address,
         String custodyType,
         String keyReference,
         List<UUID> defaultForChains,
+        List<WalletRoleAssignmentResponse> roles,
+        List<WalletKeyResponse> keys,
         Instant createdAt,
         Instant updatedAt
 ) {}

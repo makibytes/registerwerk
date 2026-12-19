@@ -56,7 +56,7 @@ class AuditFailureRecorder {
         ae.setPayload(Map.of("path", event.path(), "method", event.httpMethod(),
                 "reason", event.reason() != null ? event.reason() : "",
                 "_occurredAtSource", "PROCESSING_TIME"));
-        ae.setCanonVersion((short) 2);
+        ae.setCanonVersion(AuditEvent.CURRENT_CANON_VERSION);
         ae.setRecordedAt(ae.getOccurredAt());
         chainAppender.append(ae);
         repository.save(ae);

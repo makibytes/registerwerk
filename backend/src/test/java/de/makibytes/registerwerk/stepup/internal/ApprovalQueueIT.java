@@ -57,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Approval queue (T8-02): request, approve, claim, use")
 class ApprovalQueueIT {
 
-    private static final String SECRET = "integration-test-jwt-secret-32-bytes!!";
+    private static final String SECRET = "integration-test-jwt-secret-long-enough-for-hs512-64-bytes-xxx!!";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Container

@@ -74,7 +74,7 @@ description: Entwurf des Verzeichnisses von Verarbeitungstätigkeiten nach Art. 
 | **Rechtsgrundlage** | Gesetzliche Verpflichtung (Art. 6(1)(c)) — eWpG §15, eWpRV §6, DORA Art. 9 |
 | **Datenkategorien** | Akteur-ID, Akteurrolle, Ereignistyp, Betreff-ID/-Typ, Nutzlast (kann Entitätsnamen enthalten) |
 | **Aufbewahrung** | 10 Jahre (eWpG §15(3)); nur anhängend, kann nicht gelöscht werden |
-| **Sicherheitsmaßnahmen** | SHA-256-Hash-Kette; WORM-DB-Trigger; täglicher Anker zur öffentlichen Blockchain; eingeschränkte DB-Rolle |
+| **Sicherheitsmaßnahmen** | SHA-384-Hash-Kette mit hybriden Signaturen (Ed25519 + ML-DSA-65); WORM-DB-Trigger; täglicher signierter Anker (optional in S3 Object Lock); eingeschränkte DB-Rolle |
 
 ## 6. Operator-Benutzerverwaltung { #6-operator-user-management }
 

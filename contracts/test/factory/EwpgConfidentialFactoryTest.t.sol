@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
+import {EwpgConfidentialBase} from "../../src/confidential/EwpgConfidentialBase.sol";
 import "../helpers/FhevmMockSetup.sol";
 import "../../src/factory/EwpgConfidentialFactory.sol";
 import "../../src/confidential/ConfidentialERC20.sol";
@@ -13,7 +14,7 @@ import "../../src/confidential/ConfidentialERC20.sol";
 ///      hardcoded) and the deployment paths run like any other instead of self-skipping.
 contract EwpgConfidentialFactoryTest is FhevmMockSetup {
     EwpgConfidentialFactory factory;
-    ConfidentialERC20.FhevmInfra infra;
+    EwpgConfidentialBase.FhevmInfra infra;
 
     address owner = makeAddr("registryWallet");
     bytes32 constant ASSET_ID = keccak256("conf-factory-asset-1");
@@ -39,7 +40,7 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
     }
 
     function test_setFhevmInfra_ownerCanUpdate() public {
-        ConfidentialERC20.FhevmInfra memory newInfra = ConfidentialERC20.FhevmInfra({
+        EwpgConfidentialBase.FhevmInfra memory newInfra = EwpgConfidentialBase.FhevmInfra({
             aclAddress: makeAddr("newAcl"),
             coprocessorAddress: makeAddr("newCoprocessor"),
             kmsVerifierAddress: makeAddr("newKmsVerifier")
@@ -54,6 +55,23 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
         assertEq(aclAddress, newInfra.aclAddress);
         assertEq(coprocessor, newInfra.coprocessorAddress);
         assertEq(kmsVerifier, newInfra.kmsVerifierAddress);
+    }
+
+    /// @dev Two-step handover: a mistyped new owner must not be able to take (or brick) the deployment authority.
+    function test_ownershipNeedsAcceptanceByTheNewOwner() public {
+        address successor = makeAddr("successor");
+        vm.prank(owner);
+        factory.transferOwnership(successor);
+        assertEq(factory.owner(), owner, "nominated, not yet in charge");
+        assertEq(factory.pendingOwner(), successor);
+
+        vm.prank(successor);
+        vm.expectRevert(abi.encodeWithSignature("OwnableUnauthorizedAccount(address)", successor));
+        factory.deployConfidentialErc20(ASSET_ID, "N", "S", initialViewers);
+
+        vm.prank(successor);
+        factory.acceptOwnership();
+        assertEq(factory.owner(), successor);
     }
 
     function test_setFhevmInfra_revertsForNonOwner() public {
@@ -72,7 +90,7 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
 
     function test_deployConfidentialErc20_revertsWhenInfraNotConfigured() public {
         EwpgConfidentialFactory unconfigured = new EwpgConfidentialFactory(
-            ConfidentialERC20.FhevmInfra(address(0), address(0), address(0)), owner
+            EwpgConfidentialBase.FhevmInfra(address(0), address(0), address(0)), owner
         );
         vm.prank(owner);
         vm.expectRevert(EwpgConfidentialFactory.FhevmInfraNotConfigured.selector);
@@ -81,10 +99,10 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
 
     /// Any of the three host addresses missing is "not configured" (the Gateway used to be the odd one out).
     function test_deploy_revertsWhenOnlyOneInfraAddressIsMissing() public {
-        ConfidentialERC20.FhevmInfra[3] memory partial_ = [
-            ConfidentialERC20.FhevmInfra(address(0), infra.coprocessorAddress, infra.kmsVerifierAddress),
-            ConfidentialERC20.FhevmInfra(infra.aclAddress, address(0), infra.kmsVerifierAddress),
-            ConfidentialERC20.FhevmInfra(infra.aclAddress, infra.coprocessorAddress, address(0))
+        EwpgConfidentialBase.FhevmInfra[3] memory partial_ = [
+            EwpgConfidentialBase.FhevmInfra(address(0), infra.coprocessorAddress, infra.kmsVerifierAddress),
+            EwpgConfidentialBase.FhevmInfra(infra.aclAddress, address(0), infra.kmsVerifierAddress),
+            EwpgConfidentialBase.FhevmInfra(infra.aclAddress, infra.coprocessorAddress, address(0))
         ];
         for (uint256 i; i < partial_.length; ++i) {
             EwpgConfidentialFactory f = new EwpgConfidentialFactory(partial_[i], owner);
@@ -99,7 +117,7 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
         vm.expectRevert(bytes("EwpgConfidentialFactory: identityRegistry required"));
         factory.deployConfidentialErc3643(
             keccak256("conf-3643-no-registry"), "Confidential Security Token", "cSEC",
-            initialViewers, address(0), makeAddr("compliance")
+            initialViewers, address(0)
         );
     }
 
@@ -136,8 +154,7 @@ contract EwpgConfidentialFactoryTest is FhevmMockSetup {
             "Confidential Security Token",
             "cSEC",
             initialViewers,
-            makeAddr("identityRegistry"),
-            makeAddr("compliance")
+            makeAddr("identityRegistry")
         );
         assertTrue(deployed != address(0));
     }

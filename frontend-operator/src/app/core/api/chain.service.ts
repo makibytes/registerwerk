@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ChainConfig, ChainHealth, RpcNode } from '../models';
@@ -63,6 +63,12 @@ export class ChainService {
 
   updateChain(chainId: string, request: ChainConfigUpdateRequest): Observable<ChainConfig> {
     return this.http.patch<ChainConfig>(`${this.base}/${chainId}`, request);
+  }
+
+  /** Confirms or withdraws Glamsterdam support (EVM only; needs a fresh step-up token). */
+  setAmsterdamSupport(chainId: string, supported: boolean, stepUpToken: string): Observable<ChainConfig> {
+    const headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
+    return this.http.put<ChainConfig>(`${this.base}/${chainId}/amsterdam-support`, { supported }, { headers });
   }
 
   enableChain(chainId: string): Observable<void> {

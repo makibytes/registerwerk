@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.36;
 
-import {IEntryPoint, IPaymaster, PackedUserOperation} from "@openzeppelin/contracts/interfaces/draft-IERC4337.sol";
-import {ERC4337Utils} from "@openzeppelin/contracts/account/utils/draft-ERC4337Utils.sol";
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {IEntryPoint, IPaymaster, PackedUserOperation} from "@openzeppelin/contracts/interfaces/IERC4337.sol";
+import {ERC4337Utils} from "@openzeppelin/contracts/account/utils/ERC4337Utils.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import {SlotDerivation} from "@openzeppelin/contracts/utils/SlotDerivation.sol";
 import {TransientSlot} from "@openzeppelin/contracts/utils/TransientSlot.sol";
@@ -15,7 +15,7 @@ import "./interfaces/IPermissionOracle.sol";
 ///         verified Registerwerk customers, funded per policy by the operator or by an issuer
 ///         (see `docs/platform/account-abstraction.md`).
 ///
-/// @dev Deployed against EntryPoint v0.8 (`ERC4337Utils.ENTRYPOINT_V08`) — chosen for native
+/// @dev Deployed against EntryPoint v0.9 (`ERC4337Utils.ENTRYPOINT_V09`), which has native
 ///      EIP-7702 support. Because a 7702-delegated EOA keeps its original address,
 ///      `userOp.sender` *is* the customer's Registerwerk member-wallet address, so the
 ///      membership + KYC check below reads directly off `PermissionOracle` for that address.
@@ -23,12 +23,20 @@ import "./interfaces/IPermissionOracle.sol";
 ///      **Vouchers.** A UserOperation is only sponsored with a voucher signed by the policy's
 ///      registered `policySigner` (the Registerwerk backend's voucher issuer, which enforces the
 ///      policy's scope, active flag and monthly cap off-chain). The voucher travels in
-///      `paymasterData = policyId(32) ‖ validUntil(6) ‖ validAfter(6) ‖ maxFeePerGasCap(16) ‖ sig(65)`
+///      `paymasterData = policyId(32) ‖ validUntil(6) ‖ validAfter(6) ‖ maxFeePerGasCap(16) ‖ sig`
 ///      and signs {getHash} — a paymaster-specific digest over every UserOperation field
 ///      *except* `paymasterAndData`'s signature bytes (the signature cannot sign the
 ///      `userOpHash` that contains it), bound to `block.chainid`, this contract, the policy, the
 ///      validity window and the gas-price cap. A bad signature returns `SIG_VALIDATION_FAILED`
 ///      (packed with the window), never a revert, per ERC-4337.
+///
+///      **Signature scheme (ERC-7913).** A policy signer is `bytes`: 20 bytes are an address — an
+///      ECDSA key, or an ERC-1271 contract such as a `RegistryAccount` — and anything longer is
+///      `verifier ‖ public key`, so a policy can move to a post-quantum scheme with
+///      {setPolicySigner} alone. The signature is whatever that signer expects (65 bytes for
+///      ECDSA). A post-quantum voucher costs validation gas — about 0.8M for SLH-DSA-SHA2-128s —
+///      which public bundlers reject under ERC-7562's verification-gas limit; such operations have
+///      to be bundled by the operator, and `paymasterVerificationGasLimit` has to cover them.
 ///
 ///      **Budget accounting.** Validation *reserves* `maxCost` out of the policy's unreserved
 ///      balance (so N ops in one bundle cannot each pass against the same balance), and
@@ -36,7 +44,7 @@ import "./interfaces/IPermissionOracle.sol";
 ///      `orgOf(sender)`, so fresh wallets of one org cannot multiply the cap). {postOp}
 ///      never reverts: it books `min(maxCost, actualGasCost + (postOpGasLimit +
 ///      POST_OP_OVERHEAD_GAS) × feePerGas)` — an upper bound on what the EntryPoint really
-///      debits, since v0.7/v0.8 hand postOp the cost *before* postOp's own gas and the
+///      debits, since the EntryPoint hands postOp the cost *before* postOp's own gas and postOp's
 ///      unused-gas penalty are added — and refunds the rest of the reservation. The books
 ///      therefore never exceed the real EntryPoint deposit ({depositSurplus} ≥ 0).
 ///
@@ -79,8 +87,9 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
     ///         valid signature over any other Registerwerk-signed payload (e.g. a KYC claim).
     bytes32 public constant VOUCHER_TYPEHASH = keccak256("EwpgPaymasterVoucher(v1)");
 
-    /// @notice Byte length of `paymasterData` (after the 52-byte address+gas-limit prefix).
-    uint256 public constant PAYMASTER_DATA_LENGTH = 32 + 6 + 6 + 16 + 65;
+    /// @notice Bytes of `paymasterData` in front of the voucher signature (after the 52-byte
+    ///         address+gas-limit prefix).
+    uint256 public constant PAYMASTER_DATA_PREFIX = 32 + 6 + 6 + 16;
 
     /// @notice EntryPoint gas spent around the postOp call itself, on top of `postOpGasLimit`
     ///         (which already bounds postOp's own gas plus its 10% unused-gas penalty).
@@ -101,8 +110,8 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
 
     /// @notice policyId => the address that registered (and owns the budget of) the policy.
     mapping(bytes32 => address) public funder;
-    /// @notice policyId => the address whose signature authorises a sponsorship voucher.
-    mapping(bytes32 => address) public policySigner;
+    /// @notice policyId => the ERC-7913 signer whose signature authorises a sponsorship voucher.
+    mapping(bytes32 => bytes) public policySigner;
     /// @notice policyId => whether vouchers for this policy are currently honoured.
     mapping(bytes32 => bool) public policyActive;
     /// @notice policyId => maximum cumulative wei any single org may consume. Always > 0.
@@ -130,8 +139,8 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
     /// @notice Who supplied the current EntryPoint stake; {withdrawStake} always pays them.
     address public stakeFunder;
 
-    event PolicyRegistered(bytes32 indexed policyId, address indexed funder, address signer, uint256 orgBudgetCap);
-    event PolicySignerSet(bytes32 indexed policyId, address signer);
+    event PolicyRegistered(bytes32 indexed policyId, address indexed funder, bytes signer, uint256 orgBudgetCap);
+    event PolicySignerSet(bytes32 indexed policyId, bytes signer);
     event OrgBudgetCapSet(bytes32 indexed policyId, uint256 cap);
     event PolicyActiveSet(bytes32 indexed policyId, bool active);
     event PolicyFunded(bytes32 indexed policyId, address indexed funder, uint256 amount);
@@ -149,7 +158,7 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
     error NotPolicyFunder(bytes32 policyId, address caller);
     error NotPolicyAdmin(bytes32 policyId, address caller);
     error NotStakeAdmin(address caller);
-    error ZeroSigner();
+    error InvalidSigner(bytes signer);
     error ZeroOrgCap();
     error ZeroAmount();
     error GasPriceAboveCap(uint256 maxFeePerGas, uint256 cap);
@@ -195,13 +204,13 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
     ///         per-org cap, optionally funding it with `msg.value` in the same call. Requires
     ///         `paymaster.register-policy` via the caller's org — an id cannot be taken by a
     ///         wallet the operator has not approved as a sponsor.
-    function registerPolicy(bytes32 policyId, address signer, uint256 orgCap)
+    function registerPolicy(bytes32 policyId, bytes calldata signer, uint256 orgCap)
         external
         payable
         requiresPermission(REGISTER_POLICY)
     {
         if (funder[policyId] != address(0)) revert PolicyAlreadyRegistered(policyId);
-        if (signer == address(0)) revert ZeroSigner();
+        _requireSigner(signer);
         if (orgCap == 0) revert ZeroOrgCap();
         funder[policyId] = msg.sender;
         policySigner[policyId] = signer;
@@ -220,8 +229,8 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
     }
 
     /// @notice Rotates the voucher signer. Funder only — a signer can spend the policy.
-    function setPolicySigner(bytes32 policyId, address signer) external onlyFunder(policyId) {
-        if (signer == address(0)) revert ZeroSigner();
+    function setPolicySigner(bytes32 policyId, bytes calldata signer) external onlyFunder(policyId) {
+        _requireSigner(signer);
         policySigner[policyId] = signer;
         emit PolicySignerSet(policyId, signer);
     }
@@ -250,6 +259,11 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
         address payable to = payable(funder[policyId]);
         emit PolicyWithdrawn(policyId, to, amount);
         entryPoint.withdrawTo(to, amount);
+    }
+
+    /// @dev An ERC-7913 signer is at least an address long, and that address is never zero.
+    function _requireSigner(bytes calldata signer) private pure {
+        if (signer.length < 20 || bytes20(signer) == bytes20(0)) revert InvalidSigner(signer);
     }
 
     function _fund(bytes32 policyId, uint256 amount) private {
@@ -354,12 +368,12 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
         pure
         returns (bytes32 policyId, uint48 validUntil, uint48 validAfter, uint128 maxFeePerGasCap, bytes calldata sig)
     {
-        if (data.length != PAYMASTER_DATA_LENGTH) revert InvalidPaymasterData();
+        if (data.length <= PAYMASTER_DATA_PREFIX) revert InvalidPaymasterData();
         policyId = bytes32(data[0:32]);
         validUntil = uint48(bytes6(data[32:38]));
         validAfter = uint48(bytes6(data[38:44]));
         maxFeePerGasCap = uint128(bytes16(data[44:60]));
-        sig = data[60:];
+        sig = data[PAYMASTER_DATA_PREFIX:];
     }
 
     // ── ERC-4337 IPaymaster ───────────────────────────────────────────────────
@@ -403,8 +417,9 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
         view
         returns (bytes32 policyId, uint256 validationData)
     {
-        // Sliced directly (not ERC4337Utils.paymasterData) — EntryPoint v0.8 has no
-        // paymaster-signature suffix, and our 65 signature bytes must never be mistaken for one.
+        // Sliced directly (not ERC4337Utils.paymasterData): the voucher signature lives inside
+        // paymasterData and is covered by the userOpHash. EntryPoint v0.9's optional paymaster-signature
+        // suffix is not used; an appended suffix becomes part of the signature and fails its check.
         if (userOp.paymasterAndData.length < 52) revert InvalidPaymasterData();
         (bytes32 p, uint48 validUntil, uint48 validAfter, uint128 cap, bytes calldata sig) =
             parsePaymasterData(userOp.paymasterAndData[52:]);
@@ -416,8 +431,7 @@ contract EwpgPaymaster is RegisterwerkGated, IPaymaster {
         }
 
         bytes32 digest = MessageHashUtils.toEthSignedMessageHash(getHash(userOp, p, validUntil, validAfter, cap));
-        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, sig);
-        bool sigOk = err == ECDSA.RecoverError.NoError && recovered == policySigner[p];
+        bool sigOk = SignatureChecker.isValidSignatureNow(policySigner[p], digest, sig);
         return (p, ERC4337Utils.packValidationData(sigOk, validAfter, validUntil));
     }
 

@@ -4,7 +4,6 @@ import {
   type Chain,
   type Hash,
   type PublicClient,
-  type TypedDataDomain,
   type WalletClient,
   createPublicClient,
   createWalletClient,
@@ -176,34 +175,6 @@ export class WalletService {
       return await client.signMessage({ account, message });
     } catch (err: unknown) {
       throw new Error(this.extractMessage(err, 'Signing failed or was rejected.'), { cause: err });
-    }
-  }
-
-  /**
-   * Signs an EIP-712 typed-data payload — used by {@code FheClientService} to authorize a Zama
-   * Relayer `userDecrypt` request (the KMS's `UserDecryptRequestVerification` payload) with the
-   * connected wallet's own signature, and available for any other typed-data signing need.
-   * `types` must NOT include `EIP712Domain` itself — viem derives that automatically from
-   * `domain`, the same convention `zama-relayer/src/operatorSigner.ts` uses server-side.
-   */
-  async signTypedData(params: {
-    domain: TypedDataDomain;
-    types: Record<string, readonly { name: string; type: string }[]>;
-    primaryType: string;
-    message: Record<string, unknown>;
-  }): Promise<Hash> {
-    const client = this.requireWalletClient();
-    const account = this.requireAddress();
-    try {
-      return await client.signTypedData({
-        account,
-        domain: params.domain,
-        types: params.types,
-        primaryType: params.primaryType,
-        message: params.message,
-      } as Parameters<WalletClient['signTypedData']>[0]);
-    } catch (err: unknown) {
-      throw new Error(this.extractMessage(err, 'Typed-data signing failed or was rejected.'), { cause: err });
     }
   }
 

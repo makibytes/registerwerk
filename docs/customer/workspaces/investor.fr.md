@@ -125,7 +125,7 @@ Dit clairement, pour que vous ne le cherchiez pas :
 
     Votre *créance* subsiste — le registre continue de vous inscrire comme titulaire, et vous restez fondé à percevoir coupons et remboursement. Ce que vous avez perdu, c'est la faculté de déplacer les jetons.
 
-    La récupération passe par un **transfert forcé** exécuté par l'opérateur au titre du §24 eWpG : une correction formelle et documentée transférant votre position vers un portefeuille que vous contrôlez. Contactez l'opérateur. Cela exige des preuves, cela exige la [double validation](../../compliance/step-up-mfa.md), et ce n'est pas rapide.
+    La récupération passe par un **transfert forcé** exécuté par l'opérateur au titre du §24 eWpG : une correction formelle et documentée transférant votre position vers un nouveau portefeuille que vous contrôlez. Déposez vous-même la demande sous **My positions → Move to a new wallet** : indiquez l'ancien et le nouveau portefeuille et ce qui s'est passé et, pour un portefeuille de type Ethereum, signez un court texte avec le nouveau. L'ancienne clé n'est pas nécessaire. Le registre vérifie alors votre identité, deux de ses collaborateurs approuvent, et ce n'est qu'ensuite que quelque chose bouge. Cela exige des preuves, cela exige la [double validation](../../compliance/step-up-mfa.md), et ce n'est pas rapide. Un portefeuille dont la clé n'est simplement plus jugée sûre est transféré de la même façon.
 
 ---
 

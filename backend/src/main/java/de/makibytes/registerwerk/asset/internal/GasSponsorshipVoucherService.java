@@ -12,6 +12,8 @@ import de.makibytes.registerwerk.orgidentity.api.OrgMemberWalletRepository;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
+import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -91,6 +93,7 @@ public class GasSponsorshipVoucherService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final PaymasterOnchainReader onchainReader;
+    private final WalletSigner walletSigner;
 
     public GasSponsorshipVoucherService(
             GasSponsorshipService gasSponsorshipService,
@@ -102,7 +105,9 @@ public class GasSponsorshipVoucherService {
             PaymasterProperties properties,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
-            PaymasterOnchainReader onchainReader) {
+            PaymasterOnchainReader onchainReader,
+            WalletSigner walletSigner) {
+        this.walletSigner = walletSigner;
         this.gasSponsorshipService = gasSponsorshipService;
         this.assetDeploymentRepository = assetDeploymentRepository;
         this.chainConfigService = chainConfigService;
@@ -126,11 +131,11 @@ public class GasSponsorshipVoucherService {
         if (entityId == null) {
             throw new AccessDeniedException("Gas sponsorship requires a customer entity");
         }
-        if (!properties.isVoucherSigningEnabled()) {
-            throw unavailable("voucher signing is not configured");
-        }
         AssetDeployment deployment = assetDeploymentRepository.findById(deploymentId)
                 .orElseThrow(() -> new EntityNotFoundException("AssetDeployment", deploymentId));
+        if (!properties.isVoucherSigningEnabled() && !hasVoucherRole(deployment.getChainConfigId())) {
+            throw unavailable("voucher signing is not configured");
+        }
         if (deployment.getChainConfigId() == null || deployment.getContractAddress() == null) {
             throw unavailable("the deployment is not on an EVM chain yet");
         }
@@ -177,12 +182,12 @@ public class GasSponsorshipVoucherService {
         if (totalGas.compareTo(BigInteger.valueOf(properties.getMaxTotalGas())) > 0) {
             throw new IllegalArgumentException("UserOperation gas limits exceed the sponsorship maximum");
         }
-        // EntryPoint v0.8 requiredPrefund — exactly what the paymaster reserves on chain.
+        // EntryPoint v0.9 requiredPrefund — exactly what the paymaster reserves on chain.
         BigInteger maxCost = totalGas.multiply(op.maxFeePerGas());
 
         Instant now = clock.instant();
         String senderKey = sender.toLowerCase(Locale.ROOT);
-        // One voucher per (policy, sender, nonce): a re-issue replaces, never adds (V9 unique index).
+        // One voucher per (policy, sender, nonce): a re-issue replaces, never adds (unique index).
         Optional<GasSponsorshipVoucher> previous =
                 voucherRepository.findByPolicyIdAndSenderAndUserOpNonce(policy.getId(), senderKey, op.nonce());
         enforceMonthlyCap(policy, entityId, maxCost, previous.orElse(null), now);
@@ -196,7 +201,7 @@ public class GasSponsorshipVoucherService {
         byte[] policyId = PaymasterVoucherDigest.policyId(policy.getId());
         byte[] digest = PaymasterVoucherDigest.digest(
                 op, chain.getChainId(), paymaster, policyId, validUntil, validAfter, feeCap);
-        byte[] signature = sign(digest);
+        byte[] signature = sign(digest, chain.getId());
 
         GasSponsorshipVoucher voucher = new GasSponsorshipVoucher();
         voucher.setPolicyId(policy.getId());
@@ -390,8 +395,8 @@ public class GasSponsorshipVoucherService {
 
     // ── Signing ───────────────────────────────────────────────────────────────
 
-    private byte[] sign(byte[] digest) {
-        Sign.SignatureData sig = voucherSigner().signPrefixedHash(digest);
+    private byte[] sign(byte[] digest, UUID chainConfigId) {
+        Sign.SignatureData sig = voucherSigner(chainConfigId).signPrefixedHash(digest);
         byte[] out = new byte[65];
         System.arraycopy(sig.getR(), 0, out, 0, 32);
         System.arraycopy(sig.getS(), 0, out, 32, 32);
@@ -402,14 +407,32 @@ public class GasSponsorshipVoucherService {
     /** Address of the configured voucher signer (what each on-chain policy must register). */
     @Transactional(readOnly = true)
     public String voucherSignerAddress() {
-        return properties.isVoucherSigningEnabled() ? voucherSigner().address() : null;
+        return properties.isVoucherSigningEnabled() ? voucherSigner(null).address() : null;
+    }
+
+    private boolean hasVoucherRole(UUID chainConfigId) {
+        return chainConfigId != null
+                && walletSigner.evmSignerForChainIfSet(chainConfigId, WalletRole.PAYMASTER_VOUCHER).isPresent();
     }
 
     /**
-     * The voucher key behind the wallet module's {@link EvmSigner} abstraction, so moving it to
-     * PKCS#11/KMS later swaps only this factory. Dev mode: the configured software key.
+     * The voucher key behind the wallet module's {@link EvmSigner} abstraction. The wallet that holds the
+     * {@code PAYMASTER_VOUCHER} role on the chain wins; otherwise an EVM operator wallet for every chain
+     * ({@code registerwerk.paymaster.voucher-signer-wallet-id}), so the key can sit in a PKCS#11 HSM or a cloud
+     * KMS; without one, the raw development key from the environment (production mode refuses that).
      */
-    private EvmSigner voucherSigner() {
+    private EvmSigner voucherSigner(UUID chainConfigId) {
+        if (chainConfigId != null) {
+            Optional<EvmSigner> byRole =
+                    walletSigner.evmSignerForChainIfSet(chainConfigId, WalletRole.PAYMASTER_VOUCHER);
+            if (byRole.isPresent()) {
+                return byRole.get();
+            }
+        }
+        UUID walletId = properties.getVoucherSignerWalletId();
+        if (walletId != null) {
+            return walletSigner.evmSignerForWallet(walletId);
+        }
         Credentials credentials = Credentials.create(properties.getVoucherSignerKey().trim());
         return new EvmSigner() {
             @Override public String address() { return credentials.getAddress(); }

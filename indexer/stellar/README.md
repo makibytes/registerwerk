@@ -1,46 +1,37 @@
-# Stellar Indexer Sidecar
+# Local Stellar network
 
-Local development stack running a Stellar quickstart node (test network + Horizon REST API),
-so Stellar asset issuance and the backend's Horizon transfer indexer
-(`StellarTransferSyncService`) can be exercised end-to-end without depending on the public
-testnet Horizon.
+A self-contained Stellar network (`stellar/quickstart --local`) with Stellar RPC at
+`http://localhost:8000/rpc` and a faucet at `http://localhost:8000/friendbot?addr=<G-address>`.
 
-**This is for development only.** In production, point the chain's Horizon URL at a real
-Horizon instance (e.g. the seeded defaults `https://horizon.stellar.org` /
-`https://horizon-testnet.stellar.org`, or your own).
+**Development only.** In production, point the chain's RPC URL at a Stellar RPC provider.
 
 ## Usage
 
 ```bash
-# Start the local Stellar test network + Horizon
 docker compose up -d
-
-# Check health (Horizon can take ~30-60s to start producing ledgers)
-docker compose logs -f
-
-# Stop
+docker compose ps        # wait for "healthy" (about a minute)
 docker compose down
 ```
 
-Horizon is available at `http://localhost:8000`.
-
 ## Pointing Registerwerk at it
 
-Stellar Horizon URLs are **not** read from environment variables — they live in the
-`chain_config` database table, editable via **Operator Portal → Network Nodes**. To use this
-local node instead of the seeded hosted Horizon:
+Stellar RPC URLs live in the `chain_config` table (Operator Portal → Network Nodes), not in environment
+variables:
 
-1. Open the Operator Portal → Network Nodes.
-2. Edit `STELLAR_TESTNET` (or add a new dev entry) and set the RPC URL to
-   `http://stellar:8000` (from inside the Docker network) or `http://localhost:8000` (from
-   the host).
-3. Enable the chain (seeded rows start `enabled=false` until client integration is verified).
+1. Edit `STELLAR_TESTNET` and set the RPC URL to `http://localhost:8000/rpc` (backend on the host) or
+   `http://stellar:8000/rpc` (backend in the same Docker network).
+2. Enable the chain.
+3. Upload the contract code and set the WASM hashes, as described in
+   [`docs/blockchains/starknet-stellar.md`](../../docs/blockchains/starknet-stellar.md).
 
-## Indexer coverage
+A local network is not the public network, so the chain must be marked **testnet**.
 
-The backend's `StellarTransferSyncService` cursor-polls Horizon's `/payments` endpoint every
-30s for operations touching a tracked asset's issuing account (the account address is recorded
-in `AssetDeployment.contractAddress` at issuance time — no separate confirmation step is
-required). Only payments touching the issuing account are indexed today (issuance, redemption,
-and any transfer routed through it); pure holder-to-holder secondary transfers that never touch
-the issuer are a known follow-up, not yet covered.
+## Indexing
+
+`StellarTransferSyncService` reads each token contract's events with `getEvents` every 30 seconds and books
+`transfer` (including forced transfers and recoveries), `mint` and `burn`. Stellar RPC keeps events only for
+a retention window of a few days: if the indexer falls behind it, it stops with an error instead of skipping
+the gap.
+
+The end-to-end test `StellarQuickstartIT` (`STELLAR_QUICKSTART_IT=true`) runs this whole path in throwaway
+containers.
