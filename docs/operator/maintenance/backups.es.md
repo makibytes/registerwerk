@@ -67,7 +67,7 @@ El chart principal declara en qué forma se apoya una release (`database.shape` 
 |---|---|---|---|
 | `managed` | Servicio gestionado con PITR (Cloud SQL mediante `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR del proveedor (archivo continuo de registros) | Producción |
 | `cnpg` | Clúster CloudNativePG con archivado WAL de Barman Cloud en almacenamiento de objetos, operado fuera de este chart; `postgresql.enabled=false` | Archivo WAL continuo (`archive_timeout` 300 s) | Producción |
-| `bundled` (por defecto) | Subchart de Bitnami, primario único | Último volcado diario (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
+| `bundled` (por defecto) | Una sola instancia de PostgreSQL 18 | Último volcado diario (hasta 24 h), sin PITR | Solo desarrollo/pruebas |
 
 #### PostgreSQL gestionado con PITR (`database.shape: managed`)
 
@@ -180,7 +180,7 @@ docker compose start backend
 
 ### Restauración a un punto en el tiempo (WAL-G, CloudNativePG, gestionado)
 
-El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su última copia base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` desde un pod con el PVC de datos montado, escalando antes el backend a cero).
+El procedimiento PITR paso a paso (PostgreSQL 18: `recovery.signal` y `recovery_target_time` en `postgresql.auto.conf`, sin `recovery.conf`) está en el [runbook de DR, sección 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Para CloudNativePG use el `Cluster` de recuperación al final de `examples/cnpg-cluster.yaml`; para un servicio gestionado, el clon a un punto en el tiempo del proveedor. La base integrada de desarrollo/pruebas solo puede restaurarse a su último volcado diario (véase la sección de la base integrada más arriba).
 
 ### Objetivos de recuperación
 

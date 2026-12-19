@@ -42,6 +42,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
+  only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
 - The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
   development build cannot be upgraded: recreate it (`docker compose down -v`).
 - Ethereum components target the Glamsterdam upgrade; deployment is enabled by default on Sepolia only.

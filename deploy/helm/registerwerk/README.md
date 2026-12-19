@@ -8,7 +8,8 @@ integration under `chaincache.*` here.
 
 Exactly one database path must be selected:
 
-- `postgresql.enabled=true` installs the Bitnami PostgreSQL subchart and wires its existing Secret.
+- `postgresql.enabled=true` runs one PostgreSQL instance from the official image and wires its existing Secret.
+  For development and tests only.
 - `cloudSqlProxy.enabled=true` uses the Cloud SQL Auth Proxy as a Kubernetes native sidecar init
   container. This requires Kubernetes 1.29 or later. Disable `postgresql.enabled`; chart rendering
   fails if both are enabled.

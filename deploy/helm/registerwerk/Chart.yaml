@@ -8,10 +8,6 @@ keywords: [ewpg, securities, registry, tokenization]
 maintainers:
   - name: Maki Bytes
 dependencies:
-  - name: postgresql
-    repository: https://charts.bitnami.com/bitnami
-    version: "~15.5"
-    condition: postgresql.enabled
   - name: kong
     repository: https://charts.konghq.com
     version: "~2.52"

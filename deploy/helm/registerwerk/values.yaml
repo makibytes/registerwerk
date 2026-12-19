@@ -235,7 +235,7 @@ terminationGracePeriodSeconds: 60
 # Database durability shape (T7-04). Declares how THIS release gets point-in-time recovery (PITR) so the
 # chart can refuse inconsistent combinations and NOTES.txt can say what is and is not covered. It installs
 # nothing by itself. Target: RPO <= rpoTargetMinutes via continuous WAL archiving (archive_timeout 300 s).
-#   bundled  Bitnami subchart below (postgresql.enabled=true). DEV/TEST shape: no WAL archive, so recovery
+#   bundled  The single instance below (postgresql.enabled=true). DEV/TEST shape: no WAL archive, so recovery
 #            stops at the last daily base backup of the companion deploy/helm/backup chart (RPO up to 24 h,
 #            no PITR). Do not use for production.
 #   managed  A managed PostgreSQL with PITR switched on (Cloud SQL via cloudSqlProxy.enabled, RDS, Azure
@@ -251,13 +251,11 @@ database:
 
 postgresql:
   enabled: true
-  # DEV/TEST ONLY. Bitnami stopped publishing versioned images under docker.io/bitnami (the tags this subchart
-  # pins return "not found", so a stock install ends in ImagePullBackOff); the frozen copies live under
-  # bitnamilegacy and receive no security fixes. That is tolerable for a throwaway cluster, not for anything
-  # holding register data: use database.shape=managed or cnpg (see database above), which this chart's
-  # production overlay already requires.
+  # DEV/TEST ONLY: one instance, no WAL archive, no standby (templates/postgresql.yaml). Anything that holds register
+  # data uses database.shape=managed or cnpg (see database above), as the production overlay does.
   image:
-    repository: bitnamilegacy/postgresql
+    repository: postgres
+    tag: "18.6-alpine"
   auth:
     database: registerwerk
     # Schema OWNER / migrator login: used only by Flyway (SPRING_FLYWAY_USER/PASSWORD).
@@ -268,23 +266,20 @@ postgresql:
     # out of band like `password`; production mode refuses published defaults).
     runtimeUsername: registerwerk_app
     existingSecret: registerwerk-postgres-secret
-    # Matches the Bitnami postgresql subchart's own default (values.yaml:
-    # auth.secretKeys.userPasswordKey) — spelled out here, rather than left to that subchart's
-    # internal default, so templates/deployment.yaml's DB_PASSWORD secretKeyRef (which reads
-    # this same key from the same existingSecret) stays correct if you ever override it.
     secretKeys:
       userPasswordKey: password
       runtimePasswordKey: runtime-password
-      # The superuser's password: needed by the subchart itself and by the init container that creates roles.
+      # The superuser's password: used to initialise the database and by the init container that creates roles.
       adminPasswordKey: postgres-password
-  primary:
-    persistence:
-      enabled: true
-      size: 50Gi
-    resources:
-      requests:
-        memory: 1Gi
-        cpu: 500m
+  persistence:
+    enabled: true
+    size: 50Gi
+    # Empty: the cluster's default StorageClass. "-": no class (a pre-provisioned volume).
+    storageClass: ""
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 500m
 
 # One-shot role provisioning for the bundled PostgreSQL (postgresql.enabled): any image that ships psql.
 dbRoles:

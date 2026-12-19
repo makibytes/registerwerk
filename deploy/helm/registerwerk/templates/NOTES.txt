@@ -67,7 +67,6 @@ failing the install itself.
 
      helm install registerwerk-backup deploy/helm/backup \
        --set postgresql.host={{ .Release.Name }}-postgresql \
-       --set postgresql.pvcName=data-{{ .Release.Name }}-postgresql-0 \
        --set postgresql.existingSecret={{ .Values.postgresql.auth.existingSecret }} \
        --set wallets.pvcName={{ include "registerwerk.fullname" . }}-wallets
 

@@ -67,7 +67,7 @@ Le chart principal déclare sur quelle forme repose une release (`database.shape
 |---|---|---|---|
 | `managed` | Service géré avec PITR (Cloud SQL via `cloudSqlProxy`, RDS, Azure Flexible Server, ...) ; `postgresql.enabled=false` | PITR du fournisseur (archive de journaux continue) | Production |
 | `cnpg` | Cluster CloudNativePG avec archivage WAL Barman Cloud vers un stockage objet, exploité hors de ce chart ; `postgresql.enabled=false` | Archive WAL continue (`archive_timeout` 300 s) | Production |
-| `bundled` (défaut) | Sous-chart Bitnami, primaire unique | Dernier dump quotidien (jusqu'à 24 h), pas de PITR | Dev/test uniquement |
+| `bundled` (défaut) | Une seule instance PostgreSQL 18 | Dernier dump quotidien (jusqu'à 24 h), pas de PITR | Dev/test uniquement |
 
 #### PostgreSQL géré avec PITR (`database.shape: managed`)
 
@@ -180,7 +180,7 @@ docker compose start backend
 
 ### Restauration à un instant donné (WAL-G, CloudNativePG, géré)
 
-La procédure PITR pas à pas (PostgreSQL 18 : `recovery.signal` et `recovery_target_time` dans `postgresql.auto.conf`, pas de `recovery.conf`) figure dans le [runbook DR, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Pour CloudNativePG, utilisez le `Cluster` de récupération en bas de `examples/cnpg-cluster.yaml` ; pour un service géré, le clone à un instant donné du fournisseur. La base intégrée dev/test ne peut être restaurée qu'à sa dernière sauvegarde de base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` depuis un pod avec le PVC de données monté, après avoir mis le backend à zéro réplica).
+La procédure PITR pas à pas (PostgreSQL 18 : `recovery.signal` et `recovery_target_time` dans `postgresql.auto.conf`, pas de `recovery.conf`) figure dans le [runbook DR, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Pour CloudNativePG, utilisez le `Cluster` de récupération en bas de `examples/cnpg-cluster.yaml` ; pour un service géré, le clone à un instant donné du fournisseur. La base intégrée dev/test ne peut être restaurée qu'à son dernier dump quotidien (voir la section sur la base intégrée ci-dessus).
 
 ### Objectifs de récupération
 

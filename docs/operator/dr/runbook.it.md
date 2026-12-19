@@ -110,30 +110,7 @@ scripts/pitr-drill.sh                                   # solo il drill
 scripts/pitr-drill.sh --record http://localhost:48080 "$OPERATOR_TOKEN"   # drill + registrazione DORA
 ```
 
-### 2c. Promozione della replica in lettura (Helm/Kubernetes, solo `values-production.yaml`)
-
-`values-production.yaml` esegue facoltativamente una replica Postgres in lettura in streaming accanto al primario (`postgresql.architecture: replication`) — uno standby a caldo in tempo reale, non un backup periodico. **Non** è un failover automatico: nulla ripunta il `DB_URL` del backend alla replica se il primario muore, e la replica resta in sola lettura finché non viene promossa esplicitamente. Se il primario è perso e la replica è integra, è più veloce di un ripristino WAL-G completo (§2a):
-
-```bash
-# 1. Confermare che il ritardo di replica della replica sia abbastanza basso da accettare la perdita di dati
-kubectl exec -it <release-name>-postgresql-read-0 -- \
-  psql -U postgres -c "SELECT now() - pg_last_xact_replay_timestamp() AS replication_lag;"
-
-# 2. Promuovere la replica fuori dalla modalità di recovery
-kubectl exec -it <release-name>-postgresql-read-0 -- pg_ctl promote -D /bitnami/postgresql/data
-
-# 3. Puntare il backend all'istanza promossa
-kubectl set env deployment/<release-name> \
-  DB_URL="jdbc:postgresql://<release-name>-postgresql-read:5432/registerwerk"
-
-# 4. Quando il vecchio primario è recuperabile, ricostruiscilo come nuova replica (NON lasciare che
-#    rientri come primario — lui e l'istanza promossa ormai sono divergenti) oppure esegui un nuovo
-#    `helm upgrade` perché il subchart ricrei da zero la topologia primario/replica.
-```
-
-Ogni transazione non ancora trasmessa alla replica al momento della promozione va persa — è un RPO reale, non zero; come per il percorso WAL-G sopra, l'RPO è limitato da ciò che è stato catturato per ultimo (qui: dal ritardo di replica, non dall'archivio). Esercita questa promozione in un namespace non di produzione prima di farvi affidamento durante un incidente reale.
-
-### 2d. Righe in una partizione DEFAULT
+### 2c. Righe in una partizione DEFAULT
 
 `token_transfer`, `blockchain_transaction` e `audit_event` sono partizionate per mese. Una riga con `occurred_at` fuori dalle partizioni esistenti (sorgente dell'indexer con orologio errato, backfill storico) finisce in `<tabella>_default`, e Postgres non può più creare la partizione di quel mese. Scatta l'alert `PartitionDefaultRowsPresent` (`registerwerk_partition_default_rows`). Dividere la partizione di default in una finestra di manutenzione (tabella, mese e date sono esempi):
 

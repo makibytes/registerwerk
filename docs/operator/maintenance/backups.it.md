@@ -70,7 +70,7 @@ Il chart principale dichiara su quale forma si basa una release (`database.shape
 |---|---|---|---|
 | `managed` | Servizio gestito con PITR (Cloud SQL tramite `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | PITR del fornitore (archivio continuo dei log) | Produzione |
 | `cnpg` | Cluster CloudNativePG con archiviazione WAL Barman Cloud su object storage, gestito fuori da questo chart; `postgresql.enabled=false` | Archivio WAL continuo (`archive_timeout` 300 s) | Produzione |
-| `bundled` (predefinito) | Subchart Bitnami, singolo primary | Ultimo dump giornaliero (fino a 24 h), nessun PITR | Solo dev/test |
+| `bundled` (predefinito) | Una singola istanza PostgreSQL 18 | Ultimo dump giornaliero (fino a 24 h), nessun PITR | Solo dev/test |
 
 #### PostgreSQL gestito con PITR (`database.shape: managed`)
 
@@ -183,7 +183,7 @@ docker compose start backend
 
 ### Ripristino a un punto nel tempo (WAL-G, CloudNativePG, gestito)
 
-La procedura PITR passo per passo (PostgreSQL 18: `recovery.signal` e `recovery_target_time` in `postgresql.auto.conf`, nessun `recovery.conf`) è nel [runbook DR, sezione 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Per CloudNativePG usare il `Cluster` di recupero in fondo a `examples/cnpg-cluster.yaml`; per un servizio gestito il clone a un punto nel tempo del fornitore. Il database integrato dev/test può essere ripristinato solo al suo ultimo backup base (`wal-g backup-fetch /bitnami/postgresql/data LATEST` da un pod con il PVC dei dati montato, portando prima il backend a zero repliche).
+La procedura PITR passo per passo (PostgreSQL 18: `recovery.signal` e `recovery_target_time` in `postgresql.auto.conf`, nessun `recovery.conf`) è nel [runbook DR, sezione 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Per CloudNativePG usare il `Cluster` di recupero in fondo a `examples/cnpg-cluster.yaml`; per un servizio gestito il clone a un punto nel tempo del fornitore. Il database integrato dev/test può essere ripristinato solo al suo ultimo dump giornaliero (vedere la sezione sul database integrato qui sopra).
 
 ### Obiettivi di recupero
 

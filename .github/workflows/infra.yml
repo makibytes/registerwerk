@@ -130,7 +130,7 @@ jobs:
           sudo mv kubeconform /usr/local/bin/kubeconform
           rm kubeconform.tar.gz
 
-      # No `helm dependency build` needed: charts/*.tgz (kong, postgresql) are already
+      # No `helm dependency build` needed: charts/*.tgz (kong) is already
       # vendored and committed, so lint/template resolve against them directly without touching a
       # chart repository.
       #
@@ -152,15 +152,15 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version 1.31.0
           helm template test . -f values.yaml -f values-production.yaml -f ci/test-values.yaml --set zamaRelayer.enabled=true \
             | kubeconform -strict -summary -kubernetes-version 1.31.0
-      # postgresql.host/pvcName are marked REQUIRED in values.yaml with a `fail` guard when
-      # unset (they're derived from the main chart's release name at install time, which this
+      # postgresql.host and existingSecret are REQUIRED in values.yaml with a `fail` guard when
+      # unset (they're derived from the main chart's release at install time, which this
       # chart deliberately can't compute on its own — see the comment in values.yaml) — set
       # placeholders here purely so the template step can render.
       - name: Lint & template & validate the backup chart
         working-directory: deploy/helm/backup
         run: |
-          helm lint . --set postgresql.host=placeholder --set postgresql.pvcName=placeholder --set postgresql.existingSecret=placeholder
-          helm template test . --set postgresql.host=placeholder --set postgresql.pvcName=placeholder --set postgresql.existingSecret=placeholder \
+          helm lint . --set postgresql.host=placeholder --set postgresql.existingSecret=placeholder
+          helm template test . --set postgresql.host=placeholder --set postgresql.existingSecret=placeholder \
             | kubeconform -strict -summary -kubernetes-version 1.31.0
 
       # Regression assertions for 7B-01 / 7B-02 / 8B-08 hooks on the rendered default chart.
