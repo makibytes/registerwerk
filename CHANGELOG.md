@@ -60,6 +60,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
 - The test template starts without the unpublished Chaincache component.
+- Dependencies and images were brought up to date, among them Spring Boot 4.2 with Modulith 2.2, Angular 22.3,
+  Forge 1.11, PostgreSQL 18.7, Kong 3.9.5, Node 26.15 and Tempo 3.1. Tempo 3 cannot be rolled back to 2.x.
 
 ### Removed
 

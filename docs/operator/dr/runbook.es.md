@@ -65,7 +65,7 @@ docker volume create pgdata-restore
 # 2. Fetch the base backup and write the recovery settings (what scripts/pitr-drill.sh does)
 docker run --rm -i --user postgres -e RECOVERY_TARGET='2026-01-01 12:00:00+00' \
   -v pgdata-restore:/var/lib/postgresql -v <project>_pgarchive:/wal-archive \
-  --entrypoint sh registerwerk/postgres-wal:18.6 -s <<'EOS'
+  --entrypoint sh registerwerk/postgres-wal:18.7 -s <<'EOS'
 set -eu
 . /usr/local/bin/walg-env.sh                 # PGDATA + the WALG_* archive location
 install -d -m 0700 "$PGDATA"
@@ -81,7 +81,7 @@ EOS
 # 3. Start Postgres on the restored volume and wait for recovery to finish
 docker run -d --name postgres-restore -e POSTGRES_USER=registerwerk -e POSTGRES_DB=registerwerk \
   -e POSTGRES_PASSWORD=<password> -v pgdata-restore:/var/lib/postgresql \
-  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.6
+  -v <project>_pgarchive:/wal-archive registerwerk/postgres-wal:18.7
 docker logs -f postgres-restore 2>&1 | grep -E "recovery stopping|archive recovery complete|ready to accept"
 
 # 4. Validate

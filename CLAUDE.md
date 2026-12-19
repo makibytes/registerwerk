@@ -7,7 +7,7 @@ Reference implementation for an electronic-securities registry that models issua
 ## Monorepo Structure
 
 ```
-backend/              Spring Boot 4.1 / JDK 25 — single API monolith (Spring Modulith 2.1)
+backend/              Spring Boot 4.2 / JDK 25 — single API monolith (Spring Modulith 2.2)
 contracts/            Foundry smart contracts (EVM + confidential)
 frontend-operator/    Angular 22 — operator admin portal (:44200)
 frontend-customer/    Angular 22 — customer portal (:44201)
@@ -36,7 +36,7 @@ docker-compose.yml    / .env.example
 
 ## Backend
 
-**Stack:** JDK 25 (required; `java.version` is 25 — set `JAVA_HOME` to a 25 JDK before `./mvnw`), Spring Boot 4.1, Spring Security 7, Spring Modulith 2.1, JPA/Hibernate, Flyway, Caffeine (30s TTL; only the `assets` cache is wired to a read path — see `CacheConfig`'s javadoc for why `deployments`/`entities` deliberately aren't yet), Jackson 3 (tools.jackson), Web3j (EVM), Solanaj (Solana), Daml Java bindings (Canton), plus native Starknet (Cairo/STARK ECDSA) client code and the Stellar Java SDK over Stellar RPC — see `blockchain/internal/deploy/`.
+**Stack:** JDK 25 (required; `java.version` is 25 — set `JAVA_HOME` to a 25 JDK before `./mvnw`), Spring Boot 4.2, Spring Security 7, Spring Modulith 2.2, JPA/Hibernate, Flyway, Caffeine (30s TTL; only the `assets` cache is wired to a read path — see `CacheConfig`'s javadoc for why `deployments`/`entities` deliberately aren't yet), Jackson 3 (tools.jackson), Web3j (EVM), Solanaj (Solana), Daml Java bindings (Canton), plus native Starknet (Cairo/STARK ECDSA) client code and the Stellar Java SDK over Stellar RPC — see `blockchain/internal/deploy/`.
 Build: `./mvnw verify` — runs unit + integration tests + JaCoCo. Coverage gate: bundle LINE ≥ 0.36 / BRANCH ≥ 0.23, plus stricter per-package floors (e.g. `customer/internal` 0.60/0.40, `registertransfer/internal` 0.85/0.70) — check `pom.xml` before adding code to those packages.
 **Lazy datasource:** `spring.datasource.connection-fetch=lazy` — defers physical DB connection until first SQL statement.
 
@@ -220,4 +220,4 @@ Marketplace = metadata-only listings: signed manifests (EIP-191 `personal_sign` 
 
 **Indexers:** EVM (Graph Node / Chaincache) and Solana write to `token_transfer` / `indexer_state` tables. `IndexerMonitorService` checks liveness. For an EVM chain with neither a Graph Node nor Chaincache, `EvmRpcTransferSyncService` (`registerwerk.indexer.evm-rpc.enabled`, off by default, on in Compose) reads finalized ERC-20 `Transfer` logs; a deployment counts as indexed only once `totalSupply()` matches indexed mints minus burns (`docs/operator/indexers/evm-rpc.md`).
 
-**Kong 3.9** (`gateway/`, image `kong:3.9.4` in `docker-compose.yml`): declarative `kong.yml`, DB-less. Plugins: `rate-limiting`, `proxy-cache` on public routes, `request-transformer` (strips client-supplied identity headers), `cors`, `bot-detection`, `ip-restriction` on `/api/v1/admin`, `response-transformer` (security headers). It does **not** validate JWTs — `openid-connect` is Enterprise/Konnect-only. Operator bypasses Kong entirely.
+**Kong 3.9** (`gateway/`, image `kong:3.9.5` in `docker-compose.yml`): declarative `kong.yml`, DB-less. Plugins: `rate-limiting`, `proxy-cache` on public routes, `request-transformer` (strips client-supplied identity headers), `cors`, `bot-detection`, `ip-restriction` on `/api/v1/admin`, `response-transformer` (security headers). It does **not** validate JWTs — `openid-connect` is Enterprise/Konnect-only. Operator bypasses Kong entirely.

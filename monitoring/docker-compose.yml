@@ -13,7 +13,7 @@ networks:
 services:
   # ─── Prometheus ────────────────────────────────────────────────────────────
   prometheus:
-    image: prom/prometheus:v3.15.0
+    image: prom/prometheus:v3.17.0
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts:/etc/prometheus/alerts:ro
@@ -28,7 +28,7 @@ services:
 
   # ─── Grafana ───────────────────────────────────────────────────────────────
   grafana:
-    image: grafana/grafana:13.2.4
+    image: grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-changeme}
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -44,7 +44,7 @@ services:
 
   # ─── Loki ──────────────────────────────────────────────────────────────────
   loki:
-    image: grafana/loki:3.7.8
+    image: grafana/loki:3.7.11
     volumes:
       - loki_data:/loki
     ports:
@@ -56,7 +56,7 @@ services:
   # same discovery and the same labels, rewritten in Alloy's syntax. It discovers containers and reads their
   # logs through the Docker daemon, so the socket mount is all it needs: without it nothing ever ships to Loki.
   alloy:
-    image: grafana/alloy:v1.21.0
+    image: grafana/alloy:v1.23.0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./alloy.alloy:/etc/alloy/config.alloy:ro
@@ -71,10 +71,10 @@ services:
 
   # ─── Tempo (distributed tracing) ───────────────────────────────────────────
   tempo:
-    image: grafana/tempo:2.10.8
+    image: grafana/tempo:3.1.2
     volumes:
       - ./tempo.yml:/etc/tempo/config.yml:ro
-      # Tempo 2.10 runs as a non-root user: /var/tempo is the directory its image owns, so a fresh named volume
+      # Tempo runs as a non-root user: /var/tempo is the directory its image owns, so a fresh named volume
       # is writable. (Up to 2.9 the data lived in /tmp/tempo, which a root-owned volume made unwritable for it;
       # traces kept there are not migrated, they only live for the 14-day block_retention anyway.)
       - tempo_data:/var/tempo
@@ -98,7 +98,7 @@ services:
 
   # ─── Alertmanager ──────────────────────────────────────────────────────────
   alertmanager:
-    image: prom/alertmanager:v0.34.1
+    image: prom/alertmanager:v0.35.1
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     ports:
@@ -109,7 +109,7 @@ services:
   # prometheus.yml's "postgres" scrape job referenced this target already; the service
   # itself was never defined anywhere .
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.20.1
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     environment:
       # disable matches the demo database without TLS; set require with docker-compose.pgtls.yml or any TLS database.
       DATA_SOURCE_NAME: "postgresql://${DB_USER:-registerwerk}:${DB_PASSWORD:-registerwerk}@postgres:5432/registerwerk?sslmode=${MONITORING_DB_SSLMODE:-disable}"
@@ -120,7 +120,7 @@ services:
   # ─── Node exporter ──────────────────────────────────────────────────────────
   # Same gap as postgres-exporter — referenced by prometheus.yml's "node" job, never defined.
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro

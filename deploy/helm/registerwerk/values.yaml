@@ -255,7 +255,7 @@ postgresql:
   # data uses database.shape=managed or cnpg (see database above), as the production overlay does.
   image:
     repository: postgres
-    tag: "18.6-alpine"
+    tag: "18.7-alpine"
   auth:
     database: registerwerk
     # Schema OWNER / migrator login: used only by Flyway (SPRING_FLYWAY_USER/PASSWORD).
@@ -283,7 +283,7 @@ postgresql:
 
 # One-shot role provisioning for the bundled PostgreSQL (postgresql.enabled): any image that ships psql.
 dbRoles:
-  image: postgres:18.6-alpine
+  image: postgres:18.7-alpine
   resources:
     requests:
       cpu: 10m
@@ -314,7 +314,7 @@ auditAnchor:
 # serviceAccount.automountServiceAccountToken=true.
 cloudSqlProxy:
   enabled: false
-  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.25.0
+  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.3
   instanceConnectionName: ""
   privateIp: false
   autoIamAuthn: false
@@ -342,7 +342,7 @@ kong:
   # exercise. Pinned to the same patch release as docker-compose.yml; keep the two in step.
   image:
     repository: kong
-    tag: "3.9.4"
+    tag: "3.9.5"
   # Without these the pods run unbounded (the subchart sets none). Same ceiling as docker-compose.yml's kong.
   resources:
     requests:
@@ -465,7 +465,7 @@ valkey:
   serviceName: registerwerk-valkey
   image:
     repository: valkey/valkey
-    tag: "9.1.2-alpine"
+    tag: "9.2.2-alpine"
     pullPolicy: IfNotPresent
   resources:
     requests:
@@ -523,11 +523,11 @@ frontendOperator:
     limits:
       cpu: 250m
       memory: 128Mi
-  # nginx:1.30.7-alpine's master process binds :80 (a privileged port, <1024) before ever reading
+  # nginx:1.30.9-alpine's master process binds :80 (a privileged port, <1024) before ever reading
   # the `user` directive that drops worker processes to non-root — without NET_BIND_SERVICE, a
   # non-root runAsUser here makes that bind(2) fail with EACCES and the pod crash-loops before
   # serving a single request. 101 is the nginx image's own built-in "nginx" uid/gid (`id nginx`
-  # inside nginx:1.30.7-alpine), used instead of an arbitrary uid so ownership of files already
+  # inside nginx:1.30.9-alpine), used instead of an arbitrary uid so ownership of files already
   # baked into the image (/usr/share/nginx/html) lines up without also having to chown at build time.
   podSecurityContext:
     runAsNonRoot: true
@@ -607,7 +607,7 @@ frontendCustomer:
       cpu: 250m
       memory: 128Mi
   # See frontendOperator.podSecurityContext/securityContext above for the full rationale — the
-  # customer frontend image is built from the identical nginx:1.30.7-alpine base with the same
+  # customer frontend image is built from the identical nginx:1.30.9-alpine base with the same
   # `worker_processes 2` patch, so the same NET_BIND_SERVICE / uid 101 / read-only-root reasoning
   # applies unchanged.
   podSecurityContext:
@@ -665,7 +665,7 @@ zamaRelayer:
     limits:
       cpu: 500m
       memory: 512Mi
-  # node:26.12.0-alpine's runtime stage already runs as `USER node` (uid/gid 1000) at the
+  # node:26.15.1-alpine's runtime stage already runs as `USER node` (uid/gid 1000) at the
   # Dockerfile level — unlike the two nginx-based frontends above, nothing here binds a privileged
   # port (PORT defaults to 3001), so no NET_BIND_SERVICE capability is needed and runAsNonRoot only
   # has to agree with the image's own default user.

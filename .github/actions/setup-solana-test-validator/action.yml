@@ -12,8 +12,8 @@ runs:
   steps:
     - shell: bash
       env:
-        AGAVE_VERSION: v4.4.2
-        AGAVE_SHA256: 165d29fa81f8a0bce57c647124e38b3e0f1a03fedbb29c2d197df1a780467b1b
+        AGAVE_VERSION: v4.5.0
+        AGAVE_SHA256: cac2dbc6ac279d0742baa5750d6ce09fded5fbac18409afce862ff97b56ceb5f
       run: |
         set -euo pipefail
         dir="$RUNNER_TEMP/agave"

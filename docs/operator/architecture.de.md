@@ -24,7 +24,7 @@ graph TB
     CU["Customer portal<br/><small>Angular · :44201</small>"]
     KONG["Kong gateway<br/><small>:8000 · DB-less</small>"]
     BE["Backend<br/><small>Spring Boot · :8080</small>"]
-    PG[("PostgreSQL 18.6")]
+    PG[("PostgreSQL 18.7")]
     S3["Object store<br/><small>KYC documents</small>"]
     IX["Indexers"]
     CH["Blockchains"]

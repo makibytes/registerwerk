@@ -51,8 +51,8 @@ docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup up -d pg-backup
 ```
 
-The overlay swaps the image for `registerwerk/postgres-wal:18.6` (`postgres-wal/`: the same
-`postgres:18.6-alpine` base plus WAL-G built from a pinned tag, so an existing volume needs no
+The overlay swaps the image for `registerwerk/postgres-wal:18.7` (`postgres-wal/`: the same
+`postgres:18.7-alpine` base plus WAL-G built from a pinned tag, so an existing volume needs no
 dump/restore) and sets `archive_mode=on`, `archive_command='wal-g wal-push %p'` and
 `archive_timeout`. Settings (environment or `.env`):
 

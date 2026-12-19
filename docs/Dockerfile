@@ -15,12 +15,12 @@
 # Build context is the repo root, because mkdocs.yml lives there and docs/hooks.py is referenced
 # from it as `docs/hooks.py`.
 
-FROM node:26.12.0-alpine AS docs-assets
+FROM node:26.15.1-alpine AS docs-assets
 WORKDIR /assets
 COPY docs/package.json docs/package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM squidfunk/mkdocs-material:9.7.7 AS build
+FROM squidfunk/mkdocs-material:9.8.3 AS build
 RUN pip install --no-cache-dir "mkdocs-static-i18n[material]==1.3.1"
 WORKDIR /docs
 COPY mkdocs.yml ./
@@ -51,7 +51,7 @@ RUN python docs/prepare_chaincache_docs.py \
          cp site/sitemap.xml.gz "site/${locale}/sitemap.xml.gz"; \
        done
 
-FROM nginx:1.30.7-alpine
+FROM nginx:1.30.9-alpine
 # The pinned nginx tag can lag patched Alpine packages (libxml2 among them), so upgrade the small runtime layer
 # during the build, as the portal images do.
 RUN apk upgrade --no-cache
