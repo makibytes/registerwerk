@@ -6,7 +6,7 @@ import de.makibytes.registerwerk.auth.api.AppUser;
 import de.makibytes.registerwerk.auth.api.AppUserRepository;
 import de.makibytes.registerwerk.auth.events.PrivilegedAccountChangedEvent;
 import de.makibytes.registerwerk.notification.api.EmailDeliveryException;
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
 import de.makibytes.registerwerk.shared.SecureLinkPort;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +42,7 @@ class Phase7NotificationTest {
 
     /** In-memory stand-in for the KEK: wrap = reverse the bytes. */
     private static SecureLinkPort links() {
-        EnvelopeCipher cipher = new EnvelopeCipher(new EnvelopeCipher.KeyWrapper() {
+        EnvelopeCipher cipher = new EnvelopeCipher(new de.makibytes.registerwerk.crypto.api.KeyWrapper() {
             public String name() { return "test"; }
             public byte[] wrap(byte[] dek) { byte[] r = dek.clone(); for (int i = 0; i < r.length; i++) r[i] ^= 0x5A; return r; }
             public byte[] unwrap(byte[] w) { return wrap(w); }
@@ -81,7 +81,7 @@ class Phase7NotificationTest {
         String sealed = links().seal("https://app/register/SECRETTOKEN", uid);
         String json = new OperatorUserInvitedNotificationEvent(uid, "a@x.org", "Anna", "Co", sealed).toString();
         assertThat(json).doesNotContain("SECRETTOKEN").doesNotContain("register/");
-        assertThat(sealed).startsWith("enc:v1:");
+        assertThat(sealed).startsWith("enc:v2:");
     }
 
     @Test

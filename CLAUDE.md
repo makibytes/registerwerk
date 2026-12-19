@@ -49,7 +49,7 @@ Build: `./mvnw verify` — runs unit + integration tests + JaCoCo. Coverage gate
 | `web/` + `web/dto/` | REST controllers + request/response records |
 | `events/` | Domain events (`@NamedInterface`; implement `audit.api.AuditableEvent` for zero-wiring audit) |
 
-Modules (39, every top-level package carries `@ApplicationModule`): `accessreview`, `admin`, `asset`, `audit`, `auth`, `blockchain`, `bootstrap`, `chain`, `corporateactions`, `customer`, `deployment`, `dora`, `endpoint`, `entra`, `erc3643`, `externalref`, `finality`, `idempotency`, `indexer`, `infrastructure`, `kyc`, `lending`, `marketplace`, `notification`, `onboarding`, `orgidentity`, `payment`, `registerstatement`, `registertransfer`, `regreporting`, `repo`, `screening`, `shared`, `stepup`, `support`, `trading`, `travelrule`, `wallet`, `webhook` (one line each in `docs/platform/modules.md`). Cross-module checks use fail-closed ports (`screening.ScreeningGate`, `orgidentity.PermissionGate`).
+Modules (40, every top-level package carries `@ApplicationModule`): `accessreview`, `admin`, `asset`, `audit`, `auth`, `blockchain`, `bootstrap`, `chain`, `corporateactions`, `crypto`, `customer`, `deployment`, `dora`, `endpoint`, `entra`, `erc3643`, `externalref`, `finality`, `idempotency`, `indexer`, `infrastructure`, `kyc`, `lending`, `marketplace`, `notification`, `onboarding`, `orgidentity`, `payment`, `registerstatement`, `registertransfer`, `regreporting`, `repo`, `screening`, `shared`, `stepup`, `support`, `trading`, `travelrule`, `wallet`, `webhook` (one line each in `docs/platform/modules.md`). Cross-module checks use fail-closed ports (`screening.ScreeningGate`, `orgidentity.PermissionGate`).
 
 **URL auth:**
 
@@ -73,6 +73,7 @@ Modules (39, every top-level package carries `@ApplicationModule`): `accessrevie
 - `@PreAuthorize("hasRole('REGISTRY_ADMIN')")` on controllers/methods
 - Flyway: baseline `V1__initial_schema.sql` plus later `V{n}__description.sql` files (the directory is the list; the baseline is re-squashed from time to time, so do not hard-code migration numbers in docs or code). Do not edit migrations after release. CI (`scripts/check-destructive-migrations.sh`, wired into `backend.yml`) rejects unguarded `DROP TABLE`, `DROP COLUMN`, and `TRUNCATE` statements; acknowledge an intentional destructive change with `-- migration-safety: ack (<why>)` directly above it.
 - Emit audit events in every state-changing service method
+- Cryptography goes through the `crypto` module: name a purpose (`CryptoPurpose`) and use its signer, cipher, MAC or digest; never call `getInstance` or build a `SecretKeySpec` elsewhere (`CryptoPrimitivesArchTest` fails the build). `docs/platform/crypto-agility.md`
 - Amounts and dates: `Money` for rounding/minor units, `RegisterClock` for "today", `RegisterUnits` before any flow that turns register units into money or a mint
 - Roles (`auth.api.AppUserRole`): `REGISTRY_ADMIN`, `AUDIT`, `COMPLIANCE_OFFICER`, `RELATIONSHIP_MANAGER` (read-only, assigned entities), `SUPPORT_AGENT` (read-only impersonation), `ISSUER`, `INVESTOR`, `COMPANY_ADMIN`, `TRADER`, `DAPP_PUBLISHER`. There is no second-approver role: it is a capability of `REGISTRY_ADMIN`/`COMPLIANCE_OFFICER`. Roles live in the `app_user` row, never in the IdP
 - DB logins: Flyway runs as the schema owner, the application runs as the DML-only `registerwerk_app` role (see the env table)
@@ -119,6 +120,7 @@ by default, so neither Zone.js nor an explicit `provideZonelessChangeDetection()
 | `ENTRA_ENABLED` | `false` | `false` → built-in login everywhere; `true` → Entra sign-in for customers (operators keep built-in login) |
 | `DEFAULT_ADMIN_EMAIL` / `_PASSWORD` | — | Seeds built-in admin `app_user` row |
 | `JWT_DEV_SECRET` | `registerwerk-dev-jwt-secret-…` | HS512 signing key of Registerwerk's tokens — at least 64 bytes |
+| `JWT_PREVIOUS_SECRETS` | blank | Old signing secrets (comma separated) that only verify while their tokens expire; tokens carry a `kid` (`auth.api.TokenKeyRing`), runbook `docs/operator/security/token-key-rotation.md` |
 | `JWT_ISSUER_URI` | blank | OIDC issuer URI; blank → local (HS512) mode |
 | `JWT_AUDIENCE` | blank | Expected `aud` of Entra tokens. Blank = any app in the tenant is accepted — required in production |
 | `ENTRA_TENANT_ID` / `_CLIENT_ID` / `_CLIENT_SECRET` | blank | API app registration + app-only Graph credential |
@@ -145,7 +147,7 @@ With the local demo stack running, execute `cd docs && npm run test:frontends &&
 
 **Licence:** MIT, except the ERC-3643/ONCHAINID-derived contracts, which stay GPL-3.0 (`SPDX` headers and `THIRD-PARTY-NOTICES.md`; do not relicense them or copy their code into MIT files). `node scripts/check-dependency-licenses.mjs` checks the npm lockfiles.
 
-**Claims pins:** `docs/claims/registry.json` pins evidence files (e.g. `ERC3525.sol`, `EwpgERC3525Test.t.sol`, `validate-abi-parity.mjs`) by SHA-256, so editing one makes the `Claims registry pins` check fail. After the file is final run `node scripts/repin-claims.mjs --write --run` (runs the evidence command, then renews the pin) and mention the re-pin in the commit; CI notes: `docs/platform/continuous-integration.md`.
+**Claims pins:** `docs/claims/registry.json` pins evidence files (e.g. `ERC3525.sol`, `EwpgERC3525Test.t.sol`, `validate-abi-parity.mjs`) by SHA-256, so editing one makes the `Claims registry pins` check fail. After the file is final run `node scripts/repin-claims.mjs --write --run` (runs the evidence command, then renews the pin) and mention the re-pin in the commit; CI notes: `docs/platform/continuous-integration.md`. GitHub Actions are referenced by full commit hash with the version in a comment (`scripts/check-action-pins.sh` fails the workflow lint otherwise).
 
 ```bash
 docker compose up --build                    # full stack
@@ -159,6 +161,7 @@ cd contracts/soroban && cargo test && stellar contract build   # Soroban (Stella
 cd daml && dpm build && (cd test && dpm test)         # Daml (Canton) registry and bond templates — SDK via dpm
 docker compose --profile docs up                    # docs server :48003
 docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres   # opt-in WAL-G archiving (PITR); `--profile backup` adds the base-backup job
+docker compose -f docker-compose.yml -f docker-compose.pgtls.yml up --build   # opt-in PostgreSQL TLS, hybrid post-quantum group
 scripts/pitr-drill.sh                               # real PITR drill on throwaway containers (never the demo DB)
 ```
 

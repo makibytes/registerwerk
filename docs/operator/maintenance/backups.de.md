@@ -46,10 +46,21 @@ Das Overlay ersetzt das Image durch `registerwerk/postgres-wal:18.6` (`postgres-
 | `PG_ARCHIVE_TIMEOUT` | `300` | Sekunden, nach denen ein aktiver Server sein WAL-Segment wechseln und archivieren muss. Das ist der RPO-Regler: Der RPO ist durch diesen Wert plus Upload-Zeit begrenzt |
 | `WALG_FILE_PREFIX` | `/wal-archive` | Lokales Archiv (Volume `pgarchive`). Gleicher Host wie die Datenbank: schützt vor logischem Verlust und Korruption, **nicht** vor dem Verlust der Maschine |
 | `WALG_S3_PREFIX` + `AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_FORCE_PATH_STYLE` | leer | S3-kompatibles Archiv (hat Vorrang vor dem Datei-Präfix); der Bucket muss bereits existieren. Der Dienst `minio` des Profils `audit-anchor` genügt für eine lokale Demo |
+| `WALG_S3_SSE`, `WALG_S3_SSE_KMS_ID` | leer | Der Objektspeicher verschlüsselt das Archiv (`aws:kms` mit Schlüssel-ID oder `AES256`) |
+| `WALG_CSE_KMS_ID`, `WALG_CSE_KMS_REGION` | leer | WAL-G verschlüsselt jedes Objekt vor dem Hochladen mit einem AWS-KMS-Schlüssel |
 | `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETAIN_FULL` | `86400` / `7` | Takt der Basis-Backups und Anzahl behaltener Voll-Backups |
 | `BACKUP_PUSHGATEWAY_URL` | leer | Erhält nach jedem Backup `backup_last_success_timestamp` (die Metrik von `BackupStale`) |
 
 Wiederherstellung und gemessene Werte: [DR-Runbook, Abschnitt 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). Der S3-Modus wird über dieselben Variablen konfiguriert, wurde vom Drill aber nicht geübt (er nutzte das lokale Archiv).
+
+### Verschlüsselung der Backups { #encryption-of-backups }
+
+Registerwerk verschlüsselt weder das lokale Archiv noch das Datenbankvolume; nutzen Sie Datenträger- oder Volume-Verschlüsselung. Im Objektspeicher verwenden Sie die Standardverschlüsselung des Speichers oder eine der beiden KMS-Einstellungen oben. Alle verschlüsseln mit AES-256, woran ein Bruch von RSA oder elliptischen Kurven nichts ändert. Keine der beiden KMS-Einstellungen wurde hier gegen ein echtes KMS ausgeführt.
+
+- Verwenden Sie `WALG_PGP_KEY` nicht. OpenPGP verpackt den Datenschlüssel mit RSA oder einer elliptischen Kurve; ein heute kopiertes Archiv ließe sich öffnen, sobald diese gebrochen sind.
+- `WALG_LIBSODIUM_KEY` funktioniert mit diesem Image nicht, denn es baut WAL-G ohne libsodium.
+- Verwaltete Datenbank: die Verschlüsselung des Anbieters, mit kundenverwaltetem Schlüssel, falls Ihre Richtlinie das verlangt.
+- CloudNativePG: `data.encryption` und `wal.encryption` des `ObjectStore` (`deploy/helm/registerwerk/examples/cnpg-cluster.yaml`).
 
 ### Helm-/Kubernetes-Bereitstellung — drei Datenbank-Varianten
 

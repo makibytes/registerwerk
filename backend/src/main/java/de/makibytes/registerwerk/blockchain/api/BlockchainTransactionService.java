@@ -237,6 +237,26 @@ public class BlockchainTransactionService {
         return saved.getId();
     }
 
+    /** Whether the registry submitted the transaction with this hash (as opposed to some key holder directly). */
+    @Transactional(readOnly = true)
+    public boolean isRegistrySubmitted(String txHash) {
+        if (txHash == null) {
+            return false;
+        }
+        return repository.findByTxHash(txHash).isPresent()
+                || (txHash.startsWith("0x") && repository.findByTxHash(txHash.toLowerCase(java.util.Locale.ROOT)).isPresent());
+    }
+
+    /** The hash of a recorded transaction, and whether it failed on chain or never got there. */
+    public record Outcome(String txHash, boolean failed) {}
+
+    @Transactional(readOnly = true)
+    public Optional<Outcome> outcomeOf(UUID transactionId) {
+        return repository.findById(transactionId).map(tx -> new Outcome(tx.getTxHash(),
+                tx.getStatus() == BlockchainTransaction.Status.FAILED
+                        || tx.getStatus() == BlockchainTransaction.Status.TIMEOUT));
+    }
+
     /**
      * Annotates a FAILED/TIMEOUT transaction as handled — the global transaction console's only
      * write action. Not a resubmit: no nonce or unsigned calldata is captured at submission

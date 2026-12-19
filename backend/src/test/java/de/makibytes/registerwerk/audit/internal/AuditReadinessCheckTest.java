@@ -76,6 +76,28 @@ class AuditReadinessCheckTest {
     }
 
     @Test
+    @DisplayName("production refuses the seed-derived development signing provider; non-production only accepts it")
+    void developmentProviderRefusedInProduction() {
+        AuditReadinessCheck devKeys = checkWith(new EnvVarSigningKeyProvider("dev-seed"));
+
+        assertThatThrownBy(() -> devKeys.check(true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("development")
+                .hasMessageContaining("GCP_KMS")
+                .hasMessageContaining("AWS_KMS");
+        assertThatCode(() -> devKeys.check(false)).doesNotThrowAnyException();
+    }
+
+    private AuditReadinessCheck checkWith(SigningKeyProvider provider) {
+        JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
+        Mockito.when(jdbc.queryForObject(contains("pg_has_role"), eq(Boolean.class))).thenReturn(false);
+        Mockito.when(jdbc.queryForObject(contains("has_table_privilege"), eq(Boolean.class))).thenReturn(false);
+        Mockito.when(jdbc.queryForObject(contains("current_user"), eq(String.class))).thenReturn("registerwerk_x");
+        return new AuditReadinessCheck(jdbc, Optional.of(provider), new SimpleMeterRegistry(),
+                new org.springframework.mock.env.MockEnvironment());
+    }
+
+    @Test
     @DisplayName("production: a missing signing key fails; non-production only warns")
     void signingRequired() {
         assertThatThrownBy(() -> check(false, false, false).check(true))

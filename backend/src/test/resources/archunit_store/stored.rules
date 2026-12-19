@@ -1,0 +1,3 @@
+#
+#Sun Dec 06 12:35:12 CET 2026
+Cryptographic\ primitives\ (MessageDigest,\ Signature,\ Mac,\ Cipher,\ KeyPairGenerator,\ KeyFactory,\ KeyGenerator,\ SecretKeyFactory,\ KeyAgreement\ .getInstance\ and\ SecretKeySpec)\ are\ created\ only\ in\ the\ crypto\ module,\ because\ the\ algorithm\ must\ come\ from\ the\ crypto\ policy,\ never\ from\ a\ literal\ at\ the\ call\ site=071ec239-1073-45f3-b2e5-73472a64d811

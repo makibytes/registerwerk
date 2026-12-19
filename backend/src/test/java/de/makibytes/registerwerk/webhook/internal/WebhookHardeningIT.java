@@ -105,7 +105,7 @@ class WebhookHardeningIT {
         UUID id = UUID.fromString((String) created.getBody().get("id"));
         assertThat(plaintext).isNotBlank();
         String stored = jdbc.queryForObject("SELECT secret FROM webhook_subscription WHERE id = ?", String.class, id);
-        assertThat(stored).startsWith("enc:v1:").doesNotContain(plaintext);
+        assertThat(stored).startsWith("enc:v2:").doesNotContain(plaintext);
         assertThat(cipher.decrypt(stored, id)).isEqualTo(plaintext);
 
         // list never shows the secret
@@ -156,7 +156,7 @@ class WebhookHardeningIT {
         maintenance.runOnce();
 
         String stored = jdbc.queryForObject("SELECT secret FROM webhook_subscription WHERE id = ?", String.class, id);
-        assertThat(stored).startsWith("enc:v1:");
+        assertThat(stored).startsWith("enc:v2:");
         assertThat(cipher.decrypt(stored, id)).isEqualTo("legacy-plain-secret");
         assertThat(jdbc.queryForObject("SELECT enabled FROM webhook_subscription WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT disabled_reason FROM webhook_subscription WHERE id = ?", String.class, bad))

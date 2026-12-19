@@ -68,7 +68,7 @@ appliquées par la même annotation `@RequiresStepUp` et le même aspect ; seule
 
 ### TOTP local — `ENTRA_ENABLED=false`, et toujours pour le portail opérateur {#local-totp-entraenabledfalse-and-the-operator-portal-always}
 
-TOTP RFC 6238 (HMAC-SHA1, fenêtre de 30 secondes, 6 chiffres), vérifié par `StepUpTokenIssuer`. Inscription via
+TOTP RFC 6238 (HMAC-SHA1 par défaut ; le hachage est enregistré à chaque inscription et choisi par l’usage cryptographique `totp` ; fenêtre de 30 secondes, 6 chiffres), vérifié par `StepUpTokenIssuer`. Inscription via
 `POST /api/v1/auth/step-up/enroll`, confirmation via `/enroll/confirm`, puis échange d'un code via
 `POST /api/v1/auth/step-up` contre un jeton de courte durée portant `acr=stepup`, valable 10 minutes.
 L'appelant envoie ce jeton à la place de son jeton de session sur la requête protégée. Le rejet est **403**.
@@ -140,7 +140,7 @@ sequenceDiagram
     participant Backend
 
     Approver->>Backend: POST /api/v1/auth/step-up { code, action, target[, targetBody] }
-    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti; 5 min, single use)
+    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti, 5 min, single use)
     Approver->>Initiator: Hand over the approver token
     Initiator->>Backend: POST /api/v1/auth/step-up { code, action }
     Backend-->>Initiator: initiator step-up token

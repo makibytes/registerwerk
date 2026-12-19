@@ -35,7 +35,8 @@ class RegisterAsOfQueryTest {
     private final AssetDeploymentRepository deployments = mock(AssetDeploymentRepository.class);
     private final AssetLookupPort lookup = mock(AssetLookupPort.class);
     private final EntityManager em = mock(EntityManager.class);
-    private final RegisterAsOfQuery query = new RegisterAsOfQuery(deployments, lookup);
+    private final RegisterAsOfQuery query = new RegisterAsOfQuery(deployments, lookup,
+            de.makibytes.registerwerk.deployment.api.WalletSuccessions.NONE);
 
     /** One result row of the as-of query: from, to, amount, deployment id, chain id, contract. */
     private static Object[] row(String from, String to, BigDecimal amount) {
@@ -93,6 +94,23 @@ class RegisterAsOfQueryTest {
         assertThat(ft.unsupportedReason()).isNull();
         assertThat(ft.balances().get(A)).isEqualByComparingTo("3");
         assertThat(ft.balances().get(B)).isEqualByComparingTo("2");
+    }
+
+    @Test
+    @DisplayName("a position at a wallet that was replaced since belongs to the successor, also through two changes")
+    void replacedWalletsFollowTheirSuccessor() {
+        String c = "0x00000000000000000000000000000000000000cc";
+        var successors = new java.util.LinkedHashMap<String, String>();
+        successors.put(A, B);
+        successors.put(B, c);
+        RegisterAsOfQuery replaced = new RegisterAsOfQuery(deployments, lookup, asset -> successors);
+        arrange(TokenStandard.ERC20, List.<Object[]>of(row(ZERO, A, new BigDecimal("5")), row(ZERO, B, new BigDecimal("2"))));
+        ReflectionTestUtils.setField(replaced, "entityManager", em);
+
+        var result = replaced.balancesAsOf(assetId, CUTOFF);
+
+        assertThat(result.balances()).containsOnlyKeys(c);
+        assertThat(result.balances().get(c)).isEqualByComparingTo("7");
     }
 
     @Test

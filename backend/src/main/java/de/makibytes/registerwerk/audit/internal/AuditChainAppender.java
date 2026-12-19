@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.audit.internal;
 
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +19,7 @@ import java.util.Optional;
  * domain events) and {@link AuditFailureRecorder} (rejected/blocked action attempts) —
  * so all rows participate in one continuous chain regardless of which path wrote them.
  *
- * <p>{@code entry_sig} (the hybrid Ed25519 + ML-DSA-65 signature of entry_hash) is populated only when a
+ * <p>{@code entry_sig} (the {@code RWS2} signature of entry_hash under the crypto policy (by default Ed25519 + ML-DSA-65)) is populated only when a
  * {@link SigningKeyProvider} bean is present (opt-in; production mode requires one).
  */
 @Component
@@ -27,12 +28,14 @@ class AuditChainAppender {
     private final JdbcTemplate jdbc;
     private final AuditCanonicalJson canonicalJson;
     private final Optional<SigningKeyProvider> signingKeyProvider;
+    private final AuditSignatures signatures;
 
     AuditChainAppender(JdbcTemplate jdbc, AuditCanonicalJson canonicalJson,
-                       Optional<SigningKeyProvider> signingKeyProvider) {
+                       Optional<SigningKeyProvider> signingKeyProvider, AuditSignatures signatures) {
         this.jdbc = jdbc;
         this.canonicalJson = canonicalJson;
         this.signingKeyProvider = signingKeyProvider;
+        this.signatures = signatures;
     }
 
     /** Write-once (DB trigger): first sequence_no appended with signing enabled. */
@@ -51,8 +54,8 @@ class AuditChainAppender {
         ae.setSequenceNo(seq);
         ae.setPrevHash(prevHash);
         ae.setEntryHash(entryHash);
-        signingKeyProvider.ifPresent(provider -> {
-            ae.setEntrySig(provider.sign(entryHash));
+        signingKeyProvider.ifPresent(ignored -> {
+            ae.setEntrySig(signatures.sign(CryptoPurpose.AUDIT_ROW, entryHash));
             markSigningWatermark(seq);
         });
 

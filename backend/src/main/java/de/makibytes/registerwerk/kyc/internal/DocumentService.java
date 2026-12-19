@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.kyc.internal;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.customer.api.Jurisdiction;
 import de.makibytes.registerwerk.kyc.events.DocumentDeletedEvent;
 import de.makibytes.registerwerk.kyc.events.DocumentUploadedEvent;
@@ -19,11 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -214,12 +212,7 @@ public class DocumentService {
     }
 
     private static String sha256Hex(byte[] input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(input));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return Hashes.sha256Hex(input);
     }
 
     private static String safeFileName(String fileName) {

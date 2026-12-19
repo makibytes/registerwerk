@@ -69,3 +69,29 @@ ff0449506c874500385fe420c618623da30a9cf4:backend/src/test/resources/solana/token
 # Public identifiers in unit tests, not secrets: a Stellar contract ID and Anvil's deterministic first-deploy address.
 848bc707d88572c7234c955396eae2bf9d4b769e:backend/src/test/java/de/makibytes/registerwerk/blockchain/internal/deploy/SorobanTokenAdminServiceTest.java:generic-api-key:36
 2880ef46f4f7e4559491f03991628af958f6f970:backend/src/test/java/de/makibytes/registerwerk/bootstrap/LocalLendingDemoSeederCreationBlockTest.java:generic-api-key:23
+
+# Reviewed 2026-12-13 (crypto-agility branch). None of the nine is a credential.
+
+# An algorithm name, not a key: the example setting that selects ChaCha20-Poly1305 for stored data, on the
+# crypto-agility page (English and its four translations).
+b92d70e498a165d467a4cec165d72fb0cc39f84e:docs/platform/crypto-agility.md:generic-api-key:177
+bb07026aaf5ba6df75e97aa5b711d18fc6e783a3:docs/platform/crypto-agility.de.md:generic-api-key:299
+bb07026aaf5ba6df75e97aa5b711d18fc6e783a3:docs/platform/crypto-agility.es.md:generic-api-key:294
+bb07026aaf5ba6df75e97aa5b711d18fc6e783a3:docs/platform/crypto-agility.fr.md:generic-api-key:296
+bb07026aaf5ba6df75e97aa5b711d18fc6e783a3:docs/platform/crypto-agility.it.md:generic-api-key:288
+
+# A Java method signature in the PKCS#11 token adapter (its parameter names and types).
+5b4997fbbfae4a1ad93ff225efd1adb6002ac19a:backend/src/main/java/de/makibytes/registerwerk/crypto/internal/Pkcs11Token.java:generic-api-key:149
+
+# A placeholder AWS KMS key id in the pattern of AWS's documentation, used by a unit test with a mocked client.
+635ed4e74bb91418731b15d1729405e91b82bae8:backend/src/test/java/de/makibytes/registerwerk/crypto/internal/AwsKmsKeySourceTest.java:generic-api-key:41
+
+# Usage line in a script's header comment: the "--ed25519-signature <hex>" option name after "signing-key.json".
+6836c194b995dc8b1050be70e50be709899455df:scripts/verify-audit-export.mjs:generic-api-key:6
+
+# Anvil/Foundry's well-known, publicly documented account #1 key, used as a software wallet in a unit test.
+cf441d038d5ecbc7dfd61e99ae3b7be1e12c3a7f:backend/src/test/java/de/makibytes/registerwerk/asset/internal/GasSponsorshipVoucherServiceTest.java:generic-api-key:273
+
+# The first wording of two comments above quoted the flagged text, so the comments themselves were reported.
+df4f3fe2cd7ce01f720aa3083de5a0946cc589b2:.gitleaksignore:generic-api-key:75
+df4f3fe2cd7ce01f720aa3083de5a0946cc589b2:.gitleaksignore:generic-api-key:83

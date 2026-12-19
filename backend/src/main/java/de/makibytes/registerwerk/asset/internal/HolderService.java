@@ -259,6 +259,49 @@ public class HolderService {
     }
 
     /**
+     * Moves a register entry to the holder's new wallet after a key migration: the entry keeps its identity,
+     * reference, rights and restrictions. The temporary entry that received the units is closed. The units themselves
+     * have already moved; {@code nominalAmount} is what the chain shows at the new wallet, or null to keep the
+     * entry's amount.
+     */
+    public AssetHolder changeWallet(UUID holderId, UUID successorHolderId, String newWallet, BigDecimal nominalAmount,
+                                    HolderInstruction instruction, UUID actorId, String actorRole, UUID correlationId) {
+        instruction.validate();
+        AssetHolder holder = assetHolderRepository.findById(holderId)
+                .orElseThrow(() -> new EntityNotFoundException("AssetHolder", holderId));
+        if (holder.getRemovedAt() != null) {
+            throw new InvalidStateTransitionException("Register entry " + holderId + " is closed");
+        }
+        RegisterFreezeGuard.requireOpen(assetRepository, holder.getAssetId(), "Changing a register wallet");
+        String wallet = EvmUtils.normalizeAddress(newWallet);
+        Map<String, Object> before = attributeState(holder);
+        before.put("walletAddress", holder.getWalletAddress());
+        if (successorHolderId != null) {
+            AssetHolder successor = assetHolderRepository.findById(successorHolderId)
+                    .orElseThrow(() -> new EntityNotFoundException("AssetHolder", successorHolderId));
+            holder.setWhitelisted(successor.getWhitelisted());
+            holder.setWhitelistTxHash(successor.getWhitelistTxHash());
+            successor.setRemovedAt(Instant.now());
+            successor.setNominalAmount(BigDecimal.ZERO);
+            // Flushed first: one active entry per wallet and asset is a unique index.
+            assetHolderRepository.saveAndFlush(successor);
+            eventPublisher.publishEvent(new HolderRemovedEvent(successorHolderId, actorId, actorRole));
+        }
+        requireWalletFree(holder.getAssetId(), wallet);
+        holder.setWalletAddress(wallet);
+        if (nominalAmount != null) {
+            holder.setNominalAmount(nominalAmount);
+            holder.setChainDerived(true);
+        }
+        AssetHolder saved = assetHolderRepository.save(holder);
+        Map<String, Object> after = attributeState(saved);
+        after.put("walletAddress", saved.getWalletAddress());
+        recordChange(saved, HolderChange.ChangeType.ATTRIBUTES_CHANGED, instruction, before, after, actorId, actorRole);
+        eventPublisher.publishEvent(new HolderRegisterChangedEvent(saved.getId(), actorId, actorRole, correlationId));
+        return saved;
+    }
+
+    /**
      * Adds a holder in single entry (Einzeleintragung, §8/§17 eWpG): the investor
      * is entered directly under a pseudonymous unique identifier (§17(2) S.2),
      * with the optional §17(2) attributes (third-party rights, disposal

@@ -76,6 +76,17 @@ El repositorio no implementa el enrutamiento de autoridad DORA específico de la
 transmisión autenticada, recibos de entrega, correcciones, gestión de rechazos ni aceptación por parte de la autoridad. Registrar
 que se reportó un incidente no constituye evidencia de presentación.
 
+## Controles criptográficos y claves { #cryptographic-controls-and-keys }
+
+La norma de gestión de riesgos de DORA (Reglamento Delegado (UE) 2024/1774, artículos 6 y 7) exige una política sobre cifrado y controles criptográficos, que incluya actualizar la tecnología según evolucione el criptoanálisis, y la gestión de las claves criptográficas a lo largo de su ciclo de vida. El repositorio ofrece material de ingeniería al que un operador puede recurrir para ello. No es la política del operador, y nada de esto se ha evaluado frente a esos artículos.
+
+| Tema | Material |
+|---|---|
+| Qué está protegido con qué algoritmo y qué no | [Criptografía poscuántica](../platform/post-quantum.md), el [inventario y CBOM](crypto-inventory.md) generados |
+| Cambiar o desactivar un algoritmo | [Criptoagilidad](../platform/crypto-agility.md) |
+| Ciclo de vida y rotación de claves | [Rotación de claves y secretos](../platform/crypto-agility.md#rotating-keys-and-secrets) |
+| Reacción ante un algoritmo roto | [Guía de actuación](../operator/security/algorithm-break-playbook.md) |
+
 ## Controles de incidentes (fase 6)
 
 - **Momento de conocimiento**: `awarenessAt` se introduce al crear (por defecto ahora, nunca en el futuro) y es inmutable; los plazos de 24 h y un mes corren desde él.

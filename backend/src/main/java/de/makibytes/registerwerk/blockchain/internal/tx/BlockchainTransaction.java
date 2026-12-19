@@ -25,7 +25,7 @@ public class BlockchainTransaction {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "tx_hash", length = 66)
+    @Column(name = "tx_hash", length = 128)
     private String txHash;
 
     @Enumerated(EnumType.STRING)
@@ -38,7 +38,7 @@ public class BlockchainTransaction {
     @Column(length = 30)
     private String network;
 
-    @Column(name = "contract_address", length = 42)
+    @Column(name = "contract_address", length = 300)
     private String contractAddress;
 
     @Column(name = "deployment_id")
@@ -123,11 +123,11 @@ public class BlockchainTransaction {
     private Instant lateMinedAt;
 
     /** Latest re-price / cancel replacement issued for this transaction's nonce (P4B-4). */
-    @Column(name = "replaced_by_tx_hash", length = 66)
+    @Column(name = "replaced_by_tx_hash", length = 128)
     private String replacedByTxHash;
 
     /** The hash that actually mined, when it differs from {@link #txHash} (a re-priced replacement). */
-    @Column(name = "mined_tx_hash", length = 66)
+    @Column(name = "mined_tx_hash", length = 128)
     private String minedTxHash;
 
     /**

@@ -82,6 +82,11 @@ public class ContractAddressConfig {
      *  {@code isClaimValid} on it. */
     private Map<String, String> claimIssuer = new HashMap<>();
 
+    /** The SLH-DSA-SHA2-128s ERC-7913 verifier per chain identifier: the only contract a registry smart account may
+     *  use for its post-quantum signer. An account that names another verifier is refused, because a verifier that
+     *  accepts anything would make that signature worthless. */
+    private Map<String, String> slhDsaVerifier = new HashMap<>();
+
     /** EwpgRepoMarketFactory address per chain identifier — the provenance anchor of lending markets. */
     private Map<String, String> repoMarketFactory = new HashMap<>();
 
@@ -244,6 +249,11 @@ public class ContractAddressConfig {
         return require(ecosystemTir, chain, "EcosystemTrustedIssuersRegistry");
     }
 
+    /** The configured SLH-DSA verifier of a chain, see {@link #getSlhDsaVerifier()}. */
+    public String requireSlhDsaVerifier(ChainConfig chain) {
+        return require(slhDsaVerifier, chain, "SLH-DSA verifier");
+    }
+
     /**
      * The keys under which an address can be configured for a chain, most specific first: its identifier
      * ({@code ETHEREUM_SEPOLIA} becomes {@code ethereum-sepolia}), then {@code <chain>-<network>}
@@ -288,6 +298,9 @@ public class ContractAddressConfig {
     }
 
     // ── Getters / Setters (required by @ConfigurationProperties) ─────────────
+
+    public Map<String, String> getSlhDsaVerifier() { return slhDsaVerifier; }
+    public void setSlhDsaVerifier(Map<String, String> m) { this.slhDsaVerifier = m; }
 
     public Map<String, String> getRepoMarketFactory() { return repoMarketFactory; }
     public void setRepoMarketFactory(Map<String, String> m) { this.repoMarketFactory = m; }

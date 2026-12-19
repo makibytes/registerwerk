@@ -18,6 +18,7 @@ import de.makibytes.registerwerk.kyc.api.HolderBlockGate;
 import de.makibytes.registerwerk.shared.ComplianceGateException;
 import de.makibytes.registerwerk.travelrule.api.TravelRuleGate;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
+import de.makibytes.registerwerk.wallet.internal.SoftwareEd25519Signer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -255,7 +256,8 @@ class SolanaTokenValidatorIT {
             BlockchainClientRegistry clients = mock(BlockchainClientRegistry.class);
             when(clients.getSolanaClientByIdentifier(anyString())).thenReturn(client);
             WalletSigner wallets = mock(WalletSigner.class);
-            when(wallets.solanaAccountForChain(any())).thenReturn(REGISTRY);
+            when(wallets.solanaSignerForChain(any(), any()))
+                    .thenReturn(new SoftwareEd25519Signer(REGISTRY.getSecretKey()));
             AssetLookupPort assets = mock(AssetLookupPort.class);
             when(assets.findById(assetId)).thenReturn(Optional.of(new AssetLookupPort.AssetInfo(assetId,
                     "Validator Bond", "DE000A0000001", standard, "SOLANA", "TESTNET", null, null, "ISSUED")));

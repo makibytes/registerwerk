@@ -1,5 +1,9 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import java.util.List;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
+import de.makibytes.registerwerk.blockchain.api.ContractCall;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -10,7 +14,6 @@ import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.idempotency.api.IdempotencyContext;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
-import de.makibytes.registerwerk.wallet.api.EvmSigner;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -54,8 +57,33 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
     /** Persists signed bytes and their deterministic hash before any broadcast is possible. */
     @Transactional
     @Override
-    public PreparedSubmission prepare(UUID chainConfigId, String contractAddress,
+    public PreparedSubmission prepare(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params) {
+        return record(chainConfigId, contractAddress, function.getName(), params, web3j ->
+                evmContractService.prepareDurable(chainConfigId, web3j,
+                        evmContractService.signer(chainConfigId, role), contractAddress, function));
+    }
+
+    @Transactional
+    @Override
+    public PreparedSubmission prepareBatch(UUID chainConfigId, WalletRole role, List<ContractCall> calls,
+            Map<String, Object> params) {
+        if (calls.isEmpty()) {
+            throw new IllegalArgumentException("A batch needs a call");
+        }
+        ContractCall last = calls.getLast();
+        return record(chainConfigId, last.contractAddress(), last.function().getName(), params, web3j -> {
+            if (!(evmContractService.signer(chainConfigId, role) instanceof SmartAccountSigner account)) {
+                throw new IllegalStateException("Only a smart account runs several calls in one transaction; the "
+                        + role + " wallet of chain " + chainConfigId + " is an externally owned account");
+            }
+            return evmContractService.prepareDurableBatch(chainConfigId, web3j, account, calls);
+        });
+    }
+
+    private PreparedSubmission record(UUID chainConfigId, String contractAddress, String methodName,
+            Map<String, Object> params,
+            java.util.function.Function<Web3j, EvmContractService.PreparedRawTransaction> sign) {
         // P4B-7: the same HTTP request replayed with the same Idempotency-Key (after a timeout, a 5xx
         // whose cached response was released, or once the cached response expired) must map to the
         // SAME signed transaction: return the existing row instead of signing a second nonce.
@@ -69,9 +97,7 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
         ChainConfig chain = chainConfigRepository.findById(chainConfigId)
                 .orElseThrow(() -> new EntityNotFoundException("ChainConfig", chainConfigId));
         Web3j web3j = clientRegistry.getEvmClientByIdentifier(chain.getIdentifier());
-        EvmSigner signer = evmContractService.signer(chainConfigId);
-        EvmContractService.PreparedRawTransaction prepared = evmContractService.prepareDurable(
-                chainConfigId, web3j, signer, contractAddress, function);
+        EvmContractService.PreparedRawTransaction prepared = sign.apply(web3j);
 
         EvmSignedSubmission row = new EvmSignedSubmission();
         row.setChainConfigId(chainConfigId);
@@ -83,7 +109,7 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
         row.setChainName(parseChain(chain.getIdentifier()));
         row.setNetwork(chain.getNetworkType().name());
         row.setContractAddress(contractAddress);
-        row.setMethodName(function.getName());
+        row.setMethodName(methodName);
         row.setParams(params);
         row.setActorName(resolveActorName());
         row.setActorRole(resolveActorRole());

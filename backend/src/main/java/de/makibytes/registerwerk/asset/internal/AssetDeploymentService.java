@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.asset.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.asset.events.AssetDeploymentInitiatedEvent;
 import de.makibytes.registerwerk.asset.events.DeploymentConfirmedEvent;
 import de.makibytes.registerwerk.asset.events.DeploymentFailedEvent;
@@ -147,7 +148,7 @@ public class AssetDeploymentService {
                     + "deployment on " + chainConfig.getIdentifier() + "; wait for it to confirm or fail before "
                     + "deploying again");
         }
-        String ownerAddress = walletSigner.chainAddressForWallet(chainConfig.getId());
+        String ownerAddress = walletSigner.chainAddressForWallet(chainConfig.getId(), WalletRole.TOKEN_ADMIN);
         if (ownerAddress == null || ownerAddress.isBlank()) {
             throw new IllegalStateException(
                     "Default wallet has no chain address for " + chainConfig.getIdentifier());

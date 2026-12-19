@@ -89,7 +89,7 @@ Deux lignes de cette page sont en **lecture seule**, et toutes deux sont fixées
 
 Votre organisation possède une identité **sur la blockchain** autant que dans le registre. C'est le point d'ancrage des permissions dans l'écosystème : quels portefeuilles agissent pour vous, et ce que les applications peuvent faire en votre nom.
 
-### Lier un portefeuille
+### Lier un portefeuille { #binding-a-wallet }
 
 Pour lier un portefeuille à votre organisation, vous prouvez que vous le contrôlez en signant un **défi à usage unique** — la plateforme émet une valeur aléatoire, vous la signez avec la clé du portefeuille, et la signature prouve la possession sans jamais révéler la clé.
 

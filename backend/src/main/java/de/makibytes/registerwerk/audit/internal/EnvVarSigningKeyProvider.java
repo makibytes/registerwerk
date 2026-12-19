@@ -52,6 +52,11 @@ class EnvVarSigningKeyProvider extends HybridSigningKeyProvider {
     }
 
     @Override
+    public boolean developmentOnly() {
+        return true;
+    }
+
+    @Override
     protected byte[] signEd25519(byte[] data) {
         return sign("Ed25519", ed25519, data);
     }

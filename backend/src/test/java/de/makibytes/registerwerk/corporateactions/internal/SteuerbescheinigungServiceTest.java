@@ -10,7 +10,7 @@ import de.makibytes.registerwerk.corporateactions.api.CorporateActionRepository;
 import de.makibytes.registerwerk.customer.api.LegalEntity;
 import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -47,7 +47,7 @@ class SteuerbescheinigungServiceTest {
         actionRepo = mock(CorporateActionRepository.class);
         AssetRepository assetRepo = mock(AssetRepository.class);
         LegalEntityRepository entityRepo = mock(LegalEntityRepository.class);
-        DocumentSigningService signing = mock(DocumentSigningService.class);
+        DocumentSigner signing = mock(DocumentSigner.class);
         FinalityGate gate = mock(FinalityGate.class);
         LegalEntity entity = new LegalEntity();
         when(entityRepo.findById(investor)).thenReturn(java.util.Optional.of(entity));

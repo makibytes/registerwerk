@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
@@ -114,7 +115,7 @@ class Erc3643LegacyComplianceModuleTest {
         when(clients.getEvmClient(any(ChainDescriptor.class))).thenReturn(web3j);
         EvmSigner signer = mock(EvmSigner.class);
         when(signer.address()).thenReturn(SIGNER);
-        when(evm.signer(any(ChainDescriptor.class))).thenReturn(signer);
+        when(evm.signer(any(ChainDescriptor.class), eq(WalletRole.TOKEN_ADMIN))).thenReturn(signer);
 
         AssetHolder investor = holder("0x00000000000000000000000000000000000000b1", HolderKind.INVESTOR);
         AssetHolder pool = holder(POOL, HolderKind.NOMINEE_POOL);

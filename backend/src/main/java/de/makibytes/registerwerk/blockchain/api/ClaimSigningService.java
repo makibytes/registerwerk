@@ -1,7 +1,9 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.wallet.api.WalletSigner;
 import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import org.springframework.stereotype.Service;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.datatypes.Address;
@@ -58,7 +60,22 @@ public class ClaimSigningService {
      * @param claimSignature hex-encoded ECDSA signature
      * @param issuerAddress  checksummed address of the signing wallet
      */
-    public record SignedClaim(String claimData, String claimSignature, String issuerAddress) {}
+    public record SignedClaim(long scheme, String claimData, String claimSignature, String issuerAddress) {
+
+        /**
+         * True when the claim carries no signature: a {@code RegistryClaimIssuer} records it, on the authority of the
+         * smart account that owns it, so issuing and revoking it are calls on the issuer.
+         */
+        public boolean anchored() {
+            return scheme == ANCHORED_SCHEME;
+        }
+    }
+
+    /** ONCHAINID claim scheme 1: an ECDSA signature the issuer contract verifies. */
+    public static final long ECDSA_SCHEME = 1;
+
+    /** {@code RegistryClaimIssuer.CLAIM_SCHEME}: the issuer records the claim instead of verifying a signature. */
+    public static final long ANCHORED_SCHEME = 7913;
 
     /**
      * Signs a claim for the given identity/topic combination.
@@ -100,8 +117,15 @@ public class ClaimSigningService {
     public SignedClaim signClaim(java.util.UUID chainConfigId, String issuerContract,
                                  String identityAddress, long topic, Instant expiresAt) {
         EvmSigner signer = chainConfigId != null
-                ? walletSigner.evmSignerForChain(chainConfigId)
-                : walletSigner.evmSignerForAnyEvm();
+                ? walletSigner.evmSignerForChain(chainConfigId, WalletRole.CLAIM_ISSUER)
+                : walletSigner.evmSignerForAnyEvm(WalletRole.CLAIM_ISSUER);
+        // A smart account signs nothing per claim: its RegistryClaimIssuer records what it approves.
+        boolean anchored = signer instanceof SmartAccountSigner;
+        if (anchored && issuerContract == null) {
+            throw new IllegalStateException("A claim of a smart account needs its RegistryClaimIssuer; there is no "
+                    + "signature to verify without one");
+        }
+        long scheme = anchored ? ANCHORED_SCHEME : ECDSA_SCHEME;
         String issuer = issuerContract != null ? issuerContract : signer.address();
 
         long expiry = expiresAt != null ? expiresAt.getEpochSecond() : 0L;
@@ -112,7 +136,7 @@ public class ClaimSigningService {
                 "", // function name not used for plain ABI encoding
                 Arrays.asList(
                         new Uint256(BigInteger.valueOf(topic)),
-                        new Uint256(BigInteger.ONE),            // scheme = 1 (ECDSA)
+                        new Uint256(BigInteger.valueOf(scheme)),
                         new Address(issuer),
                         new Uint256(BigInteger.valueOf(expiry)),
                         new Utf8String("")                      // uri
@@ -123,6 +147,10 @@ public class ClaimSigningService {
         String encodedWithSelector = FunctionEncoder.encode(claimDataFn);
         byte[] data = Numeric.hexStringToByteArray(encodedWithSelector.substring(10)); // drop "0x" + 8 hex chars
         String claimDataHex = Numeric.toHexString(data);
+
+        if (anchored) {
+            return new SignedClaim(scheme, claimDataHex, "0x", issuer);
+        }
 
         // claimHash = keccak256(abi.encode(identityAddress, topic, data)) — real ABI encoding
         // (see class javadoc for why a flat concatenation, this method's previous approach,
@@ -147,6 +175,6 @@ public class ClaimSigningService {
         System.arraycopy(sig.getS(), 0, sigBytes, 32, 32);
         sigBytes[64] = sig.getV()[0];
 
-        return new SignedClaim(claimDataHex, Numeric.toHexString(sigBytes), issuer);
+        return new SignedClaim(scheme, claimDataHex, Numeric.toHexString(sigBytes), issuer);
     }
 }

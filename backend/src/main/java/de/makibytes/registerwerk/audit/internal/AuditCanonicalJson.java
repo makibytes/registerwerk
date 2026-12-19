@@ -47,9 +47,9 @@ class AuditCanonicalJson {
 
     /**
      * Canonical JSON for a stored row, selected by its {@code canon_version} column. Version 1 is
-     * the legacy envelope (identity + payload only); versions 2 and 3 additionally cover actor id/role,
+     * the legacy envelope (identity + payload only); versions 2, 3 and 4 additionally cover actor id/role,
      * event time (epoch micros as a decimal string), correlation id, reversal link and the version
-     * itself (3 differs only in the hash and signature algorithms). An unknown version is an error (the
+     * itself (3 differs only in the hash and signature algorithms, 4 only in the signature format). An unknown version is an error (the
      * verifier reports it as a broken chain).
      */
     String canonicalize(AuditEvent e) {
@@ -57,7 +57,7 @@ class AuditCanonicalJson {
         if (version == 1) {
             return canonicalize(e.getEventType(), e.getSubjectType(), e.getSubjectId(), e.getPayload());
         }
-        if (version != 2 && version != AuditEvent.HYBRID_CANON_VERSION) {
+        if (version != 2 && version != AuditEvent.HYBRID_CANON_VERSION && version != AuditEvent.RWS2_CANON_VERSION) {
             throw new IllegalArgumentException("Unknown audit canon_version " + version);
         }
         Map<String, Object> envelope = new TreeMap<>();

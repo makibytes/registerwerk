@@ -18,6 +18,9 @@ The **Production** column says what production mode ([release gates](../security
 | `SYNC_INTERVAL_MINUTES` | `15` | Automatic holder sync from the chain (`0` disables it) | Keep enabled |
 | `SYNC_BATCH_SIZE` | `50` | Issuances synced per scheduler run | Tune |
 | `SYNC_LOG_OPERATIONS` | `false` | Verbose sync logging | Off |
+| `REGISTER_DIVERGENCE_INTERVAL` | `PT1M` | How often open [key migrations](../customers/key-migration.md) are confirmed against the chain and foreign movements are looked for | Keep short |
+| `REGISTER_DIVERGENCE_AUTO_PAUSE` | `true` | Pause the token when a [divergence case](../customers/key-migration.md#divergence-cases) is opened (ERC-20, ERC-721, ERC-1155, ERC-3643) | Review: a pause stops every holder of that token |
+| `REGISTER_DIVERGENCE_LOOKBACK` | `P7D` | How far back a scan looks for foreign movements | Keep longer than any outage you would ride out |
 | `SYNC_NOMINEE_POOL_ENTITY_ID` | blank | Legal entity (`legal_entity.id`) in which nominee-pool holder rows for pool contracts (lending markets, DvP escrow, desk, facility) are held. Blank means lending markets are not auto-registered and their collateral assets are not tracked | Set if you run lending or repo |
 | `registerwerk.chain.destination-gate.enabled` (`DESTINATION_GATE_ENABLED`) | `true` | Whitelist, mint, forced transfer and forced approve destinations must be an active, KYC-approved, screened holder of the asset | Keep `true`. Disable only in a demo that mints to arbitrary addresses |
 
@@ -48,7 +51,7 @@ The **Production** column says what production mode ([release gates](../security
 
 ### Contract addresses per chain
 
-After a Foundry deployment, each contract address is configured per chain through a variable of the form `<CONTRACT>_<CHAIN>_<NETWORK>`, blank by default: for example `ASSET_TOKEN_FACTORY_ETH_MAINNET`. The families are `ASSET_TOKEN_FACTORY`, `TREX_FACTORY`, `ID_FACTORY`, `CLAIM_ISSUER`, `ORG_REGISTRY`, `PERMISSION_REGISTRY`, `PERMISSION_ORACLE`, `DAPP_REGISTRY`, `ECOSYSTEM_TIR`, `PAYMASTER` and, for Ethereum and Base only, the confidential `CONFIDENTIAL_FACTORY`, `CONFIDENTIAL_IDENTITY_REGISTRY`, `CONFIDENTIAL_COMPLIANCE`, `CONFIDENTIAL_OPERATOR_VIEWER` and `CONFIDENTIAL_AUDITOR_VIEWER`. `<CHAIN>` is `ETH`, `POLYGON`, `BASE`, `ARBITRUM`, `AVALANCHE` or `OPTIMISM`; `<NETWORK>` is `MAINNET` or `TESTNET`. `REPO_MARKET_FACTORY_ETH_MAINNET` and `_ETH_TESTNET` configure the lending market factory. Not every family exists for every chain; the exact set is the `registerwerk.contracts` block of `application.yml`. A feature whose contract is not configured is unavailable on that chain. Lookups by chain try the chain's identifier first (`ethereum-sepolia`), then `<chain>-<network>` (`ethereum-testnet`), so a variable of the form above is found on a chain named after its testnet.
+After a Foundry deployment, each contract address is configured per chain through a variable of the form `<CONTRACT>_<CHAIN>_<NETWORK>`, blank by default: for example `ASSET_TOKEN_FACTORY_ETH_MAINNET`. The families are `ASSET_TOKEN_FACTORY`, `TREX_FACTORY`, `ID_FACTORY`, `CLAIM_ISSUER`, `ORG_REGISTRY`, `PERMISSION_REGISTRY`, `PERMISSION_ORACLE`, `DAPP_REGISTRY`, `ECOSYSTEM_TIR`, `SLH_DSA_VERIFIER`, `PAYMASTER` and, for Ethereum and Base only, the confidential `CONFIDENTIAL_FACTORY`, `CONFIDENTIAL_IDENTITY_REGISTRY`, `CONFIDENTIAL_COMPLIANCE`, `CONFIDENTIAL_OPERATOR_VIEWER` and `CONFIDENTIAL_AUDITOR_VIEWER`. `<CHAIN>` is `ETH`, `POLYGON`, `BASE`, `ARBITRUM`, `AVALANCHE` or `OPTIMISM`; `<NETWORK>` is `MAINNET` or `TESTNET`. `REPO_MARKET_FACTORY_ETH_MAINNET` and `_ETH_TESTNET` configure the lending market factory. Not every family exists for every chain; the exact set is the `registerwerk.contracts` block of `application.yml`. A feature whose contract is not configured is unavailable on that chain. Lookups by chain try the chain's identifier first (`ethereum-sepolia`), then `<chain>-<network>` (`ethereum-testnet`), so a variable of the form above is found on a chain named after its testnet.
 
 ## Signing custody and wallets
 
@@ -57,6 +60,10 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_WALLET_STORAGE_BACKEND` | `FILESYSTEM` | `FILESYSTEM` or `POSTGRES` keystore storage | `POSTGRES` with more than one replica |
 | `REGISTERWERK_WALLET_DIR` | `/data/wallets` | Keystore directory (`FILESYSTEM` only) | Persistent volume |
 | `REGISTERWERK_WALLET_RETENTION_DAYS` | `90` | Soft-deleted wallets keep their encrypted key material this long before it is destroyed | Review |
+| `REGISTERWERK_WALLET_REGISTRY_ROLES_MAY_DIFFER` | `false` | Whether the deployer, token owner and token agent of a chain may be different wallets. The deployed contracts bind the three to one registry address, so a split reverts on chain; see [wallet keys and roles](../security/wallet-keys-and-roles.md) | Leave `false` unless the chain's contracts were deployed with the roles apart |
+| `REGISTERWERK_SMART_ACCOUNT_EXECUTION_VALIDITY` | `24h` | How long a signed operation of a [registry smart account](../security/registry-smart-account.md) stays valid. Only the gas payer it names can send it | Shorten it if transactions never wait long on your chains |
+| `REGISTERWERK_SMART_ACCOUNT_RECOVERY_WATCH_INTERVAL` | `PT5M` | How often each registry smart account is checked for a proposed [recovery](../security/registry-smart-account.md#recovery) | Keep it far below the accounts' recovery delay |
+| `REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES` / `_MAX_MINUTES` | `60` / `1440` | How long two administrators can let an algorithm declared `BROKEN` keep signing on chain ([playbook](../security/algorithm-break-playbook.md)) | Keep short |
 | `REGISTERWERK_WALLET_KMS_KEY_ID` | blank | The KEK key (not the signer) when `REGISTERWERK_WALLET_KEK_PROVIDER` is `GCP_KMS`, `AWS_KMS` or `AZURE_KEY_VAULT` | For Azure, an AES-256 oct-HSM key in Key Vault Managed HSM. Required with a KEK provider |
 | `KEK_REWRAP_ENABLED` | `true` | Nightly re-wrap of every envelope-encrypted secret (wallet keys, TOTP, webhook, Travel Rule) onto the active KEK version after a rotation; see [KEK rotation](../security/kek-rotation.md) | Leave on; `false` means re-wrapping by hand via `POST /api/v1/admin/kek/rewrap` |
 | `KEK_REWRAP_CRON` | `0 30 3 * * *` | Schedule of that job (Spring cron, one node via ShedLock) | |
@@ -87,6 +94,8 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_LENDING_REQUIRE_FACTORY` | `true` | Market registration requires the configured factory to vouch for the address | Tests only; keep `true` |
 | `REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE`, `LENDING_LOCAL_DEMO_BACKEND_RPC_URL`, `LENDING_LOCAL_DEMO_PUBLIC_RPC_URL` | blank, `http://anvil:8545`, `http://localhost:48545` | Local lending demo wiring | Leave blank |
 | `REGISTERWERK_REPO_DESK_MIN_MARGIN_CURE_HOURS`, `REGISTERWERK_REPO_DESK_DEFAULT_GRACE_HOURS` | `24`, `24` | Minimum margin cure period and default grace after notice (interim values, T5-09) | Review |
+| `REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID` | blank | Id of the dedicated EVM operator wallet (software keystore, PKCS#11 HSM or cloud KMS custody) that signs gas-sponsorship vouchers. Blank, with no key below, disables sponsorship | Set if you sponsor gas |
+| `REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY` | blank | A raw hex voucher key in the environment, for development only | Refused if set |
 | `REGISTERWERK_PAYMASTER_VOUCHER_VALIDITY_SECONDS`, `_MAX_FEE_PER_GAS_CAP_WEI`, `_MAX_TOTAL_GAS`, `_ENTITY_MONTHLY_CAP_SHARE` | `300`, `50000000000`, `3000000`, `0.10` | Gas-sponsorship limits; the last is the share of a policy's monthly cap one legal entity may use | Review |
 
 ## Trading
@@ -128,16 +137,18 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_OPERATOR_TIN`, `REGISTERWERK_OPERATOR_LEI` | blank | Operator identifiers used in the draft reports | Set |
 | `REGISTERWERK_REPORTING_GATEWAY` | `NOOP` | Report transport; `NOOP` sends nothing | Review |
 | `REGISTERWERK_REPORTING_SFTP_{DE,FR}_HOST`, `_PORT`, `_USER`, `_KEY`, `_DIR` | blank, `22`, blank, blank, `/incoming/mifir/` | SFTP drop per country. It proves transport, not filing or acceptance by an authority | Review |
+| `REGISTERWERK_REPORTING_SFTP_{DE,FR}_HOST_KEY_FINGERPRINT`, `_ALLOW_UNVERIFIED_HOST_KEY` | blank, `false` | The server's host-key fingerprint as `ssh-keygen -lf` prints it (`SHA256:…`). Without it the endpoint is not contacted; the second variable acknowledges connecting unverified (a local lab server only) | Set the fingerprint |
 | `REGISTERWERK_REPORTING_PROTOTYPE_ENABLED` | `false` | The MiFIR/DAC8 prototype (outputs are `DRAFT_UNVALIDATED`) | Refused if `true` |
 
 ## Audit log
 
 | Variable | Default | Purpose | Production |
 |---|---|---|---|
-| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing provider of the audit chain, hybrid Ed25519 + ML-DSA-65: blank (no signature), `ENV_VAR` (development and test only), `AWS_KMS` or `GCP_KMS` (Azure Key Vault offers neither algorithm) | Refused when blank; use `AWS_KMS` or `GCP_KMS` (see [release gates](../security/production-mode.md)) |
+| `REGISTERWERK_AUDIT_SIGNING_PROVIDER` | blank | Signing provider of the audit chain, hybrid Ed25519 + ML-DSA-65: blank (no signature), `ENV_VAR` (development and test only), `AWS_KMS` or `GCP_KMS` (Azure Key Vault offers neither algorithm) | Refused when blank or `ENV_VAR`; use `AWS_KMS` or `GCP_KMS` (see [release gates](../security/production-mode.md)) |
 | `REGISTERWERK_AUDIT_SIGNING_SEED` | blank | Seed of both keys of the `ENV_VAR` provider | Development only |
 | `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_KEY_VERSION`, `REGISTERWERK_AUDIT_SIGNING_GCP_KMS_ML_DSA_KEY_VERSION` | blank | The `EC_SIGN_ED25519` and `PQ_SIGN_ML_DSA_65` key versions of `GCP_KMS` | Required with `GCP_KMS` |
 | `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID`, `REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID` | blank | The `ECC_NIST_EDWARDS25519` and `ML_DSA_65` keys of `AWS_KMS` | Required with `AWS_KMS` |
+| `REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_ENABLED`, `REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_INTERVAL` | `true`, `P30D` | [Evidence renewal](../../platform/audit-log.md#evidence-renewal) of the audit trail: checked daily, renewed when the last renewal is older than the interval and when the policy signs anchors or hashes with other algorithms; timestamped by `REGISTERWERK_DOCSIG_TSA_URL` when set | Keep enabled; set a TSA |
 | `REGISTERWERK_AUDIT_ANCHOR_SINK` | `none` | `s3` publishes the daily anchor to an Object Lock bucket | Recommended `s3` |
 | `REGISTERWERK_AUDIT_ANCHOR_S3_BUCKET`, `_PREFIX`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY`, `_SECRET_KEY`, `_PATH_STYLE` | blank, `audit-anchors/`, blank, `eu-central-1`, blank, blank, `false` | The bucket (created with Object Lock) and its credentials; blank keys use the default AWS credential chain (IRSA, workload identity); an endpoint selects an S3-compatible store, path-style addressing for MinIO | Bucket required with `s3` |
 | `REGISTERWERK_AUDIT_ANCHOR_S3_RETENTION_MODE`, `_RETENTION_DAYS`, `_CREATE_BUCKET` | `COMPLIANCE`, `3650`, `false` | Object Lock mode and retention of each anchor object; `_CREATE_BUCKET` is a local-demo convenience; provision production buckets out of band | Keep `COMPLIANCE`; leave `_CREATE_BUCKET` `false` |

@@ -57,7 +57,7 @@ de Registerwerk.
 registrado para la política:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma es una firma EIP-191 (`personal_sign`) sobre `EwpgPaymaster.getHash(...)`. Ese digest
@@ -72,6 +72,12 @@ dentro de `paymasterAndData`, que forma parte de `userOpHash`, así que un vale 
 inactiva o no registrada, si `maxFeePerGas` supera el tope firmado, si `paymasterPostOpGasLimit` es
 inferior a 150.000 de gas o si el sender no es un miembro activo con KYC (defensa en profundidad; el
 backend también lo comprueba).
+
+El firmante de vales que registra una política es un firmante
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): una dirección de 20 bytes (una clave ECDSA o un monedero ERC-1271)
+o un contrato verificador seguido de una clave pública, por lo que la longitud de la firma depende de él. Las cuentas
+del operador que tienen la autoridad on-chain del registro pueden ser una
+[cuenta inteligente del registro](../operator/security/registry-smart-account.md) híbrida.
 
 **Emisor de vales (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT de cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) recibe
@@ -98,11 +104,14 @@ el id del despliegue y la UserOperation preparada. Antes de firmar comprueba:
   titulares.
 
 Cada vale es válido durante `voucher-validity-seconds` (por defecto 300) y emite el evento de
-auditoría `GAS_SPONSORSHIP_VOUCHER_ISSUED`. La clave de firma de desarrollo es
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). Está
-envuelta en la abstracción `EvmSigner` del módulo de monederos; en producción pasa a KMS/HSM.
-**Nunca** debe ser el monedero de firma de claims (emisor de confianza): una clave de vales puede
-gastar presupuesto de patrocinio. Vacía, desactiva el patrocinio. Las direcciones del paymaster se
+auditoría `GAS_SPONSORSHIP_VOUCHER_ISSUED`. El firmante de vales es un monedero EVM de operador dedicado,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+su clave puede residir en un HSM PKCS#11 o en un KMS en la nube, como cualquier otra clave de
+firma. `registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) es
+una clave hexadecimal en bruto solo para desarrollo; el modo de producción la rechaza. El firmante
+de vales **nunca** debe ser el monedero de firma de claims (emisor de confianza): una clave de
+vales puede gastar presupuesto de patrocinio. Si no se define ninguna de las dos, el patrocinio
+queda desactivado. Las direcciones del paymaster se
 configuran por cadena en `registerwerk.paymaster.addresses` (`PAYMASTER_<CHAIN>_<NETWORK>`). El
 `policyId` on-chain de una fila `GasSponsorshipPolicy` es `keccak256(id.toString())`.
 

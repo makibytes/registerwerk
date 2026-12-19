@@ -24,7 +24,7 @@ jobs:
       run:
         working-directory: contracts/cairo
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Both versions come from contracts/cairo/.tool-versions (asdf reads the same file locally);
       # Scarb.toml pins `starknet` and `snforge_std` to the matching packages.
@@ -35,12 +35,12 @@ jobs:
           echo "snforge=$(awk '$1=="starknet-foundry"{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
 
       - name: Install Scarb
-        uses: software-mansion/setup-scarb@v1
+        uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd # v1.6.2
         with:
           scarb-version: ${{ steps.versions.outputs.scarb }}
 
       - name: Install Starknet Foundry
-        uses: foundry-rs/setup-snfoundry@v6
+        uses: foundry-rs/setup-snfoundry@375610cdd37e7ea1271b527ba7ddcc317f7e0fae # v6.0.1
         with:
           starknet-foundry-version: ${{ steps.versions.outputs.snforge }}
 

@@ -20,6 +20,7 @@ import {PermissionOracle} from "../../src/ecosystem/PermissionOracle.sol";
 import {PermissionRegistry} from "../../src/ecosystem/PermissionRegistry.sol";
 import {RegisterwerkGated} from "../../src/ecosystem/RegisterwerkGated.sol";
 import {MockClaimIssuer} from "./mocks/MockClaimIssuer.sol";
+import {MockERC7913Verifier} from "../crypto/mocks/MockERC7913Verifier.sol";
 import {MockOnchainId} from "./mocks/MockOnchainId.sol";
 
 /// @dev A member smart account that accepts every UserOperation (its own signature scheme is
@@ -108,7 +109,7 @@ contract EwpgPaymasterTest is Test {
 
         vm.deal(issuerTreasury, 100 ether);
         vm.prank(issuerTreasury);
-        pm.registerPolicy{value: 10 ether}(POLICY, voucherSigner, 5 ether);
+        pm.registerPolicy{value: 10 ether}(POLICY, abi.encodePacked(voucherSigner), 5 ether);
 
         vm.fee(1 gwei);
         vm.txGasPrice(1 gwei);
@@ -138,6 +139,9 @@ contract EwpgPaymasterTest is Test {
         return pm.getHash(oz, policyId, until, after_, cap);
     }
 
+    /// `paymasterVerificationGasLimit` of the vouchers {_voucher} builds.
+    uint128 voucherVerificationGas = PM_VERIFICATION_GAS;
+
     /// Attaches a voucher for `policyId` signed by `pk` over `signedOp` (normally `op` itself).
     function _voucher(
         PackedUserOperation memory op,
@@ -147,7 +151,7 @@ contract EwpgPaymasterTest is Test {
         uint48 until,
         uint128 cap
     ) internal view returns (PackedUserOperation memory) {
-        bytes memory prefix = abi.encodePacked(address(pm), PM_VERIFICATION_GAS, PM_POSTOP_GAS);
+        bytes memory prefix = abi.encodePacked(address(pm), voucherVerificationGas, PM_POSTOP_GAS);
         // getHash reads the paymaster gas limits from paymasterAndData, so set the prefix first.
         signedOp.paymasterAndData = abi.encodePacked(prefix, policyId, until, uint48(0), cap, new bytes(65));
         bytes32 digest = MessageHashUtils.toEthSignedMessageHash(_hash(signedOp, policyId, until, 0, cap));
@@ -289,7 +293,7 @@ contract EwpgPaymasterTest is Test {
     function test_bundle_cannotOverspendPolicy() public {
         bytes32 tiny = keccak256("tiny-policy");
         vm.prank(issuerTreasury);
-        pm.registerPolicy{value: 0.1 ether}(tiny, voucherSigner, 1 ether);
+        pm.registerPolicy{value: 0.1 ether}(tiny, abi.encodePacked(voucherSigner), 1 ether);
 
         uint256 n = 30;
         PackedUserOperation[] memory ops = new PackedUserOperation[](n);
@@ -331,7 +335,7 @@ contract EwpgPaymasterTest is Test {
         // The cap is 1.2 × that: the first op fits, and after it the org has already booked more than the
         // 0.2 × headroom (its postOp reservation alone is ~27% of maxCost), so a second wallet cannot fit.
         uint256 maxCost = (ACCOUNT_VERIFICATION_GAS + 100_000 + PM_VERIFICATION_GAS + PM_POSTOP_GAS + 21_000) * 10 gwei;
-        pm.registerPolicy{value: 1 ether}(capped, voucherSigner, (maxCost * 6) / 5);
+        pm.registerPolicy{value: 1 ether}(capped, abi.encodePacked(voucherSigner), (maxCost * 6) / 5);
 
         PackedUserOperation memory op1 = _op(address(acctA), 0, 100_000, 10 gwei);
         _handle(_voucher(op1, op1, capped, SIGNER_PK, uint48(block.timestamp + 300), FEE_CAP));
@@ -341,6 +345,45 @@ contract EwpgPaymasterTest is Test {
         op2 = _voucher(op2, op2, capped, SIGNER_PK, uint48(block.timestamp + 300), FEE_CAP);
         vm.expectRevert(_aa33(abi.encodeWithSelector(EwpgPaymaster.OrgBudgetExceeded.selector, capped, address(orgId))));
         _handle(op2);
+    }
+
+    // ── ERC-7913 policy signers ──────────────────────────────────────────────
+
+    /// A policy signer of the `verifier ‖ key` form, with a signature longer than an ECDSA one.
+    function test_erc7913PolicySigner_sponsorsOnlyWithItsOwnSignature() public {
+        MockERC7913Verifier verifier = new MockERC7913Verifier();
+        bytes memory key = abi.encode(keccak256("pq-voucher-key"));
+        vm.prank(issuerTreasury);
+        pm.setPolicySigner(POLICY, abi.encodePacked(address(verifier), key));
+
+        // Room for the external verifier call, also in the unoptimised coverage build.
+        voucherVerificationGas = 400_000;
+
+        // The old ECDSA key no longer sponsors anything.
+        PackedUserOperation memory stale = _signed(_op(address(acctA), 0, 100_000, 2 gwei));
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA34 signature error"));
+        _handle(stale);
+
+        PackedUserOperation memory op = _op(address(acctA), 0, 100_000, 2 gwei);
+        uint48 until = uint48(block.timestamp + 300);
+        bytes memory prefix = abi.encodePacked(address(pm), voucherVerificationGas, PM_POSTOP_GAS);
+        op.paymasterAndData = abi.encodePacked(prefix, POLICY, until, uint48(0), FEE_CAP, bytes32(0));
+        bytes32 digest = MessageHashUtils.toEthSignedMessageHash(_hash(op, POLICY, until, 0, FEE_CAP));
+        op.paymasterAndData = abi.encodePacked(
+            prefix, POLICY, until, uint48(0), FEE_CAP, keccak256(abi.encode(key, digest)), new bytes(200)
+        );
+        _handle(op);
+
+        assertGt(pm.spentByOrg(POLICY, address(orgId)), 0, "the ERC-7913 voucher was not sponsored");
+    }
+
+    function test_voucherWithoutASignature_isMalformed() public {
+        PackedUserOperation memory op = _op(address(acctA), 0, 100_000, 2 gwei);
+        op.paymasterAndData = abi.encodePacked(
+            address(pm), PM_VERIFICATION_GAS, PM_POSTOP_GAS, POLICY, uint48(0), uint48(0), FEE_CAP
+        );
+        vm.expectRevert(_aa33(abi.encodeWithSelector(EwpgPaymaster.InvalidPaymasterData.selector)));
+        _handle(op);
     }
 
     function test_nonMemberSender_rejected() public {
@@ -413,22 +456,25 @@ contract EwpgPaymasterTest is Test {
         // Not even paymaster.configure may swap the signer: a signer can spend the policy.
         vm.prank(configurer);
         vm.expectRevert(abi.encodeWithSelector(EwpgPaymaster.NotPolicyFunder.selector, POLICY, configurer));
-        pm.setPolicySigner(POLICY, configurer);
+        pm.setPolicySigner(POLICY, abi.encodePacked(configurer));
 
         vm.prank(issuerTreasury);
-        pm.setPolicySigner(POLICY, address(0xABC));
-        assertEq(pm.policySigner(POLICY), address(0xABC));
+        pm.setPolicySigner(POLICY, abi.encodePacked(address(0xABC)));
+        assertEq(pm.policySigner(POLICY), abi.encodePacked(address(0xABC)));
     }
 
     function test_registerPolicy_guards() public {
         vm.startPrank(issuerTreasury);
         vm.expectRevert(abi.encodeWithSelector(EwpgPaymaster.PolicyAlreadyRegistered.selector, POLICY));
-        pm.registerPolicy(POLICY, stranger, 1 ether);
+        pm.registerPolicy(POLICY, abi.encodePacked(stranger), 1 ether);
 
-        vm.expectRevert(EwpgPaymaster.ZeroSigner.selector);
-        pm.registerPolicy(keccak256("p2"), address(0), 1 ether);
+        bytes memory zero = abi.encodePacked(address(0));
+        vm.expectRevert(abi.encodeWithSelector(EwpgPaymaster.InvalidSigner.selector, zero));
+        pm.registerPolicy(keccak256("p2"), zero, 1 ether);
+        vm.expectRevert(abi.encodeWithSelector(EwpgPaymaster.InvalidSigner.selector, hex"0102"));
+        pm.registerPolicy(keccak256("p2"), hex"0102", 1 ether);
         vm.expectRevert(EwpgPaymaster.ZeroOrgCap.selector);
-        pm.registerPolicy(keccak256("p2"), voucherSigner, 0);
+        pm.registerPolicy(keccak256("p2"), abi.encodePacked(voucherSigner), 0);
         vm.stopPrank();
     }
 
@@ -440,15 +486,15 @@ contract EwpgPaymasterTest is Test {
 
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(RegisterwerkGated.PermissionDenied.selector, stranger, permission));
-        pm.registerPolicy(id, voucherSigner, 1 ether);
+        pm.registerPolicy(id, abi.encodePacked(voucherSigner), 1 ether);
 
         // The operator org holds only paymaster.configure — not the right to open sponsor policies.
         vm.prank(configurer);
         vm.expectRevert(abi.encodeWithSelector(RegisterwerkGated.PermissionDenied.selector, configurer, permission));
-        pm.registerPolicy(id, voucherSigner, 1 ether);
+        pm.registerPolicy(id, abi.encodePacked(voucherSigner), 1 ether);
 
         vm.prank(issuerTreasury);
-        pm.registerPolicy(id, voucherSigner, 1 ether);
+        pm.registerPolicy(id, abi.encodePacked(voucherSigner), 1 ether);
         assertEq(pm.funder(id), issuerTreasury);
     }
 
@@ -600,7 +646,7 @@ contract EwpgPaymasterTest is Test {
         vm.deal(squatter, 1 ether);
 
         vm.prank(squatter);
-        try pm.registerPolicy(victimPolicy, squatter, 1 ether) {} catch {}
+        try pm.registerPolicy(victimPolicy, abi.encodePacked(squatter), 1 ether) {} catch {}
 
         assertEq(pm.funder(victimPolicy), address(0), "an unpermissioned wallet squatted the policy id");
     }

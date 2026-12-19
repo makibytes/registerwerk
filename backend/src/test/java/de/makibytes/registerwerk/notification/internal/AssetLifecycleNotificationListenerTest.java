@@ -73,7 +73,7 @@ class AssetLifecycleNotificationListenerTest {
         listener.on(new AssetApprovedEvent(assetId, UUID.randomUUID(), null));
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("asset-approved"), varsCaptor.capture());
+        verify(emailPort).sendHtml(eq("admin@issuer.example"), anyString(), eq("email/asset-approved"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("assetName", "Test Bond");
     }
 
@@ -87,7 +87,7 @@ class AssetLifecycleNotificationListenerTest {
         listener.on(new AssetRejectedEvent(assetId, UUID.randomUUID(), null, "ISIN missing"));
 
         ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(emailPort).sendHtml(anyString(), anyString(), eq("asset-rejected"), varsCaptor.capture());
+        verify(emailPort).sendHtml(anyString(), anyString(), eq("email/asset-rejected"), varsCaptor.capture());
         assertThat(varsCaptor.getValue()).containsEntry("reason", "ISIN missing");
     }
 

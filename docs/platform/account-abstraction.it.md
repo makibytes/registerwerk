@@ -57,7 +57,7 @@ Registerwerk verificati.
 di voucher registrato per la policy:
 
 ```
-paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (65)
+paymasterData = policyId (32) ‖ validUntil (6) ‖ validAfter (6) ‖ maxFeePerGasCap (16) ‖ signature (rest)
 ```
 
 La firma è una firma EIP-191 (`personal_sign`) su `EwpgPaymaster.getHash(...)`. Questo digest
@@ -72,6 +72,12 @@ scaduto restituisce `AA32`. La validazione va inoltre in revert se la policy è 
 registrata, se `maxFeePerGas` supera il tetto firmato, se `paymasterPostOpGasLimit` è inferiore a
 150.000 gas o se il sender non è un membro attivo con KYC (difesa in profondità; anche il backend lo
 verifica).
+
+Il firmatario dei voucher registrato da una policy è un firmatario
+[ERC-7913](https://eips.ethereum.org/EIPS/eip-7913): un indirizzo di 20 byte (una chiave ECDSA o un wallet ERC-1271)
+oppure un contratto verificatore seguito da una chiave pubblica, quindi la lunghezza della firma dipende da esso. Gli
+account operatore che detengono l'autorità on-chain del registro possono essere uno
+[smart account del registro](../operator/security/registry-smart-account.md) ibrido.
 
 **Emittente dei voucher (backend).** `POST /api/v1/gas-sponsorship/vouchers` (JWT cliente,
 `asset/web/GasSponsorshipVoucherController`, `asset/internal/GasSponsorshipVoucherService`) riceve
@@ -99,11 +105,14 @@ l'id del deployment e la UserOperation preparata. Prima di firmare verifica che:
   emittente a scapito degli altri titolari.
 
 Ogni voucher è valido per `voucher-validity-seconds` (predefinito 300) ed emette l'evento di audit
-`GAS_SPONSORSHIP_VOUCHER_ISSUED`. La chiave di firma di sviluppo è
-`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`). È
-incapsulata nell'astrazione `EvmSigner` del modulo wallet; in produzione passa a KMS/HSM. **Non**
-deve mai essere il wallet di firma dei claim (trusted issuer): una chiave di voucher può spendere
-budget di sponsorizzazione. Se vuota, la sponsorizzazione è disattivata. Gli indirizzi del
+`GAS_SPONSORSHIP_VOUCHER_ISSUED`. Il firmatario dei voucher è un wallet operatore EVM dedicato,
+`registerwerk.paymaster.voucher-signer-wallet-id` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID`);
+la sua chiave può risiedere in un HSM PKCS#11 o in un KMS cloud, come ogni altra chiave di firma.
+`registerwerk.paymaster.voucher-signer-key` (`REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY`) è una
+chiave esadecimale grezza solo per lo sviluppo; la modalità di produzione la rifiuta. Il firmatario
+dei voucher **non** deve mai essere il wallet di firma dei claim (trusted issuer): una chiave di
+voucher può spendere budget di sponsorizzazione. Se nessuna delle due è impostata, la
+sponsorizzazione è disattivata. Gli indirizzi del
 paymaster si configurano per chain in `registerwerk.paymaster.addresses`
 (`PAYMASTER_<CHAIN>_<NETWORK>`). Il `policyId` on-chain di una riga `GasSponsorshipPolicy` è
 `keccak256(id.toString())`.

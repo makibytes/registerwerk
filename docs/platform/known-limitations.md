@@ -38,6 +38,8 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Automated subscription settlement | Settlement mints automatically for ERC-20, ERC-3643, the Cairo ERC-20 on Starknet and the Soroban RWA token on Stellar. ERC-3643 also needs each investor in the token's identity registry first, and no flow automates that |
 | ONCHAINID per entity | The backend creates one identity per legal entity and chain with `createIdentityWithManagementKeys`: the registry signer is its management key, and the factory links it to an anchor address derived from the entity id (the factory allows one identity per wallet). The registry signer must own the `IdFactory` (it is `onlyOwner`). Investors' own wallets are mapped to the identity in the identity registry, not linked on the factory |
 | Migration pod | Flyway runs inside the backend, so the backend pod also holds the schema owner's password. A separate migration job is not built |
+| Evidence renewal | A renewal re-signs and re-timestamps the audit anchors and tip but does not re-hash the rows, so a weakened chain hash (SHA-384) would need a renewal over the rows themselves. Renewals are not published to the S3 anchor bucket ([evidence renewal](audit-log.md#evidence-renewal)) |
+| Checkable documents | Register statements print a verification number and content digest that the register confirms publicly; register extracts, tax certificates, position statements and corporate-action confirmations carry only their PDF signature |
 
 ### Where the product is looser than the backend
 
@@ -142,7 +144,7 @@ Everything below keeps its conservative interim until the responsible person dec
 | T4-04 | May the registry issue or force-transfer to a non-onboarded address | No; the destination must be an active, KYC-approved, screened holder | `DESTINATION_GATE_ENABLED` is demo only; otherwise policy |
 | T4-05 | Manual compliance claim for a non-approved entity | Refused in production | Policy (`CLAIMS_ALLOW_UNAPPROVED_IN_NONPROD` is non-production only) |
 | T4-06 | Which actions need a case reference; authoritative legal-order register | Approver id persisted everywhere; `legalBasis` mandatory on forced operations | Policy |
-| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure | [KEK rotation](../operator/security/kek-rotation.md) |
+| T4-07 | Production custody model, break-glass role, signer rotation workflow | KMS or HSM; software wallets use KEK-wrapped keys; rotation is a manual procedure; the claim, ecosystem and voucher roles can have their own wallets, the deployer, owner and agent stay one address because the contracts bind them | [KEK rotation](../operator/security/kek-rotation.md) |
 | T4-08 | Finality level at which an eWpG entry is effective; may chaincache finality count | Finality parameters from `chain_config` only; second-source receipt check | Chain configuration |
 
 ### Markets, cash leg and financing
@@ -187,7 +189,7 @@ Everything below keeps its conservative interim until the responsible person dec
 
 | Id | Question | Interim in the code | Change at |
 |---|---|---|---|
-| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a signing keystore | `registerwerk.docsig.allow-unsigned` |
+| T7-01 | May register PDFs be issued unsigned in production | No: production refuses start-up without a usable signing key ([signed register documents](../operator/security/document-signing.md)) | `registerwerk.docsig.allow-unsigned` |
 | T7-02 | Holder-to-holder entity name visibility | Off: issuers see their holders, holders see only their own counterparties | Code |
 | T7-03 (kept) | Unrotated bootstrap password: outage or login restriction | Boot refusal only while the seeded account is the sole administrator; otherwise a login restriction and alert | [Production mode](../operator/security/production-mode.md) |
 | T7-06 | DORA early-warning lead times and recipients | Gauge of seconds to the next deadline and a warning alert below one hour | `monitoring/alerts/registerwerk.yml` |

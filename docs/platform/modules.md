@@ -1,11 +1,11 @@
 ---
 title: Module Architecture
-description: Spring Modulith bounded context architecture — 39 modules, dependency constraints, and design patterns.
+description: Spring Modulith bounded context architecture — 40 modules, dependency constraints, and design patterns.
 ---
 
 # Module Architecture
 
-The Registerwerk backend is a **modulith**: a single deployable JAR internally structured as 39 Spring Modulith modules — every top-level package under `de.makibytes.registerwerk` carries `@ApplicationModule`. Each owns its database tables, its domain entities, and its business logic. Cross-module communication happens exclusively through **domain events** (via the Spring Modulith transactional outbox).
+The Registerwerk backend is a **modulith**: a single deployable JAR internally structured as 40 Spring Modulith modules — every top-level package under `de.makibytes.registerwerk` carries `@ApplicationModule`. Each owns its database tables, its domain entities, and its business logic. Cross-module communication happens exclusively through **domain events** (via the Spring Modulith transactional outbox).
 
 Most are bounded contexts in the domain sense. Three are not, and are annotated anyway so that Modulith enforces their boundaries too: `shared` (cross-cutting types), `bootstrap` (demo-data seeders) and `infrastructure` (cross-cutting `@Configuration`).
 
@@ -18,6 +18,7 @@ graph TD
     subgraph Foundation
         shared
         audit
+        crypto
         auth
         notification
     end
@@ -98,6 +99,7 @@ graph TD
 |---|---|---|---|
 | `shared` | `shared` | Exceptions, utils | — |
 | `audit` | `audit` | `AuditEvent` | `AuditEventRecorder`, `AuditChainVerificationService` |
+| `crypto` | `crypto` | `CryptoKey`, `AlgorithmOverride` | Algorithm policy, signer and verifier, envelope cipher, key registry (`/api/v1/public/crypto/keys`), PDF signer; the only module that creates cryptographic primitives ([crypto-agility](crypto-agility.md)) |
 | `auth` | `auth` | `AppUser`, `AppUserActionToken`, `ImpersonationSession`, `SessionRevocation` | `JwtMintingService`, `AuthService`, `SecurityConfig` |
 | `notification` | `notification` | — | `EmailService` and the event-driven e-mail services |
 | `chain` | `chain` | `ChainConfig`, `RpcNode` | `ChainConfigService` |
@@ -118,7 +120,7 @@ graph TD
 | `trading` | `trading` | `TradeListing`, `TradeExecution` | `TradingService` |
 | `corporateactions` | `corporateactions` | `CorporateAction` | `CorporateActionService` (dual-control settlement approval, daily lifecycle transitions), `CouponPaymentJob`, `CorporateActionSettlementListener` (routes settlement per token standard — Canton bonds automated, ERC-3525/4626/7540 held for operator review); operator UI: Corporate Actions tab on the asset detail page |
 | `registerstatement` | `registerstatement` | `RegisterStatement` | `RegisterStatementService`, `AnnualRegisterStatementJob`, `RegisterStatementPdfRenderer` — annual/on-demand eWpG register statements to investors |
-| `registertransfer` | `registertransfer` | `RegisterTransfer`, `RegisterInspectionRequest` | `RegisterTransferService`, `RegisterInspectionService`, `RegisterExtractRenderer` — register extract exports and third-party inspection requests |
+| `registertransfer` | `registertransfer` | `RegisterTransfer`, `RegisterInspectionRequest`, `HolderKeyMigration`, `RegisterDivergenceCase` | `RegisterTransferService`, `RegisterInspectionService`, `RegisterExtractRenderer`, `HolderKeyMigrationService`, `RegisterDivergenceMonitor` — register extract exports, third-party inspection requests, holder key migration and on-chain divergence cases |
 | `regreporting` | `regreporting` | — | `MifirReportingService`, `Dac8ExportService` (both draft/unvalidated prototypes) |
 | `dora` | `dora` | `IctIncident`, `ThirdPartyProvider`, `ResilienceTest` | `DoraService` — Art. 17 incidents, Art. 28 third-party register, Art. 24/25 resilience testing (vulnerability scans, TLPT) |
 | `admin` | `admin` | — (operator users are `auth.AppUser`) | `OperatorUserService`, `AdminImpersonationService`, `EntraSupportService` |

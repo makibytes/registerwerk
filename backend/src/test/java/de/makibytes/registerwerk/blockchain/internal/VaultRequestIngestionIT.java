@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -213,14 +214,14 @@ class VaultRequestIngestionIT {
         ingestion.ingestDeployment(dep);
         assertThat(vaultRequestRepository.findByAssetIdAndRequestStatus(assetId, VaultRequestStatus.PENDING)).hasSize(1);
 
-        when(durableTransactions.submit(eq(chainConfigId), eq(vault), any(Function.class), any())).thenReturn("0xfulfil");
+        when(durableTransactions.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(vault), any(Function.class), any())).thenReturn("0xfulfil");
         when(blockchainTransactionService.record(eq("0xfulfil"), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(UUID.randomUUID());
 
         adminService.fulfillRequest(deploymentId, BigInteger.valueOf(7), UUID.randomUUID(), "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(durableTransactions).submit(eq(chainConfigId), eq(vault), fn.capture(), any());
+        verify(durableTransactions).submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq(vault), fn.capture(), any());
         assertThat(fn.getValue().getName()).isEqualTo("fulfillDepositRequest");
         assertThat(vaultRequestRepository.findById(row.getId()).orElseThrow().getFulfilledTx()).isEqualTo("0xfulfil");
     }
@@ -347,7 +348,7 @@ class VaultRequestIngestionIT {
         assertThat(rowB.getAssetAmount()).isEqualTo(BigInteger.valueOf(222L));
 
         // Operator fulfils the request on chain B only.
-        when(durableTransactions.submit(eq(b.chainConfigId()), eq(b.vault()), any(Function.class), any()))
+        when(durableTransactions.submit(eq(b.chainConfigId()), eq(WalletRole.TOKEN_AGENT), eq(b.vault()), any(Function.class), any()))
                 .thenReturn("0xfulfilB");
         when(blockchainTransactionService.record(eq("0xfulfilB"), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(UUID.randomUUID());

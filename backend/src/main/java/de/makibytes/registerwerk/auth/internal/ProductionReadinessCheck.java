@@ -237,6 +237,14 @@ class ProductionReadinessCheck {
             throw new IllegalStateException("JWT_DEV_SECRET must be at least " + MIN_JWT_SECRET_BYTES
                     + " bytes in production mode (it is the HS512 key for session, step-up and dual-control tokens).");
         }
+        for (String previous : authProps.getPreviousSecrets()) {
+            if (previous.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES
+                    || DEFAULT_DEV_SECRET.equals(previous)) {
+                throw new IllegalStateException("JWT_PREVIOUS_SECRETS contains a secret that is shorter than "
+                        + MIN_JWT_SECRET_BYTES + " bytes or the factory default; a verify-only secret is a signing "
+                        + "key for forged tokens until its entry is removed, so it must be as strong as the active one.");
+            }
+        }
         if (allOriginsLocal(env.getProperty("registerwerk.cors.allowed-origins", ""))) {
             throw new IllegalStateException("REGISTERWERK_CORS_ALLOWED_ORIGINS contains only localhost origins; set the "
                     + "real frontend origins in production mode.");
@@ -257,6 +265,11 @@ class ProductionReadinessCheck {
         }
         if (DEFAULT_CHAINCACHE_SECRET.equals(env.getProperty("registerwerk.chaincache.jwt-secret", ""))) {
             throw new IllegalStateException("CHAINCACHE_JWT_SECRET is the published default; set a unique secret.");
+        }
+        if (!env.getProperty("registerwerk.paymaster.voucher-signer-key", "").isBlank()) {
+            throw new IllegalStateException("REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY puts a raw private key in the "
+                    + "environment, outside the HSM/KMS custody every other signing key is under. Keep the voucher key "
+                    + "in a dedicated EVM wallet and set REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID to its id.");
         }
     }
 

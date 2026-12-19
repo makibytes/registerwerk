@@ -1,5 +1,8 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
+import de.makibytes.registerwerk.wallet.api.EvmSigner;
+import de.makibytes.registerwerk.wallet.api.SmartAccountSigner;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.ContractAddressConfig;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -114,7 +117,11 @@ class ClaimIssuerManagerReadinessCheck {
                             + "set cannot be checked.", claimIssuer, identifier);
                     continue;
                 }
-                String signer = evm.signer(chain.get().getId()).address();
+                EvmSigner registrySigner = evm.signer(chain.get().getId(), WalletRole.CLAIM_ISSUER);
+                if (registrySigner instanceof SmartAccountSigner) {
+                    continue; // A RegistryClaimIssuer has no keys: its owner is the account, with two signers.
+                }
+                String signer = registrySigner.address();
                 if (registrySignerIsManager(identifier, claimIssuer, signer)) {
                     flagged.add(identifier);
                     log.error("*** SECURITY: on {} the hot registry signer {} is a MANAGEMENT key of the ClaimIssuer "

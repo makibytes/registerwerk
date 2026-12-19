@@ -210,7 +210,9 @@ decision); the table, month and dates above are examples.
 ## 3. Backend Restore
 ```bash
 # Pull signed image (verify Cosign signature first)
-cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION
+cosign verify ghcr.io/makibytes/registerwerk/backend:VERSION \
+  --certificate-identity "https://github.com/makibytes/registerwerk/.github/workflows/container.yml@refs/tags/VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # Deploy with production environment
 docker run -d \

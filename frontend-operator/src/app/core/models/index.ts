@@ -856,16 +856,73 @@ export interface WalletBalance {
   error: string | null;
 }
 
+export type WalletRole =
+  'DEPLOYER' | 'TOKEN_ADMIN' | 'TOKEN_AGENT' | 'CLAIM_ISSUER' | 'ECOSYSTEM_OPERATOR' | 'PAYMASTER_VOUCHER' | 'GAS_PAYER';
+
+export type AccountModel =
+  'EOA' | 'SMART_ACCOUNT_4337' | 'STARKNET_ACCOUNT' | 'SOLANA_ACCOUNT' | 'STELLAR_ACCOUNT' | 'CANTON_PARTY';
+
+/** What the crypto policy currently says about an algorithm; null when the id is not in the registry. */
+export type AlgorithmState = 'RECOMMENDED' | 'ACCEPTED' | 'DEPRECATED' | 'BROKEN';
+
+export interface WalletKey {
+  id: string;
+  /** Algorithm id of the crypto registry, e.g. `ecdsa-secp256k1`, `ed25519`, `ml-dsa-65`. */
+  keyType: string;
+  algorithmFamily: string | null;
+  quantumResistant: boolean;
+  algorithmState: AlgorithmState | null;
+  custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS' | 'PARTICIPANT' | 'EXTERNAL';
+  keyRef: string | null;
+  /** Hex; wallets created before keys were recorded show none. */
+  publicKey: string | null;
+  role: 'PRIMARY' | 'RECOVERY' | 'COSIGNER';
+  state: 'ACTIVE' | 'RETIRED' | 'COMPROMISED';
+  createdAt: string;
+  retiredAt: string | null;
+}
+
+export interface WalletRoleAssignment {
+  chainConfigId: string;
+  role: WalletRole;
+}
+
 export interface OperatorWallet {
   id: string;
   name: string;
   type: 'EVM' | 'SOLANA' | 'STARKNET' | 'STELLAR' | 'CANTON';
+  accountModel: AccountModel;
   address: string;
   custodyType: 'SOFTWARE' | 'PKCS11' | 'KMS' | 'PARTICIPANT';
   keyReference: string | null;
   defaultForChains: string[]; // chain config UUIDs
+  /** One entry per chain and role the wallet is the default of. */
+  roles: WalletRoleAssignment[];
+  keys: WalletKey[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** The roles a wallet can hold, what each signs, and which chain types have them. */
+export const WALLET_ROLES: { role: WalletRole; label: string; description: string; evmOnly: boolean;
+  /** The deployed contracts bind this role to one registry address: it moves only together with the others. */
+  registryBound: boolean }[] = [
+  { role: 'DEPLOYER', label: 'Deployer', description: 'Creates tokens, suites and factories', evmOnly: false, registryBound: true },
+  { role: 'TOKEN_ADMIN', label: 'Token owner', description: 'Owner operations on token contracts', evmOnly: false, registryBound: true },
+  { role: 'TOKEN_AGENT', label: 'Token agent', description: 'Mint, burn, freeze, forced transfer', evmOnly: false, registryBound: true },
+  { role: 'CLAIM_ISSUER', label: 'Claim issuer', description: 'ONCHAINID claims', evmOnly: true, registryBound: false },
+  { role: 'ECOSYSTEM_OPERATOR', label: 'Ecosystem operator', description: 'Org, permission and dApp registries', evmOnly: true, registryBound: false },
+  { role: 'PAYMASTER_VOUCHER', label: 'Voucher signer', description: 'Gas-sponsorship vouchers', evmOnly: true, registryBound: false },
+  { role: 'GAS_PAYER', label: 'Gas payer', description: 'Pays gas, holds no authority', evmOnly: false, registryBound: false },
+];
+
+export function walletRoleLabel(role: WalletRole): string {
+  return WALLET_ROLES.find(r => r.role === role)?.label ?? role;
+}
+
+/** The roles a wallet of this type can hold on a chain of its own type. */
+export function rolesFor(type: OperatorWallet['type']): typeof WALLET_ROLES {
+  return WALLET_ROLES.filter(r => type === 'EVM' || !r.evmOnly);
 }
 
 /** The signer account of a Starknet chain's default wallet. */
@@ -878,6 +935,8 @@ export interface WalletDefault {
   chainConfigId: string;
   chainIdentifier: string;
   chainDisplayName: string;
+  /** One row per chain and role. */
+  role: WalletRole;
   walletId: string;
   walletName: string;
   walletAddress: string;
@@ -1612,4 +1671,137 @@ export function custodyLabel(type: OperatorWallet['custodyType']): string {
 
 export function isExportableCustody(type: OperatorWallet['custodyType']): boolean {
   return type === 'SOFTWARE';
+}
+
+export type CapabilityStatus = 'ACTIVE' | 'PLANNED' | 'POSSIBLE' | 'DISABLED';
+
+/** One account model with one signature scheme on one chain (`GET /api/v1/admin/chain-capabilities`). */
+export interface ChainCapability {
+  id: string;
+  chainConfigId: string;
+  chainIdentifier: string;
+  chainDisplayName: string;
+  chainType: string;
+  accountModel: AccountModel;
+  scheme: string;
+  quantumResistant: boolean;
+  status: CapabilityStatus;
+  schemeState: AlgorithmState | null;
+  /** Whether the backend has an adapter that can sign this pair; only then may it be ACTIVE. */
+  implemented: boolean;
+  /** The scheme is declared BROKEN and no break-glass window is open. */
+  blocked: boolean;
+  /** The scheme is declared BROKEN and a break-glass window is open. */
+  overridden: boolean;
+  accountClassHash: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+/** The whole editable state: what is not sent is cleared. */
+export interface ChainCapabilityUpdate {
+  status: CapabilityStatus;
+  accountClassHash: string | null;
+  note: string | null;
+}
+
+export interface AlgorithmOverride {
+  id: string;
+  algorithm: string;
+  reason: string;
+  grantedBy: string;
+  approvedBy: string | null;
+  grantedAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  open: boolean;
+}
+
+export interface AlgorithmOverrideGrant {
+  algorithm: string;
+  reason: string;
+  minutes: number;
+}
+
+export function accountModelLabel(model: AccountModel): string {
+  switch (model) {
+    case 'EOA': return 'Externally owned account';
+    case 'SMART_ACCOUNT_4337': return 'Smart account (ERC-4337)';
+    case 'STARKNET_ACCOUNT': return 'Starknet account contract';
+    case 'SOLANA_ACCOUNT': return 'Solana account';
+    case 'STELLAR_ACCOUNT': return 'Stellar account';
+    case 'CANTON_PARTY': return 'Canton party';
+  }
+}
+
+// ─── Holder key migration and register divergence ────────────────────────────
+
+export type KeyMigrationStatus = 'REQUESTED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+export type KeyMigrationItemStatus = 'PENDING' | 'PREPARING' | 'SUBMITTED' | 'CONFIRMED' | 'DONE';
+export type IdentityMethod =
+  | 'IN_PERSON' | 'VIDEO_IDENTIFICATION' | 'NOTARISED_DECLARATION' | 'CALLBACK_TO_KNOWN_CONTACT' | 'OTHER';
+
+/** One position of a migration: an asset's register entry on one deployment (none for a register-only position). */
+export interface KeyMigrationItem {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  isin: string | null;
+  deploymentId: string | null;
+  chain: string | null;
+  /** TRANSFER: the registry forces it. MANUAL: moved with the standard's own tools and recorded. REGISTER: no chain. */
+  mode: 'TRANSFER' | 'MANUAL' | 'REGISTER';
+  status: KeyMigrationItemStatus;
+  amount: number;
+  frozen: boolean;
+  txHash: string | null;
+  note: string | null;
+}
+
+export interface KeyMigration {
+  id: string;
+  legalEntityId: string;
+  legalEntityName: string | null;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+  status: KeyMigrationStatus;
+  newWalletProof: 'SIGNATURE' | 'NONE';
+  requestedAt: string;
+  identityMethod: IdentityMethod | null;
+  identityEvidence: string | null;
+  identityVerifiedAt: string | null;
+  approvedAt: string | null;
+  completedAt: string | null;
+  closedReason: string | null;
+  items: KeyMigrationItem[];
+  /** Rights the old wallet keeps: a migration moves holdings only. */
+  warnings: string[];
+}
+
+export interface KeyMigrationRequest {
+  legalEntityId: string;
+  oldWalletAddress: string;
+  newWalletAddress: string;
+  reason: string;
+}
+
+/** Units that moved on chain without the registry. */
+export interface RegisterDivergenceCase {
+  id: string;
+  assetId: string;
+  assetName: string | null;
+  deploymentId: string;
+  txHash: string;
+  fromAddress: string;
+  toAddress: string | null;
+  amount: number;
+  occurredAt: string;
+  detectionReason: 'MIGRATING_WALLET' | 'BROKEN_SCHEME';
+  migrationId: string | null;
+  status: 'OPEN' | 'RESOLVED';
+  pauseOutcome: string | null;
+  openedAt: string;
+  resolvedAt: string | null;
+  resolution: string | null;
 }

@@ -35,6 +35,12 @@ x-walg-env: &walg-env
   AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
   AWS_S3_FORCE_PATH_STYLE: ${AWS_S3_FORCE_PATH_STYLE:-}
+  # Encryption of the archive with AWS KMS (empty = whatever the storage itself does). WALG_S3_SSE=aws:kms with
+  # WALG_S3_SSE_KMS_ID encrypts in S3; WALG_CSE_KMS_ID encrypts before upload. Not WALG_PGP_KEY: docs/platform/post-quantum.md.
+  WALG_S3_SSE: ${WALG_S3_SSE:-}
+  WALG_S3_SSE_KMS_ID: ${WALG_S3_SSE_KMS_ID:-}
+  WALG_CSE_KMS_ID: ${WALG_CSE_KMS_ID:-}
+  WALG_CSE_KMS_REGION: ${WALG_CSE_KMS_REGION:-}
 
 services:
   postgres:

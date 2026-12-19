@@ -10,7 +10,9 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { StepUpDialogComponent, StepUpDialogResult } from '../../shared/components/step-up/step-up-dialog.component';
 import { TransactionService } from '../../core/api/transaction.service';
 import { WalletService } from '../../core/api/wallet.service';
-import { OperatorWallet, WalletBalance, custodyLabel } from '../../core/models';
+import { OperatorWallet, WalletBalance, WalletDefault, WalletKey, custodyLabel, walletRoleLabel } from '../../core/models';
+import { AlgorithmBadgeComponent } from './algorithm-badge.component';
+import { RegisterKeyDialogComponent } from './dialogs/register-key-dialog.component';
 
 import { RwDecimalPipe } from '@registerwerk/ui';
 
@@ -27,7 +29,7 @@ interface StarknetAccountRow {
   standalone: true,
   imports: [
     CommonModule, RouterLink, MatIconModule, MatButtonModule, MatDialogModule,
-    MatProgressSpinnerModule, MatTooltipModule, MatSnackBarModule, RwDecimalPipe,
+    MatProgressSpinnerModule, MatTooltipModule, MatSnackBarModule, RwDecimalPipe, AlgorithmBadgeComponent,
   ],
   styles: [`
     .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
@@ -75,12 +77,22 @@ interface StarknetAccountRow {
     .network-tag.mainnet { background: rgba(34,197,94,.1); color: var(--rw-text-success); }
     .network-tag.testnet { background: rgba(245,158,11,.1); color: var(--rw-text-warning); }
 
+    .card-header .spacer { flex: 1; }
+    .mono { font-family: 'IBM Plex Mono', monospace; font-size: 12px; word-break: break-all; }
+    .state-chip { display: inline-flex; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; background: var(--rw-approved-bg); color: var(--rw-approved-fg); }
+    .state-chip.retired { background: var(--rw-bg); color: var(--rw-text-muted); border: 1px solid var(--rw-border); }
+    .state-chip.compromised { background: var(--rw-rejected-bg); color: var(--rw-rejected-fg); }
+    .role-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .role-chip { display: inline-flex; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; background: rgba(34,197,94,.1); color: var(--rw-text-success); }
+    .key-actions { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
+
     .loading-overlay { padding: 48px; text-align: center; color: var(--rw-text-muted); }
     .load-error { display: grid; justify-items: center; gap: 10px; color: var(--rw-text-danger); }
     @media (max-width: 620px) {
       .wallet-meta { grid-template-columns: 1fr; }
       .card-body { padding: 16px; }
       table { min-width: 560px; }
+      table.keys-table { min-width: 780px; }
     }
   `],
   template: `
@@ -150,6 +162,72 @@ interface StarknetAccountRow {
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- Keys: the primary key signs; recovery and co-signer keys are recorded beside it -->
+      <div class="content-card">
+        <div class="card-header">
+          <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--rw-text-muted)">vpn_key</mat-icon>
+          <h2>Keys</h2>
+          <span class="spacer"></span>
+          @if (wallet()!.type !== 'CANTON') {
+            <button type="button" mat-stroked-button (click)="openRegisterKey()">
+              <mat-icon>add</mat-icon> Record key
+            </button>
+          }
+        </div>
+        @if (wallet()!.keys.length === 0) {
+          <p class="account-note">
+            {{ wallet()!.type === 'CANTON' ? 'The participant holds the keys of a Canton party.' : 'No key is recorded for this wallet.' }}
+          </p>
+        } @else {
+          <table class="keys-table" aria-label="Keys of this wallet">
+            <thead><tr><th>Algorithm</th><th>Purpose</th><th>Custody</th><th>Reference</th><th>State</th><th></th></tr></thead>
+            <tbody>
+              @for (key of wallet()!.keys; track key.id) {
+                <tr>
+                  <td><app-algorithm-badge [keyType]="key.keyType" [state]="key.algorithmState" [quantumResistant]="key.quantumResistant" /></td>
+                  <td>{{ keyPurpose(key) }}</td>
+                  <td>{{ key.custodyType }}</td>
+                  <td class="mono">{{ keyReference(key) }}</td>
+                  <td><span class="state-chip" [class.retired]="key.state === 'RETIRED'" [class.compromised]="key.state === 'COMPROMISED'">{{ key.state }}</span></td>
+                  <td>
+                    @if (key.role !== 'PRIMARY' && key.state === 'ACTIVE') {
+                      <div class="key-actions">
+                        <button type="button" mat-button (click)="retireKey(key, false)">Retire</button>
+                        <button type="button" mat-button style="color: var(--rw-text-danger)" (click)="retireKey(key, true)">Mark compromised</button>
+                      </div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="account-note">The primary key signs for this wallet. Recorded recovery and co-signer keys do not sign yet: that needs the chain's account model to verify them.</p>
+        }
+      </div>
+
+      <!-- Roles: which chains this wallet signs for, and in which capacity -->
+      <div class="content-card">
+        <div class="card-header">
+          <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--rw-text-muted)">badge</mat-icon>
+          <h2>Roles</h2>
+        </div>
+        @if (rolesByChain().length === 0) {
+          <p class="account-note">This wallet holds no role on any chain. Use <strong>Set as default</strong> on the <a routerLink="/wallets">wallets page</a> to give it one.</p>
+        } @else {
+          <table aria-label="Roles of this wallet per chain">
+            <thead><tr><th>Chain</th><th>Roles</th></tr></thead>
+            <tbody>
+              @for (row of rolesByChain(); track row.chainId) {
+                <tr>
+                  <td>{{ row.label }}</td>
+                  <td><div class="role-chips">@for (role of row.roles; track role) { <span class="role-chip">{{ role }}</span> }</div></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
       </div>
 
       <!-- Starknet: a signer account exists on chain only once it has been deployed -->
@@ -286,6 +364,7 @@ export class WalletDetailComponent implements OnInit {
   private walletId = '';
 
   readonly starknetAccounts = signal<StarknetAccountRow[]>([]);
+  private readonly chainNames = signal<Map<string, string>>(new Map());
 
   readonly wallet          = signal<OperatorWallet | null>(null);
   readonly balances        = signal<WalletBalance[]>([]);
@@ -313,6 +392,10 @@ export class WalletDetailComponent implements OnInit {
         this.wallet.set(wallet);
         this.loading.set(false);
         this.loadStarknetAccounts();
+        this.walletService.listDefaults().subscribe({
+          next: defaults => this.chainNames.set(new Map(defaults.map((d: WalletDefault) => [d.chainConfigId, d.chainDisplayName]))),
+          error: () => { /* the chain names fall back to a short id */ },
+        });
       },
       error: () => {
         this.wallet.set(null);
@@ -388,7 +471,70 @@ export class WalletDetailComponent implements OnInit {
   }
 
   private chainLabel(chainId: string): string {
-    return this.balances().find(b => b.chainConfigId === chainId)?.chainDisplayName ?? chainId.slice(0, 8) + '…';
+    return this.balances().find(b => b.chainConfigId === chainId)?.chainDisplayName
+      ?? this.chainNames().get(chainId) ?? chainId.slice(0, 8) + '…';
+  }
+
+  /** The roles of this wallet grouped by chain, in the order the chains first appear. */
+  rolesByChain(): { chainId: string; label: string; roles: string[] }[] {
+    const grouped = new Map<string, string[]>();
+    for (const assignment of this.wallet()?.roles ?? []) {
+      const roles = grouped.get(assignment.chainConfigId) ?? [];
+      roles.push(walletRoleLabel(assignment.role));
+      grouped.set(assignment.chainConfigId, roles);
+    }
+    return [...grouped].map(([chainId, roles]) => ({ chainId, label: this.chainLabel(chainId), roles }));
+  }
+
+  keyPurpose(key: WalletKey): string {
+    return key.role === 'PRIMARY' ? 'Primary (signs)' : key.role === 'RECOVERY' ? 'Recovery' : 'Co-signer';
+  }
+
+  keyReference(key: WalletKey): string {
+    if (key.keyRef) return key.keyRef;
+    if (key.publicKey) return key.publicKey.length > 24 ? key.publicKey.slice(0, 12) + '…' + key.publicKey.slice(-8) : key.publicKey;
+    return '—';
+  }
+
+  openRegisterKey(): void {
+    const wallet = this.wallet();
+    if (!wallet) return;
+    this.dialog.open(RegisterKeyDialogComponent, { width: '540px', maxWidth: '95vw', data: { wallet } })
+      .afterClosed().subscribe(body => {
+        if (!body) return;
+        this.withDualControl('WALLET_KEY_REGISTER', `Record a ${body.keyType} key for wallet "${wallet.name}"`,
+          `POST /api/v1/admin/wallets/${wallet.id}/keys`, body, tokens =>
+            this.walletService.registerKey(wallet.id, body, tokens).subscribe({
+              next: () => { this.loadWallet(); this.snackBar.open('Key recorded', 'OK', { duration: 3000 }); },
+              error: e => this.snackBar.open(e.error?.message ?? 'The key could not be recorded', 'OK', { duration: 6000 }),
+            }));
+      });
+  }
+
+  retireKey(key: WalletKey, compromised: boolean): void {
+    const wallet = this.wallet();
+    if (!wallet) return;
+    this.withDualControl('WALLET_KEY_RETIRE',
+      `${compromised ? 'Mark compromised' : 'Retire'} the ${key.keyType} key of wallet "${wallet.name}"`,
+      `POST /api/v1/admin/wallets/${wallet.id}/keys/${key.id}/retire`, { compromised }, tokens =>
+        this.walletService.retireKey(wallet.id, key.id, compromised, tokens).subscribe({
+          next: () => { this.loadWallet(); this.snackBar.open(compromised ? 'Key marked compromised' : 'Key retired', 'OK', { duration: 3000 }); },
+          error: e => this.snackBar.open(e.error?.message ?? 'The key could not be retired', 'OK', { duration: 6000 }),
+        }));
+  }
+
+  /** Step-up and a second approver for every change of a wallet's keys. */
+  private withDualControl(action: string, reason: string, target: string, targetBody: unknown,
+                          run: (tokens: { stepUpToken: string; dualControlToken: string }) => void): void {
+    this.dialog.open(StepUpDialogComponent, {
+      data: { requireDualControl: true, reason, action, target, targetBody },
+      width: '500px',
+      disableClose: true,
+    }).afterClosed().subscribe((result: StepUpDialogResult | undefined) => {
+      if (result?.stepUpToken && result.dualControlToken) {
+        run({ stepUpToken: result.stepUpToken, dualControlToken: result.dualControlToken });
+      }
+    });
   }
 
   copyAddress(): void {

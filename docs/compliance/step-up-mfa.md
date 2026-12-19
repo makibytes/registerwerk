@@ -72,7 +72,7 @@ same `@RequiresStepUp` annotation and the same aspect; only the check differs.
 
 ### Local TOTP — `ENTRA_ENABLED=false`, and the operator portal always
 
-RFC 6238 TOTP (HMAC-SHA1, 30-second window, 6 digits), verified by
+RFC 6238 TOTP (HMAC-SHA1 by default, the hash is recorded per enrolment and chosen by the `totp` crypto purpose; 30-second window, 6 digits), verified by
 `StepUpTokenIssuer`. Enrol at `POST /api/v1/auth/step-up/enroll`, confirm at
 `/enroll/confirm`, then exchange a code at `POST /api/v1/auth/step-up` for a short-lived token
 carrying `acr=stepup`, valid 10 minutes. The caller sends that token in place of their session
@@ -147,7 +147,7 @@ sequenceDiagram
     participant Backend
 
     Approver->>Backend: POST /api/v1/auth/step-up { code, action, target[, targetBody] }
-    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti; 5 min, single use)
+    Backend-->>Approver: approver token (acr=stepup, stepup_scope, stepup_target, jti, 5 min, single use)
     Approver->>Initiator: Hand over the approver token
     Initiator->>Backend: POST /api/v1/auth/step-up { code, action }
     Backend-->>Initiator: initiator step-up token

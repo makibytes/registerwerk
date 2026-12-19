@@ -99,7 +99,8 @@ POST /api/v1/public/travel-rule/inbox
 
 Each peer VASP is registered by a `REGISTRY_ADMIN` (`POST /api/v1/compliance/travel-rule/peers`, step-up and a second approver) and receives its own HMAC key, shown once. A request is accepted only if all of the following hold:
 
-- `X-Vasp-Id`, `X-Registerwerk-Timestamp` (epoch seconds, within 5 minutes) and `X-Registerwerk-Peer-Signature` = hex HMAC-SHA256 over `timestamp|vaspId|sha256(body)` verify against the key of that registered peer, and the signature has not been used before (replay cache);
+- `X-Vasp-Id`, `X-Registerwerk-Timestamp` (epoch seconds, within 5 minutes) and `X-Registerwerk-Peer-Signature` verify against the key of that registered peer, and the signature has not been used before (replay cache). The signature is `v1=<hex>`, the hex HMAC-SHA256 over `timestamp|vaspId|sha256(body)` (a bare hex value still counts as `v1`). Another MAC that the crypto policy accepts for `travel-rule-mac` is named by its algorithm id (`hmac-sha384=<hex>`); several entries may be sent, separated by commas, one valid entry is enough, and an entry with an unknown scheme is ignored, so a peer can send both while it switches. An algorithm declared `BROKEN` never verifies;
+- registering a peer again **replaces its key**; the previous key keeps verifying for `registerwerk.travel-rule.key-rotation-overlap-seconds` (default 24 hours) so the peer can switch without a gap, and the response says until when (`previousKeyValidUntil`). Send `"immediate": true` to end the overlap at once (suspected leak); disabling the peer drops the previous key as well;
 - `originatingVasp.vaspId` in the payload equals the authenticated peer;
 - the sender is not blocked or revoked in the CASP register (a refused delivery is stored as `REJECTED_CASP` and audited).
 

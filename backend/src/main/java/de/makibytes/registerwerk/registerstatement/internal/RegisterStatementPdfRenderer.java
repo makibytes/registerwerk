@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Renders a register document (Registerauszug, § 19 eWpG, or a cross-jurisdiction
@@ -49,10 +50,30 @@ final class RegisterStatementPdfRenderer {
 
     private RegisterStatementPdfRenderer() {}
 
+    /**
+     * Printed in the footer so the reader can check the statement against the register, independently of its
+     * signature: the statement's id, the digest of the register content it discloses, and the signature it carries
+     * ({@code null} when unsigned).
+     */
+    record Verification(UUID statementId, String contentDigest, String signatureClaim) {
+    }
+
+    /** The public check of a printed statement, relative to the register's API host. */
+    static final String VERIFICATION_PATH = "/api/v1/public/register-statements/{Prüfnummer}/verification?digest={Prüfsumme}";
+
     static byte[] render(Asset asset, AssetHolder holder, LegalEntity investor, LegalEntity issuer,
                         List<HolderBlock> blocks, AssetBondTerms bondTerms, AssetDocument termSheet,
                         StatementTrigger trigger, RegisterDocumentProfile profile,
                         String registryName, String registryCountry, LocalDate issuedDate) {
+        return render(asset, holder, investor, issuer, blocks, bondTerms, termSheet, trigger, profile, registryName,
+                registryCountry, issuedDate, null);
+    }
+
+    static byte[] render(Asset asset, AssetHolder holder, LegalEntity investor, LegalEntity issuer,
+                        List<HolderBlock> blocks, AssetBondTerms bondTerms, AssetDocument termSheet,
+                        StatementTrigger trigger, RegisterDocumentProfile profile,
+                        String registryName, String registryCountry, LocalDate issuedDate,
+                        Verification verification) {
         try (PDDocument doc = new PDDocument()) {
             PDType1Font fontBold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
             PDType1Font fontRegular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -194,6 +215,16 @@ final class RegisterStatementPdfRenderer {
             write(c, MARGIN, footerY, fontRegular, 8,
                     "Dieses Dokument wurde elektronisch in Textform erstellt. "
                             + safe(registryName) + " — " + safe(registryCountry));
+            if (verification != null) {
+                write(c, MARGIN, footerY - 10, fontRegular, 7, "Prüfnummer / Verification no.: "
+                        + verification.statementId()
+                        + (hasText(verification.signatureClaim())
+                        ? "   ·   Digital signiert / Signed: " + verification.signatureClaim() : ""));
+                write(c, MARGIN, footerY - 19, fontRegular, 7, "Inhalts-Prüfsumme / Content digest: "
+                        + verification.contentDigest());
+                write(c, MARGIN, footerY - 28, fontRegular, 7, "Prüfung beim Register / Verify with the register: "
+                        + VERIFICATION_PATH);
+            }
             c.close();
 
             ByteArrayOutputStream bos = new ByteArrayOutputStream();

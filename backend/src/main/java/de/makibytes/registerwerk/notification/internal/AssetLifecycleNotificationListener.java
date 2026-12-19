@@ -36,14 +36,14 @@ class AssetLifecycleNotificationListener {
     void on(AssetApprovedEvent event) {
         Asset asset = assetRepository.findById(event.assetId()).orElse(null);
         if (asset == null) return;
-        notifyIssuerAdmins(asset, "Registerwerk: asset approved", "asset-approved", Map.of("assetName", asset.getName()));
+        notifyIssuerAdmins(asset, "Registerwerk: asset approved", "email/asset-approved", Map.of("assetName", asset.getName()));
     }
 
     @ApplicationModuleListener
     void on(AssetRejectedEvent event) {
         Asset asset = assetRepository.findById(event.assetId()).orElse(null);
         if (asset == null) return;
-        notifyIssuerAdmins(asset, "Registerwerk: asset rejected", "asset-rejected", Map.of(
+        notifyIssuerAdmins(asset, "Registerwerk: asset rejected", "email/asset-rejected", Map.of(
                 "assetName", asset.getName(),
                 "reason", event.reason() != null ? event.reason() : ""
         ));

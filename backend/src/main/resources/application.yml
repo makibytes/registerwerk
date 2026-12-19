@@ -201,6 +201,8 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SWAGGER_ENABLED:false}
+    # springdoc ships its own idea of the version in its jar; this must name the webjar the build really packages.
+    version: "@swagger-ui.version@"
 
 registerwerk:
   vault:
@@ -254,6 +256,8 @@ registerwerk:
     # chaincache.auth.enabled: false). Deliberately a SEPARATE secret from JWT_DEV_SECRET — never
     # share a signing key across two products.
     jwt-secret: ${CHAINCACHE_JWT_SECRET:}
+    # HMAC algorithm of that token: HS256 (default), HS384 or HS512. Chaincache's decoder must expect the same one.
+    jwt-algorithm: ${CHAINCACHE_JWT_ALGORITHM:HS256}
     # Stable logical consumer group across pod recreation (see
     # blockchain.internal.ChaincacheDurableStreamManager). Chaincache fences this identity with a
     # database-backed lease, so one Registerwerk replica consumes while siblings remain warm
@@ -356,6 +360,10 @@ registerwerk:
     storage-backend: ${REGISTERWERK_WALLET_STORAGE_BACKEND:FILESYSTEM}
     # P4C-5: soft-deleted wallets keep their encrypted key material this long before WalletPurgeJob destroys it.
     retention-days: ${REGISTERWERK_WALLET_RETENTION_DAYS:90}
+    # Whether the deployer, token owner and token agent of a chain may be different wallets. The deployed
+    # contracts bind the three to one registry address, so keep false unless the chain's contracts were
+    # deployed with the roles apart (docs/operator/security/wallet-keys-and-roles.md).
+    registry-roles-may-differ: ${REGISTERWERK_WALLET_REGISTRY_ROLES_MAY_DIFFER:false}
     kek-provider: ${REGISTERWERK_WALLET_KEK_PROVIDER:}
     # T7-05: where EVM signing keys live. Blank/software = today's behaviour (software keystores and the
     # PKCS#11 HSM below); kms = non-exportable keys in a cloud KMS (stateless, any replica count), which
@@ -379,6 +387,28 @@ registerwerk:
       provider-config: ${REGISTERWERK_HSM_PROVIDER_CONFIG:}
       pin: ${REGISTERWERK_HSM_PIN:}
       signature-algorithm: ${REGISTERWERK_HSM_SIGNATURE_ALGORITHM:}
+  crypto:
+    break-glass:
+      # While an algorithm is declared BROKEN (registerwerk.crypto.algorithm-states.<id>=BROKEN), on-chain signing with it
+      # is refused. Two administrators can open a window for it, for example to freeze or pause tokens.
+      default-minutes: ${REGISTERWERK_CRYPTO_BREAK_GLASS_DEFAULT_MINUTES:60}
+      max-minutes: ${REGISTERWERK_CRYPTO_BREAK_GLASS_MAX_MINUTES:1440}
+    pkcs11:
+      # Signing keys of the crypto module (audit trail, exports, any signature purpose) inside a PKCS#11 3.2 token:
+      # ML-DSA-44/65/87, SLH-DSA-SHA2-128s/192s/256s, Ed25519, ECDSA P-256/P-384. Independent of the wallet's SunPKCS11
+      # signer above; both may load the same module. Vendor mechanism numbers: registerwerk.crypto.pkcs11.mechanisms.*.
+      enabled: ${REGISTERWERK_CRYPTO_PKCS11_ENABLED:false}
+      library: ${REGISTERWERK_CRYPTO_PKCS11_LIBRARY:}
+      token-label: ${REGISTERWERK_CRYPTO_PKCS11_TOKEN_LABEL:}
+      pin: ${REGISTERWERK_CRYPTO_PKCS11_PIN:}
+    kms:
+      # Signing keys of the crypto module in a cloud KMS, for any signature purpose (provider AWS_KMS / GCP_KMS; key id or
+      # ARN / key version name as the reference). Credentials from the SDKs' default chains. Unlike the configured audit
+      # providers, these open every registered key of the provider, and take precedence over them.
+      aws:
+        enabled: ${REGISTERWERK_CRYPTO_KMS_AWS_ENABLED:false}
+      gcp:
+        enabled: ${REGISTERWERK_CRYPTO_KMS_GCP_ENABLED:false}
   contracts:
     # EwpgRepoMarketFactory per chain: lending market registration requires factory.isMarket(market)
     repo-market-factory:
@@ -541,6 +571,28 @@ registerwerk:
       avalanche-testnet: ${CLAIM_ISSUER_AVALANCHE_TESTNET:}
       optimism-mainnet:  ${CLAIM_ISSUER_OPTIMISM_MAINNET:}
       optimism-testnet:  ${CLAIM_ISSUER_OPTIMISM_TESTNET:}
+    # SLH-DSA-SHA2-128s ERC-7913 verifier per chain: the post-quantum signer of a registry smart account must use it
+    # (script/DeployRegistryAccount.s.sol deploys one when none is given).
+    slh-dsa-verifier:
+      ethereum-mainnet:  ${SLH_DSA_VERIFIER_ETH_MAINNET:}
+      ethereum-testnet:  ${SLH_DSA_VERIFIER_ETH_TESTNET:}
+      polygon-mainnet:   ${SLH_DSA_VERIFIER_POLYGON_MAINNET:}
+      polygon-testnet:   ${SLH_DSA_VERIFIER_POLYGON_TESTNET:}
+      base-mainnet:      ${SLH_DSA_VERIFIER_BASE_MAINNET:}
+      base-testnet:      ${SLH_DSA_VERIFIER_BASE_TESTNET:}
+      arbitrum-mainnet:  ${SLH_DSA_VERIFIER_ARBITRUM_MAINNET:}
+      arbitrum-testnet:  ${SLH_DSA_VERIFIER_ARBITRUM_TESTNET:}
+      avalanche-mainnet: ${SLH_DSA_VERIFIER_AVALANCHE_MAINNET:}
+      avalanche-testnet: ${SLH_DSA_VERIFIER_AVALANCHE_TESTNET:}
+      optimism-mainnet:  ${SLH_DSA_VERIFIER_OPTIMISM_MAINNET:}
+      optimism-testnet:  ${SLH_DSA_VERIFIER_OPTIMISM_TESTNET:}
+  smart-account:
+    # How long a signed operation of a registry smart account stays valid. It can be sent only by the gas payer it
+    # names, so this bounds how long a delayed or repriced transaction can still take effect.
+    execution-validity: ${REGISTERWERK_SMART_ACCOUNT_EXECUTION_VALIDITY:24h}
+    # How often each smart account is checked for a proposed recovery. The account's recovery delay is only worth
+    # something if somebody hears of a proposal within it.
+    recovery-watch-interval: ${REGISTERWERK_SMART_ACCOUNT_RECOVERY_WATCH_INTERVAL:PT5M}
   documents:
     max-inline-bytes: 5242880
     s3:
@@ -549,6 +601,22 @@ registerwerk:
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
       region: ${S3_REGION:eu-central-1}
+  docsig:
+    # PAdES signatures on register PDFs (crypto module, PadesDocumentSigner). Either a PKCS#12 file (key in the backend's
+    # memory) or, without one, the ACTIVE document-signature key of the crypto key registry (PKCS#11 token or cloud KMS)
+    # with the certificate attached to it. Algorithm from the certificate: ECDSA P-384 (default policy), P-256 or RSA
+    # (>= 3072 bits in production). Level B-B, B-T (RFC 3161 signature timestamp), B-LT (+ certificates and CRLs in the
+    # PDF) or B-LTA (+ document timestamp); blank = B-T with a TSA URL, else B-B.
+    keystore-path: ${REGISTERWERK_DOCSIG_KEYSTORE_PATH:}
+    keystore-password: ${REGISTERWERK_DOCSIG_KEYSTORE_PASSWORD:}
+    key-alias: ${REGISTERWERK_DOCSIG_KEY_ALIAS:}
+    key-password: ${REGISTERWERK_DOCSIG_KEY_PASSWORD:}
+    allow-unsigned: ${REGISTERWERK_DOCSIG_ALLOW_UNSIGNED:false}
+    level: ${REGISTERWERK_DOCSIG_LEVEL:}
+    tsa-url: ${REGISTERWERK_DOCSIG_TSA_URL:}
+    tsa-digest: ${REGISTERWERK_DOCSIG_TSA_DIGEST:sha256}
+    tsa-trust: ${REGISTERWERK_DOCSIG_TSA_TRUST:}
+    crl-max-age: ${REGISTERWERK_DOCSIG_CRL_MAX_AGE:1h}
   onboarding:
     token-ttl-hours: 48
     user-action-ttl-hours: 48
@@ -563,6 +631,9 @@ registerwerk:
     # warning only; enforcement at role assignment is parked (T6-15).
     sod-conflicts: ${ACCESS_REVIEW_SOD_CONFLICTS:REGISTRY_ADMIN+COMPLIANCE_OFFICER}
   auth:
+    # Scheme new password hashes are written in: bcrypt (default) or argon2. Stored hashes name their own scheme and
+    # are re-hashed at the next successful login of the account.
+    password-hash: ${REGISTERWERK_AUTH_PASSWORD_HASH:bcrypt}
     # Link an IdP identity to an existing account by e-mail even when the token does not assert a
     # verified address (xms_edov / email_verified). Blank = allowed unless REGISTERWERK_PRODUCTION_MODE=true.
     link-by-email-without-verification: ${LINK_BY_EMAIL_WITHOUT_VERIFICATION:}
@@ -583,6 +654,9 @@ registerwerk:
     trusted-proxies: ${REGISTERWERK_AUTH_TRUSTED_PROXIES:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|127\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+|0:0:0:0:0:0:0:1|::1}
     entra-enabled: ${ENTRA_ENABLED:false}
     dev-secret: ${JWT_DEV_SECRET:registerwerk-dev-jwt-secret-change-in-production-not-for-real-use!!}
+    # Secrets that used to sign tokens and now only verify (comma separated) while the tokens they signed expire;
+    # see docs/operator/security/token-key-rotation.md. Empty in normal operation.
+    previous-secrets: ${JWT_PREVIOUS_SECRETS:}
     token-ttl-seconds: 28800
     default-admin:
       email: ${DEFAULT_ADMIN_EMAIL:}
@@ -730,10 +804,13 @@ registerwerk:
     # reads it; production deployments leave it blank.
     local-demo-addresses-file: ${REGISTERWERK_LENDING_LOCAL_DEMO_ADDRESSES_FILE:}
   # EwpgPaymaster voucher issuer (POST /api/v1/gas-sponsorship/vouchers). Each on-chain policy
-  # registers this key's address as its policySigner. Dev only: a raw hex key — production moves
-  # it to the KMS/HSM track. NEVER reuse the claim-signing (trusted-issuer) wallet key here.
-  # Blank = no sponsorship (customers pay their own gas).
+  # registers the signer's address as its policySigner. Production: voucher-signer-wallet-id, the id
+  # of a dedicated EVM operator wallet (software keystore, PKCS#11 HSM or cloud KMS custody).
+  # voucher-signer-key is a raw hex key for development only and is refused in production mode.
+  # NEVER reuse the claim-signing (trusted-issuer) wallet here. Neither set = no sponsorship
+  # (customers pay their own gas).
   paymaster:
+    voucher-signer-wallet-id: ${REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_WALLET_ID:}
     voucher-signer-key: ${REGISTERWERK_PAYMASTER_VOUCHER_SIGNER_KEY:}
     voucher-validity-seconds: ${REGISTERWERK_PAYMASTER_VOUCHER_VALIDITY_SECONDS:300}
     max-fee-per-gas-cap-wei: ${REGISTERWERK_PAYMASTER_MAX_FEE_PER_GAS_CAP_WEI:50000000000}
@@ -861,12 +938,18 @@ registerwerk:
         port: ${REGISTERWERK_REPORTING_SFTP_DE_PORT:22}
         username: ${REGISTERWERK_REPORTING_SFTP_DE_USER:}
         private-key-path: ${REGISTERWERK_REPORTING_SFTP_DE_KEY:}
+        # SHA256:... as printed by ssh-keygen -lf. Without it the endpoint is not contacted.
+        host-key-fingerprint: ${REGISTERWERK_REPORTING_SFTP_DE_HOST_KEY_FINGERPRINT:}
+        # Lab servers only: connect without host-key verification.
+        allow-unverified-host-key: ${REGISTERWERK_REPORTING_SFTP_DE_ALLOW_UNVERIFIED_HOST_KEY:false}
         remote-dir: ${REGISTERWERK_REPORTING_SFTP_DE_DIR:/incoming/mifir/}
       FR_AMF:
         host: ${REGISTERWERK_REPORTING_SFTP_FR_HOST:}
         port: ${REGISTERWERK_REPORTING_SFTP_FR_PORT:22}
         username: ${REGISTERWERK_REPORTING_SFTP_FR_USER:}
         private-key-path: ${REGISTERWERK_REPORTING_SFTP_FR_KEY:}
+        host-key-fingerprint: ${REGISTERWERK_REPORTING_SFTP_FR_HOST_KEY_FINGERPRINT:}
+        allow-unverified-host-key: ${REGISTERWERK_REPORTING_SFTP_FR_ALLOW_UNVERIFIED_HOST_KEY:false}
         remote-dir: ${REGISTERWERK_REPORTING_SFTP_FR_DIR:/incoming/mifir/}
   register:
     # T3-05/T3-06: the zone the register's calendar days are counted in — "today" for the
@@ -877,6 +960,14 @@ registerwerk:
     # A chain-deployed register is snapshotted only after a successful holder sync at least this
     # long after the record-date cut-off, so the indexer has provably seen the chain past it.
     snapshot-sync-margin: ${REGISTER_SNAPSHOT_SYNC_MARGIN:PT30M}
+    # Holder key migrations are carried forward, and movements the registry did not submit are looked for (out of a
+    # wallet being replaced, or anywhere on a chain whose holder signature scheme is declared BROKEN), this often.
+    divergence:
+      interval: ${REGISTER_DIVERGENCE_INTERVAL:PT1M}
+      # Pause the token when such a movement is found. false only records the case and alerts.
+      auto-pause: ${REGISTER_DIVERGENCE_AUTO_PAUSE:true}
+      # How far back movements are read on each run.
+      lookback: ${REGISTER_DIVERGENCE_LOOKBACK:P7D}
   sync:
     # Auto-refresh interval in minutes for holder data sync from blockchain (0 = disabled)
     auto-refresh-interval-minutes: ${SYNC_INTERVAL_MINUTES:15}
@@ -912,6 +1003,13 @@ registerwerk:
       aws-kms:
         ed25519-key-id: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ED25519_KEY_ID:}
         ml-dsa-key-id: ${REGISTERWERK_AUDIT_SIGNING_AWS_KMS_ML_DSA_KEY_ID:}
+    # Evidence renewal (RFC 4998 style): every anchor, the previous renewal and the chain tip hashed into a tree whose
+    # root is signed with the current audit-anchor algorithms and timestamped by the TSA of registerwerk.docsig.tsa-url
+    # (when set). Checked daily at 00:25; renews when the last renewal is older than the interval and as soon as the
+    # policy signs anchors or hashes with other algorithms. Needs a signing provider; renews only a chain that verifies.
+    evidence-renewal:
+      enabled: ${REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_ENABLED:true}
+      interval: ${REGISTERWERK_AUDIT_EVIDENCE_RENEWAL_INTERVAL:P30D}
     # External anchor store (T6-17). NOOP (default) keeps the daily signed tip anchor only in
     # audit_chain_anchor. s3 = immutable object in an S3-compatible bucket created WITH Object Lock
     # (AWS S3, MinIO, ...): <prefix><yyyy-MM-dd>.json with COMPLIANCE|GOVERNANCE retention. Blank

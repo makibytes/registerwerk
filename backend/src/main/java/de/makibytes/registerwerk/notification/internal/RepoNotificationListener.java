@@ -34,7 +34,7 @@ class RepoNotificationListener {
                         vars.put("adminName", admin.getFullName() != null ? admin.getFullName() : admin.getEmail());
                         vars.put("entityName", entityName);
                         vars.put("message", event.message());
-                        emailPort.sendHtml(admin.getEmail(), event.subject(), "repo-notice", vars);
+                        emailPort.sendHtml(admin.getEmail(), event.subject(), "email/repo-notice", vars);
                     });
         }
     }

@@ -4,6 +4,7 @@ import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
+import de.makibytes.registerwerk.deployment.api.WalletSuccessions;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -77,9 +78,13 @@ public class RegisterAsOfQuery {
     @PersistenceContext
     private EntityManager entityManager;
 
-    public RegisterAsOfQuery(AssetDeploymentRepository deploymentRepository, AssetLookupPort assetLookupPort) {
+    private final WalletSuccessions successions;
+
+    public RegisterAsOfQuery(AssetDeploymentRepository deploymentRepository, AssetLookupPort assetLookupPort,
+                             WalletSuccessions successions) {
         this.deploymentRepository = deploymentRepository;
         this.assetLookupPort = assetLookupPort;
+        this.successions = successions;
     }
 
     /** True when the asset's register is chain-derived (it has at least one deployment). */
@@ -154,6 +159,13 @@ public class RegisterAsOfQuery {
             apply(balances, (String) row[0], amount.negate());
             apply(balances, (String) row[1], amount);
         }
+        // A position at a wallet that was replaced since belongs to the successor the register names today.
+        successions.successorsOf(assetId).forEach((replaced, successor) -> {
+            BigDecimal moved = balances.remove(replaced);
+            if (moved != null) {
+                balances.merge(successor, moved, BigDecimal::add);
+            }
+        });
         Long unfinalized = entityManager.createQuery(
                         "SELECT COUNT(t) FROM TokenTransfer t WHERE t.finalityStatus IN :pending AND t.occurredAt < :cutoff "
                                 + "AND (t.deploymentId IN :deployments OR (t.deploymentId IS NULL AND t.assetId = :assetId))",

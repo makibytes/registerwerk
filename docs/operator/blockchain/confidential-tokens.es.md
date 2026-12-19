@@ -78,7 +78,7 @@ RELAYER_KEK_MASTER_KEY=<master-key> npm run wrap-operator-key -- <0x-private-key
 ```
 
 Configure el resultado como `ZAMA_OPERATOR_DECRYPT_PRIVATE_KEY_WRAPPED` y la clave maestra como
-`ZAMA_RELAYER_KEK_MASTER_KEY`. Con un `OPERATOR_DECRYPT_PRIVATE_KEY` en texto claro, el sidecar se niega a
+`ZAMA_RELAYER_KEK_MASTER_KEY`. El valor envuelto se describe a sí mismo (una cabecera `RWK2`, AES-256-GCM con una clave HKDF-SHA-384); un valor envuelto por una versión anterior sigue funcionando y el sidecar avisa al arrancar hasta que vuelva a envolver la clave. Con un `OPERATOR_DECRYPT_PRIVATE_KEY` en texto claro, el sidecar se niega a
 arrancar. Otras variables: `ZAMA_CONFIG_PRESET` (`sepolia`, `mainnet`, `polygon`, `polygon-amoy` o
 `custom`), `ZAMA_NETWORK_RPC_URL` (en Compose, por defecto `ETH_SEPOLIA_RPC`),
 `ZAMA_FHE_RELAYER_API_KEY` para un relayer alojado que autentica y, en el backend,

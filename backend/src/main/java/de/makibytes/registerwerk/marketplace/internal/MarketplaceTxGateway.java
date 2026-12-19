@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.marketplace.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.ContractAddressConfig;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
@@ -40,7 +41,7 @@ class MarketplaceTxGateway {
     String submitToDappRegistry(UUID chainConfigId, Function fn, Map<String, Object> params) {
         ChainConfig chain = requireChain(chainConfigId);
         String contractAddress = contractAddressConfig.requireDappRegistry(chain);
-        return durableTransactions.submit(chain.getId(), contractAddress, fn, params);
+        return durableTransactions.submit(chain.getId(), WalletRole.ECOSYSTEM_OPERATOR, contractAddress, fn, params);
     }
 
     /** @see BlockchainTransactionService#isConfirmedSuccess */

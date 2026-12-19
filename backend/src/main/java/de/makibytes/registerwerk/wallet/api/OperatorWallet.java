@@ -55,6 +55,11 @@ public class OperatorWallet {
     @Column(nullable = false, length = 10)
     private WalletType type;
 
+    /** How the wallet is an account on its chain; an EOA until a chain ships smart accounts. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_model", nullable = false, length = 30)
+    private AccountModel accountModel;
+
     /** Checksummed EVM address (0x…), base58 Solana address, or Canton party ID (Name::fingerprint). */
     @Column(nullable = false, length = 255)
     private String address;
@@ -72,6 +77,10 @@ public class OperatorWallet {
     @Column(name = "key_reference", length = 255)
     private String keyReference;
 
+    /** The chain a smart account is deployed on; null for every other account model. */
+    @Column(name = "account_chain_config_id")
+    private UUID accountChainConfigId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,6 +93,13 @@ public class OperatorWallet {
     @PreUpdate
     void onUpdate() { this.updatedAt = Instant.now(); }
 
+    @PrePersist
+    void onCreate() {
+        if (accountModel == null && type != null) {
+            accountModel = AccountModel.nativeFor(type);
+        }
+    }
+
     // ── Getters & Setters ─────────────────────────────────────────────────────
 
     public UUID getId() { return id; }
@@ -93,6 +109,12 @@ public class OperatorWallet {
 
     public WalletType getType() { return type; }
     public void setType(WalletType type) { this.type = type; }
+
+    /** The account model; a wallet that names none is the native account of its type. */
+    public AccountModel getAccountModel() {
+        return accountModel != null ? accountModel : AccountModel.nativeFor(type);
+    }
+    public void setAccountModel(AccountModel accountModel) { this.accountModel = accountModel; }
 
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
@@ -105,6 +127,9 @@ public class OperatorWallet {
 
     public String getKeyReference() { return keyReference; }
     public void setKeyReference(String keyReference) { this.keyReference = keyReference; }
+
+    public UUID getAccountChainConfigId() { return accountChainConfigId; }
+    public void setAccountChainConfigId(UUID accountChainConfigId) { this.accountChainConfigId = accountChainConfigId; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.erc3643.events.OnchainIdentityDeployedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
@@ -121,7 +122,7 @@ public class OnChainIdService {
 
         try {
             String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig);
-            EvmSigner signer = evmContractService.signer(chainConfigId);
+            EvmSigner signer = evmContractService.signer(chainConfigId, WalletRole.CLAIM_ISSUER);
 
             // IdFactory.createIdentityWithManagementKeys(address _wallet, string _salt, bytes32[] _managementKeys)
             // The registry signer is the identity's only management key; the salt makes the call idempotent per
@@ -137,7 +138,7 @@ public class OnChainIdService {
                     "legalEntityId", legalEntityId.toString(),
                     "chainConfigId", chainConfigId.toString(),
                     "identityPlaceholder", identityAddress);
-            deployTxHash = evmTransactions.submit(chainConfigId, idFactoryAddress, fn, params);
+            deployTxHash = evmTransactions.submit(chainConfigId, WalletRole.CLAIM_ISSUER, idFactoryAddress, fn, params);
             blockchainTransactionService.record(
                     deployTxHash,
                     fn.getName(),

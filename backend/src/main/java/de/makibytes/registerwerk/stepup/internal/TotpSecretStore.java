@@ -1,6 +1,8 @@
 package de.makibytes.registerwerk.stepup.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -13,12 +15,12 @@ import java.util.UUID;
 class TotpSecretStore implements de.makibytes.registerwerk.stepup.api.TotpSecrets {
 
     private final EnvelopeCipher cipher;
-    private final EnvelopeCipher.KeyWrapper kek;
+    private final KeyWrapper kek;
 
-    /** @param kek the platform KEK (the wallet module's {@code KekProvider}, seen through the shared contract) */
-    TotpSecretStore(EnvelopeCipher.KeyWrapper kek) {
+    /** @param kek the platform KEK (the wallet module's {@code KekProvider}, seen through the crypto module's contract) */
+    TotpSecretStore(EnvelopeCipherFactory envelopes, KeyWrapper kek) {
         this.kek = kek;
-        this.cipher = new EnvelopeCipher(kek);
+        this.cipher = envelopes.forSecrets(kek);
     }
 
     @Override
@@ -44,7 +46,7 @@ class TotpSecretStore implements de.makibytes.registerwerk.stepup.api.TotpSecret
 
     @Override
     public String kid() {
-        return kek.name();
+        return kek.keyId();
     }
 
     private static String aad(UUID userId) {

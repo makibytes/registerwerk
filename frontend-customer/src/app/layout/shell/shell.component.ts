@@ -1,14 +1,18 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
 import { NavComponent } from '../nav/nav.component';
+import { CryptoAlarmBannerComponent } from '@registerwerk/ui';
+import { CryptoStatusService } from '../../core/api/crypto-status.service';
 
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, NavComponent],
+  imports: [RouterOutlet, NavComponent, CryptoAlarmBannerComponent],
   template: `
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <app-nav></app-nav>
+    <rw-crypto-alarm-banner [status]="cryptoStatus()" />
     <main id="main-content" class="shell-content" tabindex="-1">
       <router-outlet></router-outlet>
     </main>
@@ -39,4 +43,6 @@ import { NavComponent } from '../nav/nav.component';
     .skip-link:focus { transform: translateY(0); }
   `]
 })
-export class ShellComponent {}
+export class ShellComponent {
+  readonly cryptoStatus = toSignal(inject(CryptoStatusService).status$);
+}

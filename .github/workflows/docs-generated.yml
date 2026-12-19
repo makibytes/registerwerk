@@ -2,7 +2,8 @@ name: Docs generated pages and translation parity
 
 # Cheap, Node-only checks (no Docker build): the step-up matrix and API route index are generated from
 # the backend sources and must be committed up to date; translated pages must not fall behind their
-# English page (admonitions and fenced blocks) beyond the committed baseline.
+# English page (admonitions and fenced blocks) beyond the committed baseline; the offline audit-export
+# verifier is exercised with real Ed25519 and ML-DSA-65 keys.
 
 on:
   push:
@@ -13,6 +14,8 @@ on:
       - 'docs/**'
       - 'scripts/gen-stepup-matrix.mjs'
       - 'scripts/verify-docs-parity.mjs'
+      - 'scripts/verify-audit-export*.mjs'
+      - 'scripts/audit-export-lib.mjs'
       - 'scripts/docs-parity-baseline.json'
       - '.github/workflows/docs-generated.yml'
   pull_request:
@@ -23,6 +26,8 @@ on:
       - 'docs/**'
       - 'scripts/gen-stepup-matrix.mjs'
       - 'scripts/verify-docs-parity.mjs'
+      - 'scripts/verify-audit-export*.mjs'
+      - 'scripts/audit-export-lib.mjs'
       - 'scripts/docs-parity-baseline.json'
       - '.github/workflows/docs-generated.yml'
 
@@ -39,11 +44,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Step-up matrix and API route index are up to date
         run: node scripts/gen-stepup-matrix.mjs --check
       - name: Translated pages have not fallen behind English
         run: node scripts/verify-docs-parity.mjs
+      - name: Offline audit-export verifier agrees with the backend's RWS2 golden vectors
+        run: node --test scripts/verify-audit-export.test.mjs

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import com.daml.ledger.javaapi.data.ContractId;
 import com.daml.ledger.javaapi.data.CreatedEvent;
 import com.daml.ledger.javaapi.data.DamlRecord;
@@ -180,7 +181,7 @@ public class CantonSandboxIT {
         when(chains.findByEnabledTrue()).thenReturn(List.of(chain));
         when(chains.findById(chainId)).thenReturn(Optional.of(chain));
         when(registry.getCantonClientByIdentifier("CANTON_DEVNET")).thenReturn(client);
-        when(wallets.cantonPartyForChain(chainId)).thenReturn(registryParty);
+        when(wallets.cantonPartyForChain(chainId, WalletRole.DEPLOYER)).thenReturn(registryParty);
         when(deploymentRepository.findById(any()))
                 .thenAnswer(call -> Optional.ofNullable(deployments.get(call.<UUID>getArgument(0))));
         ChainSubmissionExecutor direct = new ChainSubmissionExecutor() {

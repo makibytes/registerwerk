@@ -35,6 +35,28 @@ public class StarknetAccountKeysImpl implements StarknetAccountKeys {
         return keyOf(scalar);
     }
 
+    @Override
+    public byte[] publicKey(byte[] privateKey) {
+        return fixed32(StarknetTokenService.publicKey(new BigInteger(1, privateKey)));
+    }
+
+    @Override
+    public byte[] sign(byte[] privateKey, byte[] messageHash) {
+        BigInteger[] rs = StarknetTokenService.starkSign(new BigInteger(1, privateKey), new BigInteger(1, messageHash));
+        byte[] signature = new byte[64];
+        System.arraycopy(fixed32(rs[0]), 0, signature, 0, 32);
+        System.arraycopy(fixed32(rs[1]), 0, signature, 32, 32);
+        return signature;
+    }
+
+    private static byte[] fixed32(BigInteger value) {
+        byte[] raw = value.toByteArray();
+        byte[] bytes = new byte[32];
+        System.arraycopy(raw, Math.max(0, raw.length - 32), bytes, Math.max(0, 32 - raw.length),
+                Math.min(32, raw.length));
+        return bytes;
+    }
+
     private Key keyOf(BigInteger scalar) {
         BigInteger classHash = StarknetTokenService.requireClassHash(accountClassHash, "operator account",
                 "registerwerk.chains.starknet.account-class-hash");

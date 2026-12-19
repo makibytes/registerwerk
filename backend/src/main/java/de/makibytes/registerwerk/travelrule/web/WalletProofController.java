@@ -73,7 +73,13 @@ public class WalletProofController {
     public record ChallengeRequest(@NotNull UUID legalEntityId, @NotBlank @Size(max = 66) String walletAddress,
                                    @NotNull UUID chainConfigId) {}
 
-    public record SignatureRequest(@NotBlank @Size(max = 4096) String signature) {}
+    /**
+     * Hex characters. An ECDSA signature is 130, an ERC-1271 smart-account signature a few hundred, and a
+     * post-quantum one up to ~60,000 (SLH-DSA-256s is 29,792 bytes), so the cap is a sanity bound, not a scheme.
+     */
+    static final int MAX_SIGNATURE_CHARS = 131_072;
+
+    public record SignatureRequest(@NotBlank @Size(max = MAX_SIGNATURE_CHARS) String signature) {}
 
     public record AttestationRequest(@NotNull UUID legalEntityId, @NotBlank @Size(max = 66) String walletAddress,
                                      @NotBlank @Size(min = 10, max = 4000) String evidenceNote) {}

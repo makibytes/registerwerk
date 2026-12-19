@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.unit;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.shared.ComplianceGateException;
 import static org.mockito.Mockito.verify;
 
@@ -168,7 +169,7 @@ class TokenAdminServiceTest {
         when(deploymentRepository.findById(depId)).thenReturn(Optional.of(dep));
         when(assetLookupPort.findById(assetId)).thenReturn(
                 Optional.of(new AssetLookupPort.AssetInfo(assetId, "ERC-20 Asset", null, TokenStandard.ERC20, null, null, null, "AST-002", null)));
-        when(durableTransactions.submit(org.mockito.ArgumentMatchers.any(UUID.class),
+        when(durableTransactions.submit(org.mockito.ArgumentMatchers.any(UUID.class), eq(WalletRole.TOKEN_AGENT),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(Function.class),
                 org.mockito.ArgumentMatchers.any()))
                 .thenReturn("0x" + "c".repeat(64));
@@ -256,10 +257,10 @@ class TokenAdminServiceTest {
         EvmSigner creds = new SoftwareEvmSigner(Credentials.create(ECKeyPair.create(BigInteger.TWO)));
 
         when(zamaRelayerClient.isConfigured()).thenReturn(true);
-        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class))).thenReturn(creds);
+        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class), any(WalletRole.class))).thenReturn(creds);
         when(zamaRelayerClient.encryptInput(any(), any(), any())).thenReturn(
                 new ZamaRelayerClient.EncryptedInput("0x" + "aa".repeat(32), "0x" + "bb".repeat(10)));
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "c".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -305,10 +306,10 @@ class TokenAdminServiceTest {
         EvmSigner creds = new SoftwareEvmSigner(Credentials.create(ECKeyPair.create(BigInteger.TWO)));
 
         when(zamaRelayerClient.isConfigured()).thenReturn(true);
-        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class))).thenReturn(creds);
+        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class), any(WalletRole.class))).thenReturn(creds);
         when(zamaRelayerClient.encryptInput(any(), any(), any())).thenReturn(
                 new ZamaRelayerClient.EncryptedInput("0x" + "aa".repeat(32), "0x" + "bb".repeat(10)));
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "9".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -392,10 +393,10 @@ class TokenAdminServiceTest {
         EvmSigner creds = new SoftwareEvmSigner(Credentials.create(ECKeyPair.create(BigInteger.TWO)));
 
         when(zamaRelayerClient.isConfigured()).thenReturn(true);
-        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class))).thenReturn(creds);
+        when(evmContractService.signer(any(de.makibytes.registerwerk.chain.api.ChainDescriptor.class), any(WalletRole.class))).thenReturn(creds);
         when(zamaRelayerClient.encryptInput(any(), any(), any())).thenReturn(
                 new ZamaRelayerClient.EncryptedInput("0x" + "aa".repeat(32), "0x" + "bb".repeat(10)));
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "d".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -423,7 +424,7 @@ class TokenAdminServiceTest {
     void confidentialAddViewer_submits() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC20);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "e".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -449,7 +450,7 @@ class TokenAdminServiceTest {
     void confidentialRemoveViewer_submits() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "f".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -476,7 +477,7 @@ class TokenAdminServiceTest {
     void confidentialPause_submits() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "1".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -500,7 +501,7 @@ class TokenAdminServiceTest {
     void confidentialUnpause_submits() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "2".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -525,7 +526,7 @@ class TokenAdminServiceTest {
     void confidentialSetAddressFrozen_freezes() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "3".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -540,7 +541,7 @@ class TokenAdminServiceTest {
     void confidentialSetAddressFrozen_unfreezes() {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.CONF_ERC3643);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any()))
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any()))
                 .thenReturn("0x" + "6".repeat(64));
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
@@ -560,7 +561,7 @@ class TokenAdminServiceTest {
         String wallet = "0x" + "b".repeat(40);
         org.mockito.ArgumentCaptor<org.web3j.abi.datatypes.Function> call =
                 org.mockito.ArgumentCaptor.forClass(org.web3j.abi.datatypes.Function.class);
-        when(durableTransactions.submit(eq(dep.getChainConfigId()), eq(dep.getContractAddress()), call.capture(), any()))
+        when(durableTransactions.submit(eq(dep.getChainConfigId()), eq(WalletRole.TOKEN_AGENT), eq(dep.getContractAddress()), call.capture(), any()))
                 .thenReturn("0xhash");
 
         tokenAdminService.mintToSubscriber(dep.getId(), wallet, java.math.BigInteger.valueOf(800),
@@ -570,7 +571,7 @@ class TokenAdminServiceTest {
         assertThat(call.getValue().getInputParameters()).extracting(parameter -> String.valueOf(parameter.getValue()))
                 .containsExactly(wallet, "800");
         org.mockito.Mockito.verify(destinationGate).require(assetId, wallet, "mint");
-        org.mockito.Mockito.verify(durableTransactions).submit(any(), any(), any(), any());
+        org.mockito.Mockito.verify(durableTransactions).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -635,7 +636,7 @@ class TokenAdminServiceTest {
                 dep.getId(), from, BigInteger.TEN, UUID.randomUUID(), "ISSUER"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Sperrvermerk");
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -648,7 +649,7 @@ class TokenAdminServiceTest {
                 UUID.randomUUID(), wallet, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Sperrvermerk");
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -661,7 +662,7 @@ class TokenAdminServiceTest {
                 UUID.randomUUID(), wallet, false, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Sperrvermerk");
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -670,11 +671,11 @@ class TokenAdminServiceTest {
         UUID assetId = UUID.randomUUID();
         AssetDeployment dep = deploymentFor(assetId, TokenStandard.ERC20);
         String wallet = "0x" + "6".repeat(40);
-        when(durableTransactions.submit(any(), any(), any(), any())).thenReturn("0xhash");
+        when(durableTransactions.submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any())).thenReturn("0xhash");
 
         tokenAdminService.unfreezeAfterBlockLift(dep.getId(), wallet);
 
-        verify(durableTransactions).submit(any(), any(), any(), any());
+        verify(durableTransactions).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
         verify(holderBlockGate, never()).isBlocked(any(), any());
     }
 
@@ -682,7 +683,7 @@ class TokenAdminServiceTest {
 
     private Function submittedFunction() {
         org.mockito.ArgumentCaptor<Function> captor = org.mockito.ArgumentCaptor.forClass(Function.class);
-        verify(durableTransactions).submit(any(UUID.class), any(), captor.capture(), any());
+        verify(durableTransactions).submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), captor.capture(), any());
         return captor.getValue();
     }
 
@@ -691,7 +692,7 @@ class TokenAdminServiceTest {
     void freezeAddress_reachesVaultTokens(TokenStandard standard) {
         AssetDeployment dep = deploymentFor(UUID.randomUUID(), standard);
         String wallet = "0x" + "7".repeat(40);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any())).thenReturn("0xhash");
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any())).thenReturn("0xhash");
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
         UUID txId = tokenAdminService.freezeAddress(dep.getId(), wallet, "eWpG §16 Sperrvermerk: order",
@@ -708,7 +709,7 @@ class TokenAdminServiceTest {
     @org.junit.jupiter.params.provider.EnumSource(value = TokenStandard.class, names = {"ERC4626", "ERC7540"})
     void unfreezeAfterBlockLift_reachesVaultTokens(TokenStandard standard) {
         AssetDeployment dep = deploymentFor(UUID.randomUUID(), standard);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any())).thenReturn("0xhash");
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any())).thenReturn("0xhash");
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
         tokenAdminService.unfreezeAfterBlockLift(dep.getId(), "0x" + "7".repeat(40));
@@ -721,7 +722,7 @@ class TokenAdminServiceTest {
     void freezeAddress_reachesConfidentialErc3643() {
         AssetDeployment dep = deploymentFor(UUID.randomUUID(), TokenStandard.CONF_ERC3643);
         String wallet = "0x" + "8".repeat(40);
-        when(durableTransactions.submit(any(UUID.class), any(), any(Function.class), any())).thenReturn("0xhash");
+        when(durableTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), any(), any(Function.class), any())).thenReturn("0xhash");
         when(txService.record(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
         tokenAdminService.freezeAddress(dep.getId(), wallet, "reason", "basis", UUID.randomUUID(), "SYSTEM");
@@ -729,7 +730,7 @@ class TokenAdminServiceTest {
 
         org.mockito.ArgumentCaptor<Function> captor = org.mockito.ArgumentCaptor.forClass(Function.class);
         verify(durableTransactions, org.mockito.Mockito.times(2))
-                .submit(any(UUID.class), any(), captor.capture(), any());
+                .submit(any(UUID.class), any(WalletRole.class), any(), captor.capture(), any());
         assertThat(captor.getAllValues()).extracting(Function::getName).containsExactly("blockUser", "unblockUser");
     }
 
@@ -747,7 +748,7 @@ class TokenAdminServiceTest {
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> tokenAdminService.freezeAddress(confidentialErc20.getId(), "0x" + "9".repeat(40), "r", "b", actor, "SYSTEM"))
                 .isInstanceOf(UnsupportedOperationException.class);
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -783,7 +784,7 @@ class TokenAdminServiceTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> tokenAdminService.forceBurn(
                             depId, w1, BigInteger.TEN, "Court order", UUID.randomUUID(), "REGISTRY_ADMIN"))
                     .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class);
-            verify(durableTransactions, never()).submit(any(), any(), any(), any());
+            verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
         }
     }
 
@@ -809,7 +810,7 @@ class TokenAdminServiceTest {
         assertThatThrownBy(() -> tokenAdminService.forcedApprove(dep.getId(), other, unknown, BigInteger.TEN,
                 "Court order 12 O 345/26", UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 
     @Test
@@ -823,6 +824,6 @@ class TokenAdminServiceTest {
         assertThatThrownBy(() -> tokenAdminService.forceBurn(dep.getId(), "0x" + "1".repeat(40),
                 BigInteger.TEN, "", UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("legalBasis");
-        verify(durableTransactions, never()).submit(any(), any(), any(), any());
+        verify(durableTransactions, never()).submit(any(), eq(WalletRole.TOKEN_AGENT), any(), any(), any());
     }
 }

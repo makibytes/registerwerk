@@ -1,8 +1,7 @@
 package de.makibytes.registerwerk.audit.web;
 
+import de.makibytes.registerwerk.crypto.api.Hashes;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -29,7 +28,9 @@ import de.makibytes.registerwerk.audit.AuditApi;
 import de.makibytes.registerwerk.audit.api.AuditEventView;
 import de.makibytes.registerwerk.audit.api.ChainVerificationView;
 import de.makibytes.registerwerk.audit.api.SigningKeyProvider;
-import de.makibytes.registerwerk.audit.internal.HybridSignature;
+import de.makibytes.registerwerk.crypto.api.CompositeSignature;
+import de.makibytes.registerwerk.crypto.api.CryptoPurpose;
+import de.makibytes.registerwerk.crypto.api.SignatureService;
 import de.makibytes.registerwerk.shared.CsvWriter;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.api.PageResponse;
@@ -50,12 +51,14 @@ public class AuditController {
     private final AuditApi auditApi;
     private final tools.jackson.databind.ObjectMapper objectMapper;
     private final Optional<SigningKeyProvider> signingKeyProvider;
+    private final SignatureService signatures;
 
     public AuditController(AuditApi auditApi, tools.jackson.databind.ObjectMapper objectMapper,
-                            Optional<SigningKeyProvider> signingKeyProvider) {
+                            Optional<SigningKeyProvider> signingKeyProvider, SignatureService signatures) {
         this.auditApi = auditApi;
         this.objectMapper = objectMapper;
         this.signingKeyProvider = signingKeyProvider;
+        this.signatures = signatures;
     }
 
     @GetMapping("/events")
@@ -123,7 +126,7 @@ public class AuditController {
         Long last = events.isEmpty() ? null : events.get(events.size() - 1).sequenceNo();
         var tip = auditApi.chainTip();
         StringBuilder sb = new StringBuilder();
-        sb.append("# exportFormat=registerwerk-audit-export/3\r\n");
+        sb.append("# exportFormat=registerwerk-audit-export/4\r\n");
         sb.append("# firstSeq=").append(first == null ? "" : first).append("\r\n");
         sb.append("# lastSeq=").append(last == null ? "" : last).append("\r\n");
         sb.append("# rowCount=").append(events.size()).append("\r\n");
@@ -152,19 +155,20 @@ public class AuditController {
      * Signed evidence export: the same bounded extract as {@link #exportEvents} plus each row's hash-chain
      * position ({@code sequenceNo}, {@code entryHash}) and signature ({@code entrySig}). The file is signed
      * as a whole, so a recipient can prove it is exactly what was exported without trusting the transport
-     * or storage in between. The signature is hybrid (Ed25519 and ML-DSA-65, both must verify) over the
-     * SHA-384 digest of everything before the trailer:
+     * or storage in between. The signature is an {@code RWS2} composite under the {@code audit-export} purpose
+     * (by default Ed25519 and ML-DSA-65, both must verify; the crypto policy decides) over the SHA-384 digest of
+     * everything before the trailer:
      *
      * <pre>
      * # digest-sha384=&lt;hex&gt;
-     * # signature-ed25519=&lt;base64&gt;
-     * # signature-ml-dsa-65=&lt;base64&gt;
+     * # signature-rws2=&lt;base64&gt;
      * </pre>
      *
-     * The ML-DSA-65 signature (3309 bytes) is too large for a response header, so it lives only in the
-     * trailer; the digest and the Ed25519 signature are repeated in headers. Verify with
-     * {@code scripts/verify-audit-export.mjs} against {@link #signingKey()}. Without a signing provider the
-     * export is unsigned ({@code X-Export-Signed: false}, no trailer).
+     * The container names the algorithm and the key id of every leg, so the keys can be replaced without
+     * invalidating exports already handed out. It is too large for a response header, so it lives only in the
+     * trailer; the digest and the key ids are repeated in headers. Verify with
+     * {@code scripts/verify-audit-export.mjs} against the public key list at {@code /api/v1/public/crypto/keys}.
+     * Without a signing provider the export is unsigned ({@code X-Export-Signed: false}, no trailer).
      */
     @GetMapping(value = "/events/export/signed", produces = "text/csv")
     public ResponseEntity<String> exportEventsSigned(
@@ -192,15 +196,15 @@ public class AuditController {
 
         return signingKeyProvider
                 .map(provider -> {
-                    HybridSignature.Parts signature = HybridSignature.parse(provider.sign(digest))
-                            .orElseThrow(() -> new IllegalStateException(provider.name() + " returned no hybrid signature"));
-                    Base64.Encoder base64 = Base64.getEncoder();
+                    byte[] container = signatures.sign(CryptoPurpose.AUDIT_EXPORT, digest);
                     String trailer = "# digest-sha384=" + digestHex + "\r\n"
-                            + "# signature-ed25519=" + base64.encodeToString(signature.ed25519()) + "\r\n"
-                            + "# signature-ml-dsa-65=" + base64.encodeToString(signature.mlDsa65()) + "\r\n";
+                            + "# signature-rws2=" + Base64.getEncoder().encodeToString(container) + "\r\n";
+                    String keys = CompositeSignature.decode(container).legs().stream()
+                            .map(leg -> leg.algorithm().id() + ":" + leg.kid())
+                            .collect(java.util.stream.Collectors.joining(","));
                     return response
                             .header("X-Export-Signed", "true")
-                            .header("X-Export-Signature-Ed25519", HexFormat.of().formatHex(signature.ed25519()))
+                            .header("X-Export-Signature-Keys", keys)
                             .header("X-Audit-Signing-Key-Name", provider.name())
                             .body(csv + trailer);
                 })
@@ -242,12 +246,9 @@ public class AuditController {
         return CsvWriter.write(header, rows);
     }
 
+    /** Export format 4 is defined over SHA-384 (the trailer says {@code digest-sha384}), so the algorithm is fixed here. */
     private static byte[] sha384(byte[] data) {
-        try {
-            return MessageDigest.getInstance("SHA-384").digest(data);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-384 not available", e);
-        }
+        return Hashes.sha384(data);
     }
 
     private static Object nullToEmpty(Object v) { return v == null ? "" : v; }
@@ -281,5 +282,24 @@ public class AuditController {
     @PostMapping("/chain/verify")
     public ResponseEntity<ChainVerificationView> verifyChain() {
         return ResponseEntity.ok(auditApi.verifyChainNow());
+    }
+
+    /**
+     * The evidence renewals of the audit trail, newest first, with the signed statement, signature and timestamp of
+     * each, so an auditor can archive and check them outside Registerwerk.
+     */
+    @GetMapping("/evidence-renewals")
+    public ResponseEntity<java.util.List<de.makibytes.registerwerk.audit.api.EvidenceRenewalView>> evidenceRenewals() {
+        return ResponseEntity.ok(auditApi.evidenceRenewals());
+    }
+
+    /**
+     * Verifies the chain and renews its evidence now, for example right before an algorithm is declared broken
+     * (renewals also run on their own: monthly, and when the policy moves to other algorithms).
+     */
+    @PostMapping("/evidence-renewals")
+    @PreAuthorize("hasRole('REGISTRY_ADMIN')")
+    public ResponseEntity<de.makibytes.registerwerk.audit.api.EvidenceRenewalView> renewEvidence() {
+        return ResponseEntity.ok(auditApi.renewEvidenceNow());
     }
 }

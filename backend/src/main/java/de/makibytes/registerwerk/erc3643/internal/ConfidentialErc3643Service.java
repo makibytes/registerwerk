@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
 import java.util.Arrays;
@@ -78,7 +79,7 @@ public class ConfidentialErc3643Service {
             String identityRegistryAddress = contractAddressConfig.requireConfidentialIdentityRegistry(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
-            EvmSigner signer = evmContractService.signer(chain);
+            EvmSigner signer = evmContractService.signer(chain, WalletRole.DEPLOYER);
 
             byte[] assetIdBytes = EvmUtils.uuidToBytes32(assetId);
 

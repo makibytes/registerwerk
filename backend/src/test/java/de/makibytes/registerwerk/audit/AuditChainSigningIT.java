@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * rows get a real Ed25519 {@code entry_sig}, and chain verification checks it — proving the
  * wiring works, not just the standalone signer (see EnvVarEd25519SigningKeyProviderTest).
  */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")

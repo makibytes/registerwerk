@@ -3,10 +3,10 @@ name: Contracts CI
 on:
   push:
     branches: [main, feat/**, fix/**, develop, review/**]
-    paths: [contracts/**, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
+    paths: [contracts/**, backend/src/test/resources/evm-fixtures/**, scripts/gen-evm-fixtures.mjs, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
   pull_request:
     branches: [main, develop]
-    paths: [contracts/**, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
+    paths: [contracts/**, backend/src/test/resources/evm-fixtures/**, scripts/gen-evm-fixtures.mjs, .github/workflows/contracts.yml, .github/actions/setup-foundry/**, .github/actions/contract-libs/**]
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/contract-libs
 
       - name: Install Foundry
@@ -49,7 +49,7 @@ jobs:
       # Forge's own `--sizes` margins still measure against EIP-170/EIP-3860, so the wrapper checks the
       # EIP-7954 limits (64 KiB runtime / 128 KiB initcode) itself and prints deploy gas. It supports a
       # shrink-only exemption list for owned debt; that list is empty (see the script header).
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Test the ERC-3643 source generator
@@ -58,6 +58,9 @@ jobs:
         run: node scripts/check-contract-sizes.test.mjs
       - name: Enforce deployable contract sizes
         run: node scripts/check-contract-sizes.mjs
+      # RegistrySmartAccountIT deploys these on a local chain; a contract change must reach them.
+      - name: Check the bytecode the backend tests deploy
+        run: (cd contracts && forge build) && node scripts/gen-evm-fixtures.mjs --check
 
       # `forge coverage` compiles unoptimised and instruments the code, which breaks the build on
       # "stack too deep" unless `--ir-minimum` is passed (Foundry's own remedy). That build changes gas
@@ -73,7 +76,7 @@ jobs:
         working-directory: contracts
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: contracts/lcov.info
           flags: solidity
@@ -86,7 +89,7 @@ jobs:
       contents: read
       security-events: write  # SARIF upload
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/contract-libs
 
       # crytic/slither-action@v0.4.0 builds with its own, older Foundry, which cannot resolve this
@@ -95,7 +98,7 @@ jobs:
       # (Slither shells out to `forge build` for Foundry projects).
       - name: Install Foundry
         uses: ./.github/actions/setup-foundry
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install Slither
@@ -114,7 +117,7 @@ jobs:
           --sarif "$GITHUB_WORKSPACE/slither.sarif"
 
       - name: Upload Slither SARIF
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('slither.sarif') != ''
         with:
           sarif_file: slither.sarif

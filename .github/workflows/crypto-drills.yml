@@ -1,0 +1,85 @@
+name: Crypto Drills
+
+# Crypto-agility drills that need a real counterpart, each in a throwaway container:
+# - PKCS#11: the backend's PKCS#11 signing backend (ML-DSA, SLH-DSA, Ed25519, ECDSA through PKCS#11 3.2) against a soft
+#   token, kryoptic (scripts/pkcs11-pq-drill.sh).
+# - PAdES: PDFs signed by the backend's document signer, validated by an independent validator, EU DSS
+#   (scripts/pades-validation-drill.sh).
+# Runs when the crypto module or a drill changes, and weekly, so a token, JDK or validator update that breaks either
+# shows up without a code change.
+
+on:
+  push:
+    branches: [main, feat/**, fix/**, release/**, develop, review/**]
+    paths:
+      - backend/src/main/java/de/makibytes/registerwerk/crypto/**
+      - backend/src/test/java/de/makibytes/registerwerk/crypto/internal/**
+      - backend/pom.xml
+      - deploy/pkcs11-pq/**
+      - deploy/pades-validate/**
+      - scripts/pkcs11-pq-drill.sh
+      - scripts/pades-validation-drill.sh
+      - scripts/docker-build-retry.sh
+      - scripts/docker-hub-mirror.sh
+      - .github/workflows/crypto-drills.yml
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - backend/src/main/java/de/makibytes/registerwerk/crypto/**
+      - backend/src/test/java/de/makibytes/registerwerk/crypto/internal/**
+      - backend/pom.xml
+      - deploy/pkcs11-pq/**
+      - deploy/pades-validate/**
+      - scripts/pkcs11-pq-drill.sh
+      - scripts/pades-validation-drill.sh
+      - scripts/docker-build-retry.sh
+      - scripts/docker-hub-mirror.sh
+      - .github/workflows/crypto-drills.yml
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crypto-drills-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pkcs11:
+    name: PKCS#11 3.2 token drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Only for its Maven cache: the drill builds and runs inside the container, which mounts ~/.m2.
+      - name: Restore Maven repository
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "25"
+          distribution: temurin
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run the drill in a throwaway container
+        run: scripts/pkcs11-pq-drill.sh
+
+  pades:
+    name: PAdES validation drill (EU DSS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Maven repository
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "25"
+          distribution: temurin
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run the drill in a throwaway container
+        run: scripts/pades-validation-drill.sh

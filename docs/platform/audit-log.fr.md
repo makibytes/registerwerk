@@ -65,8 +65,9 @@ recalculé. Le vérificateur signale le premier numéro de séquence rompu.
 | 1 | type d'événement, sujet, charge utile | SHA-256 | Ed25519 |
 | 2 | en plus acteur, rôle, heure de l'événement, corrélation, lien de correction et version | SHA-256 | Ed25519 |
 | 3 | comme la version 2 | SHA-384 | hybride Ed25519 + ML-DSA-65 (les deux doivent être valides) |
+| 4 | comme la version 3 | SHA-384 | conteneur `RWS2` : une partie par algorithme, chacune avec son identifiant de clé ; piloté par la politique |
 
-Les nouvelles lignes sont en version 3. Les anciennes continuent d'être vérifiées avec leurs propres
+Les nouvelles lignes sont en version 4. Les anciennes continuent d'être vérifiées avec leurs propres
 algorithmes. Dès qu'une ligne de version 3 existe, **aucune ligne plus ancienne ne peut la suivre**. Sans
 cette règle, quelqu'un capable de forger le seul Ed25519 (un futur ordinateur quantique) pourrait réécrire
 l'historique sous forme de lignes « anciennes ». Toutes les instances du backend doivent donc être mises à
@@ -76,6 +77,9 @@ vérification.
 Une signature hybride est stockée sous la forme `RWH1 ‖ Ed25519 (64 octets) ‖ ML-DSA-65 (3309 octets)`,
 soit environ 3,4 ko par ligne.
 
+
+Une signature de version 4 est un conteneur `RWS2` : il nomme la finalité et, pour chaque partie, l'algorithme et l'**identifiant de clé**, de sorte que les clés de signature peuvent être remplacées au milieu de la chaîne sans casser les lignes antérieures (voir [Crypto-agilité](crypto-agility.md#the-audit-trail-on-the-module)). Une ligne de version 4 dont la signature est d'un autre format est une rupture de vérification. Les ancrages utilisent le même conteneur.
+
 ### Clés de signature { #signing-keys }
 
 Définissez `registerwerk.audit.signing.provider` :
@@ -84,7 +88,7 @@ Définissez `registerwerk.audit.signing.provider` :
 |---|---|---|
 | `AWS_KMS` | une clé `ECC_NIST_EDWARDS25519` et une clé `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | production |
 | `GCP_KMS` | une version de clé `EC_SIGN_ED25519` et une `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | production |
-| `ENV_VAR` | toutes deux dérivées de `…signing.seed` | développement et tests uniquement |
+| `ENV_VAR` | toutes deux dérivées de `…signing.seed` | développement et tests uniquement ; refusé en mode production |
 
 Azure Key Vault ne propose aucun des deux algorithmes ; une installation Azure peut utiliser des clés dans
 AWS ou GCP. La vérification s'exécute dans le backend avec les clés publiques, sans appeler le KMS. Voir
@@ -115,6 +119,39 @@ qu'un attaquant ayant accès à la base ne peut pas réécrire l'historique des 
 chaque ancre à la chaîne : la suppression de lignes postérieures à une ancre est détectée.
 
 ---
+
+## Renouvellement des preuves { #evidence-renewal }
+
+Les signatures ne restent pas fiables indéfiniment : un algorithme peut être cassé, une clé peut fuiter. Un
+renouvellement de preuves (à la manière d’un « evidence record » selon la RFC 4998) maintient les preuves anciennes :
+
+- `AuditEvidenceRenewalService` calcule sur **toutes les ancres, le renouvellement précédent et la tête de la chaîne** un
+  arbre de Merkle (disposition RFC 6962, hachage selon la politique `audit-hash`), signe sa racine sous la politique
+  `audit-anchor` (RWS2, avec les algorithmes que la politique produit *maintenant*) et, avec une autorité d’horodatage
+  (`registerwerk.docsig.tsa-url`), fait horodater la déclaration et la signature (RFC 3161). L’enregistrement va dans la
+  table immuable `audit_evidence_renewal`.
+- Il est lancé par le contrôle quotidien de 00 h 25 lorsque le dernier renouvellement date de plus de
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), et **immédiatement** lorsque la politique signe les ancres avec
+  une autre suite ou hache avec un autre algorithme qu’au dernier renouvellement.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) renouvelle à la demande ;
+  `GET /api/v1/audit/evidence-renewals` liste les renouvellements avec leur déclaration signée, leur signature et leur
+  horodatage, afin qu’un auditeur puisse les archiver et vérifier le jeton avec
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Un renouvellement n’est fait que pour une chaîne qui se vérifie : il ne cautionne donc jamais ce qui ne tenait pas. Il
+  nécessite un fournisseur de signature.
+- **Vérification.** L’arbre de chaque renouvellement est recalculé à partir des ancres, de la ligne de chaîne à sa tête
+  et du renouvellement précédent ; une ancre ou un renouvellement réécrits, ou un horodatage portant sur d’autres données,
+  constituent une rupture. Le renouvellement le plus récent dont la propre signature compte encore *porte* la chaîne
+  jusqu’à sa tête : une signature de ligne ou d’ancre qui se vérifie mais ne compte plus (algorithme déclaré `BROKEN`, clé
+  marquée compromise après le renouvellement) reste une preuve. Tout ce qui suit cette tête doit compter par soi-même.
+- **L’ordre compte.** Renouvelez *avant* de déclarer un algorithme cassé
+  ([guide de réaction](../operator/security/algorithm-break-playbook.md)) ; un renouvellement fait après la fuite d’une
+  clé lie tout ce que le détenteur de la clé a pu écrire.
+- **Limites.** Un renouvellement signe et horodate à nouveau ; il ne recalcule pas le hachage des lignes. Le hachage
+  propre à la chaîne (SHA-384, SHA-256 pour les lignes antérieures à la version hybride) reste ce qui lie chaque ligne à
+  la tête : un hachage de chaîne affaibli exigerait un renouvellement sur les lignes elles-mêmes. Les renouvellements ne
+  sont pas publiés dans le bucket S3 des ancres ; l’horodatage est leur preuve extérieure, et la liste est ce qu’il faut
+  archiver.
 
 ## Types d'événements { #event-types }
 
@@ -194,21 +231,21 @@ L'acquittement est réservé à `REGISTRY_ADMIN` et exige une authentification r
 
 ### Exports signés et leur vérification { #signed-exports-and-how-to-verify-them }
 
-Un export signé se termine par un bloc final :
+Un export signé (`exportFormat=registerwerk-audit-export/4`) se termine par un bloc final :
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Les deux signatures portent sur le condensé. Le condensé et la signature Ed25519 sont répétés dans les
-en-têtes `X-Export-Digest-SHA-384` et `X-Export-Signature-Ed25519` ; la signature ML-DSA-65 est trop
-volumineuse pour un en-tête de réponse. Vérifiez hors ligne avec Node 24 ou plus récent et les clés publiques
-obtenues indépendamment via `GET /api/v1/audit/signing-key` :
+La signature est un conteneur `RWS2` sur le condensé, établi pour la finalité `audit-export` : par défaut une partie Ed25519 et une partie ML-DSA-65, chacune avec l'identifiant de la clé qui l'a produite ; toutes doivent être valides. Le condensé et les identifiants de clé (`X-Export-Signature-Keys`) sont répétés dans des en-têtes de réponse ; la signature elle-même est trop volumineuse pour un en-tête. Vérifiez hors ligne avec Node 24 ou plus récent et la liste de clés obtenue indépendamment via `GET /api/v1/public/crypto/keys` :
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+Le résultat est `VERIFIED` ; `VERIFIED (degraded)` lorsqu'une partie ne compte plus (sa clé a été marquée compromise ou vous passez `--broken`) mais que les autres portent la confiance ; ou un échec avec le code de sortie 1 : `NOT_EVIDENCE` (toutes les parties sont valides mais trop peu comptent ; `--min-pq` fixe combien de parties résistantes au quantique vous exigez, 1 par défaut) ou `INVALID`. Les exports aux formats 3 et 2 restent vérifiables ; le bloc final d'un export au format 4 ne peut pas être remplacé par l'ancien, car la ligne de format fait partie du contenu signé.

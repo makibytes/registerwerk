@@ -125,7 +125,7 @@ Said plainly, so you do not go looking:
 
     Your *claim* survives — the register still records you as holder, and you remain entitled to coupons and repayment. What you have lost is the ability to move the tokens.
 
-    Recovery is an operator-executed **forced transfer** under §24 eWpG: a formal, evidenced correction moving your holding to a new wallet you control. Contact the operator. It requires proof, it requires [four eyes](../../compliance/step-up-mfa.md), and it is not quick.
+    Recovery is an operator-executed **forced transfer** under §24 eWpG: a formal, evidenced correction moving your holding to a new wallet you control. File the request yourself under **My positions → Move to a new wallet**: name the old and the new wallet and what happened, and, for an Ethereum-style wallet, sign a short text with the new one. The old key is not needed. The registry then checks your identity, two of its staff approve, and only then does anything move. It requires proof, it requires [four eyes](../../compliance/step-up-mfa.md), and it is not quick. A wallet whose key is merely no longer considered safe is moved the same way.
 
 ---
 

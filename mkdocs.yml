@@ -205,6 +205,8 @@ plugins:
             Microsoft Entra ID setup: Microsoft Entra ID einrichten
             Audit log: Prüfprotokoll
             Post-quantum cryptography: Post-Quanten-Kryptografie
+            Crypto-agility: Krypto-Agilität
+            Moving a holder to a new wallet: Inhaber auf eine neue Wallet umziehen
             REST API overview: REST-API-Überblick
             Webhooks: Webhooks
             Register units: Register-Einheiten
@@ -348,6 +350,8 @@ plugins:
             Microsoft Entra ID setup: Configuration Microsoft Entra ID
             Audit log: Piste d'audit
             Post-quantum cryptography: Cryptographie post-quantique
+            Crypto-agility: Crypto-agilité
+            Moving a holder to a new wallet: Déplacer un titulaire vers un nouveau portefeuille
             REST API overview: Aperçu de l'API REST
             Webhooks: Webhooks
             Register units: Unités du registre
@@ -491,6 +495,8 @@ plugins:
             Microsoft Entra ID setup: Configurazione Microsoft Entra ID
             Audit log: Registro di controllo
             Post-quantum cryptography: Crittografia post-quantistica
+            Crypto-agility: Cripto-agilità
+            Moving a holder to a new wallet: Spostare un titolare su un nuovo wallet
             REST API overview: Panoramica dell'API REST
             Webhooks: Webhooks
             Register units: Unità del registro
@@ -634,6 +640,8 @@ plugins:
             Microsoft Entra ID setup: Configuración de Microsoft Entra ID
             Audit log: Registro de auditoría
             Post-quantum cryptography: Criptografía poscuántica
+            Crypto-agility: Criptoagilidad
+            Moving a holder to a new wallet: Trasladar a un titular a un monedero nuevo
             REST API overview: Visión general de la API REST
             Webhooks: Webhooks
             Register units: Unidades del registro
@@ -674,6 +682,7 @@ exclude_docs: |
   static/
   *.ts
   *.json
+  !compliance/crypto-cbom.cdx.json
   package-lock.json
 
 not_in_nav: |
@@ -781,6 +790,7 @@ nav:
       - Entity tasks: operator/customers/entity-tasks.md
       - Two-factor support (lost phone): operator/customers/two-factor-support.md
       - Offboarding and register transfer: operator/customers/offboarding.md
+      - Moving a holder to a new wallet: operator/customers/key-migration.md
     - Installation:
       - Prerequisites: operator/installation/prerequisites.md
       - Docker Compose: operator/installation/docker.md
@@ -806,9 +816,16 @@ nav:
     - Security operations:
       - Production mode and release gates: operator/security/production-mode.md
       - Approval queue (four eyes): operator/security/approval-queue.md
+      - Wallet keys and roles: operator/security/wallet-keys-and-roles.md
+      - Registry smart account: operator/security/registry-smart-account.md
       - HSM-backed wallets: operator/security/hsm-wallets.md
       - Cloud-KMS signer setup: operator/security/kms-signer.md
+      - Post-quantum keys in a PKCS#11 token: operator/security/pkcs11-signing-keys.md
+      - Post-quantum keys in a cloud KMS: operator/security/kms-signing-keys.md
+      - Signed register documents (PAdES): operator/security/document-signing.md
       - KEK rotation runbook: operator/security/kek-rotation.md
+      - Token secret rotation: operator/security/token-key-rotation.md
+      - Broken signature algorithm playbook: operator/security/algorithm-break-playbook.md
       - On-chain security review: operator/security/onchain-review.md
     - Indexers:
       - The Graph: operator/indexers/the-graph.md
@@ -854,6 +871,7 @@ nav:
       - Sperrvermerk §16 eWpG: compliance/sperrvermerk.md
       - Step-up MFA & 4-eyes: compliance/step-up-mfa.md
       - Step-up matrix (generated): compliance/step-up-matrix.md
+      - Cryptographic inventory (generated): compliance/crypto-inventory.md
       - Token admin grants: compliance/token-admin-grants.md
       - DORA — ICT risk: compliance/dora.md
       - MiFIR transaction reporting: compliance/mifir.md
@@ -892,6 +910,7 @@ nav:
       - Microsoft Entra ID setup: platform/entra-setup.md
       - Audit log: platform/audit-log.md
       - Post-quantum cryptography: platform/post-quantum.md
+      - Crypto-agility: platform/crypto-agility.md
       - REST API overview: platform/api.md
       - API route index (generated): platform/api-routes.md
       - Webhooks: platform/webhooks.md

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.chain.api.Chain;
@@ -110,13 +111,13 @@ class IdentityRegistryServiceTest {
         when(registryRepo.findById(registryEntryId)).thenReturn(Optional.of(entry()));
         when(suiteRepo.findById(suiteId)).thenReturn(Optional.of(deployedSuite()));
         when(deploymentRepo.findById(deploymentId)).thenReturn(Optional.of(deployment()));
-        when(evmTransactions.submit(eq(chainConfigId), eq("0xregistry"),
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq("0xregistry"),
                 any(Function.class), any())).thenReturn("0xdeletetx");
 
         UUID actorId = UUID.randomUUID();
         service.removeInvestor(suiteId, registryEntryId, actorId, "REGISTRY_ADMIN");
 
-        verify(evmTransactions).submit(eq(chainConfigId), eq("0xregistry"),
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq("0xregistry"),
                 any(Function.class), any());
         verify(blockchainTransactionService).record(
                 eq("0xdeletetx"), eq("deleteIdentity"), eq(deploymentId), eq(assetId),
@@ -131,7 +132,7 @@ class IdentityRegistryServiceTest {
         when(registryRepo.findById(registryEntryId)).thenReturn(Optional.of(entry));
         when(suiteRepo.findById(suiteId)).thenReturn(Optional.of(deployedSuite()));
         when(deploymentRepo.findById(deploymentId)).thenReturn(Optional.of(deployment()));
-        when(evmTransactions.submit(any(UUID.class), anyString(), any(Function.class), any()))
+        when(evmTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any()))
                 .thenReturn("0xdeletetx");
 
         service.removeInvestor(suiteId, registryEntryId, UUID.randomUUID(), "REGISTRY_ADMIN");
@@ -153,7 +154,7 @@ class IdentityRegistryServiceTest {
         when(registryRepo.findById(registryEntryId)).thenReturn(Optional.of(entry));
         when(suiteRepo.findById(suiteId)).thenReturn(Optional.of(deployedSuite()));
         when(deploymentRepo.findById(deploymentId)).thenReturn(Optional.of(deployment()));
-        when(evmTransactions.submit(any(UUID.class), anyString(), any(Function.class), any()))
+        when(evmTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any()))
                 .thenReturn("0xdeletetx2");
 
         service.removeInvestor(suiteId, registryEntryId, UUID.randomUUID(), "REGISTRY_ADMIN");
@@ -168,7 +169,7 @@ class IdentityRegistryServiceTest {
         when(registryRepo.findById(registryEntryId)).thenReturn(Optional.of(entry));
         when(suiteRepo.findById(suiteId)).thenReturn(Optional.of(deployedSuite()));
         when(deploymentRepo.findById(deploymentId)).thenReturn(Optional.of(deployment()));
-        when(evmTransactions.submit(any(UUID.class), anyString(), any(Function.class), any()))
+        when(evmTransactions.submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any()))
                 .thenThrow(new RuntimeException("RPC down"));
 
         assertThatThrownBy(() -> service.removeInvestor(suiteId, registryEntryId, UUID.randomUUID(), "REGISTRY_ADMIN"))
@@ -192,7 +193,7 @@ class IdentityRegistryServiceTest {
         service.removeInvestor(suiteId, registryEntryId, UUID.randomUUID(), "REGISTRY_ADMIN");
 
         assertThat(entry.getRemovedAt()).isNotNull();
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
         verify(blockchainTransactionService, never()).record(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -222,7 +223,7 @@ class IdentityRegistryServiceTest {
         when(deploymentRepo.findById(deploymentId)).thenReturn(Optional.of(deployment()));
         when(legalEntityRepo.findById(legalEntityId)).thenReturn(Optional.of(legalEntity(legalEntityId, "DE")));
         stubOnchainIdentity(legalEntityId);
-        when(evmTransactions.submit(eq(chainConfigId), eq("0xregistry"), any(Function.class), any()))
+        when(evmTransactions.submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq("0xregistry"), any(Function.class), any()))
                 .thenReturn("0xregistertx");
         when(registryRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -230,7 +231,7 @@ class IdentityRegistryServiceTest {
                 suiteId, WALLET, legalEntityId, chainConfigId, null, UUID.randomUUID(), "REGISTRY_ADMIN");
 
         ArgumentCaptor<Function> fn = ArgumentCaptor.forClass(Function.class);
-        verify(evmTransactions).submit(eq(chainConfigId), eq("0xregistry"), fn.capture(), any());
+        verify(evmTransactions).submit(eq(chainConfigId), eq(WalletRole.TOKEN_AGENT), eq("0xregistry"), fn.capture(), any());
         assertThat(((Uint16) fn.getValue().getInputParameters().get(2)).getValue().intValue()).isEqualTo(276);
         assertThat(saved.getCountryCode()).isEqualTo((short) 276);
     }
@@ -246,7 +247,7 @@ class IdentityRegistryServiceTest {
                 suiteId, WALLET, legalEntityId, chainConfigId, null, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("countryCode");
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
         verify(registryRepo, never()).save(any());
     }
 
@@ -258,6 +259,6 @@ class IdentityRegistryServiceTest {
         assertThatThrownBy(() -> service.registerInvestor(
                 suiteId, WALLET, UUID.randomUUID(), chainConfigId, (short) 0, UUID.randomUUID(), "REGISTRY_ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(evmTransactions, never()).submit(any(UUID.class), anyString(), any(Function.class), any());
+        verify(evmTransactions, never()).submit(any(UUID.class), eq(WalletRole.TOKEN_AGENT), anyString(), any(Function.class), any());
     }
 }

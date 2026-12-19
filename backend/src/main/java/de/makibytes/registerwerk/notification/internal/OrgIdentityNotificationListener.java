@@ -39,7 +39,7 @@ class OrgIdentityNotificationListener {
                 .forEach(admin -> emailPort.sendHtml(
                         admin.getEmail(),
                         "Registerwerk: organization suspended",
-                        "org-suspended",
+                        "email/org-suspended",
                         Map.of(
                                 "adminName", admin.getFullName() != null ? admin.getFullName() : admin.getEmail(),
                                 "entityName", entityName,

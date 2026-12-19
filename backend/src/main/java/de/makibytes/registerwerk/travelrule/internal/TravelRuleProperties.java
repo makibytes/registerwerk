@@ -31,6 +31,11 @@ public class TravelRuleProperties {
     /** Inbound HMAC freshness window. */
     private int inboundWindowSeconds = 300;
     private int inboundMaxBodyBytes = 262_144;
+    /**
+     * How long the previous HMAC key of a peer keeps verifying after the key is rotated, so the peer can switch over
+     * without a gap. 0 = the old key stops at once.
+     */
+    private int keyRotationOverlapSeconds = 86_400;
 
     public OwnVasp getOwnVasp() { return ownVasp; }
     public void setOwnVasp(OwnVasp ownVasp) { this.ownVasp = ownVasp; }
@@ -50,6 +55,8 @@ public class TravelRuleProperties {
     public void setLegacySharedKey(boolean v) { this.legacySharedKey = v; }
     public int getInboundWindowSeconds() { return inboundWindowSeconds; }
     public void setInboundWindowSeconds(int v) { this.inboundWindowSeconds = v; }
+    public int getKeyRotationOverlapSeconds() { return keyRotationOverlapSeconds; }
+    public void setKeyRotationOverlapSeconds(int v) { this.keyRotationOverlapSeconds = Math.max(0, v); }
     public int getInboundMaxBodyBytes() { return inboundMaxBodyBytes; }
     public void setInboundMaxBodyBytes(int v) { this.inboundMaxBodyBytes = v; }
 

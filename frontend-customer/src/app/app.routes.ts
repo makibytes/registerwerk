@@ -40,6 +40,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/positions/positions.component').then(m => m.PositionsComponent)
       },
       {
+        path: 'key-migration',
+        canActivate: [roleGuard(['COMPANY_ADMIN', 'INVESTOR'])],
+        loadComponent: () => import('./features/key-migration/key-migration.component').then(m => m.KeyMigrationComponent)
+      },
+      {
         path: 'lending',
         canMatch: [lendingFeatureGuard],
         loadChildren: () => import('./features/lending/lending.routes').then(m => m.LENDING_ROUTES)

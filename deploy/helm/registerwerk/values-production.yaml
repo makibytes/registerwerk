@@ -107,6 +107,10 @@ postgresql:
 # values.yaml) is self-signed and not meant to be internet-facing in this topology — the ingress
 # above is. If your compliance posture requires in-cluster mTLS too (not just edge TLS), that is
 # a service-mesh decision (Linkerd/Istio) outside what this chart provisions.
+#
+# Post-quantum key exchange (X25519MLKEM768) needs a terminator built on OpenSSL 3.5+, BoringSSL or Go 1.24+ that
+# does not restrict its groups to classical ones (ingress-nginx ConfigMap: ssl-ecdh-curve
+# "X25519MLKEM768:X25519:prime256v1", only if its OpenSSL knows the name). Kong 3.9 has OpenSSL 3.2 and cannot.
 
 # ── Network inputs required in every deployment (the chart refuses to render without them) ──
 # Uncomment and fill in for YOUR cluster; none of these have a safe default.
@@ -124,8 +128,10 @@ postgresql:
 # CORS: at least one non-localhost origin (the two portal hosts).
 # env:
 #   REGISTERWERK_CORS_ALLOWED_ORIGINS: "https://portal.registerwerk.example.com,https://app.registerwerk.example.com"
-#   # Document signing: mount a keystore via extraVolumes/extraVolumeMounts below and set the
-#   # registerwerk.docsig.* properties, or acknowledge unsigned statements explicitly (parked T7-01):
+#   # Document signing (PAdES): mount a PKCS#12 keystore via extraVolumes/extraVolumeMounts below, or
+#   # keep the key in the HSM/KMS as the crypto module's document-signature key with its certificate
+#   # attached (no file); set REGISTERWERK_DOCSIG_* (docs/operator/security/document-signing.md), or
+#   # acknowledge unsigned statements explicitly (parked T7-01):
 #   # REGISTERWERK_DOCSIG_ALLOW_UNSIGNED: "true"
 # (merge with the `env:` block above if you also set the network inputs; YAML keys must not repeat)
 

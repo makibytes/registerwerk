@@ -53,6 +53,13 @@ For production readiness:
 Changing vendor only changes the profile, mounted provider configuration and client library. No
 blockchain service or contract deployment code changes.
 
+## Ed25519 keys (Solana, Stellar)
+
+The EVM signer above is secp256k1-specific. Solana and Stellar wallets use Ed25519, which PKCS#11 tokens (`CKM_EDDSA`),
+Google Cloud KMS (`EC_SIGN_ED25519`) and AWS KMS (`ECC_NIST_EDWARDS25519`) support. They are attached with
+`POST /api/v1/admin/wallets/attach-key` and use the crypto module's custodies; see
+[wallet keys and roles](wallet-keys-and-roles.md#signers). A Starknet wallet stays in an encrypted keystore.
+
 ## Cloud KMS signing (EVM)
 
 Instead of a PKCS#11 device, EVM signing keys can live in a cloud KMS. Set `REGISTERWERK_WALLET_SIGNER=kms` with `registerwerk.wallet.kms.provider=gcp` and the key version (`REGISTERWERK_WALLET_KMS_KEY_VERSION`, a full Cloud KMS key-version resource name). The first adapter is **GCP Cloud KMS** with an `EC_SIGN_SECP256K1_SHA256` key at the HSM protection level; the application authenticates with Application Default Credentials (Workload Identity on GKE, role `roles/cloudkms.signerVerifier` on the key version). Keys are non-exportable and the signer is stateless, so any replica count works.

@@ -46,10 +46,21 @@ L'overlay sostituisce l'immagine con `registerwerk/postgres-wal:18.6` (`postgres
 | `PG_ARCHIVE_TIMEOUT` | `300` | Secondi dopo i quali un server attivo deve cambiare segmento WAL e archiviarlo. È la manopola dell'RPO: l'RPO è limitato da questo valore più il tempo di upload |
 | `WALG_FILE_PREFIX` | `/wal-archive` | Archivio locale (volume `pgarchive`). Stesso host del database: protegge da perdita logica e corruzione, **non** dalla perdita della macchina |
 | `WALG_S3_PREFIX` + `AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_FORCE_PATH_STYLE` | vuoto | Archivio compatibile S3 (prevale sul prefisso file); il bucket deve già esistere. Il servizio `minio` del profilo `audit-anchor` va bene per una demo locale |
+| `WALG_S3_SSE`, `WALG_S3_SSE_KMS_ID` | vuoto | L’object storage cifra l’archivio (`aws:kms` con un identificativo di chiave, oppure `AES256`) |
+| `WALG_CSE_KMS_ID`, `WALG_CSE_KMS_REGION` | vuoto | WAL-G cifra ogni oggetto con una chiave AWS KMS prima di caricarlo |
 | `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETAIN_FULL` | `86400` / `7` | Cadenza dei backup base e numero di backup completi conservati |
 | `BACKUP_PUSHGATEWAY_URL` | vuoto | Riceve `backup_last_success_timestamp` (la metrica di `BackupStale`) dopo ogni backup |
 
 Ripristino e valori misurati: [runbook DR, sezione 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path). La modalità S3 si configura con le stesse variabili, ma il drill non l'ha esercitata (ha usato l'archivio locale).
+
+### Cifratura dei backup { #encryption-of-backups }
+
+Registerwerk non cifra né l’archivio locale né il volume del database; usare la cifratura del disco o del volume. Nell’object storage, usare la cifratura predefinita dello storage o una delle due impostazioni KMS sopra. Tutte cifrano con AES-256, che una rottura di RSA o delle curve ellittiche non tocca. Nessuna delle due impostazioni KMS è stata eseguita qui contro un KMS reale.
+
+- Non usare `WALG_PGP_KEY`. OpenPGP avvolge la chiave dei dati con RSA o con una curva ellittica: un archivio copiato oggi potrebbe essere aperto una volta che queste fossero rotte.
+- `WALG_LIBSODIUM_KEY` non funziona con questa immagine, che compila WAL-G senza libsodium.
+- Database gestito: la cifratura del fornitore, con una chiave gestita dal cliente se la propria politica la richiede.
+- CloudNativePG: `data.encryption` e `wal.encryption` dell’`ObjectStore` (`deploy/helm/registerwerk/examples/cnpg-cluster.yaml`).
 
 ### Distribuzione Helm/Kubernetes — tre forme di database
 

@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
 import de.makibytes.registerwerk.blockchain.internal.deploy.StarknetTokenService.FeeBounds;
+import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -69,5 +70,23 @@ class StarknetAccountTest {
         assertThat(bounds.maxFee()).isEqualTo(BigInteger.valueOf(1_500_002L * 5 + 194 * 3));
         assertThatThrownBy(() -> FeeBounds.fromEstimate(new ObjectMapper().readTree("{}")))
                 .hasMessageContaining("l1_gas_consumed");
+    }
+
+    @Test
+    @DisplayName("the STARK-curve account takes its public key as salt and as its one constructor argument")
+    void deploymentArgumentsFollowTheScheme() {
+        byte[] publicKey = {0, 0, 1, 2};
+
+        var deployment = StarknetTokenService.accountDeployment(AlgorithmId.STARK_ECDSA, publicKey);
+
+        assertThat(deployment.salt()).isEqualTo(BigInteger.valueOf(0x0102));
+        assertThat(deployment.constructorCalldata()).containsExactly(BigInteger.valueOf(0x0102));
+    }
+
+    @Test
+    @DisplayName("a scheme without an account class is refused rather than deployed as if its key were one felt")
+    void noAccountClassForOtherSchemes() {
+        assertThatThrownBy(() -> StarknetTokenService.accountDeployment(AlgorithmId.FALCON_512, new byte[897]))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("falcon-512");
     }
 }

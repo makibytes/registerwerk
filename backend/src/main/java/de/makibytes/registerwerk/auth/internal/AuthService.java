@@ -26,7 +26,7 @@ public class AuthService {
      * when the email does not exist — otherwise the missing hash comparison
      * makes user enumeration possible via response-time measurement.
      */
-    private static final String DUMMY_HASH =
+    private static final String LEGACY_DUMMY_HASH =
             "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private final AppUserRepository users;
@@ -34,6 +34,8 @@ public class AuthService {
     private final JwtMintingService minter;
     private final RegisterwerkAuthProperties props;
     private final LoginAttemptLimiter attemptLimiter;
+    /** Made on first use, in the scheme new hashes use, so an unknown account costs what a known one does. */
+    private volatile String dummyHash;
     private final SeededAdminPolicy seededAdminPolicy;
 
     /** Test/legacy constructor: no seeded-admin login restriction. */
@@ -86,7 +88,7 @@ public class AuthService {
         if (candidate.isEmpty()) {
             // Burn a comparable amount of CPU so unknown emails are not
             // distinguishable from wrong passwords by timing.
-            encoder.matches(rawPassword, DUMMY_HASH);
+            encoder.matches(rawPassword, dummyHash());
             attemptLimiter.recordFailure(email, clientIp);
             throw new InvalidCredentialsException();
         }
@@ -102,6 +104,7 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
         attemptLimiter.recordSuccess(email, clientIp);
+        upgradeHash(user, rawPassword);
         Instant now = Instant.now();
         users.touchLastLogin(user.getId(), now);
         user.setLastLoginAt(now);
@@ -120,6 +123,34 @@ public class AuthService {
                        : props.getTokenTtlSeconds(),
             mustChange
         );
+    }
+
+    private String dummyHash() {
+        String hash = dummyHash;
+        if (hash == null) {
+            String made = encoder.encode(UUID.randomUUID().toString());
+            hash = dummyHash = made != null ? made : LEGACY_DUMMY_HASH;
+        }
+        return hash;
+    }
+
+    /**
+     * A hash that is not in the scheme new hashes use (an old bcrypt hash after the scheme moved, or one without a
+     * prefix) is replaced now that the password is at hand. Compare-and-set, so a password change that lands in
+     * between is never overwritten; a failure here never fails the login.
+     */
+    private void upgradeHash(AppUser user, String rawPassword) {
+        try {
+            String stored = user.getPasswordHash();
+            if (encoder.upgradeEncoding(stored)) {
+                String fresh = encoder.encode(rawPassword);
+                if (users.replacePasswordHash(user.getId(), stored, fresh) == 1) {
+                    user.setPasswordHash(fresh);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Password hash of user {} could not be upgraded: {}", user.getId(), e.toString());
+        }
     }
 
     public record LoginResult(

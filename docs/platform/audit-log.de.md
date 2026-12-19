@@ -66,8 +66,9 @@ berechneten Hash überein. Die Prüfung meldet die erste gebrochene Sequenznumme
 | 1 | Ereignistyp, Subjekt, Payload | SHA-256 | Ed25519 |
 | 2 | zusätzlich Akteur, Rolle, Ereigniszeit, Korrelation, Korrekturverweis und die Version | SHA-256 | Ed25519 |
 | 3 | wie Version 2 | SHA-384 | hybrid Ed25519 + ML-DSA-65 (beide müssen gültig sein) |
+| 4 | wie Version 3 | SHA-384 | `RWS2`-Verbund: ein Teil je Algorithmus, jeweils mit Schlüsselkennung; richtliniengesteuert |
 
-Neue Zeilen haben Version 3. Ältere Zeilen werden weiterhin mit ihren eigenen Algorithmen geprüft. Sobald
+Neue Zeilen haben Version 4. Ältere Zeilen werden weiterhin mit ihren eigenen Algorithmen geprüft. Sobald
 eine Zeile der Version 3 existiert, **darf keine ältere Zeile mehr folgen**. Ohne diese Regel könnte
 jemand, der allein Ed25519 fälschen kann (ein künftiger Quantencomputer), die Historie als „alte“ Zeilen
 neu schreiben. Deshalb müssen alle Backend-Instanzen gemeinsam aktualisiert werden: Eine alte Instanz, die
@@ -75,6 +76,9 @@ Zeilen der Version 2 neben neue schreibt, bricht die Prüfung.
 
 Eine hybride Signatur wird als `RWH1 ‖ Ed25519 (64 Bytes) ‖ ML-DSA-65 (3309 Bytes)` gespeichert, rund
 3,4 kB je Zeile.
+
+
+Eine Signatur der Version 4 ist ein `RWS2`-Container: Er nennt den Zweck sowie je Teil Algorithmus und **Schlüsselkennung**, sodass die Signierschlüssel mitten in der Kette ersetzt werden können, ohne ältere Zeilen zu brechen (siehe [Krypto-Agilität](crypto-agility.md#the-audit-trail-on-the-module)). Eine Zeile der Version 4 mit anderer Signatur ist ein Prüfbruch. Anker nutzen denselben Container.
 
 ### Signaturschlüssel { #signing-keys }
 
@@ -84,7 +88,7 @@ Setzen Sie `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | je ein Schlüssel `ECC_NIST_EDWARDS25519` und `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | Produktion |
 | `GCP_KMS` | je eine Schlüsselversion `EC_SIGN_ED25519` und `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | Produktion |
-| `ENV_VAR` | beide aus `…signing.seed` abgeleitet | nur Entwicklung und Tests |
+| `ENV_VAR` | beide aus `…signing.seed` abgeleitet | nur Entwicklung und Tests; im Produktionsmodus abgelehnt |
 
 Azure Key Vault bietet keinen der beiden Algorithmen; eine Azure-Installation kann Schlüssel in AWS oder
 GCP verwenden. Die Prüfung läuft im Backend gegen die öffentlichen Schlüssel, ohne den KMS aufzurufen.
@@ -118,6 +122,38 @@ kann. Die Prüfung gleicht jeden Anker mit der Kette ab, sodass das Entfernen vo
 erkannt wird.
 
 ---
+
+## Erneuerung der Nachweise { #evidence-renewal }
+
+Signaturen bleiben nicht für immer vertrauenswürdig: Ein Algorithmus kann gebrochen werden, ein Schlüssel kann
+abfließen. Eine Nachweiserneuerung (nach Art eines Evidence Record gemäß RFC 4998) hält die älteren Nachweise aufrecht:
+
+- `AuditEvidenceRenewalService` hasht **jeden Anker, die vorherige Erneuerung und die Spitze der Kette** in einen
+  Merkle-Baum (Aufbau nach RFC 6962, Hash aus der Richtlinie `audit-hash`), signiert dessen Wurzel unter der Richtlinie
+  `audit-anchor` (RWS2, mit den Algorithmen, die die Richtlinie *jetzt* erzeugt) und lässt Erklärung und Signatur, sofern
+  ein Zeitstempeldienst eingerichtet ist (`registerwerk.docsig.tsa-url`), mit einem Zeitstempel versehen (RFC 3161). Der
+  Datensatz geht in die unveränderliche Tabelle `audit_evidence_renewal`.
+- Sie läuft aus der täglichen Prüfung um 00:25 Uhr, wenn die letzte Erneuerung älter als
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`) ist, und **sofort**, wenn die Richtlinie Anker mit einer
+  anderen Suite signiert oder mit einem anderen Algorithmus hasht als bei der letzten Erneuerung.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) erneuert auf Anforderung;
+  `GET /api/v1/audit/evidence-renewals` listet die Erneuerungen mit signierter Erklärung, Signatur und Zeitstempel, sodass
+  eine Prüferin oder ein Prüfer sie archivieren und das Token mit
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>` prüfen kann.
+- Eine Erneuerung entsteht nur für eine Kette, die sich prüfen lässt; sie bürgt also nie für etwas, das nicht gehalten
+  hat. Sie braucht einen Signaturanbieter.
+- **Prüfung.** Der Baum jeder Erneuerung wird aus den Ankern, der Kettenzeile an ihrer Spitze und der vorherigen
+  Erneuerung neu berechnet; ein umgeschriebener Anker oder Datensatz oder ein Zeitstempel über andere Daten ist ein
+  Bruch. Die neueste Erneuerung, deren eigene Signatur noch zählt, *trägt* die Kette bis zu ihrer Spitze: Eine Zeilen-
+  oder Ankersignatur darin, die sich prüfen lässt, aber nicht mehr zählt (Algorithmus für `BROKEN` erklärt, Schlüssel
+  nach der Erneuerung als kompromittiert markiert), bleibt Nachweis. Alles nach dieser Spitze muss für sich selbst zählen.
+- **Die Reihenfolge zählt.** Erneuern Sie, *bevor* Sie einen Algorithmus für gebrochen erklären
+  ([Playbook](../operator/security/algorithm-break-playbook.md)); eine Erneuerung nach einem Schlüsselabfluss bindet,
+  was der Inhaber des Schlüssels bereits geschrieben haben kann.
+- **Grenzen.** Eine Erneuerung signiert und stempelt neu; sie hasht die Zeilen nicht neu. Der Hash der Kette (SHA-384,
+  SHA-256 für Zeilen vor der hybriden Version) bleibt die Bindung jeder Zeile an die Spitze, sodass ein geschwächter
+  Ketten-Hash eine Erneuerung über die Zeilen selbst erfordern würde. Erneuerungen werden nicht in den S3-Bucket der
+  Anker veröffentlicht; der Zeitstempel ist ihr Nachweis von außen, und die Liste ist das, was zu archivieren ist.
 
 ## Ereignistypen { #event-types }
 
@@ -200,21 +236,21 @@ Die Quittierung ist nur `REGISTRY_ADMIN` vorbehalten und erfordert Step-up **und
 
 ### Signierte Exporte und ihre Prüfung { #signed-exports-and-how-to-verify-them }
 
-Ein signierter Export endet mit einem Abschlussblock:
+Ein signierter Export (`exportFormat=registerwerk-audit-export/4`) endet mit einem Abschlussblock:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Beide Signaturen gelten für den Digest. Digest und Ed25519-Signatur stehen zusätzlich in den Headern
-`X-Export-Digest-SHA-384` und `X-Export-Signature-Ed25519`; die ML-DSA-65-Signatur ist für einen
-Antwort-Header zu groß. Prüfen Sie offline mit Node 24 oder neuer und den unabhängig über
-`GET /api/v1/audit/signing-key` bezogenen öffentlichen Schlüsseln:
+Die Signatur ist ein `RWS2`-Container über den Digest für den Zweck `audit-export`: standardmäßig je ein Ed25519- und ein ML-DSA-65-Teil, jeweils mit der Kennung des Schlüssels, der ihn erzeugt hat; alle Teile müssen gültig sein. Digest und Schlüsselkennungen (`X-Export-Signature-Keys`) stehen zusätzlich in Antwort-Headern; die Signatur selbst ist für einen Header zu groß. Prüfen Sie offline mit Node 24 oder neuer und der unabhängig über `GET /api/v1/public/crypto/keys` bezogenen Schlüsselliste:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+Das Ergebnis ist `VERIFIED`; `VERIFIED (degraded)`, wenn ein Teil nicht mehr zählt (sein Schlüssel wurde als kompromittiert markiert oder Sie übergeben `--broken`), die übrigen aber das Vertrauen tragen; oder ein Fehler mit Exit-Code 1: `NOT_EVIDENCE` (alle Teile sind gültig, aber es zählen zu wenige; `--min-pq` legt fest, wie viele quantenresistente Sie verlangen, Standard 1) oder `INVALID`. Exporte im Format 3 und 2 werden weiter geprüft; der Abschlussblock eines Exports im Format 4 lässt sich nicht gegen den älteren austauschen, weil die Formatzeile zum signierten Inhalt gehört.

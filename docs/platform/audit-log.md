@@ -64,10 +64,15 @@ graph LR
 | 1 | event type, subject, payload | SHA-256 | Ed25519 |
 | 2 | also actor, role, event time, correlation, reversal link and the version | SHA-256 | Ed25519 |
 | 3 | as version 2 | SHA-384 | hybrid Ed25519 + ML-DSA-65 (both must verify) |
+| 4 | as version 3 | SHA-384 | `RWS2` composite: one leg per algorithm, each naming its key; policy-driven |
 
-New rows are version 3. Older rows keep verifying with their own algorithms. Once a version 3 row exists, **no older row may follow it**. Without this rule, someone able to forge Ed25519 alone (a future quantum computer) could rewrite the history as "old" rows. All backend instances must therefore be upgraded together: an old instance writing version 2 rows next to new ones breaks verification.
+New rows are version 4. Older rows keep verifying with their own algorithms. Once a version 3 or later row exists, **no older row may follow it**. Without this rule, someone able to forge Ed25519 alone (a future quantum computer) could rewrite the history as "old" rows. All backend instances must therefore be upgraded together: an old instance writing version 2 rows next to new ones breaks verification.
 
-A hybrid signature is stored as `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, about 3.4 kB per row.
+A version 3 signature is stored as `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, about 3.4 kB per row. A version 4
+signature is an `RWS2` container: it names the purpose, and for each leg the algorithm and the **key id**, so the signing
+keys can be replaced in the middle of a chain without breaking older rows (see
+[Crypto-agility](crypto-agility.md#the-audit-trail-on-the-module)). A version 4 row whose signature is not RWS2 is a
+verification break: a signature cannot be re-labelled as an older format. Anchors use the same container.
 
 ### Signing keys
 
@@ -77,7 +82,14 @@ Set `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | one `ECC_NIST_EDWARDS25519` and one `ML_DSA_65` key (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | production |
 | `GCP_KMS` | one `EC_SIGN_ED25519` and one `PQ_SIGN_ML_DSA_65` key version (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | production |
-| `ENV_VAR` | both derived from `…signing.seed` | development and tests only |
+| `ENV_VAR` | both derived from `…signing.seed` | development and tests only; refused in production mode |
+
+The configured provider's public keys are registered in the key registry at start-up (the first key becomes the active
+signing key; a different key waits for activation with step-up and a second approver). Replacing a key, marking it
+compromised and the effect on old rows are described under [Crypto-agility](crypto-agility.md#the-audit-trail-on-the-module).
+The audit keys may also live in a [PKCS#11 token](../operator/security/pkcs11-signing-keys.md), or be any registered
+[AWS KMS or Cloud KMS key](../operator/security/kms-signing-keys.md) (for example an SLH-DSA key, once the policy for `audit-anchor` produces SLH-DSA): such keys
+are registered and activated through the key registry rather than configured here.
 
 Azure Key Vault offers neither algorithm; an Azure deployment can use keys in AWS or GCP. Verification runs inside the backend against the public keys, without calling the KMS. See [Post-quantum cryptography](post-quantum.md).
 
@@ -100,6 +112,37 @@ Even the database superuser cannot modify records without first disabling this t
 ## Daily anchor
 
 Every night `AuditAnchorService` signs the chain tip, `H(sequence_no ‖ entry_hash)` with the hash function of the anchored row, and stores it in the immutable table `audit_chain_anchor`. With `registerwerk.audit.anchor-sink=s3` the anchor is also written to an S3 bucket with Object Lock, so an attacker with database access cannot rewrite the anchor history. The verifier checks every anchor against the chain, so removing rows after an anchor was taken is detected.
+
+
+## Evidence renewal
+
+Signatures do not stay trustworthy forever: an algorithm can be broken, a key can leak. An evidence renewal (in the
+manner of an RFC 4998 evidence record) keeps the older evidence standing:
+
+- `AuditEvidenceRenewalService` hashes **every anchor, the previous renewal and the chain tip** into a Merkle tree
+  (RFC 6962 layout, hash from the `audit-hash` policy), signs its root under the `audit-anchor` policy (RWS2, the
+  algorithms the policy produces *now*) and, with a timestamp authority (`registerwerk.docsig.tsa-url`), has the
+  statement and signature timestamped (RFC 3161). The record goes to the immutable table `audit_evidence_renewal`.
+- It runs from the daily check at 00:25 when the last renewal is older than
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), and **at once** when the policy signs anchors with another
+  suite or hashes with another algorithm than the last renewal did. `POST /api/v1/audit/evidence-renewals`
+  (`REGISTRY_ADMIN`) renews on demand; `GET /api/v1/audit/evidence-renewals` lists the renewals with their signed
+  statement, signature and timestamp, so an auditor can archive them and check the token with
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- A renewal is made only for a chain that verifies, so it never vouches for something that did not hold, and it needs a
+  signing provider.
+- **Verification.** Every renewal's tree is recomputed from the anchors, the chain row at its tip and the renewal
+  before it; a rewritten anchor or renewal, or a timestamp about other data, is a break. The newest renewal whose own
+  signature still counts *carries* the chain up to its tip: a row or anchor signature there that verifies but no longer
+  counts (its algorithm declared `BROKEN`, its key marked compromised after the renewal) is still evidence. Everything
+  after that tip has to count by itself.
+- **Order matters.** Renew *before* declaring an algorithm broken
+  ([playbook](../operator/security/algorithm-break-playbook.md)); a renewal made after a key leaked binds whatever the
+  holder of the key may already have written.
+- **Limits.** A renewal re-signs and re-timestamps; it does not re-hash the rows. The chain's own hash (SHA-384, SHA-256
+  for rows before the hybrid version) stays the binding of every row to the tip, so a weakened chain hash would need a
+  renewal over the rows themselves. Renewals are not published to the S3 anchor bucket; the timestamp is their proof
+  from outside, and the listing is what to archive.
 
 ---
 
@@ -181,18 +224,21 @@ The acknowledgement is `REGISTRY_ADMIN` only and needs step-up **and a second ap
 
 ### Signed exports and how to verify them
 
-A signed export ends with a trailer:
+A signed export (`exportFormat=registerwerk-audit-export/4`) ends with a trailer:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Both signatures are over the digest. The digest and the Ed25519 signature are repeated in the headers `X-Export-Digest-SHA-384` and `X-Export-Signature-Ed25519`; the ML-DSA-65 signature is too large for a response header. Verify offline with Node 24 or newer and the public keys fetched independently from `GET /api/v1/audit/signing-key`:
+The signature is an `RWS2` container over the digest, made for the `audit-export` purpose: by default one Ed25519 and one ML-DSA-65 leg, each naming the key that made it, and all legs must verify. The digest and the key ids (`X-Export-Signature-Keys`) are repeated in response headers; the signature itself is too large for a header. Verify offline with Node 24 or newer and the key list fetched independently from `GET /api/v1/public/crypto/keys`:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+The result is `VERIFIED`; `VERIFIED (degraded)` when a leg no longer counts (its key was marked compromised or you pass `--broken`) but the others carry the trust; or a failure with exit code 1: `NOT_EVIDENCE` (every leg verifies but too few counting legs remain, `--min-pq` sets how many quantum-resistant ones you require, default 1) or `INVALID`. Exports in format 3 and 2 keep verifying; the trailer of a format 4 export cannot be swapped for the older one, because the format line is part of the signed content.

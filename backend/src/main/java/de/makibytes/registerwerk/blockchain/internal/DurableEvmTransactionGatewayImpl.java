@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
+import de.makibytes.registerwerk.blockchain.api.ContractCall;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmSubmissionPort;
 import de.makibytes.registerwerk.blockchain.api.DurableEvmTransactionGateway;
 import de.makibytes.registerwerk.shared.AfterCommit;
@@ -7,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.web3j.abi.datatypes.Function;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,10 +24,19 @@ class DurableEvmTransactionGatewayImpl implements DurableEvmTransactionGateway {
 
     @Override
     @Transactional
-    public String submit(UUID chainConfigId, String contractAddress,
+    public String submit(UUID chainConfigId, WalletRole role, String contractAddress,
             Function function, Map<String, Object> params) {
-        DurableEvmSubmissionPort.PreparedSubmission prepared =
-                submissions.prepare(chainConfigId, contractAddress, function, params);
+        return dispatchAfterCommit(submissions.prepare(chainConfigId, role, contractAddress, function, params));
+    }
+
+    @Override
+    @Transactional
+    public String submitBatch(UUID chainConfigId, WalletRole role, List<ContractCall> calls,
+            Map<String, Object> params) {
+        return dispatchAfterCommit(submissions.prepareBatch(chainConfigId, role, calls, params));
+    }
+
+    private String dispatchAfterCommit(DurableEvmSubmissionPort.PreparedSubmission prepared) {
         AfterCommit.run(() -> {
             try {
                 submissions.dispatch(prepared.id());

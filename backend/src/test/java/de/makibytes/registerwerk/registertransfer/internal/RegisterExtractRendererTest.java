@@ -4,7 +4,7 @@ import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.deployment.api.EntryType;
 import de.makibytes.registerwerk.registertransfer.api.InspectionLegalBasis;
-import de.makibytes.registerwerk.shared.DocumentSigningService;
+import de.makibytes.registerwerk.crypto.api.DocumentSigner;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
  */
 class RegisterExtractRendererTest {
 
-    private final DocumentSigningService signingService = mock(DocumentSigningService.class);
+    private final DocumentSigner signingService = mock(DocumentSigner.class);
     private final RegisterExtractRenderer renderer = new RegisterExtractRenderer(signingService,
             new de.makibytes.registerwerk.shared.RegisterClock(java.time.Clock.systemDefaultZone(), java.time.ZoneId.systemDefault()));
 

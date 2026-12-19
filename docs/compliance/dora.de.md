@@ -62,6 +62,17 @@ Das Modul kann Resilienztest-Metadaten aufzeichnen und auflisten und Datensätze
 
 Das Repository implementiert keine gerichtsbarkeitsspezifische DORA-Behördenweiterleitung, keine offiziellen Formulare oder Schemata, keine authentifizierte Übertragung, Lieferbelege, Korrekturen, Ablehnungsbearbeitung oder behördliche Annahme. Die Aufzeichnung, dass ein Vorfall gemeldet wurde, ist kein Einreichungsnachweis.
 
+## Kryptografische Kontrollen und Schlüssel { #cryptographic-controls-and-keys }
+
+Der DORA-Standard zum Risikomanagement (Delegierte Verordnung (EU) 2024/1774, Artikel 6 und 7) verlangt eine Richtlinie zu Verschlüsselung und kryptografischen Kontrollen, einschließlich der Aktualisierung der Technik aufgrund von Entwicklungen in der Kryptoanalyse, und die Verwaltung kryptografischer Schlüssel über ihren Lebenszyklus. Das Repository bietet technisches Material, auf das ein Betreiber dafür zurückgreifen kann. Es ist nicht die Richtlinie des Betreibers, und nichts davon wurde an diesen Artikeln gemessen.
+
+| Thema | Material |
+|---|---|
+| Was mit welchem Algorithmus geschützt ist und was nicht | [Post-Quanten-Kryptografie](../platform/post-quantum.md), das generierte [Inventar samt CBOM](crypto-inventory.md) |
+| Einen Algorithmus wechseln oder abschalten | [Krypto-Agilität](../platform/crypto-agility.md) |
+| Lebenszyklus und Rotation der Schlüssel | [Schlüssel und Secrets rotieren](../platform/crypto-agility.md#rotating-keys-and-secrets) |
+| Reaktion auf einen gebrochenen Algorithmus | [Playbook](../operator/security/algorithm-break-playbook.md) |
+
 ## Vorfallskontrollen (Phase 6)
 
 - **Kenntniszeitpunkt**: `awarenessAt` wird bei Anlage erfasst (Standard jetzt, nie in der Zukunft) und ist unveränderlich; die 24-Stunden- und 1-Monats-Fristen laufen ab diesem Zeitpunkt.

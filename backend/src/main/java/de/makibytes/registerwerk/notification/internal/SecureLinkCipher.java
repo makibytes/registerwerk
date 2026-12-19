@@ -1,21 +1,22 @@
 package de.makibytes.registerwerk.notification.internal;
 
 
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
 import de.makibytes.registerwerk.shared.SecureLinkPort;
-import de.makibytes.registerwerk.wallet.api.KekProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
-/** {@link SecureLinkPort} over the shared {@link EnvelopeCipher}; the user id is bound as AAD. */
+/** {@link SecureLinkPort} over the crypto module's {@link EnvelopeCipher}; the user id is bound as AAD. */
 @Component
 class SecureLinkCipher implements SecureLinkPort {
 
     private final EnvelopeCipher cipher;
 
-    SecureLinkCipher(KekProvider kekProvider) {
-        this.cipher = new EnvelopeCipher(kekProvider);
+    SecureLinkCipher(EnvelopeCipherFactory envelopes, KeyWrapper kekProvider) {
+        this.cipher = envelopes.forSecrets(kekProvider);
     }
 
     @Override

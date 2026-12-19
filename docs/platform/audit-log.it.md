@@ -65,8 +65,9 @@ all'hash ricalcolato. Il verificatore segnala il primo numero di sequenza interr
 | 1 | tipo di evento, soggetto, payload | SHA-256 | Ed25519 |
 | 2 | inoltre attore, ruolo, ora dell'evento, correlazione, collegamento di rettifica e versione | SHA-256 | Ed25519 |
 | 3 | come la versione 2 | SHA-384 | ibrida Ed25519 + ML-DSA-65 (entrambe devono essere valide) |
+| 4 | come la versione 3 | SHA-384 | contenitore `RWS2`: una parte per algoritmo, ciascuna con l'identificativo della chiave; guidato dalla policy |
 
-Le nuove righe sono di versione 3. Quelle precedenti continuano a essere verificate con i propri algoritmi.
+Le nuove righe sono di versione 4. Quelle precedenti continuano a essere verificate con i propri algoritmi.
 Quando esiste una riga di versione 3, **nessuna riga più vecchia può seguirla**. Senza questa regola,
 qualcuno in grado di falsificare il solo Ed25519 (un futuro computer quantistico) potrebbe riscrivere la
 storia come righe «vecchie». Tutte le istanze del backend vanno quindi aggiornate insieme: un'istanza vecchia
@@ -74,6 +75,9 @@ che scrive righe di versione 2 accanto a quelle nuove interrompe la verifica.
 
 Una firma ibrida è memorizzata come `RWH1 ‖ Ed25519 (64 byte) ‖ ML-DSA-65 (3309 byte)`, circa 3,4 kB per
 riga.
+
+
+Una firma di versione 4 è un contenitore `RWS2`: nomina lo scopo e, per ogni parte, l'algoritmo e l'**identificativo della chiave**, così le chiavi di firma possono essere sostituite a metà catena senza rompere le righe precedenti (vedi [Crypto-agilità](crypto-agility.md#the-audit-trail-on-the-module)). Una riga di versione 4 con una firma di altro formato è una rottura della verifica. Gli ancoraggi usano lo stesso contenitore.
 
 ### Chiavi di firma { #signing-keys }
 
@@ -83,7 +87,7 @@ Imposta `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | una chiave `ECC_NIST_EDWARDS25519` e una `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | produzione |
 | `GCP_KMS` | una versione di chiave `EC_SIGN_ED25519` e una `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | produzione |
-| `ENV_VAR` | entrambe derivate da `…signing.seed` | solo sviluppo e test |
+| `ENV_VAR` | entrambe derivate da `…signing.seed` | solo sviluppo e test; rifiutato in modalità di produzione |
 
 Azure Key Vault non offre nessuno dei due algoritmi; un'installazione Azure può usare chiavi in AWS o GCP. La
 verifica avviene nel backend con le chiavi pubbliche, senza chiamare il KMS. Vedi
@@ -114,6 +118,37 @@ aggressore con accesso al database non può riscrivere lo storico delle ancore. 
 ancora con la catena, quindi la rimozione di righe successive a un'ancora viene rilevata.
 
 ---
+
+## Rinnovo delle prove { #evidence-renewal }
+
+Le firme non restano affidabili per sempre: un algoritmo può essere rotto, una chiave può trapelare. Un rinnovo delle
+prove (alla maniera di un «evidence record» della RFC 4998) mantiene valide le prove più vecchie:
+
+- `AuditEvidenceRenewalService` calcola su **tutte le ancore, il rinnovo precedente e la punta della catena** un albero
+  di Merkle (struttura RFC 6962, hash secondo la policy `audit-hash`), ne firma la radice sotto la policy `audit-anchor`
+  (RWS2, con gli algoritmi che la policy produce *ora*) e, con un’autorità di marcatura temporale
+  (`registerwerk.docsig.tsa-url`), fa marcare temporalmente la dichiarazione e la firma (RFC 3161). Il record va nella
+  tabella immutabile `audit_evidence_renewal`.
+- Parte dal controllo giornaliero delle 00:25 quando l’ultimo rinnovo è più vecchio di
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), e **subito** quando la policy firma le ancore con un’altra
+  suite o calcola gli hash con un altro algoritmo rispetto all’ultimo rinnovo. `POST /api/v1/audit/evidence-renewals`
+  (`REGISTRY_ADMIN`) rinnova su richiesta; `GET /api/v1/audit/evidence-renewals` elenca i rinnovi con dichiarazione
+  firmata, firma e marca temporale, così un revisore può archiviarli e controllare il token con
+  `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Si rinnova solo una catena che supera la verifica, così non si garantisce mai qualcosa che non reggeva; serve un
+  fornitore di firma.
+- **Verifica.** L’albero di ogni rinnovo viene ricalcolato dalle ancore, dalla riga della catena alla sua punta e dal
+  rinnovo precedente; un’ancora o un rinnovo riscritti, o una marca temporale su altri dati, sono una rottura. Il rinnovo
+  più recente la cui firma conta ancora *sostiene* la catena fino alla sua punta: una firma di riga o di ancora che si
+  verifica ma non conta più (algoritmo dichiarato `BROKEN`, chiave segnata come compromessa dopo il rinnovo) resta una
+  prova. Tutto ciò che segue quella punta deve contare per sé.
+- **L’ordine conta.** Rinnovare *prima* di dichiarare rotto un algoritmo
+  ([playbook](../operator/security/algorithm-break-playbook.md)); un rinnovo fatto dopo la fuga di una chiave vincola
+  quanto il detentore della chiave può avere già scritto.
+- **Limiti.** Un rinnovo firma e marca di nuovo; non ricalcola gli hash delle righe. L’hash della catena (SHA-384,
+  SHA-256 per le righe precedenti alla versione ibrida) resta il legame di ogni riga con la punta, per cui un hash di
+  catena indebolito richiederebbe un rinnovo sulle righe stesse. I rinnovi non vengono pubblicati nel bucket S3 delle
+  ancore; la marca temporale è la loro prova esterna, e l’elenco è ciò che va archiviato.
 
 ## Tipi di eventi { #event-types }
 
@@ -193,21 +228,21 @@ Il riconoscimento è riservato a `REGISTRY_ADMIN` e richiede autenticazione raff
 
 ### Esportazioni firmate e come verificarle { #signed-exports-and-how-to-verify-them }
 
-Un'esportazione firmata termina con un blocco finale:
+Un'esportazione firmata (`exportFormat=registerwerk-audit-export/4`) termina con un blocco finale:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Entrambe le firme sono calcolate sul digest. Il digest e la firma Ed25519 sono ripetuti negli header
-`X-Export-Digest-SHA-384` e `X-Export-Signature-Ed25519`; la firma ML-DSA-65 è troppo grande per un header di
-risposta. Verifica offline con Node 24 o successivo e le chiavi pubbliche ottenute in modo indipendente con
-`GET /api/v1/audit/signing-key`:
+La firma è un contenitore `RWS2` sul digest, creato per lo scopo `audit-export`: per impostazione predefinita una parte Ed25519 e una ML-DSA-65, ciascuna con l'identificativo della chiave che l'ha generata; tutte devono essere valide. Il digest e gli identificativi delle chiavi (`X-Export-Signature-Keys`) sono ripetuti negli header di risposta; la firma stessa è troppo grande per un header. Verifica offline con Node 24 o successivo e l'elenco di chiavi ottenuto in modo indipendente con `GET /api/v1/public/crypto/keys`:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+Il risultato è `VERIFIED`; `VERIFIED (degraded)` quando una parte non conta più (la sua chiave è stata contrassegnata come compromessa o si passa `--broken`) ma le altre reggono la fiducia; oppure un errore con codice di uscita 1: `NOT_EVIDENCE` (tutte le parti sono valide ma ne contano troppo poche; `--min-pq` stabilisce quante resistenti ai quanti si richiedono, 1 per impostazione predefinita) o `INVALID`. Le esportazioni di formato 3 e 2 continuano a essere verificate; il blocco finale di un'esportazione di formato 4 non può essere sostituito con quello vecchio, perché la riga del formato fa parte del contenuto firmato.

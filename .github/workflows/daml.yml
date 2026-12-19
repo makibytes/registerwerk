@@ -24,7 +24,7 @@ jobs:
       run:
         working-directory: daml
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # dpm (Daml Package Manager, digital-asset/dpm) is the drop-in replacement for the
       # deprecated classic `daml` assistant. Installed from the pinned GitHub release tarball

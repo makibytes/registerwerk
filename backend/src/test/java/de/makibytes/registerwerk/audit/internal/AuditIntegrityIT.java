@@ -26,7 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Phase 6 / K4: older rows verify before v3 rows; downgrade, tamper, truncation and anchor detection. */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "crypto")
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
@@ -101,7 +101,7 @@ class AuditIntegrityIT {
         UUID subject = UUID.randomUUID();
         publishAndWait(scenario, subject);
 
-        assertThat(jdbc.queryForObject("SELECT canon_version FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT canon_version FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT octet_length(entry_hash) FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Integer.class, subject)).isEqualTo(48);
         assertThat(jdbc.queryForObject("SELECT recorded_at >= occurred_at FROM audit_event WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", Boolean.class, subject)).isTrue();
         var result = verifier.verifyNow();
@@ -184,7 +184,10 @@ class AuditIntegrityIT {
         publishAndWait(scenario, subject);
         noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 9 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
         assertThat(verifier.verifyNow().valid()).isFalse();
+        // The version is part of the hashed envelope: relabelling a v4 row as v3 is a content-hash break, not a pass.
         noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 3 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
+        assertThat(verifier.verifyNow().valid()).isFalse();
+        noTrigger(() -> jdbc.update("UPDATE audit_event SET canon_version = 4 WHERE subject_id = ? AND event_type = 'KYC_APPROVED'", subject));
         assertThat(verifier.verifyNow().valid()).isTrue();
     }
 

@@ -37,7 +37,9 @@ combined work** when you distribute it.
   `test/ecosystem/ClaimIssuerBackendFormat.t.sol`, `test/ecosystem/DeployClaimIssuer.t.sol`,
   `test/ecosystem/EwpgPaymaster.t.sol`, `test/examples/EwpgBondDesk.t.sol`,
   `test/factory/EwpgConfidentialFactoryTest.t.sol`, `test/helpers/TrexSuiteDeployer.sol`,
-  `test/lending/EwpgRepoMarketTrexCollateral.t.sol`, `test/tokens/ConfidentialERC3643Test.t.sol`
+  `test/lending/EwpgRepoMarketTrexCollateral.t.sol`, `test/tokens/ConfidentialERC3643Test.t.sol`,
+  `test/ecosystem/RegistryClaimIssuer.t.sol`, `test/accounts/RegistryAccount.t.sol`,
+  `test/accounts/RegistryAccountSlhDsa.t.sol`, `test/accounts/HandOverToRegistryAccount.t.sol`
 
 The backend, the two web portals and the relayer contain no compiled GPL-3.0 code: they talk to deployed
 contracts through their interfaces. The demo contract deployer image (`contracts/Dockerfile.demo`) compiles
@@ -57,7 +59,7 @@ the changes, and the modified copy remains GPL-3.0.
 |---|---|---|
 | [ERC-3643](https://github.com/ERC-3643/ERC-3643) 4.2.0-beta1 | GPL-3.0 | contracts, deployer image |
 | [ONCHAINID](https://github.com/onchain-id/solidity) 2.2.2-beta3 | GPL-3.0 | contracts, deployer image |
-| [account-abstraction](https://github.com/eth-infinitism/account-abstraction) v0.9.0 | GPL-3.0 (parts MIT) | `EwpgPaymaster` test only |
+| [account-abstraction](https://github.com/eth-infinitism/account-abstraction) v0.9.0 | GPL-3.0 (parts MIT) | tests only (`EwpgPaymaster`, `RegistryAccount`) |
 | [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) and Contracts Upgradeable | MIT | contracts |
 | [OpenZeppelin Confidential Contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts) | MIT | confidential tokens |
 | [forge-std](https://github.com/foundry-rs/forge-std) | MIT or Apache-2.0 | contract tests and scripts |
@@ -74,7 +76,12 @@ granted**. Zama [describes](https://www.zama.ai/post/open-source) a separate pat
 use. Registerwerk's MIT licence cannot and does not grant it. Check Zama's current terms before you use the
 confidential token features commercially.
 
-## 4. Vendored binaries
+## 4. Test vectors and vendored binaries
+
+`contracts/test/vectors/slh-dsa-sha2-128s-acvp.json` is derived from the FIPS 205 verification cases of the
+[NIST ACVP-Server](https://github.com/usnistgov/ACVP-Server) (source: National Institute of Standards and
+Technology), reduced and reformatted. NIST's notice is kept beside it in `NIST-ACVP-NOTICE.txt`.
+
 
 `daml/dars/splice-api-token-*.dar` are the Canton Network Token Standard (CIP-0056) interface packages from
 [Splice](https://github.com/digital-asset/decentralized-canton-sync) `v0.10.4`, copied unchanged and licensed

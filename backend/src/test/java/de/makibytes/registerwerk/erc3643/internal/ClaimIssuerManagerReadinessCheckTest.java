@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.erc3643.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.ContractAddressConfig;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
@@ -59,7 +60,7 @@ class ClaimIssuerManagerReadinessCheckTest {
         when(clients.getEvmClientByIdentifier("ETHEREUM_TESTNET")).thenReturn(web3j);
         EvmSigner signer = mock(EvmSigner.class);
         when(signer.address()).thenReturn(SIGNER);
-        when(evm.signer(chainConfigId)).thenReturn(signer);
+        when(evm.signer(chainConfigId, WalletRole.CLAIM_ISSUER)).thenReturn(signer);
     }
 
     private ClaimIssuerManagerReadinessCheck check(boolean productionMode) {

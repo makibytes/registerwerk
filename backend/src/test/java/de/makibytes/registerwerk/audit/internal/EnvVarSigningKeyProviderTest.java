@@ -31,6 +31,24 @@ class EnvVarSigningKeyProviderTest {
     }
 
     @Test
+    @DisplayName("as a signing-key source it signs for the registered key reference and refuses any other")
+    void opensOnlyTheConfiguredKeyReference() throws Exception {
+        var ed = provider.open("audit-row-ed25519-1", de.makibytes.registerwerk.crypto.api.AlgorithmId.ED25519, provider.ed25519KeyReference());
+        var ml = provider.open("audit-row-ml-dsa-65-1", de.makibytes.registerwerk.crypto.api.AlgorithmId.ML_DSA_65, provider.mlDsa65KeyReference());
+
+        assertThat(jdkVerifies("Ed25519", provider.publicKeys().ed25519(), ed.sign(DATA))).isTrue();
+        assertThat(jdkVerifies("ML-DSA-65", provider.publicKeys().mlDsa65(), ml.sign(DATA))).isTrue();
+        assertThat(ed.kid()).isEqualTo("audit-row-ed25519-1");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        provider.open("old", de.makibytes.registerwerk.crypto.api.AlgorithmId.ED25519, "awskms:old-key"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("awskms:old-key")
+                .hasMessageContaining(provider.ed25519KeyReference());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        provider.open("x", de.makibytes.registerwerk.crypto.api.AlgorithmId.ECDSA_SECP256K1, "env:x"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("both signatures must verify: breaking either one is enough to refuse")
     void eitherHalfBrokenFails() {
         byte[] signature = provider.sign(DATA);

@@ -87,6 +87,15 @@ class AwsKmsSigningKeyProvider extends HybridSigningKeyProvider {
     }
 
     @Override
+    public String custody() { return "AWS_KMS"; }
+
+    @Override
+    public String ed25519KeyReference() { return ed25519KeyId; }
+
+    @Override
+    public String mlDsa65KeyReference() { return mlDsaKeyId; }
+
+    @Override
     protected byte[] signEd25519(byte[] data) {
         return signRaw(ed25519KeyId, SigningAlgorithmSpec.ED25519_SHA_512, data);
     }

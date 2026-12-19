@@ -5,14 +5,15 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatRadioModule } from '@angular/material/radio';
 import { ChainHealth } from '../../../core/models';
-import { OperatorWallet } from '../../../core/models';
+import { OperatorWallet, WalletRole, rolesFor } from '../../../core/models';
 import { ChainService } from '../../../core/api/chain.service';
 
 @Component({
   selector: 'app-set-default-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule, MatProgressSpinnerModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule, MatProgressSpinnerModule, MatRadioModule],
   styles: [`
     h2 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
     .subtitle { font-size: 13px; color: var(--rw-text-muted); margin: 0 0 16px; }
@@ -26,13 +27,32 @@ import { ChainService } from '../../../core/api/chain.service';
     .no-chains { font-size: 13px; color: var(--rw-text-muted); padding: 16px 0; text-align: center; }
     .no-chains.error { color: var(--rw-text-danger); }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .role-block { margin: 0 0 16px; }
+    .role-block h3 { font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--rw-text-muted); margin: 0 0 6px; }
+    .role-option { display: block; }
+    .role-hint { font-size: 12px; color: var(--rw-text-muted); margin: 2px 0 0 36px; }
+    .role-note { font-size: 12px; color: var(--rw-text-muted); margin: 8px 0 0; }
   `],
   template: `
     <div mat-dialog-title style="padding: 20px 24px 0">
       <h2>Set as default wallet</h2>
-      <p class="subtitle">Select chains where "{{ data.wallet.name }}" will be used as the default signer.</p>
+      <p class="subtitle">Select chains where "{{ data.wallet.name }}" will sign, and for which role.</p>
     </div>
     <mat-dialog-content style="padding: 0 24px 8px">
+      @if (data.wallet.type !== 'CANTON') {
+        <div class="role-block">
+          <h3 id="role-heading">Role</h3>
+          <mat-radio-group [(ngModel)]="role" aria-labelledby="role-heading">
+            <mat-radio-button class="role-option" [value]="null">All roles of the chain</mat-radio-button>
+            <p class="role-hint">Deployer, token owner, token agent{{ data.wallet.type === 'EVM' ? ', claim issuer, ecosystem operator' : '' }} and gas payer. Recommended: the deployed contracts bind deployer, owner and agent to one registry address.</p>
+            @for (r of singleRoles; track r.role) {
+              <mat-radio-button class="role-option" [value]="r.role">{{ r.label }} only</mat-radio-button>
+              <p class="role-hint">{{ r.description }}</p>
+            }
+          </mat-radio-group>
+          <p class="role-note">The deployer, token owner and token agent cannot be given to another wallet separately.</p>
+        </div>
+      }
       @if (loading()) {
         <div class="no-chains"><mat-spinner diameter="28" /></div>
       } @else if (loadError()) {
@@ -71,6 +91,10 @@ export class SetDefaultDialogComponent implements OnInit {
   private readonly chainService  = inject(ChainService);
   readonly data: { wallet: OperatorWallet } = inject(MAT_DIALOG_DATA);
 
+  /** The roles one wallet can take on its own: those the deployed contracts do not bind to the registry address. */
+  readonly singleRoles = rolesFor(this.data.wallet.type).filter(r => !r.registryBound);
+  /** null = every role of the chain. */
+  role: WalletRole | null = null;
   compatibleChains = signal<ChainHealth[]>([]);
   loading = signal(true);
   loadError = signal(false);
@@ -103,6 +127,6 @@ export class SetDefaultDialogComponent implements OnInit {
 
   submit() {
     const selected = Object.entries(this.selection).filter(([, v]) => v).map(([k]) => k);
-    this.dialogRef.close(selected);
+    this.dialogRef.close({ chainIds: selected, role: this.role });
   }
 }

@@ -1428,12 +1428,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
     }
 
     private static String sha256Hex(byte[] content) {
-        try {
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(content);
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 not available", ex);
-        }
+        return de.makibytes.registerwerk.crypto.api.Hashes.sha256Hex(content);
     }
 
     private Asset asset(String number, String name, String isin,

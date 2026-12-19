@@ -1,28 +1,26 @@
 package de.makibytes.registerwerk.webhook.internal;
 
-import de.makibytes.registerwerk.shared.EnvelopeCipher;
-import de.makibytes.registerwerk.wallet.api.KekProvider;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipher;
+import de.makibytes.registerwerk.crypto.api.EnvelopeCipherFactory;
+import de.makibytes.registerwerk.crypto.api.KeyWrapper;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
 /**
- * Envelope encryption for webhook signing secrets at rest (5D-09). The mechanics live in the shared
- * {@link EnvelopeCipher} (a random AES-256 data key per secret, wrapped by the platform
- * {@link KekProvider}); this class only binds the subscription id as AAD, so a ciphertext cannot be
- * moved onto another subscription's row.
+ * Envelope encryption for webhook signing secrets at rest (5D-09). The mechanics live in the crypto module's
+ * {@link EnvelopeCipher} (a random data key per secret, wrapped by the platform KEK); this class only binds the
+ * subscription id as AAD, so a ciphertext cannot be moved onto another subscription's row.
  *
- * <p>Stored form: {@code enc:v1:<base64(u16 wrappedDekLen | wrappedDek | iv | ciphertext+tag)>}.
+ * <p>Stored form: {@code enc:v2:...} (self-describing), or {@code enc:v1:...} for values written before v2.
  */
 @Component
 class WebhookSecretCipher {
 
-    static final String PREFIX = EnvelopeCipher.PREFIX;
-
     private final EnvelopeCipher cipher;
 
-    WebhookSecretCipher(KekProvider kekProvider) {
-        this.cipher = new EnvelopeCipher(kekProvider);
+    WebhookSecretCipher(EnvelopeCipherFactory envelopes, KeyWrapper kekProvider) {
+        this.cipher = envelopes.forSecrets(kekProvider);
     }
 
     static boolean isEncrypted(String stored) {

@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.chain.api.CantonLedgerClient;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
@@ -77,7 +78,7 @@ class CantonLedgerAccess {
         }
         ChainConfig chain = matches.getFirst();
         return CompletableFuture.supplyAsync(() -> submissions.execute(chain.getId(), () -> operation.apply(
-                new NewInstrument(client(chain), wallets.cantonPartyForChain(chain.getId())))));
+                new NewInstrument(client(chain), wallets.cantonPartyForChain(chain.getId(), WalletRole.DEPLOYER)))));
     }
 
     <T> CompletableFuture<T> onDeployment(UUID deploymentId, Function<Deployed, T> operation) {

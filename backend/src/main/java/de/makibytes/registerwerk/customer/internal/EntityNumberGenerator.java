@@ -1,20 +1,23 @@
 package de.makibytes.registerwerk.customer.internal;
 
+import de.makibytes.registerwerk.shared.RegisterClock;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.time.Year;
-import java.util.concurrent.atomic.AtomicLong;
-
 /**
- * Generates sequential entity numbers scoped to the current calendar year.
- *
- * <p>In production this counter should be backed by a database sequence; here it uses
- * an in-memory AtomicLong initialised at startup (resets on restart, suitable for dev).
+ * Numbers legal entities and assets from one database sequence, so numbers stay unique across restarts and across
+ * instances. The year is the register's; the counter does not start again with it.
  */
 @Component
 public class EntityNumberGenerator {
 
-    private final AtomicLong entityCounter = new AtomicLong(0L);
+    private final JdbcTemplate jdbc;
+    private final RegisterClock clock;
+
+    public EntityNumberGenerator(JdbcTemplate jdbc, RegisterClock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
 
     /**
      * Generates a unique entity number in the format {@code ENT-YYYY-NNNNNN}.
@@ -22,8 +25,7 @@ public class EntityNumberGenerator {
      * @return e.g. "ENT-2026-000001"
      */
     public String generateEntityNumber() {
-        int year = Year.now().getValue();
-        long seq = entityCounter.incrementAndGet();
-        return String.format("ENT-%d-%06d", year, seq);
+        Long next = jdbc.queryForObject("SELECT nextval('registry_number_seq')", Long.class);
+        return String.format("ENT-%d-%06d", clock.today().getYear(), next);
     }
 }

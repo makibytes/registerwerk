@@ -83,6 +83,15 @@ class GcpKmsSigningKeyProvider extends HybridSigningKeyProvider {
     }
 
     @Override
+    public String custody() { return "GCP_KMS"; }
+
+    @Override
+    public String ed25519KeyReference() { return ed25519Version; }
+
+    @Override
+    public String mlDsa65KeyReference() { return mlDsaVersion; }
+
+    @Override
     public String name() {
         return "GCP_KMS_ED25519_ML_DSA_65";
     }

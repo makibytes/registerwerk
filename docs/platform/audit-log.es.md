@@ -63,8 +63,9 @@ recalculado. El verificador informa del primer número de secuencia roto.
 | 1 | tipo de evento, sujeto, payload | SHA-256 | Ed25519 |
 | 2 | además actor, rol, hora del evento, correlación, enlace de corrección y la versión | SHA-256 | Ed25519 |
 | 3 | como la versión 2 | SHA-384 | híbrida Ed25519 + ML-DSA-65 (ambas deben verificarse) |
+| 4 | como la versión 3 | SHA-384 | contenedor `RWS2`: una parte por algoritmo, cada una con su identificador de clave; dirigido por política |
 
-Las filas nuevas son de la versión 3. Las antiguas se siguen verificando con sus propios algoritmos. Una vez
+Las filas nuevas son de la versión 4. Las antiguas se siguen verificando con sus propios algoritmos. Una vez
 que existe una fila de la versión 3, **ninguna fila más antigua puede seguirla**. Sin esta regla, alguien
 capaz de falsificar solo Ed25519 (un futuro ordenador cuántico) podría reescribir la historia como filas
 «antiguas». Por eso todas las instancias del backend deben actualizarse a la vez: una instancia antigua que
@@ -72,6 +73,9 @@ escriba filas de la versión 2 junto a las nuevas rompe la verificación.
 
 Una firma híbrida se guarda como `RWH1 ‖ Ed25519 (64 bytes) ‖ ML-DSA-65 (3309 bytes)`, unos 3,4 kB por
 fila.
+
+
+Una firma de la versión 4 es un contenedor `RWS2`: nombra el propósito y, para cada parte, el algoritmo y el **identificador de clave**, de modo que las claves de firma pueden sustituirse en mitad de la cadena sin romper las filas anteriores (véase [Cripto-agilidad](crypto-agility.md#the-audit-trail-on-the-module)). Una fila de la versión 4 con otra firma es una rotura de verificación. Los anclajes usan el mismo contenedor.
 
 ### Claves de firma { #signing-keys }
 
@@ -81,7 +85,7 @@ Configure `registerwerk.audit.signing.provider`:
 |---|---|---|
 | `AWS_KMS` | una clave `ECC_NIST_EDWARDS25519` y una `ML_DSA_65` (`…aws-kms.ed25519-key-id`, `…ml-dsa-key-id`) | producción |
 | `GCP_KMS` | una versión de clave `EC_SIGN_ED25519` y una `PQ_SIGN_ML_DSA_65` (`…gcp-kms.key-version`, `…ml-dsa-key-version`) | producción |
-| `ENV_VAR` | ambas derivadas de `…signing.seed` | solo desarrollo y pruebas |
+| `ENV_VAR` | ambas derivadas de `…signing.seed` | solo desarrollo y pruebas; no admitido en modo de producción |
 
 Azure Key Vault no ofrece ninguno de los dos algoritmos; una instalación en Azure puede usar claves en AWS o
 GCP. La verificación se ejecuta dentro del backend contra las claves públicas, sin llamar al KMS. Consulte
@@ -112,6 +116,37 @@ un atacante con acceso a la base de datos no puede reescribir el historial de an
 contrasta cada ancla con la cadena, así que se detecta la eliminación de filas posteriores a un ancla.
 
 ---
+
+## Renovación de las pruebas { #evidence-renewal }
+
+Las firmas no siguen siendo fiables para siempre: un algoritmo puede romperse, una clave puede filtrarse. Una
+renovación de pruebas (al modo de un «evidence record» de RFC 4998) mantiene en pie las pruebas anteriores:
+
+- `AuditEvidenceRenewalService` calcula sobre **todas las anclas, la renovación anterior y la punta de la cadena** un
+  árbol de Merkle (disposición RFC 6962, hash según la política `audit-hash`), firma su raíz con la política
+  `audit-anchor` (RWS2, con los algoritmos que la política produce *ahora*) y, con una autoridad de sellado de tiempo
+  (`registerwerk.docsig.tsa-url`), hace sellar la declaración y la firma (RFC 3161). El registro va a la tabla inmutable
+  `audit_evidence_renewal`.
+- Se ejecuta desde la comprobación diaria de las 00:25 cuando la última renovación tiene más de
+  `registerwerk.audit.evidence-renewal.interval` (`P30D`), y **de inmediato** cuando la política firma las anclas con
+  otra suite o calcula los hashes con otro algoritmo que en la última renovación.
+  `POST /api/v1/audit/evidence-renewals` (`REGISTRY_ADMIN`) renueva a petición; `GET /api/v1/audit/evidence-renewals`
+  enumera las renovaciones con su declaración firmada, firma y sello de tiempo, de modo que un auditor pueda archivarlas
+  y comprobar el token con `openssl ts -verify -data <timestampedData> -in <token> -CAfile <tsa-ca>`.
+- Solo se renueva una cadena que se verifica, de modo que nunca avala algo que no se sostenía, y requiere un proveedor
+  de firma.
+- **Verificación.** El árbol de cada renovación se recalcula a partir de las anclas, la fila de la cadena en su punta y
+  la renovación anterior; un ancla o una renovación reescritas, o un sello de tiempo sobre otros datos, es una rotura.
+  La renovación más reciente cuya propia firma todavía cuenta *sostiene* la cadena hasta su punta: una firma de fila o de
+  ancla que verifica pero ya no cuenta (su algoritmo declarado `BROKEN`, su clave marcada como comprometida después de la
+  renovación) sigue siendo prueba. Todo lo posterior a esa punta tiene que contar por sí mismo.
+- **El orden importa.** Renueve *antes* de declarar roto un algoritmo
+  ([guía de actuación](../operator/security/algorithm-break-playbook.md)); una renovación hecha después de filtrarse una
+  clave vincula lo que el poseedor de la clave ya haya podido escribir.
+- **Límites.** Una renovación vuelve a firmar y a sellar; no vuelve a calcular los hashes de las filas. El hash propio de
+  la cadena (SHA-384, SHA-256 para las filas anteriores a la versión híbrida) sigue siendo lo que liga cada fila a la
+  punta, así que un hash de cadena debilitado exigiría una renovación sobre las propias filas. Las renovaciones no se
+  publican en el bucket S3 de anclas; el sello de tiempo es su prueba externa, y la lista es lo que hay que archivar.
 
 ## Tipos de eventos { #event-types }
 
@@ -191,21 +226,21 @@ El reconocimiento es exclusivo de `REGISTRY_ADMIN` y exige autenticación reforz
 
 ### Exportaciones firmadas y cómo verificarlas { #signed-exports-and-how-to-verify-them }
 
-Una exportación firmada termina con un bloque final:
+Una exportación firmada (`exportFormat=registerwerk-audit-export/4`) termina con un bloque final:
 
 ```
 # digest-sha384=<SHA-384 of every byte before this line>
-# signature-ed25519=<base64>
-# signature-ml-dsa-65=<base64>
+# signature-rws2=<base64>
 ```
 
-Ambas firmas recaen sobre el digest. El digest y la firma Ed25519 se repiten en las cabeceras
-`X-Export-Digest-SHA-384` y `X-Export-Signature-Ed25519`; la firma ML-DSA-65 es demasiado grande para una
-cabecera de respuesta. Verifíquela sin conexión con Node 24 o posterior y las claves públicas obtenidas de
-forma independiente con `GET /api/v1/audit/signing-key`:
+La firma es un contenedor `RWS2` sobre el digest, hecho para el propósito `audit-export`: por defecto una parte Ed25519 y una ML-DSA-65, cada una con el identificador de la clave que la generó; todas deben verificarse. El digest y los identificadores de clave (`X-Export-Signature-Keys`) se repiten en cabeceras de respuesta; la firma en sí es demasiado grande para una cabecera. Verifíquela sin conexión con Node 24 o posterior y la lista de claves obtenida de forma independiente con `GET /api/v1/public/crypto/keys`:
 
 ```bash
-node scripts/verify-audit-export.mjs audit-export-signed.csv signing-key.json
-# an export made before hybrid signing (X-Export-Signature-Ed25519 over the SHA-256 digest):
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json
+# treat an algorithm as broken, whatever the key states say
+node scripts/verify-audit-export.mjs audit-export-signed.csv keys.json --broken ed25519
+# older exports: format 3 with GET /api/v1/audit/signing-key, format 2 with the header value
 node scripts/verify-audit-export.mjs old-export.csv signing-key.json --ed25519-signature <hex>
 ```
+
+El resultado es `VERIFIED`; `VERIFIED (degraded)` cuando una parte ya no cuenta (su clave se marcó como comprometida o usted pasa `--broken`) pero las demás sostienen la confianza; o un fallo con código de salida 1: `NOT_EVIDENCE` (todas las partes verifican pero quedan pocas que cuenten; `--min-pq` fija cuántas resistentes a lo cuántico exige, por defecto 1) o `INVALID`. Las exportaciones de formato 3 y 2 siguen verificándose; el bloque final de una exportación de formato 4 no puede cambiarse por el antiguo, porque la línea de formato forma parte del contenido firmado.

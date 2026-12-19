@@ -14,4 +14,13 @@ public interface StarknetAccountKeys {
 
     /** @throws IllegalArgumentException if {@code privateKeyHex} is not a scalar of the STARK curve */
     Key fromPrivateKey(String privateKeyHex);
+
+    /** The x-coordinate of the public point (32 bytes, big-endian) of a private key (32 bytes, big-endian). */
+    byte[] publicKey(byte[] privateKey);
+
+    /**
+     * The STARK-curve ECDSA signature of a transaction hash (32 bytes, big-endian, below 2^251): {@code r ‖ s}, each
+     * 32 bytes big-endian.
+     */
+    byte[] sign(byte[] privateKey, byte[] messageHash);
 }

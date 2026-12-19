@@ -18,7 +18,10 @@ import "@onchain-id/solidity/contracts/ClaimIssuer.sol";
 ///         `CLAIM_ISSUER_MANAGEMENT_KEY` (address, OPTIONAL — defaults to the broadcasting deployer).
 ///
 ///         Trade-off: with the default, the hot signing key also controls the issuer's key set
-///         (`addKey`/`removeKey`) and can upgrade it. Overriding it with a separate (cold /
+///         (`addKey`/`removeKey`). No key can upgrade it: `ClaimIssuer` is UUPS, but it is deployed
+///         here directly, and `upgradeToAndCall` only runs through a proxy. For an issuer whose
+///         authority is a hybrid (ECDSA + post-quantum) smart account instead of one ECDSA key, see
+///         `RegistryClaimIssuer` and `DeployRegistryAccount.s.sol`. Overriding it with a separate (cold /
 ///         multisig) key is possible but then that key must authorise the registry signer
 ///         afterwards — `addKey(keccak256(abi.encode(registrySigner)), 3 /* CLAIM_SIGNER */, 1 /* ECDSA */)`
 ///         to sign claims, and a MANAGEMENT (1) key for it as well for as long as the backend

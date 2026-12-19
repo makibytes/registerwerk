@@ -38,6 +38,9 @@
     <grpc-java.version>1.85.0</grpc-java.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <springdoc.version>3.1.1</springdoc.version>
+    <!-- Ahead of springdoc 3.1.1's own choice (5.32.14, DOMPurify 3.4.13): 5.36.0 bundles DOMPurify 3.4.17. Drop the
+         override once springdoc ships a Swagger UI at least this new. -->
+    <swagger-ui.version>5.36.0</swagger-ui.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <jacoco.version>0.8.15</jacoco.version>
     <awssdk.version>2.59.11</awssdk.version>
@@ -83,6 +86,11 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.webjars</groupId>
+        <artifactId>swagger-ui</artifactId>
+        <version>${swagger-ui.version}</version>
+      </dependency>
       <dependency>
         <groupId>com.google.guava</groupId>
         <artifactId>guava</artifactId>
@@ -481,6 +489,20 @@
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
 
+      <!-- The crypto module's PKCS#11 binding calls native code through java.lang.foreign. The manifest attribute enables
+           that for `java -jar` (Spring Boot keeps it when repackaging), whatever JAVA_OPTS a deployment sets. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+
       <!-- ── MapStruct annotation processor ──────────────────────────────── -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -507,7 +529,7 @@
           <!-- JDK 25 still permits Mockito's inline mock maker to self-attach, but future
                releases will reject dynamic agent loading.  Load it explicitly and retain
                JaCoCo's lifecycle-provided argLine via late property evaluation. -->
-          <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+          <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
           <systemPropertyVariables>
             <api.version>${docker.api.test.version}</api.version>
           </systemPropertyVariables>
@@ -518,7 +540,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+          <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
           <systemPropertyVariables>
             <api.version>${docker.api.test.version}</api.version>
           </systemPropertyVariables>

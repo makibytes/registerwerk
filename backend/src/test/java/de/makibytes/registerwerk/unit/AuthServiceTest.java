@@ -230,4 +230,33 @@ class AuthServiceTest {
 
         verify(attemptLimiter).recordFailure("ghost@local", "203.0.113.9");
     }
+
+    @Test
+    @DisplayName("2f: a hash that is not in the current scheme is replaced after a successful login, compare-and-set")
+    void loginUpgradesAStaleHash() {
+        AppUser user = buildUser();
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(user));
+        when(encoder.matches("secret", "hash")).thenReturn(true);
+        when(encoder.upgradeEncoding("hash")).thenReturn(true);
+        when(encoder.encode("secret")).thenReturn("{argon2}fresh");
+        when(users.replacePasswordHash(user.getId(), "hash", "{argon2}fresh")).thenReturn(1);
+        when(minter.mint(user)).thenReturn("jwt-token");
+
+        service.login("admin@local", "secret", "10.0.0.1");
+
+        verify(users).replacePasswordHash(user.getId(), "hash", "{argon2}fresh");
+        assertThat(user.getPasswordHash()).isEqualTo("{argon2}fresh");
+    }
+
+    @Test
+    @DisplayName("2f: a failing hash upgrade never fails the login")
+    void upgradeFailureDoesNotFailLogin() {
+        AppUser user = buildUser();
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(user));
+        when(encoder.matches("secret", "hash")).thenReturn(true);
+        when(encoder.upgradeEncoding("hash")).thenThrow(new IllegalStateException("boom"));
+        when(minter.mint(user)).thenReturn("jwt-token");
+
+        assertThat(service.login("admin@local", "secret", "10.0.0.1").token()).isEqualTo("jwt-token");
+    }
 }

@@ -70,4 +70,17 @@ public interface TokenAdminPort {
      * listener itself verifies that no other ACTIVE block still covers the wallet.
      */
     UUID unfreezeAfterBlockLift(UUID deploymentId, String walletAddress);
+
+    /** Forced transfer under eWpG §24 (ERC-20/721 and the native Starknet and Stellar tokens), whole units. */
+    UUID forcedTransfer(UUID deploymentId, String from, String to, BigInteger value, String legalBasis,
+                        UUID actorId, String actorRole);
+
+    /** Admits a wallet to the token's transfer whitelist. Refused for a destination that is not eligible. */
+    UUID whitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole);
+
+    /** Takes a wallet off the token's transfer whitelist. */
+    UUID unwhitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole);
+
+    /** Pauses every transfer of the token (ERC-20/721/1155). */
+    UUID pause(UUID deploymentId, UUID actorId, String actorRole);
 }

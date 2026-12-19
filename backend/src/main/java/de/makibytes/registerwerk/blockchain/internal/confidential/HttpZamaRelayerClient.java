@@ -20,7 +20,7 @@ import java.util.Map;
  *
  * <p>When {@code registerwerk.zama.relayer-url} is unset, {@link #isConfigured()} returns false
  * and every method throws — matching the honesty bar set elsewhere in this codebase (e.g.
- * {@code DocumentSigningService}, {@code NoopSubmissionGateway}): silently returning fake data
+ * {@code DocumentSigner}, {@code NoopSubmissionGateway}): silently returning fake data
  * would be worse than failing loudly.
  */
 @Component

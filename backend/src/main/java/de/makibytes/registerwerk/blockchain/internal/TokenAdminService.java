@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.shared.RegisterFreeze;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
@@ -108,6 +109,7 @@ public class TokenAdminService implements TokenAdminPort {
 
     // ── Pause / Unpause (MiCAR Art. 36, 84; eWpG §24) ────────────────────────
 
+    @Override
     public UUID pause(UUID deploymentId, UUID actorId, String actorRole) {
         log.info("ADMIN pause on deployment={}", deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -198,6 +200,7 @@ public class TokenAdminService implements TokenAdminPort {
     // ── Whitelist management ──────────────────────────────────────────────────
 
     /** Adds {@code walletAddress} to the on-chain transfer whitelist. */
+    @Override
     public UUID whitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN whitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -219,6 +222,7 @@ public class TokenAdminService implements TokenAdminPort {
     }
 
     /** Removes {@code walletAddress} from the on-chain transfer whitelist. */
+    @Override
     public UUID unwhitelist(UUID deploymentId, String walletAddress, UUID actorId, String actorRole) {
         log.info("ADMIN removeFromWhitelist={} on deployment={}", walletAddress, deploymentId);
         AssetDeployment dep = requireDeployment(deploymentId);
@@ -237,6 +241,7 @@ public class TokenAdminService implements TokenAdminPort {
 
     // ── Forced transfer — eWpG §24 Berichtigung ───────────────────────────────
 
+    @Override
     public UUID forcedTransfer(UUID deploymentId, String from, String to, BigInteger value, String legalBasis,
                                UUID actorId, String actorRole) {
         log.info("ADMIN forcedTransfer from={} to={} value={} on deployment={}", from, to, value, deploymentId);
@@ -393,7 +398,7 @@ public class TokenAdminService implements TokenAdminPort {
         }
         requireNotBlocked(from);
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -442,7 +447,7 @@ public class TokenAdminService implements TokenAdminPort {
         requireNotBlocked(toAddress);
         destinationGate.require(dep.getAssetId(), toAddress, "confidentialMint");
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -576,7 +581,7 @@ public class TokenAdminService implements TokenAdminPort {
         destinationGate.require(dep.getAssetId(), to, "confidentialForcedTransfer");
         travelRuleGate.enforceOutbound(travelRuleContext(dep, asset, from, to, amount));
         String operatorAddress = evmContractService.signer(
-                new ChainDescriptor(dep.getChain(), dep.getNetwork())).address();
+                new ChainDescriptor(dep.getChain(), dep.getNetwork()), WalletRole.TOKEN_AGENT).address();
         ZamaRelayerClient.EncryptedInput encrypted =
                 zamaRelayerClient.encryptInput(dep.getContractAddress(), operatorAddress, amount);
 
@@ -825,7 +830,7 @@ public class TokenAdminService implements TokenAdminPort {
     private UUID submitAdmin(AssetDeployment dep, AssetLookupPort.AssetInfo asset, Function fn, String methodName,
                               Map<String, Object> params, UUID actorId, String actorRole) {
         String txHash = durableTransactions.submit(
-                requireChainConfigId(dep), dep.getContractAddress(), fn, params);
+                requireChainConfigId(dep), WalletRole.TOKEN_AGENT, dep.getContractAddress(), fn, params);
         return recordAdmin(dep, asset.id(), txHash, methodName, params, actorId, actorRole);
     }
 

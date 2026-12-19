@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.confidential;
 
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.deployment.api.AssetLookupPort;
 
 import java.util.Arrays;
@@ -69,7 +70,7 @@ public class ConfidentialErc20Service {
             String factoryAddress = contractAddressConfig.requireConfidentialFactory(chainId);
 
             Web3j web3j = blockchainClientRegistry.getEvmClient(chain);
-            EvmSigner signer = evmContractService.signer(chain);
+            EvmSigner signer = evmContractService.signer(chain, WalletRole.DEPLOYER);
 
             byte[] assetIdBytes = EvmUtils.uuidToBytes32(assetId);
 

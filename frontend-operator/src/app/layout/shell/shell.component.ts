@@ -1,6 +1,6 @@
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { RouterOutlet } from '@angular/router';
+import { RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -9,11 +9,16 @@ import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
 import { map } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { CryptoAlarmBannerComponent } from '@registerwerk/ui';
+import { CryptoStatusService } from '../../core/api/crypto-status.service';
 
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, MatButtonModule, MatIconModule, MatTooltipModule, SidebarComponent],
+  imports: [
+    RouterOutlet, RouterLink, MatButtonModule, MatIconModule, MatTooltipModule, SidebarComponent,
+    CryptoAlarmBannerComponent,
+  ],
   styles: [`
     .shell {
       display: flex;
@@ -79,6 +84,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 
       &:hover { color: var(--rw-text-primary) !important; }
     }
+
+    .crypto-alarm-link { color: inherit; font-weight: 700; text-decoration: underline; }
 
     .content {
       flex: 1;
@@ -189,6 +196,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
           </button>
         </header>
 
+        <rw-crypto-alarm-banner [status]="cryptoStatus()">
+          @if (canOpenChainCrypto) {
+            <a class="crypto-alarm-link" routerLink="/chain-crypto">Chain crypto and break-glass</a>
+          }
+        </rw-crypto-alarm-banner>
+
         <main id="main-content" class="content" tabindex="-1">
           <router-outlet />
         </main>
@@ -201,6 +214,9 @@ export class ShellComponent {
   readonly sidebarOpen = signal(false);
   private readonly authService = inject(AuthService);
   private readonly breakpointObserver = inject(BreakpointObserver);
+  readonly cryptoStatus = toSignal(inject(CryptoStatusService).status$);
+  readonly canOpenChainCrypto = ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT']
+    .some(role => this.authService.hasRole(role));
   readonly isCompact = toSignal(
     this.breakpointObserver.observe('(max-width: 900px)').pipe(map((state) => state.matches)),
     { initialValue: false },

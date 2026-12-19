@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.blockchain.internal.deploy;
 
+import de.makibytes.registerwerk.wallet.api.ChainSigner;
+import de.makibytes.registerwerk.wallet.api.WalletRole;
 import de.makibytes.registerwerk.blockchain.api.EvmUtils;
 import de.makibytes.registerwerk.blockchain.api.NativeTransactionOutcome;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
@@ -36,7 +38,6 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +97,12 @@ public class SorobanTokenService {
     /** {@code txHash} is the last transaction: its success implies the whole deployment. */
     public record SorobanDeployment(String txHash, String contractAddress) {}
 
-    private record Session(SorobanServer server, org.stellar.sdk.Network passphrase, KeyPair registry) {}
+    private record Session(SorobanServer server, org.stellar.sdk.Network passphrase, ChainSigner signer) {
+        /** The account's public identity: it holds no secret, the signer signs. */
+        KeyPair registry() {
+            return StellarSigning.account(signer);
+        }
+    }
 
     private record Submitted(String txHash, SCVal result) {}
 
@@ -116,7 +122,7 @@ public class SorobanTokenService {
         String name = SolanaTokenService.truncateUtf8(asset.name(), MAX_NAME_BYTES);
         String symbol = asset.isin() != null && !asset.isin().isBlank() ? asset.isin() : EvmUtils.tokenSymbol(asset);
 
-        return onChain(resolveChain(network), session -> {
+        return onChain(resolveChain(network), WalletRole.DEPLOYER, session -> {
             String registry = session.registry().getAccountId();
             if (ownerAddress != null && !ownerAddress.isBlank() && !ownerAddress.equals(registry)) {
                 throw new IllegalStateException("The Soroban token admin must be the registry account " + registry
@@ -137,19 +143,19 @@ public class SorobanTokenService {
 
     /** Calls a contract function as the registry account and waits for the ledger. */
     public CompletableFuture<String> invoke(Network network, String contractId, String function, List<SCVal> args) {
-        return onChain(resolveChain(network),
+        return onChain(resolveChain(network), WalletRole.TOKEN_AGENT,
                 session -> submit(session, invocation(contractId, function, args)).txHash());
     }
 
     /** The registry account that signs and is the admin and manager of the tokens it deployed. */
     public String registryAccount(Network network) {
-        return session(resolveChain(network)).registry().getAccountId();
+        return session(resolveChain(network), WalletRole.TOKEN_AGENT).registry().getAccountId();
     }
 
     /** Evaluates a read-only contract function; nothing is submitted. */
     public SCVal read(Network network, String contractId, String function, List<SCVal> args) {
         ChainConfig chain = resolveChain(network);
-        Session session = session(chain);
+        Session session = session(chain, WalletRole.TOKEN_AGENT);
         try {
             SimulateTransactionResponse simulation = session.server()
                     .simulateTransaction(build(session, invocation(contractId, function, args)));
@@ -251,7 +257,7 @@ public class SorobanTokenService {
                         + " stroops, above the configured ceiling of " + maxFeeStroops
                         + " (registerwerk.chains.stellar.max-fee-stroops); nothing was sent.");
             }
-            prepared.sign(session.registry());
+            StellarSigning.sign(prepared, session.signer());
             SendTransactionResponse sent = session.server().sendTransaction(prepared);
             if (sent.getStatus() != SendTransactionResponse.SendTransactionStatus.PENDING) {
                 throw new IllegalStateException("Stellar did not accept the transaction: " + sent.getStatus()
@@ -297,21 +303,19 @@ public class SorobanTokenService {
         return Scv.toString(value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private <T> CompletableFuture<T> onChain(ChainConfig chain, Function<Session, T> operation) {
+    private <T> CompletableFuture<T> onChain(ChainConfig chain, WalletRole role, Function<Session, T> operation) {
         return CompletableFuture.supplyAsync(() -> submissions.execute(
-                chain.getId(), () -> operation.apply(session(chain))));
+                chain.getId(), () -> operation.apply(session(chain, role))));
     }
 
-    private Session session(ChainConfig chain) {
+    private Session session(ChainConfig chain, WalletRole role) {
         SorobanServer server = server(chain.getRpcUrl());
-        byte[] seed = walletSigner.stellarSeedForChain(chain.getId());
         try {
-            return new Session(server, passphraseOf(server, chain), KeyPair.fromSecretSeed(seed));
+            return new Session(server, passphraseOf(server, chain),
+                    walletSigner.stellarSignerForChain(chain.getId(), role));
         } catch (IOException e) {
             throw new IllegalStateException("Could not reach Stellar RPC of chain " + chain.getIdentifier()
                     + ": " + e.getMessage(), e);
-        } finally {
-            Arrays.fill(seed, (byte) 0);
         }
     }
 

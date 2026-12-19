@@ -7,8 +7,9 @@
   suppressions). Each expires (`until`) so it is re-reviewed instead of silently living forever; when it
   expires the build fails again and the entry is either renewed after a fresh check or removed.
 
-  Real findings are fixed in pom.xml instead of being suppressed here (vertx-core, kotlin; see the
-  property comments there). Reviewed 2026-10-09.
+  Real findings are fixed in pom.xml instead of being suppressed here (vertx-core, kotlin, swagger-ui; see the
+  property comments there). The one exception is the last entry: a real library finding with no fixed release to move
+  to, suppressed for a short time because the affected mode is not used. Reviewed 2026-12-18.
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
 
@@ -45,6 +46,28 @@
     <packageUrl regex="true">^pkg:maven/dev\.cel/protobuf@.*$</packageUrl>
     <cve>CVE-2022-3171</cve>
     <cve>CVE-2024-7254</cve>
+  </suppress>
+
+  <suppress until="2027-04-09Z">
+    <notes><![CDATA[
+      CVE-2026-29795 (GHSA-x57h-xx53-v53w) is in the Rust crate stellar-xdr before 25.0.1. network.lightsail:stellar-sdk
+      is the separate Java SDK; it matches only because its CPE was guessed as "stellar:stellar-xdr". The advisory lists
+      no Maven package.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/network\.lightsail/stellar-sdk@.*$</packageUrl>
+    <cve>CVE-2026-29795</cve>
+  </suppress>
+
+  <suppress until="2027-02-01Z">
+    <notes><![CDATA[
+      NOT a false positive. CVE-2026-144292 (GHSA-hrxw-jjj6-2g2j) is in DOMPurify before 3.5.0, and the newest Swagger UI
+      (5.36.0) still bundles 3.4.17. The bypass needs DOMPurify's SAFE_FOR_TEMPLATES option, which is off by default and
+      which Swagger UI's bundle never sets. Swagger UI is only served when SWAGGER_ENABLED=true (default false), and
+      production mode refuses to start with it.
+      Short expiry: move to a Swagger UI with DOMPurify 3.5.0 or newer and delete this entry.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+    <cve>CVE-2026-144292</cve>
   </suppress>
 
 </suppressions>
