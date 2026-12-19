@@ -273,6 +273,7 @@ export class SidebarComponent {
         { label: 'Customers',  icon: 'people_outline',         route: '/customers' },
         { label: 'Registry',   icon: 'hub',                    route: '/registry' },
         { label: 'Onboarding', icon: 'person_add_alt', route: '/onboarding', roles: ['REGISTRY_ADMIN'] },
+        { label: 'Connections', icon: 'handshake', route: '/connections', roles: ['REGISTRY_ADMIN'] },
       ],
     },
     {

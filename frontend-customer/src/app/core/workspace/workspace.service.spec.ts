@@ -41,6 +41,7 @@ describe('WorkspaceService', () => {
         expect(workspace.key).toBe('ISSUER');
         expect(workspace.links.map((link) => link.route)).toEqual([
             '/dashboard',
+            '/connections',
             '/publisher',
             '/company-admin',
             '/marketplace',

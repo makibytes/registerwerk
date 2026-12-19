@@ -1,10 +1,10 @@
 ---
 title: Architecture des modules
-description: Architecture de contexte limité Spring Modulith – 40 modules, contraintes de dépendance et modèles de conception.
+description: Architecture de contexte limité Spring Modulith – 41 modules, contraintes de dépendance et modèles de conception.
 ---
 # Architecture des modules { #module-architecture }
 
-Le backend Registerwerk est un **modulith** : un seul JAR déployable structuré en interne en 40 modules Spring Modulith — chaque package de niveau supérieur sous `de.makibytes.registerwerk` contient `@ApplicationModule`. Chacun possède ses tables de base de données, ses entités de domaine et sa logique métier. La communication entre modules se produit exclusivement via des **événements de domaine** (via la boîte d'envoi transactionnelle Spring Modulith).
+Le backend Registerwerk est un **modulith** : un seul JAR déployable structuré en interne en 41 modules Spring Modulith — chaque package de niveau supérieur sous `de.makibytes.registerwerk` contient `@ApplicationModule`. Chacun possède ses tables de base de données, ses entités de domaine et sa logique métier. La communication entre modules se produit exclusivement via des **événements de domaine** (via la boîte d'envoi transactionnelle Spring Modulith).
 
 La plupart sont des contextes délimités au sens du domaine. Trois ne le sont pas, et sont de toute façon annotés afin que Modulith applique également leurs limites : `shared` (types transversaux), `bootstrap` (semeurs de données de démonstration) et `infrastructure` (`@Configuration` transversal).
 
@@ -38,6 +38,7 @@ graph TD
 
     subgraph Customers
         customer
+        connection
         onboarding
         externalref
     end
@@ -110,6 +111,7 @@ graph TD
 | `travelrule` | `travelrule` | `CaspAuthorization` | `TravelRuleService`, `CaspRegistryService`, adaptateurs |
 | `endpoint` | `endpoint` | `AddressEndpoint` | `EndpointService` — registre d'adresses de portefeuille de contrepartie à risque (`RiskLevel`) consommé par les contrôles de règle de voyage/AML |
 | `customer` | `customer` | `LegalEntity`, `EntityTask`, `EntityMergeRecord`, `EntityNameHistory`, `ErasureRequest` | `LegalEntityService`, `CompanyUserService`, `EntityTaskService` |
+| `connection` | `connection` | `ConnectionRequest` | `ConnectionRequestService` (`ConnectionGate`) : un émetteur propose une relation à un investisseur ; recherche par numéro d’entité ou e-mail, avec limitation de débit |
 | `onboarding` | `onboarding` | `OnboardingToken` | `OnboardingService` |
 | `externalref` | `externalref` | `CompanyExternalReference` | `RegistryOverviewService` |
 | `asset` | `asset` | `Asset`, `AssetDocument` | `AssetService`, `MintControlService` |

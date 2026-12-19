@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-665 routes in 117 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+675 routes in 118 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -446,6 +446,23 @@
 | POST | `/api/v1/admin/chains/{chainId}/nodes/{nodeId}/exclusive` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/admin/chains/{chainId}/nodes/{nodeId}/redetect` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/admin/chains/{chainId}/nodes/genesis-pin/reset` | REGISTRY_ADMIN | S+4 |
+
+## connection
+
+### ConnectionController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/admin/connections` | REGISTRY_ADMIN |  |
+| POST | `/api/v1/connections` | @connectionAccessChecker.canRequest(authentication) |  |
+| POST | `/api/v1/connections/{id}/accept` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/decline` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/revoke` | @connectionAccessChecker.canRequest(authentication) or @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/{id}/withdraw` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/incoming` | @connectionAccessChecker.canAnswer(authentication) |  |
+| POST | `/api/v1/connections/lookup` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/outgoing` | @connectionAccessChecker.canRequest(authentication) |  |
+| GET | `/api/v1/connections/side` | isAuthenticated() |  |
 
 ## corporateactions
 

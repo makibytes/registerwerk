@@ -1,11 +1,11 @@
 ---
 title: Modularchitektur
-description: Spring Modulith-Architektur mit begrenztem Kontext – 40 Module, Abhängigkeitsbeschränkungen und Entwurfsmuster.
+description: Spring Modulith-Architektur mit begrenztem Kontext – 41 Module, Abhängigkeitsbeschränkungen und Entwurfsmuster.
 ---
 
 # Modularchitektur { #module-architecture }
 
-Das Registerwerk-Backend ist ein **Modulith**: ein einzelnes bereitstellbares JAR, das intern als 40 Spring Modulith-Module strukturiert ist – jedes Top-Level-Paket unter `de.makibytes.registerwerk` trägt `@ApplicationModule`. Jeder besitzt seine Datenbanktabellen, seine Domänenentitäten und seine Geschäftslogik. Die modulübergreifende Kommunikation erfolgt ausschließlich über **Domänenereignisse** (über den Transaktionsausgang von Spring Modulith).
+Das Registerwerk-Backend ist ein **Modulith**: ein einzelnes bereitstellbares JAR, das intern als 41 Spring Modulith-Module strukturiert ist – jedes Top-Level-Paket unter `de.makibytes.registerwerk` trägt `@ApplicationModule`. Jeder besitzt seine Datenbanktabellen, seine Domänenentitäten und seine Geschäftslogik. Die modulübergreifende Kommunikation erfolgt ausschließlich über **Domänenereignisse** (über den Transaktionsausgang von Spring Modulith).
 
 Die meisten sind begrenzte Kontexte im Domänensinn. Drei sind es nicht, werden aber trotzdem entsprechend annotiert, damit Modulith auch deren Grenzen durchsetzt: `shared` (übergreifende Typen), `bootstrap` (Demo-Daten-Seeder) und `infrastructure` (übergreifende `@Configuration`).
 
@@ -39,6 +39,7 @@ graph TD
 
     subgraph Customers
         customer
+        connection
         onboarding
         externalref
     end
@@ -111,6 +112,7 @@ graph TD
 | `travelrule` | `travelrule` | `CaspAuthorization` | `TravelRuleService`, `CaspRegistryService`, Adapter |
 | `endpoint` | `endpoint` | `AddressEndpoint` | `EndpointService` – risikobewertetes Kontrahenten-Wallet-Adressregister (`RiskLevel`), das von Travel-Rule-/AML-Prüfungen konsumiert wird |
 | `customer` | `customer` | `LegalEntity`, `EntityTask`, `EntityMergeRecord`, `EntityNameHistory`, `ErasureRequest` | `LegalEntityService`, `CompanyUserService`, `EntityTaskService` |
+| `connection` | `connection` | `ConnectionRequest` | `ConnectionRequestService` (`ConnectionGate`): Ein Emittent fragt einen Anleger um eine Verbindung an; Suche über Unternehmensnummer oder E-Mail, mit Ratenbegrenzung |
 | `onboarding` | `onboarding` | `OnboardingToken` | `OnboardingService` |
 | `externalref` | `externalref` | `CompanyExternalReference` | `RegistryOverviewService` |
 | `asset` | `asset` | `Asset`, `AssetDocument` | `AssetService`, `MintControlService` |

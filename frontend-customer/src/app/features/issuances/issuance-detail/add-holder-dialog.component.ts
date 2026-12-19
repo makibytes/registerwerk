@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
@@ -9,6 +9,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { HolderChangeRequest, InstructingParty, IssuanceService } from '../../../core/api/issuance.service';
+import { ConnectionService } from '../../../core/api/connection.service';
+import { ConnectionParty } from '../../../core/models';
 import { MatSelectModule } from '@angular/material/select';
 import { AddressPickerDialogComponent, AddressPickerDialogData } from '../../../shared/components/address-picker-dialog.component';
 
@@ -39,6 +41,18 @@ interface DialogData {
         Register entries are made by the registry operator. Send the entry you need and the instruction
         it rests on; the operator checks the instruction and executes or rejects the request.
       </p>
+      @if (connected.length) {
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Connected investor</mat-label>
+          <mat-select [value]="investorId" (selectionChange)="investorId = $event.value">
+            @for (party of connected; track party.entityId) {
+              <mat-option [value]="party.entityId">{{ party.name }} ({{ party.entityNumber }})</mat-option>
+            }
+          </mat-select>
+          <mat-hint>Or enter the ID of another investor below.</mat-hint>
+        </mat-form-field>
+      }
+
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Investor legal entity ID</mat-label>
         <input matInput [(ngModel)]="investorId" placeholder="UUID" autocomplete="off" />
@@ -102,13 +116,15 @@ interface DialogData {
     mat-dialog-content { display: flex; flex-direction: column; gap: 4px; padding-top: 16px !important; }
   `]
 })
-export class AddHolderDialogComponent {
+export class AddHolderDialogComponent implements OnInit {
   private readonly issuanceService = inject(IssuanceService);
+  private readonly connections = inject(ConnectionService);
   private readonly dialogRef = inject<MatDialogRef<AddHolderDialogComponent, HolderChangeRequest>>(MatDialogRef);
   private readonly dialog = inject(MatDialog);
   private readonly cdr = inject(ChangeDetectorRef);
 
   investorId = '';
+  connected: ConnectionParty[] = [];
   instructingParty: InstructingParty | '' = '';
   instructionReference = '';
   walletAddress = '';
@@ -117,6 +133,17 @@ export class AddHolderDialogComponent {
   error = '';
 
   readonly data = inject<DialogData>(MAT_DIALOG_DATA);
+
+  ngOnInit(): void {
+    // Only a convenience: whoever may not read connections types the ID as before.
+    this.connections.outgoing().subscribe({
+      next: (all) => {
+        this.connected = all.filter(c => c.status === 'ACCEPTED').map(c => c.target);
+        this.cdr.markForCheck();
+      },
+      error: () => undefined,
+    });
+  }
 
   pickWallet(): void {
     this.dialog.open<AddressPickerDialogComponent, AddressPickerDialogData, string>(

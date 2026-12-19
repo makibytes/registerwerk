@@ -39,6 +39,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
   over a SHA-384 hash chain, AES-256-GCM keystores and HS512 session tokens.
 - ERC-7984 confidential tokens on OpenZeppelin Confidential Contracts and the current Zama SDK, a Soroban RWA
   token for Stellar, a CIP-0056 token registry for Canton, and an AWS KMS audit-signing provider.
+- Connections between issuers and investors (issue #3): an issuer looks an investor up by entity number or e-mail
+  and asks to connect; the investor accepts or declines, either side can end it, and the issuer can pick a connected
+  investor when requesting a holder entry. New module `connection` with `ConnectionGate`.
 - The Holder Blocks page shows how far each block's freeze has arrived on chain ("2 of 3 confirmed") and the state
   on every deployment.
 
