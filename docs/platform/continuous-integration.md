@@ -170,7 +170,7 @@ listed here where it cannot be:
 | Valkey 9.2.2 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `valkey.image.tag` in the Helm `values.yaml` |
 | nginx 1.30.9 (stable line) | `frontend-operator/Dockerfile` | `frontend-customer/Dockerfile`, `docs/Dockerfile`, the comments in the Helm `values.yaml` that name it |
 | Go 1.27.5 and WAL-G v3.0.10 | `postgres-wal/Dockerfile` | none (WAL-G publishes no images, it is built from the tag) |
-| Mermaid 13.0.0 | `docs/package.json` | the vendored file name in `docs/Dockerfile` and `docs/overrides/main.html` |
+| Mermaid 12.4.1 (stay on 12.x: 13 prints tags such as `<small>` in node labels) | `docs/package.json` | the vendored file name in `docs/Dockerfile` and `docs/overrides/main.html` |
 
 The contracts' Solidity libraries are git submodules under `contracts/lib/`. CI initialises only those
 (the `.github/actions/contract-libs` action) because `docs/_chaincache` is a private repository the

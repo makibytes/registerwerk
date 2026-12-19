@@ -13,7 +13,7 @@
     "record:walkthrough": "node ./scripts/record-walkthrough.mjs"
   },
   "dependencies": {
-    "mermaid": "13.0.0"
+    "mermaid": "12.4.1"
   },
   "devDependencies": {
     "playwright": "1.66.1"
