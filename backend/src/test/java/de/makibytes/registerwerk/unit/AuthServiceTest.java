@@ -35,7 +35,7 @@ class AuthServiceTest {
     @Mock private AppUserRepository users;
     @Mock private PasswordEncoder encoder;
     @Mock private JwtMintingService minter;
-    // LoginAttemptLimiter is now DB-backed (V4 migration) — mocked here since these tests
+    // LoginAttemptLimiter is now DB-backed (login_attempt) — mocked here since these tests
     // exercise AuthService's login/lockout INTERACTION with the limiter, not the limiter's
     // own SQL. Default mock behaviour (isBlocked=false, no-op record*) matches the
     // happy-path "not currently locked out" case these tests need.

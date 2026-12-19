@@ -38,7 +38,7 @@ services:
   # Port 8545 remains private to the Compose network. The host uses 48545 by default so this
   # disposable node cannot collide with a real node listening on the conventional port.
   anvil:
-    image: ghcr.io/foundry-rs/foundry:v1.10.1
+    image: ghcr.io/foundry-rs/foundry:v1.11.0
     logging: *default-logging
     entrypoint: ["anvil"]
     command:
@@ -369,7 +369,7 @@ services:
     # script only runs against a genuinely fresh/empty volume — an existing deployment upgrading
     # from a separate chaincache-postgres container needs its own explicit migration step, see
     # docs/operator/installation/docker.md.
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     logging: *default-logging
     environment:
       POSTGRES_DB: registerwerk
@@ -404,7 +404,7 @@ services:
   # that login on every `up` (works on a fresh AND an existing data volume; postgres-init/ only runs on a
   # fresh one); the baseline migration (V1__initial_schema.sql) grants it its privileges. Re-running it also rotates the password.
   db-roles:
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     logging: *default-logging
     depends_on:
       postgres:
@@ -830,7 +830,7 @@ services:
   # counters are inherently ephemeral/self-healing, so a restart just resets the window early, a
   # harmless failure mode.
   valkey:
-    image: valkey/valkey:9.1.2-alpine
+    image: valkey/valkey:9.2.2-alpine
     logging: *default-logging
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     healthcheck:
@@ -847,7 +847,7 @@ services:
           memory: 256m
 
   kong:
-    image: kong:3.9.4
+    image: kong:3.9.5
     logging: *default-logging
     environment:
       KONG_DATABASE: "off"
@@ -897,7 +897,7 @@ services:
       # process, loads the Kong Lua runtime and parses kong.conf just to stat a pidfile — running
       # forever, plus once per retry during boot.
       #
-      # The image ships no curl, wget, nc or busybox (verified against kong:3.9.4), but it does
+      # The image ships no curl, wget, nc or busybox (verified against kong:3.9.5), but it does
       # ship bash, so a real HTTP round trip costs exactly one bash: /dev/tcp opens the socket and
       # `head -c 12` reads just the status line. Kong answers `HTTP/1.1 404` for an unrouted `/`,
       # which is a perfectly good liveness signal — it proves the proxy port is listening and the

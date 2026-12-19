@@ -5,12 +5,9 @@
 #     -f deploy/helm/registerwerk/values-production.yaml
 #
 # This file changes DEFAULTS that are reasonable for a first `helm install` (values.yaml) but
-# not for a real deployment: a floating image tag, and a single Postgres instance with no
-# standby. It contains no secret VALUES — every secret this chart needs (registerwerk-secrets,
+# not for a real deployment: a floating image tag, and the bundled development database. It contains no secret VALUES — every secret this chart needs (registerwerk-secrets,
 # registerwerk-postgres-secret) is created out-of-band per templates/secret.yaml's own
-# instructions; this file only tells each chart which key names to read and, where a genuinely
-# new key is introduced below (replication-password), says so in a comment next to the setting
-# that needs it. Valkey auth is deliberately NOT enabled here — see that section's own comment for
+# instructions; this file only tells each chart which key names to read. Valkey auth is deliberately NOT enabled here — see that section's own comment for
 # why turning it on without also wiring Kong's rate-limiting plugin would be a regression, not a
 # hardening step.
 #
@@ -48,37 +45,60 @@ zamaRelayer:
   image:
     tag: "REPLACE_ME_WITH_A_PINNED_SHA_OR_RELEASE_TAG"
 
-# Bitnami's postgresql subchart defaults to architecture: standalone (values.yaml) — a single
-# primary with no standby, so a lost pod/PVC/node means a full WAL-G restore (docs/operator/dr/
-# runbook.md §2a; RTO is "however long that restore takes") before the registry is writable again.
-# NOTE (T7-04): the bundled subchart does NOT archive WAL — with it the recovery point is the last daily
-# base backup (up to 24 h). The ≤15 min RPO target needs `database.shape: managed` (managed PostgreSQL
-# with PITR, postgresql.enabled=false) or `database.shape: cnpg` (examples/cnpg-cluster.yaml) instead. architecture: replication here adds one streaming read replica —
-# in real time, not periodic — cutting recovery from "run the restore runbook" to "promote the
-# replica" for a lost-primary scenario. It does NOT give automatic failover (nothing here
-# repoints DB_URL at the replica if the primary dies — that's still a manual promotion, see
-# docs/operator/dr/runbook.md) and it does NOT give read scaling (the backend's DB_URL always
-# points at the primary Service; JPA has no read/write splitting configured, and adding one is a
-# separate, much larger change than this overlay). Documented, not silently pretended away — see
-# the runbook's "Promoting the read replica" section.
+# The bundled database (values.yaml) is for development and tests: one instance, no WAL archive, no standby.
+# Production brings its own, with point-in-time recovery: a CloudNativePG cluster (examples/cnpg-cluster.yaml, set up
+# as below) or a managed PostgreSQL (database.shape: managed). For Cloud SQL switch on cloudSqlProxy and remove the
+# DB_URL, extraEnv, extraVolumes and egress rule below (--set env.DB_URL=null and so on), which it replaces.
+database:
+  shape: cnpg
+
 postgresql:
-  architecture: replication
-  auth:
-    secretKeys:
-      # A NEW key beyond what values.yaml's postgres-secret comment documents: add
-      # `replication-password` (any high-entropy value; the replication user itself is managed
-      # by the subchart, not one you choose) to the same registerwerk-postgres-secret Secret
-      # before installing with this overlay, or the replica pod will CrashLoopBackOff on auth.
-      replicationPasswordKey: replication-password
-  readReplicas:
-    replicaCount: 1
-    persistence:
-      enabled: true
-      size: 50Gi
-    resources:
-      requests:
-        memory: 1Gi
-        cpu: 500m
+  enabled: false
+
+env:
+  DB_URL: "jdbc:postgresql://registerwerk-pg-rw:5432/registerwerk?sslmode=verify-full&sslrootcert=/etc/registerwerk/pg-ca/ca.crt"
+
+# Two logins: the schema owner for Flyway (the Secret CNPG's initdb took it from) and the DML-only runtime login for
+# the application. CNPG does not create the runtime login: provision it once with
+# postgres-init/roles/ensure-runtime-role.sh.
+extraEnv:
+  - name: DB_USER
+    value: registerwerk
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: registerwerk-pg-owner, key: password }
+  - name: SPRING_FLYWAY_USER
+    value: registerwerk
+  - name: SPRING_FLYWAY_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: registerwerk-pg-owner, key: password }
+  - name: DB_APP_USER
+    value: registerwerk_app
+  - name: DB_APP_PASSWORD
+    valueFrom:
+      secretKeyRef: { name: registerwerk-postgres-secret, key: runtime-password }
+
+# The CA that signed the database's server certificate (CNPG creates the Secret "<cluster>-ca").
+extraVolumes:
+  - name: pg-ca
+    secret:
+      secretName: registerwerk-pg-ca
+      items: [{ key: ca.crt, path: ca.crt }]
+extraVolumeMounts:
+  - name: pg-ca
+    mountPath: /etc/registerwerk/pg-ca
+    readOnly: true
+
+# The chart's NetworkPolicy only knows the bundled database. For a database outside the cluster use an ipBlock.
+networkPolicy:
+  extraEgress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: registerwerk-pg
+      ports:
+        - port: 5432
+          protocol: TCP
 
 # values.yaml's valkey (rate-limiting counters only, see that file's own comment) runs
 # without auth, and this overlay deliberately leaves it that way rather than flipping it on
@@ -137,7 +157,8 @@ postgresql:
 
 # ── HSM / KMS (parked T7-05: the target is not chosen, so production mode cannot boot yet) ──
 # SoftHSM is demo-only. Pattern for a network HSM through the generic hooks (no vendor client
-# bundled; adapt names, paths and the library to your vendor):
+# bundled; adapt names, paths and the library to your vendor). Add the entries to the extraEnv, extraVolumes and
+# extraVolumeMounts lists above; YAML keys must not repeat:
 #
 # extraVolumes:
 #   - name: hsm-config

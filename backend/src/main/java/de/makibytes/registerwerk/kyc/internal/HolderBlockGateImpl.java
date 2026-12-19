@@ -19,7 +19,7 @@ import java.util.UUID;
  * identifiers the caller has on hand.
  *
  * <p>The wallet is compared in canonical form ({@link AddressNormalizer}): blocks are stored
- * normalised (V10 backfilled older rows), so a checksum-cased caller argument still matches.
+ * normalised, so a checksum-cased caller argument still matches.
  */
 @Component
 class HolderBlockGateImpl implements HolderBlockGate {

@@ -83,6 +83,6 @@ production-looking release cannot silently ride on the bundled single instance w
 {{- fail "database.shape=bundled requires postgresql.enabled=true; for an external database set database.shape to managed or cnpg." -}}
 {{- end -}}
 {{- if and (ne $shape "bundled") .Values.postgresql.enabled -}}
-{{- fail (printf "database.shape=%s means PITR is provided outside this chart: set postgresql.enabled=false (the bundled subchart has no WAL archiving)." $shape) -}}
+{{- fail (printf "database.shape=%s means PITR is provided outside this chart: set postgresql.enabled=false (the bundled instance has no WAL archiving)." $shape) -}}
 {{- end -}}
 {{- end -}}

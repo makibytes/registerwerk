@@ -3,10 +3,8 @@
 -- Flyway applies this file once to an empty database; every later schema change is a new
 -- V{n}__description.sql. Tables are written in their final shape (columns in the order they were introduced
 -- while the schema was developed, which is not always a logical grouping); the indexes, triggers and functions
--- that belong to a table follow it, and the file is organised by functional area.
---
--- Comments elsewhere in the code base that cite V2..V58 (V13, V28, ...) refer to the development history this
--- baseline was squashed from; every object they name is defined in this file.
+-- that belong to a table follow it, and the file is organised by functional area. The file has been squashed
+-- more than once while Registerwerk had no production installation.
 --
 -- Database logins (the contract shared with the compose `db-roles` service, the Helm init container and the
 -- Cloud SQL runbook, see postgres-init/roles/ensure-runtime-role.sh):
@@ -42,6 +40,9 @@ $$;
 -- ── Audit sequence (referenced by audit_event DEFAULT) ───────────────────────
 CREATE SEQUENCE IF NOT EXISTS audit_event_seq START 1 INCREMENT 1;
 
+-- One sequence numbers both entities and assets (ENT-YYYY-NNNNNN).
+CREATE SEQUENCE registry_number_seq;
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- LEGAL ENTITIES & KYC
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -59,10 +60,6 @@ CREATE TABLE legal_entity (
     kyc_expiry_date      DATE,
     idp_issuer_url       VARCHAR(500),
     idp_client_id        VARCHAR(255),
-    -- Retained but never written. Inbound B2B federation is configured tenant-to-tenant in the
-    -- Entra portal; Registerwerk never runs an authorization-code flow against a customer's
-    -- tenant, so it has no use for their client secret and must not hold one in plaintext.
-    idp_client_secret    VARCHAR(500),
     -- Per-legal-entity identity model: whether the operator invites this customer's users as B2B
     -- guests into its own tenant (and therefore manages their MFA), or federates to the
     -- customer's own Entra tenant (and therefore does not). This records operator *intent*;
@@ -233,7 +230,7 @@ CREATE INDEX idx_onboarding_token_hash ON onboarding_token (token_hash);
 CREATE TABLE app_user (
     id               UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     email            VARCHAR(320) NOT NULL UNIQUE,
-    password_hash    VARCHAR(100),
+    password_hash    VARCHAR(255),
     full_name        VARCHAR(200),
     role             VARCHAR(30)  NOT NULL DEFAULT 'REGISTRY_ADMIN',
     enabled          BOOLEAN      NOT NULL DEFAULT true,
@@ -276,6 +273,8 @@ CREATE TABLE app_user (
     -- totp_secret now holds an envelope-encrypted value ("enc:v1:..."); legacy plaintext rows are
     -- re-encrypted by TotpSecretMigration at startup and lazily on the next successful verification.
     totp_secret_kid VARCHAR(200),
+    -- HMAC of this enrolment's TOTP codes; see the column comment.
+    totp_algorithm   VARCHAR(40),
     CONSTRAINT chk_app_user_auth_provider CHECK (auth_provider IN ('LOCAL','ENTRA','OIDC')),
     CONSTRAINT chk_app_user_role CHECK (
         role IN (
@@ -284,6 +283,8 @@ CREATE TABLE app_user (
         )
     )
 );
+COMMENT ON COLUMN app_user.totp_algorithm IS
+    'AlgorithmId of the HMAC behind the user''s TOTP codes (hmac-sha1, hmac-sha256, hmac-sha512); NULL = hmac-sha1.';
 CREATE INDEX idx_app_user_email_lower     ON app_user (LOWER(email));
 CREATE INDEX idx_app_user_legal_entity_id ON app_user (legal_entity_id);
 COMMENT ON COLUMN app_user.entra_object_id IS
@@ -514,6 +515,61 @@ CREATE INDEX approval_request_requester_idx ON approval_request (requester_user_
 CREATE INDEX approval_request_expiry_idx ON approval_request (expires_at) WHERE status IN ('PENDING', 'APPROVED');
 
 -- ═══════════════════════════════════════════════════════════════════════════
+-- CRYPTOGRAPHIC KEY REGISTRY
+-- ═══════════════════════════════════════════════════════════════════════════
+-- The keys the crypto module signs and verifies evidence with. A signature names its key, so a key can be rotated
+-- without breaking the verification of anything it signed earlier. Only PUBLIC keys and a reference to where the
+-- private key lives are stored. Rows are history: never deleted, and only the lifecycle state moves.
+CREATE TABLE crypto_key (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    kid              VARCHAR(128) NOT NULL,
+    purpose          VARCHAR(40)  NOT NULL,
+    algorithm        VARCHAR(40)  NOT NULL,
+    provider         VARCHAR(20)  NOT NULL,
+    key_ref          VARCHAR(512),
+    public_key       BYTEA        NOT NULL,
+    fingerprint      VARCHAR(100) NOT NULL,
+    state            VARCHAR(16)  NOT NULL DEFAULT 'PENDING',
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by       UUID,
+    activated_at     TIMESTAMPTZ,
+    verify_only_at   TIMESTAMPTZ,
+    compromised_at   TIMESTAMPTZ,
+    compromise_reason VARCHAR(500),
+    version          BIGINT       NOT NULL DEFAULT 0,
+    -- X.509 chain (PEM, leaf first) for purposes whose signatures name a certificate. Not part of the key's
+    -- identity: a CA can renew it for the same key.
+    certificate_chain  TEXT,
+    certificate_set_at TIMESTAMPTZ,
+    CONSTRAINT uq_crypto_key_kid UNIQUE (kid),
+    CONSTRAINT chk_crypto_key_state CHECK (state IN ('PENDING', 'ACTIVE', 'VERIFY_ONLY', 'COMPROMISED'))
+);
+
+-- At most one key signs new artefacts per purpose and algorithm.
+CREATE UNIQUE INDEX uq_crypto_key_active ON crypto_key (purpose, algorithm) WHERE state = 'ACTIVE';
+CREATE INDEX idx_crypto_key_purpose ON crypto_key (purpose, algorithm, state);
+
+CREATE FUNCTION crypto_key_identity_is_immutable() RETURNS trigger AS $$
+BEGIN
+    IF NEW.kid IS DISTINCT FROM OLD.kid
+       OR NEW.purpose IS DISTINCT FROM OLD.purpose
+       OR NEW.algorithm IS DISTINCT FROM OLD.algorithm
+       OR NEW.provider IS DISTINCT FROM OLD.provider
+       OR NEW.key_ref IS DISTINCT FROM OLD.key_ref
+       OR NEW.public_key IS DISTINCT FROM OLD.public_key
+       OR NEW.fingerprint IS DISTINCT FROM OLD.fingerprint
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'crypto_key % is history: only its state may change', OLD.kid;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_crypto_key_identity_is_immutable
+    BEFORE UPDATE ON crypto_key
+    FOR EACH ROW EXECUTE FUNCTION crypto_key_identity_is_immutable();
+
+-- ═══════════════════════════════════════════════════════════════════════════
 -- CHAIN REGISTRY
 -- ═══════════════════════════════════════════════════════════════════════════
 CREATE TABLE chain_config (
@@ -531,7 +587,7 @@ CREATE TABLE chain_config (
     graph_subgraph_name VARCHAR(100),
     enabled             BOOLEAN      NOT NULL DEFAULT true,
     -- Canton-specific
-    application_id      VARCHAR(255),
+    user_id             VARCHAR(255),
     synchronizer_id     VARCHAR(255),
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -571,6 +627,9 @@ CREATE TABLE chain_config (
     --   to be healthy again, but becomes unhealthy on the first failed probe.
     genesis_hash       VARCHAR(80),
     rpc_allowed_hosts  TEXT,
+    -- The EVM contracts are compiled and gas-budgeted for Glamsterdam (Amsterdam) only; an operator confirms it
+    -- per chain before it may receive deployments.
+    supports_amsterdam BOOLEAN     NOT NULL DEFAULT FALSE,
     CONSTRAINT chk_chain_type   CHECK (chain_type   IN ('EVM','SOLANA','STARKNET','STELLAR','CANTON')),
     CONSTRAINT chk_network_type CHECK (network_type IN ('MAINNET','TESTNET')),
     CONSTRAINT chk_finality_model CHECK (finality_model IN ('TAG_BASED', 'DEPTH_BASED', 'INSTANT')),
@@ -626,6 +685,43 @@ CREATE UNIQUE INDEX ux_rpc_node_chain_url ON rpc_node (chain_config_id, lower(ur
 -- ═══════════════════════════════════════════════════════════════════════════
 -- ASSETS
 -- ═══════════════════════════════════════════════════════════════════════════
+-- Which account models and signature schemes can be used on a chain, and the time-limited break-glass that
+-- re-allows signing with an algorithm declared BROKEN.
+CREATE TABLE chain_crypto_capability (
+    id                 UUID PRIMARY KEY,
+    chain_config_id    UUID         NOT NULL REFERENCES chain_config (id) ON DELETE CASCADE,
+    -- operator_wallet.account_model: EOA, SMART_ACCOUNT_4337, STARKNET_ACCOUNT, ... validated by the application.
+    account_model      VARCHAR(30)  NOT NULL,
+    -- Algorithm id of the crypto registry, for example ecdsa-secp256k1, ed25519, stark-ecdsa, falcon-512, ml-dsa-65.
+    scheme             VARCHAR(40)  NOT NULL,
+    status             VARCHAR(10)  NOT NULL,
+    -- Starknet only: the Sierra class hash of the account this scheme deploys.
+    account_class_hash VARCHAR(80),
+    note               VARCHAR(500),
+    updated_by         UUID,
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT uq_chain_crypto_capability UNIQUE (chain_config_id, account_model, scheme),
+    CONSTRAINT chk_chain_crypto_capability_status CHECK (status IN ('ACTIVE', 'PLANNED', 'POSSIBLE', 'DISABLED'))
+);
+
+CREATE TABLE crypto_algorithm_override (
+    id          UUID PRIMARY KEY,
+    algorithm   VARCHAR(40)  NOT NULL,
+    reason      VARCHAR(500) NOT NULL,
+    granted_by  UUID         NOT NULL,
+    approved_by UUID,
+    granted_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ  NOT NULL,
+    revoked_at  TIMESTAMPTZ,
+    revoked_by  UUID,
+    CONSTRAINT chk_crypto_algorithm_override_window CHECK (expires_at > granted_at)
+);
+
+-- At most one open window per algorithm: a second grant while one is open is refused by the application, and this
+-- index keeps two concurrent grants from both succeeding.
+CREATE UNIQUE INDEX uq_crypto_algorithm_override_open ON crypto_algorithm_override (algorithm) WHERE revoked_at IS NULL;
+
 CREATE TABLE asset (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     asset_number     VARCHAR(30) NOT NULL UNIQUE,
@@ -693,7 +789,7 @@ CREATE TABLE asset (
     CONSTRAINT chk_token_standard CHECK (
         token_standard IN (
             'ERC20','ERC721','ERC1155','ERC3643','CONF_ERC20','CONF_ERC3643',
-            'SPL','SPL_2022','STARKNET_ERC20','STELLAR_ASSET','CANTON_TOKEN',
+            'SPL','SPL_2022','STARKNET_ERC20','SOROBAN_RWA','CANTON_TOKEN',
             -- securities-grade additions
             'ERC3525','ERC4626','ERC7540',
             'STARKNET_ERC3525',
@@ -704,7 +800,7 @@ CREATE TABLE asset (
     CONSTRAINT chk_onchain_level CHECK (onchain_level IN ('NONE','SIMPLE','CONTROL')),
     CONSTRAINT chk_asset_chain CHECK (
         chain IS NULL OR chain IN (
-            'ETHEREUM','POLYGON','BASE','FHENIX','INCO','SOLANA',
+            'ETHEREUM','POLYGON','BASE','SOLANA',
             'ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'
         )
     ),
@@ -774,7 +870,7 @@ CREATE TABLE asset_deployment (
     asset_id           UUID NOT NULL REFERENCES asset(id),
     chain              VARCHAR(20) NOT NULL,
     network            VARCHAR(10) NOT NULL,
-    contract_address   VARCHAR(66),
+    contract_address   VARCHAR(300),
     deployed_at        TIMESTAMPTZ,
     deployed_by_tx     varchar(128),
     block_hash         VARCHAR(66),
@@ -793,7 +889,7 @@ CREATE TABLE asset_deployment (
     token_decimals INTEGER,
     CONSTRAINT chk_chain CHECK (
         chain IN (
-            'ETHEREUM','POLYGON','BASE','FHENIX','INCO','SOLANA',
+            'ETHEREUM','POLYGON','BASE','SOLANA',
             'ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'
         )
     ),
@@ -817,7 +913,7 @@ CREATE TABLE asset_holder (
     -- an indexer-persisted address and a UI-entered checksummed one match. Solana (base58) and
     -- Stellar (base32) addresses also live in this column and are case-SENSITIVE by
     -- construction — lowercasing those would corrupt them, so normalization is 0x-only.
-    wallet_address    VARCHAR(66) NOT NULL,
+    wallet_address    VARCHAR(255) NOT NULL,
     whitelisted       BOOLEAN NOT NULL DEFAULT false,
     whitelist_tx_hash VARCHAR(66),
     nominal_amount    NUMERIC(96,18) NOT NULL DEFAULT 0,
@@ -885,7 +981,7 @@ CREATE TABLE asset_holder_position_history (
     holder_id      UUID           NOT NULL,
     asset_id       UUID           NOT NULL,
     investor_id    UUID           NOT NULL,
-    wallet_address VARCHAR(66)    NOT NULL,
+    wallet_address VARCHAR(255)    NOT NULL,
     holder_kind    VARCHAR(20)    NOT NULL,
     nominal_amount NUMERIC(96,18) NOT NULL,
     removed_at     TIMESTAMPTZ,
@@ -1116,9 +1212,6 @@ CREATE TABLE vault_request (
     confirmed BOOLEAN NOT NULL DEFAULT false,
     cancelled_tx VARCHAR(80),
     block_hash VARCHAR(128),
-    -- Who funded a deposit request (EwpgERC7540.depositRequestPayer) — cancel refunds go here, not
-    -- to the owner, so the operator's pre-cancel freeze check must look at this address.
-    payer_addr VARCHAR(80),
     -- Exact occurrence of the DepositRequested/RedeemRequested log that created the row, so a
     -- retraction of that block can be matched to this row (VAULT_REQUEST_INGESTED effect).
     requested_tx VARCHAR(80),
@@ -1129,7 +1222,12 @@ CREATE TABLE vault_request (
     legal_basis VARCHAR(1000),
     -- Set when a confirmed fulfilment could not be reconciled with its on-chain *Fulfilled event
     -- (T1-08) — the row needs a human to look at it. NULL = nothing to review.
-    review_note VARCHAR(500)
+    review_note VARCHAR(500),
+    -- The registry can release an unclaimed claimable position on a legal basis; its own transaction and block
+    -- identity keeps reorg compensation of the fulfilment intact.
+    release_tx VARCHAR(80),
+    release_block_number BIGINT,
+    release_block_hash VARCHAR(128)
 );
 CREATE INDEX ON vault_request (asset_id, request_status);
 CREATE INDEX idx_vault_request_pending_fulfill
@@ -1208,7 +1306,7 @@ CREATE TABLE asset_redemption_burn (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     asset_id        UUID NOT NULL REFERENCES asset(id),
     deployment_id   UUID NOT NULL,
-    wallet_address  VARCHAR(128) NOT NULL,
+    wallet_address  VARCHAR(255) NOT NULL,
     amount          NUMERIC(96,18) NOT NULL,
     tx_id           UUID,
     status          VARCHAR(16) NOT NULL DEFAULT 'SUBMITTED',
@@ -1233,9 +1331,9 @@ CREATE TABLE token_transfer (
     chain_config_id  UUID        NOT NULL REFERENCES chain_config(id),
     -- Sized for EVM hashes, Solana signatures, Starknet felts, and Stellar G-addresses.
     -- Non-EVM indexers may use slots/cursors and omit block or counterparty fields.
-    contract_address VARCHAR(128) NOT NULL,
-    from_address     VARCHAR(128),
-    to_address       VARCHAR(128),
+    contract_address VARCHAR(300) NOT NULL,
+    from_address     VARCHAR(255),
+    to_address       VARCHAR(255),
     token_id         NUMERIC,
     amount           NUMERIC(96,18),
     event_type       VARCHAR(10) NOT NULL,
@@ -1296,7 +1394,7 @@ CREATE TABLE indexer_state (
     last_synced_block     BIGINT,
     last_final_block      BIGINT,
     -- Widened to 200 (from 100) — reused as a generic string cursor (Solana signature, Canton
-    -- ledger offset, Horizon paging token), matching what the JPA entity always declared.
+    -- ledger offset, RPC event cursor), matching what the JPA entity always declared.
     last_synced_signature VARCHAR(200),
     last_synced_at        TIMESTAMPTZ,
     last_error            TEXT,
@@ -1310,7 +1408,7 @@ CREATE TABLE indexer_state (
     -- the gate compares that with the cut-off.
     last_synced_block_time TIMESTAMPTZ,
     CONSTRAINT uq_indexer_state   UNIQUE (chain_config_id, indexer_type),
-    CONSTRAINT chk_indexer_type   CHECK (indexer_type IN ('GRAPH_NODE','SOLANA_GEYSER','SOLANA_POLL','CANTON_STREAM','STARKNET_POLL','STELLAR_HORIZON')),
+    CONSTRAINT chk_indexer_type   CHECK (indexer_type IN ('GRAPH_NODE','SOLANA_POLL','CANTON_STREAM','STARKNET_POLL','STELLAR_RPC','EVM_RPC')),
     CONSTRAINT chk_indexer_status CHECK (status IN ('ACTIVE','PAUSED','ERROR'))
 );
 CREATE INDEX idx_indexer_state_chain  ON indexer_state (chain_config_id);
@@ -1318,9 +1416,8 @@ CREATE INDEX idx_indexer_state_status ON indexer_state (status);
 COMMENT ON COLUMN indexer_state.last_synced_block_time IS
     'Block timestamp of last_synced_block (chain time, not wall-clock); NULL when the indexer cannot report it.';
 
--- 3) Per-deployment ingestion cursor (Stellar Stage 1). Horizon's operation feed was read with one
---    chain-wide minimum cursor; a deployment added later was only scanned from that shared position.
---    Each deployment now owns its cursor, so it is scanned from its own beginning.
+-- Per-deployment ingestion cursor: a deployment added later is scanned from its own beginning, not from a
+-- chain-wide position.
 CREATE TABLE indexer_deployment_cursor (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     deployment_id   UUID NOT NULL REFERENCES asset_deployment(id),
@@ -1330,7 +1427,7 @@ CREATE TABLE indexer_deployment_cursor (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_indexer_deployment_cursor UNIQUE (deployment_id, indexer_type),
-    CONSTRAINT chk_indexer_deployment_cursor_type CHECK (indexer_type IN ('STELLAR_HORIZON', 'CANTON_STREAM', 'SOLANA_POLL'))
+    CONSTRAINT chk_indexer_deployment_cursor_type CHECK (indexer_type IN ('STELLAR_RPC', 'CANTON_STREAM', 'SOLANA_POLL', 'EVM_RPC'))
 );
 
 -- Per-mint Solana cursor. indexer_state above is keyed only by (chain, indexer_type), which is
@@ -1354,7 +1451,7 @@ CREATE TABLE solana_mint_sync_cursor (
 CREATE TABLE canton_holding_snapshot (
     contract_id      VARCHAR(255) PRIMARY KEY,
     chain_config_id  UUID NOT NULL REFERENCES chain_config(id),
-    instrument       VARCHAR(255) NOT NULL,
+    instrument       VARCHAR(300) NOT NULL,
     owner            VARCHAR(255) NOT NULL,
     amount           NUMERIC(38,18) NOT NULL,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -1570,11 +1667,11 @@ CREATE INDEX idx_erc3643_identity_registry_pending_removal
 -- ═══════════════════════════════════════════════════════════════════════════
 CREATE TABLE blockchain_transaction (
     id               UUID        NOT NULL DEFAULT gen_random_uuid(),
-    tx_hash          VARCHAR(66),
+    tx_hash          VARCHAR(128),
     status           VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     chain            VARCHAR(30),
     network          VARCHAR(30),
-    contract_address VARCHAR(42),
+    contract_address VARCHAR(300),
     deployment_id    UUID,
     asset_id         UUID,
     method_name      VARCHAR(100),
@@ -1614,8 +1711,8 @@ CREATE TABLE blockchain_transaction (
     -- late-mined window and records when a receipt finally arrived; REPLACED (new status value, no CHECK
     -- constraint exists on this column) means the nonce was consumed by a different transaction.
     late_mined_at       TIMESTAMPTZ,
-    replaced_by_tx_hash VARCHAR(66),
-    mined_tx_hash       VARCHAR(66),
+    replaced_by_tx_hash VARCHAR(128),
+    mined_tx_hash       VARCHAR(128),
     idempotency_key VARCHAR(400),
     CONSTRAINT blockchain_transaction_pkey PRIMARY KEY (id, created_at)
 ) PARTITION BY RANGE (created_at);
@@ -1636,7 +1733,7 @@ CREATE TABLE operator_wallet (
     id            UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     name          VARCHAR(120) NOT NULL UNIQUE,
     type          VARCHAR(10)  NOT NULL,
-    address       VARCHAR(64)  NOT NULL,
+    address       VARCHAR(255)  NOT NULL,
     keystore_path VARCHAR(255),
     custody_type  VARCHAR(20)  NOT NULL DEFAULT 'SOFTWARE',
     key_reference VARCHAR(255),
@@ -1651,15 +1748,25 @@ CREATE TABLE operator_wallet (
     deleted_at          TIMESTAMPTZ,
     deleted_by          UUID,
     deleted_approver_id UUID,
-    CONSTRAINT chk_wallet_type CHECK (type IN ('EVM','SOLANA')),
+    account_model       VARCHAR(30) NOT NULL,
+    -- A smart account is deployed on one chain, so its wallet names that chain.
+    account_chain_config_id UUID REFERENCES chain_config (id),
     CONSTRAINT uq_wallet_addr  UNIQUE (type, address),
     CONSTRAINT chk_wallet_custody_type
-        CHECK (custody_type IN ('SOFTWARE', 'PKCS11', 'KMS')),
+        CHECK (custody_type IN ('SOFTWARE', 'PKCS11', 'KMS', 'PARTICIPANT')),
+    -- The wallet type itself is validated by the application (OperatorWallet.WalletType), so that a chain type is
+    -- not a schema change. A Canton party's keys stay with its participant.
     CONSTRAINT chk_wallet_custody_reference CHECK (
-        (custody_type = 'SOFTWARE' AND keystore_path IS NOT NULL AND key_reference IS NULL)
+        (custody_type = 'SOFTWARE' AND type <> 'CANTON' AND keystore_path IS NOT NULL AND key_reference IS NULL)
         OR
-        (custody_type IN ('PKCS11', 'KMS') AND type = 'EVM' AND keystore_path IS NULL AND key_reference IS NOT NULL)
-    )
+        (custody_type IN ('PKCS11','KMS') AND type <> 'CANTON' AND keystore_path IS NULL AND key_reference IS NOT NULL)
+        OR
+        (custody_type = 'PARTICIPANT' AND type = 'CANTON' AND keystore_path IS NULL AND key_reference IS NOT NULL)
+    ),
+    CONSTRAINT chk_wallet_account_model CHECK (account_model IN
+        ('EOA', 'SMART_ACCOUNT_4337', 'STARKNET_ACCOUNT', 'SOLANA_ACCOUNT', 'STELLAR_ACCOUNT', 'CANTON_PARTY')),
+    CONSTRAINT chk_wallet_account_chain CHECK (
+        (account_model = 'SMART_ACCOUNT_4337') = (account_chain_config_id IS NOT NULL))
 );
 CREATE INDEX idx_operator_wallet_deleted ON operator_wallet (deleted_at) WHERE deleted_at IS NOT NULL;
 CREATE UNIQUE INDEX uq_operator_wallet_opaque_reference
@@ -1682,11 +1789,53 @@ CREATE TABLE wallet_nonce_lease (
     PRIMARY KEY (chain_id, sender_address)
 );
 
+-- ── keys of an account ──
+-- An account can have several keys, each with its own algorithm, custody and role.
+CREATE TABLE wallet_key (
+    id           UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    wallet_id    UUID         NOT NULL REFERENCES operator_wallet(id) ON DELETE CASCADE,
+    -- Stable id of the signature algorithm (crypto.api.AlgorithmId), e.g. ecdsa-secp256k1 or ed25519.
+    key_type     VARCHAR(40)  NOT NULL,
+    -- Where the private key lives. EXTERNAL: held elsewhere and only recorded here (a cold recovery key).
+    custody_type VARCHAR(20)  NOT NULL,
+    -- Keystore path (SOFTWARE), PKCS#11 alias, KMS key version, or a free reference for EXTERNAL.
+    key_ref      VARCHAR(255),
+    -- The public key as the algorithm encodes it, when known. The account address identifies it otherwise.
+    public_key   BYTEA,
+    role         VARCHAR(20)  NOT NULL,
+    state        VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by   UUID,
+    retired_at   TIMESTAMPTZ,
+    CONSTRAINT chk_wallet_key_role    CHECK (role IN ('PRIMARY', 'RECOVERY', 'COSIGNER')),
+    CONSTRAINT chk_wallet_key_state   CHECK (state IN ('ACTIVE', 'RETIRED', 'COMPROMISED')),
+    CONSTRAINT chk_wallet_key_custody CHECK (custody_type IN ('SOFTWARE', 'PKCS11', 'KMS', 'PARTICIPANT', 'EXTERNAL')),
+    CONSTRAINT chk_wallet_key_retired CHECK ((state = 'ACTIVE') = (retired_at IS NULL))
+);
+CREATE INDEX idx_wallet_key_wallet ON wallet_key (wallet_id);
+-- An account signs with exactly one primary key at a time.
+CREATE UNIQUE INDEX uq_wallet_key_primary ON wallet_key (wallet_id) WHERE role = 'PRIMARY' AND state = 'ACTIVE';
+
+-- The nonce of a signed smart-account operation (consecutive numbers share a storage slot on chain).
+CREATE SEQUENCE smart_account_execution_nonce_seq;
+
+-- A default wallet per chain and role:
+--   DEPLOYER           sends contract-creating transactions
+--   TOKEN_ADMIN        owns the token contracts
+--   TOKEN_AGENT        mints, burns, freezes, forces transfers
+--   CLAIM_ISSUER       signs ONCHAINID claims and manages identities
+--   ECOSYSTEM_OPERATOR runs the org, permission and dApp registries
+--   PAYMASTER_VOUCHER  signs gas-sponsorship vouchers
+--   GAS_PAYER          pays gas for transactions it holds no authority over
 CREATE TABLE wallet_chain_default (
-    chain_config_id UUID        PRIMARY KEY REFERENCES chain_config(id) ON DELETE CASCADE,
+    chain_config_id UUID        NOT NULL REFERENCES chain_config(id) ON DELETE CASCADE,
     wallet_id       UUID        NOT NULL REFERENCES operator_wallet(id) ON DELETE RESTRICT,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_by      UUID
+    updated_by      UUID,
+    role            VARCHAR(30) NOT NULL,
+    PRIMARY KEY (chain_config_id, role),
+    CONSTRAINT chk_wallet_chain_default_role CHECK (role IN
+        ('DEPLOYER', 'TOKEN_ADMIN', 'TOKEN_AGENT', 'CLAIM_ISSUER', 'ECOSYSTEM_OPERATOR', 'PAYMASTER_VOUCHER', 'GAS_PAYER'))
 );
 CREATE INDEX idx_wallet_chain_default_wallet ON wallet_chain_default (wallet_id);
 
@@ -1694,7 +1843,7 @@ CREATE TABLE address_endpoint (
     id           UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_type   VARCHAR(10)  NOT NULL,
     owner_id     UUID,
-    address      VARCHAR(66)  NOT NULL,
+    address      VARCHAR(255)  NOT NULL,
     address_type VARCHAR(10)  NOT NULL,
     name         VARCHAR(200) NOT NULL,
     notes        VARCHAR(500),
@@ -1716,7 +1865,6 @@ CREATE INDEX idx_endpoint_address ON address_endpoint (address);
 CREATE TABLE company_trader_settings (
     legal_entity_id              UUID PRIMARY KEY REFERENCES legal_entity(id) ON DELETE CASCADE,
     default_payment_option       VARCHAR(30) NOT NULL DEFAULT 'OFFCHAIN_SEPA',
-    immediate_settlement_enabled BOOLEAN NOT NULL DEFAULT false,
     updated_at                   TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_by                   UUID,
     CONSTRAINT chk_trader_default_payment_option CHECK (
@@ -1732,7 +1880,7 @@ CREATE TABLE company_trader_wallet_default (
     asset_type      VARCHAR(20),
     target_type     VARCHAR(20) NOT NULL,
     endpoint_id     UUID REFERENCES address_endpoint(id) ON DELETE SET NULL,
-    wallet_address  VARCHAR(128),
+    wallet_address  VARCHAR(255),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT chk_trader_wallet_asset_type CHECK (
         asset_type IS NULL OR asset_type IN ('EQUITY','BOND','FUND','NOTE','COMMODITY','OTHER')
@@ -1795,7 +1943,7 @@ CREATE TABLE trade_listing (
     CONSTRAINT chk_trade_listing_token_standard CHECK (
         token_standard IN (
             'ERC20','ERC721','ERC1155','ERC3643','CONF_ERC20','CONF_ERC3643',
-            'SPL','SPL_2022','STARKNET_ERC20','STELLAR_ASSET','CANTON_TOKEN',
+            'SPL','SPL_2022','STARKNET_ERC20','SOROBAN_RWA','CANTON_TOKEN',
             'ERC3525','ERC4626','ERC7540',
             'STARKNET_ERC3525',
             'DAML_BOND_FIXED','DAML_BOND_FLOATING','DAML_BOND_ZERO',
@@ -1804,7 +1952,7 @@ CREATE TABLE trade_listing (
     ),
     CONSTRAINT chk_trade_listing_chain CHECK (
         chain IS NULL OR chain IN (
-            'ETHEREUM','POLYGON','BASE','FHENIX','INCO','SOLANA',
+            'ETHEREUM','POLYGON','BASE','SOLANA',
             'ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'
         )
     ),
@@ -1856,7 +2004,7 @@ CREATE TABLE trade_execution (
     settlement_status      VARCHAR(30) NOT NULL DEFAULT 'SETTLED',
     wallet_preference_mode VARCHAR(30)    NOT NULL,
     wallet_endpoint_id     UUID REFERENCES address_endpoint(id) ON DELETE SET NULL,
-    wallet_address         VARCHAR(128)   NOT NULL,
+    wallet_address         VARCHAR(255)   NOT NULL,
     created_at             TIMESTAMPTZ    NOT NULL DEFAULT now(),
     settled_at             TIMESTAMPTZ,
     -- Failure detail retained for FAILED/CANCELLED/REFUNDED executions.
@@ -1894,7 +2042,7 @@ CREATE TABLE trade_execution (
     CONSTRAINT chk_trade_execution_token_standard CHECK (
         token_standard IN (
             'ERC20','ERC721','ERC1155','ERC3643','CONF_ERC20','CONF_ERC3643',
-            'SPL','SPL_2022','STARKNET_ERC20','STELLAR_ASSET','CANTON_TOKEN',
+            'SPL','SPL_2022','STARKNET_ERC20','SOROBAN_RWA','CANTON_TOKEN',
             'ERC3525','ERC4626','ERC7540',
             'STARKNET_ERC3525',
             'DAML_BOND_FIXED','DAML_BOND_FLOATING','DAML_BOND_ZERO',
@@ -1903,7 +2051,7 @@ CREATE TABLE trade_execution (
     ),
     CONSTRAINT chk_trade_execution_chain CHECK (
         chain IS NULL OR chain IN (
-            'ETHEREUM','POLYGON','BASE','FHENIX','INCO','SOLANA',
+            'ETHEREUM','POLYGON','BASE','SOLANA',
             'ARBITRUM','AVALANCHE','OPTIMISM','STARKNET','STELLAR','CANTON'
         )
     ),
@@ -2290,7 +2438,7 @@ CREATE UNIQUE INDEX uq_trm_inbound_peer_ref_hash
 CREATE TABLE wallet_control_proof (
     id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     legal_entity_id          UUID         NOT NULL REFERENCES legal_entity(id),
-    wallet_address           VARCHAR(66)  NOT NULL,
+    wallet_address           VARCHAR(255)  NOT NULL,
     chain_config_id          UUID,
     method                   VARCHAR(30)  NOT NULL,
     status                   VARCHAR(20)  NOT NULL,
@@ -2314,15 +2462,20 @@ CREATE TABLE travel_rule_peer (
     legal_name         TEXT,
     lei                VARCHAR(20),
     hmac_key_ciphertext TEXT,
-    key_kid            VARCHAR(64),
+    key_kid            VARCHAR(200),
     cert_fingerprint   VARCHAR(64),
     status             VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
     created_by         UUID,
     second_approver_id UUID,
     created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    -- While a key rotation overlaps, the previous key still verifies until previous_key_valid_until.
+    hmac_key_previous_ciphertext TEXT,
+    previous_key_valid_until TIMESTAMPTZ,
     CONSTRAINT chk_trp_peer_status CHECK (status IN ('ACTIVE','DISABLED')),
-    CONSTRAINT chk_trp_peer_cred   CHECK (hmac_key_ciphertext IS NOT NULL OR cert_fingerprint IS NOT NULL)
+    CONSTRAINT chk_trp_peer_cred   CHECK (hmac_key_ciphertext IS NOT NULL OR cert_fingerprint IS NOT NULL),
+    CONSTRAINT chk_trp_peer_previous_key
+        CHECK ((hmac_key_previous_ciphertext IS NULL) = (previous_key_valid_until IS NULL))
 );
 
 CREATE TABLE travel_rule_replay (
@@ -2997,6 +3150,39 @@ CREATE TRIGGER trg_audit_chain_verification_ack_immutable
 
 INSERT INTO audit_chain_tip (id, entry_hash) VALUES (TRUE, NULL);
 
+-- Evidence renewal (in the manner of RFC 4998): from time to time, and when the algorithm policy moves, every
+-- anchor, the previous renewal and the chain tip are hashed into a Merkle tree whose root is signed with the current
+-- algorithms. A signature later declared broken still counts when a renewal made before it covers it.
+CREATE TABLE audit_evidence_renewal (
+    renewal_no      BIGINT PRIMARY KEY CHECK (renewal_no > 0),
+    renewed_at      TIMESTAMPTZ NOT NULL,
+    reason          VARCHAR(20) NOT NULL CHECK (reason IN ('SCHEDULED', 'POLICY', 'MANUAL')),
+    -- Hash of the tree (algorithm id of the crypto module, for example sha384).
+    digest_alg      VARCHAR(20) NOT NULL,
+    -- The anchors covered, in leaf order.
+    anchor_ids      UUID[] NOT NULL,
+    tip_sequence_no BIGINT,
+    tip_entry_hash  BYTEA,
+    merkle_root     BYTEA NOT NULL,
+    -- RWS2 signature (purpose audit-anchor) over the renewal statement.
+    sig             BYTEA NOT NULL,
+    -- RFC 3161 token over the statement and the signature, when a timestamp authority is configured.
+    timestamp_token BYTEA,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_audit_evidence_renewal_tip CHECK ((tip_sequence_no IS NULL) = (tip_entry_hash IS NULL))
+);
+
+CREATE OR REPLACE FUNCTION audit_evidence_renewal_immutable()
+    RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_evidence_renewal rows are immutable. Operation: %', TG_OP;
+END;
+$$;
+
+CREATE TRIGGER trg_audit_evidence_renewal_immutable
+    BEFORE UPDATE OR DELETE ON audit_evidence_renewal
+    FOR EACH ROW EXECUTE FUNCTION audit_evidence_renewal_immutable();
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- SPRING MODULITH — event publication outbox
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -3069,7 +3255,7 @@ CREATE TABLE register_statement (
     trigger          VARCHAR(20) NOT NULL,
     -- Snapshot of register content at issuance time (the statement is a record).
     nominal_amount   NUMERIC(96,18) NOT NULL,
-    wallet_address   VARCHAR(66),
+    wallet_address   VARCHAR(255),
     holder_reference VARCHAR(64),
     content_hash     VARCHAR(66) NOT NULL,
     -- keccak/sha-256 of the rendered PDF
@@ -3166,6 +3352,97 @@ CREATE TABLE register_transfer (
 CREATE INDEX idx_register_transfer_asset ON register_transfer (asset_id);
 CREATE INDEX idx_register_transfer_status ON register_transfer (status)
     WHERE status NOT IN ('COMPLETED', 'CANCELLED');
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- HOLDER KEY MIGRATION AND REGISTER DIVERGENCE
+-- ═══════════════════════════════════════════════════════════════════════════
+-- A holder moves a register position away from a wallet whose key can no longer be trusted, proven by an identity
+-- check and never by the old key. A divergence case records an on-chain movement the registry did not submit.
+CREATE TABLE holder_key_migration (
+    id                   UUID PRIMARY KEY,
+    legal_entity_id      UUID          NOT NULL REFERENCES legal_entity (id),
+    old_wallet_address   VARCHAR(255)  NOT NULL,
+    new_wallet_address   VARCHAR(255)  NOT NULL,
+    reason               VARCHAR(1000) NOT NULL,
+    status               VARCHAR(12)   NOT NULL,
+    -- SIGNATURE: the holder signed with the new wallet. NONE: filed by the operator, or no verifier for the chain.
+    new_wallet_proof     VARCHAR(10)   NOT NULL,
+    requested_by         UUID,
+    requested_by_role    VARCHAR(40),
+    requested_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    identity_method      VARCHAR(30),
+    identity_evidence    VARCHAR(1000),
+    identity_verified_by UUID,
+    identity_verified_at TIMESTAMPTZ,
+    approved_by          UUID,
+    second_approver_id   UUID,
+    approved_at          TIMESTAMPTZ,
+    completed_at         TIMESTAMPTZ,
+    closed_reason        VARCHAR(1000),
+    version              BIGINT        NOT NULL DEFAULT 0,
+    CONSTRAINT chk_holder_key_migration_status
+        CHECK (status IN ('REQUESTED', 'VERIFIED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'CANCELLED')),
+    CONSTRAINT chk_holder_key_migration_proof CHECK (new_wallet_proof IN ('SIGNATURE', 'NONE')),
+    CONSTRAINT chk_holder_key_migration_wallets CHECK (lower(old_wallet_address) <> lower(new_wallet_address))
+);
+CREATE UNIQUE INDEX uq_holder_key_migration_open_old ON holder_key_migration (lower(old_wallet_address))
+    WHERE status IN ('REQUESTED', 'VERIFIED', 'IN_PROGRESS');
+CREATE UNIQUE INDEX uq_holder_key_migration_open_new ON holder_key_migration (lower(new_wallet_address))
+    WHERE status IN ('REQUESTED', 'VERIFIED', 'IN_PROGRESS');
+CREATE INDEX idx_holder_key_migration_entity ON holder_key_migration (legal_entity_id, requested_at DESC);
+
+CREATE TABLE holder_key_migration_item (
+    id                  UUID PRIMARY KEY,
+    migration_id        UUID           NOT NULL REFERENCES holder_key_migration (id) ON DELETE CASCADE,
+    asset_id            UUID           NOT NULL REFERENCES asset (id),
+    holder_id           UUID           NOT NULL REFERENCES asset_holder (id),
+    -- The temporary entry (nominal 0) that lets the chain move to the new wallet before the register entry follows.
+    successor_holder_id UUID REFERENCES asset_holder (id),
+    deployment_id       UUID REFERENCES asset_deployment (id),
+    mode                VARCHAR(10)    NOT NULL,
+    status              VARCHAR(12)    NOT NULL,
+    amount              NUMERIC(96, 18),
+    freeze_tx_id        UUID,
+    transfer_tx_id      UUID,
+    tx_hash             VARCHAR(128),
+    note                VARCHAR(1000),
+    CONSTRAINT chk_holder_key_migration_item_mode CHECK (mode IN ('TRANSFER', 'MANUAL', 'REGISTER')),
+    CONSTRAINT chk_holder_key_migration_item_status
+        CHECK (status IN ('PENDING', 'PREPARING', 'SUBMITTED', 'CONFIRMED', 'DONE'))
+);
+CREATE INDEX idx_holder_key_migration_item_migration ON holder_key_migration_item (migration_id);
+CREATE INDEX idx_holder_key_migration_item_asset ON holder_key_migration_item (asset_id);
+
+CREATE TABLE register_divergence_case (
+    id                UUID PRIMARY KEY,
+    deployment_id     UUID          NOT NULL REFERENCES asset_deployment (id),
+    asset_id          UUID          NOT NULL REFERENCES asset (id),
+    tx_hash           VARCHAR(128)  NOT NULL,
+    log_index         INTEGER       NOT NULL,
+    from_address      VARCHAR(255)  NOT NULL,
+    to_address        VARCHAR(255),
+    amount            NUMERIC(96, 18),
+    occurred_at       TIMESTAMPTZ   NOT NULL,
+    detection_reason  VARCHAR(20)   NOT NULL,
+    migration_id      UUID REFERENCES holder_key_migration (id),
+    status            VARCHAR(10)   NOT NULL,
+    -- What the automatic pause did: the transaction, or why the token was not paused.
+    pause_outcome     VARCHAR(500),
+    opened_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    resolved_at       TIMESTAMPTZ,
+    resolved_by       UUID,
+    resolution        VARCHAR(1000),
+    CONSTRAINT chk_register_divergence_reason CHECK (detection_reason IN ('MIGRATING_WALLET', 'BROKEN_SCHEME')),
+    CONSTRAINT chk_register_divergence_status CHECK (status IN ('OPEN', 'RESOLVED'))
+);
+CREATE UNIQUE INDEX uq_register_divergence_transfer
+    ON register_divergence_case (deployment_id, tx_hash, log_index, lower(from_address));
+CREATE INDEX idx_register_divergence_status ON register_divergence_case (status, opened_at DESC);
+
+CREATE TABLE register_divergence_watch (
+    algorithm VARCHAR(40) PRIMARY KEY,
+    since     TIMESTAMPTZ NOT NULL
+);
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- DSGVO ART. 17 ERASURE REQUESTS
@@ -3554,7 +3831,7 @@ CREATE TABLE dapp_version (
     -- normalized copy for querying only
     manifest_json      JSONB,
     manifest_hash      VARCHAR(66),
-    manifest_signature VARCHAR(200),
+    manifest_signature TEXT,
     signer_wallet      VARCHAR(66),
     status             VARCHAR(20)  NOT NULL DEFAULT 'DRAFT',
     review_notes       TEXT,
@@ -3644,18 +3921,6 @@ INSERT INTO chain_config (identifier, display_name, chain_type, network_type, ch
 ('SOLANA_DEVNET',     'Solana Devnet',          'SOLANA', 'TESTNET', NULL,
  'https://api.devnet.solana.com', 'wss://api.devnet.solana.com',
  'https://solscan.io', NULL, NULL),
-('FHENIX_MAINNET',    'Fhenix Mainnet',         'EVM', 'MAINNET', 21888,
- 'https://api.fhenix.zone:7747', 'wss://api.fhenix.zone:7748',
- 'https://explorer.fhenix.zone', NULL, NULL),
-('FHENIX_HELIUM',     'Fhenix Helium Testnet',  'EVM', 'TESTNET', 8008135,
- 'https://api.helium.fhenix.zone:7747', 'wss://api.helium.fhenix.zone:7748',
- 'https://explorer.helium.fhenix.zone', NULL, NULL),
-('INCO_MAINNET',      'Inco Mainnet',           'EVM', 'MAINNET', 9090,
- 'https://mainnet.inco.org', 'wss://mainnet.inco.org',
- 'https://explorer.inco.org', NULL, NULL),
-('INCO_RIVEST',       'Inco Rivest Testnet',    'EVM', 'TESTNET', 21097,
- 'https://validator.rivest.inco.org', 'wss://validator.rivest.inco.org',
- 'https://explorer.rivest.inco.org', NULL, NULL),
 ('ARBITRUM_MAINNET',  'Arbitrum One',           'EVM', 'MAINNET', 42161,
  'https://arbitrum.publicnode.com', 'wss://arbitrum-one.publicnode.com',
  'https://arbiscan.io', 'http://graph-node:8000/subgraphs/name', 'registerwerk/arbitrum-mainnet'),
@@ -3683,28 +3948,25 @@ INSERT INTO chain_config (identifier, display_name, chain_type, network_type, ch
 ('STARKNET_SEPOLIA', 'Starknet Sepolia', 'STARKNET', 'TESTNET', NULL,
  'https://api.cartridge.gg/x/starknet/sepolia', NULL, 'https://sepolia.starkscan.co', false),
 ('STELLAR_MAINNET',  'Stellar Mainnet',  'STELLAR',  'MAINNET', NULL,
- 'https://horizon.stellar.org', NULL, 'https://stellar.expert/explorer/public', false),
+ 'https://configure-a-stellar-rpc-provider.invalid', NULL, 'https://stellar.expert/explorer/public', false),
 ('STELLAR_TESTNET',  'Stellar Testnet',  'STELLAR',  'TESTNET', NULL,
- 'https://horizon-testnet.stellar.org', NULL, 'https://stellar.expert/explorer/testnet', false),
+ 'https://soroban-testnet.stellar.org', NULL, 'https://stellar.expert/explorer/testnet', false),
 ('CANTON_MAINNET',   'Canton Mainnet',   'CANTON',   'MAINNET', NULL,
  '', NULL, 'https://canton.network', false),
 ('CANTON_DEVNET',    'Canton DevNet',    'CANTON',   'TESTNET', NULL,
  '', NULL, 'https://canton.network', false);
 
--- Canton synchronizer config
-UPDATE chain_config
-   SET application_id = 'registerwerk', synchronizer_id = 'global-synchronizer'
- WHERE identifier = 'CANTON_MAINNET';
+-- A blank synchronizer lets the participant choose.
+UPDATE chain_config SET user_id = 'registerwerk' WHERE chain_type = 'CANTON';
 
-UPDATE chain_config
-   SET application_id = 'registerwerk', synchronizer_id = 'dev-synchronizer'
- WHERE identifier = 'CANTON_DEVNET';
+-- Sepolia runs the Glamsterdam rules (so does the demo stack's anvil, which uses the same chain id).
+UPDATE chain_config SET supports_amsterdam = TRUE WHERE chain_type = 'EVM' AND chain_id = 11155111;
 
--- Primary RPC nodes (skip chains with empty URL)
+-- Primary RPC nodes (skip chains without a URL, or with the placeholder an operator has to replace)
 INSERT INTO rpc_node (chain_config_id, url, label, enabled)
 SELECT id, rpc_url, 'Primary', true
 FROM chain_config
-WHERE rpc_url IS NOT NULL AND rpc_url <> '';
+WHERE rpc_url IS NOT NULL AND rpc_url <> '' AND rpc_url NOT LIKE '%.invalid';
 
 -- DORA Art. 28 — pre-populated ICT third-party register
 INSERT INTO third_party_provider (name, category, criticality) VALUES
@@ -3713,7 +3975,7 @@ INSERT INTO third_party_provider (name, category, criticality) VALUES
     ('Solana RPC',                    'BLOCKCHAIN_RPC',      'IMPORTANT'),
     ('Canton Synchronizer',           'BLOCKCHAIN_RPC',      'IMPORTANT'),
     ('Starknet RPC',                  'BLOCKCHAIN_RPC',      'STANDARD'),
-    ('Stellar Horizon',               'BLOCKCHAIN_RPC',      'STANDARD'),
+    ('Stellar RPC',                   'BLOCKCHAIN_RPC',      'STANDARD'),
     ('AWS S3 (document storage)',     'CLOUD_PROVIDER',      'IMPORTANT'),
     ('OpenSanctions (screening)',     'SANCTIONS_SCREENING', 'CRITICAL'),
     ('SMTP mail relay',               'EMAIL_SERVICE',       'STANDARD')
@@ -5007,11 +5269,15 @@ BEGIN
         UNION ALL SELECT 'audit_chain_anchor'::regclass
         UNION ALL SELECT 'audit_chain_verification'::regclass
         UNION ALL SELECT 'audit_chain_verification_ack'::regclass
+        UNION ALL SELECT 'audit_evidence_renewal'::regclass
     LOOP
         EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON %s FROM registerwerk_app', t);
     END LOOP;
 END
 $$;
+
+-- The application never removes a key: old evidence has to stay checkable.
+REVOKE DELETE, TRUNCATE ON crypto_key FROM registerwerk_app;
 
 -- A read-only role for audit tooling: SELECT on the audit log and nothing else.
 REVOKE ALL ON TABLE audit_event FROM registerwerk_audit_reader;

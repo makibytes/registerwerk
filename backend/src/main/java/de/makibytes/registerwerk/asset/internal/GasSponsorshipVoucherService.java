@@ -187,7 +187,7 @@ public class GasSponsorshipVoucherService {
 
         Instant now = clock.instant();
         String senderKey = sender.toLowerCase(Locale.ROOT);
-        // One voucher per (policy, sender, nonce): a re-issue replaces, never adds (V9 unique index).
+        // One voucher per (policy, sender, nonce): a re-issue replaces, never adds (unique index).
         Optional<GasSponsorshipVoucher> previous =
                 voucherRepository.findByPolicyIdAndSenderAndUserOpNonce(policy.getId(), senderKey, op.nonce());
         enforceMonthlyCap(policy, entityId, maxCost, previous.orElse(null), now);

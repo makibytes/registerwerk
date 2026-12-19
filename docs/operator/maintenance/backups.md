@@ -51,8 +51,8 @@ docker compose -f docker-compose.yml -f docker-compose.wal.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.wal.yml --profile backup up -d pg-backup
 ```
 
-The overlay swaps the image for `registerwerk/postgres-wal:18.6` (`postgres-wal/`: the same
-`postgres:18.6-alpine` base plus WAL-G built from a pinned tag, so an existing volume needs no
+The overlay swaps the image for `registerwerk/postgres-wal:18.7` (`postgres-wal/`: the same
+`postgres:18.7-alpine` base plus WAL-G built from a pinned tag, so an existing volume needs no
 dump/restore) and sets `archive_mode=on`, `archive_command='wal-g wal-push %p'` and
 `archive_timeout`. Settings (environment or `.env`):
 
@@ -95,7 +95,7 @@ two production shapes: **RPO ≤ 15 minutes** through continuous WAL archiving
 |---|---|---|---|
 | `managed` | Managed service with PITR (Cloud SQL via `cloudSqlProxy`, RDS, Azure Flexible Server, ...); `postgresql.enabled=false` | Provider PITR (continuous log archive) | Production |
 | `cnpg` | CloudNativePG cluster with Barman Cloud WAL archiving to object storage, operated outside this chart; `postgresql.enabled=false` | Continuous WAL archive (`archive_timeout` 300 s) | Production |
-| `bundled` (default) | Bitnami subchart, single primary | Last daily base backup (up to 24 h), no PITR | Dev/test only |
+| `bundled` (default) | A single PostgreSQL 18 instance | Last daily base backup (up to 24 h), no PITR | Dev/test only |
 
 #### Managed PostgreSQL with PITR (`database.shape: managed`)
 
@@ -150,6 +150,8 @@ See `deploy/helm/backup/values.yaml` for the full set of options (S3 bucket/regi
 IRSA vs. static S3 credentials, optional Prometheus Pushgateway URL for the staleness metric
 below). Keep `postgresql.image` on the server's PostgreSQL major version. For an S3-compatible store other than AWS set `backup.s3Endpoint`.
 
+#### Restoring the bundled database
+
 To restore, fetch the latest dump and load it into the database. The roles must exist first: the main
 chart's init container creates them when the backend starts, so restore into an installation that has
 started once, with the backend scaled to zero.
@@ -157,9 +159,14 @@ started once, with the backend scaled to zero.
 ```bash
 export RESTIC_REPOSITORY=s3:s3.<region>.amazonaws.com/<bucket>/pg-restic RESTIC_PASSWORD=<password>
 restic restore latest --host registerwerk --tag postgres --target ./restore
-pg_restore --exit-on-error --clean --if-exists -h <host> -U registerwerk -d registerwerk \
+dropdb --force -h <host> -U postgres registerwerk
+createdb -h <host> -U postgres -O registerwerk registerwerk
+pg_restore --exit-on-error -h <host> -U registerwerk -d registerwerk \
   ./restore/dump/registerwerk.dump
 ```
+
+The dump goes into an empty database, so `dropdb` removes the old one first. Do not use `pg_restore --clean` on
+an existing schema: it cannot drop the inherited constraints of the partitioned tables and stops halfway.
 
 ### Testing backups
 
@@ -261,9 +268,7 @@ docker compose start backend
 The step-by-step PITR procedure (PostgreSQL 18: `recovery.signal` and `recovery_target_time` in
 `postgresql.auto.conf`, no `recovery.conf`) is in [the DR runbook, section 2a](../dr/runbook.md#2a-point-in-time-restore-from-wal-g-primary-path).
 For CloudNativePG use the recovery `Cluster` at the bottom of `examples/cnpg-cluster.yaml`; for a
-managed service use the provider's point-in-time clone. The bundled dev/test database can only be
-restored to its last base backup (`wal-g backup-fetch /bitnami/postgresql/data LATEST` from a pod
-with the data PVC mounted, scaling the backend to zero first).
+managed service use the provider's point-in-time clone. The bundled dev/test database can only be restored to its last daily dump ([restore steps](#restoring-the-bundled-database)).
 
 ### Recovery objectives
 

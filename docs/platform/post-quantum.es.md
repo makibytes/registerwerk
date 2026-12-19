@@ -86,7 +86,7 @@ deben admitirlo.
 | Del backend a un servidor SFTP (informes regulatorios) | intercambio de claves SSH híbrido (`sntrup761x25519`, `mlkem768x25519`) ofrecido primero |
 | Relayer de Zama y demás servicios Node 26 | lo ofrece primero el propio Node |
 | Del navegador a su terminador TLS | el servidor necesita OpenSSL 3.5, BoringSSL o Go 1.24 (o posterior); los navegadores actuales lo ofrecen |
-| Kong 3.9.4 (`:8443`) | **no disponible** (OpenSSL 3.2). Termine el TLS público delante de Kong |
+| Kong 3.9.5 (`:8443`) | **no disponible** (OpenSSL 3.2). Termine el TLS público delante de Kong |
 | PostgreSQL | **solo si se configura**, véase abajo |
 | Entre los contenedores de un stack Compose o de un clúster | HTTP sin cifrar; cifrarlo es una decisión de malla de servicios |
 

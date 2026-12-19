@@ -242,7 +242,7 @@ class StarknetTransferSyncServiceTest {
     }
 
     @Test
-    @DisplayName("re-reading history whose events carry an RPC event_index keeps the per-(tx, contract) ordinal as log_index (V19 rewind is idempotent)")
+    @DisplayName("re-reading history whose events carry an RPC event_index keeps the per-(tx, contract) ordinal as log_index (a rewind is idempotent)")
     void syncChain_eventIndexDoesNotChangeLogIndexScheme() {
         stubEmptyIndexerState();
         ChainConfig chain = starknetChain();

@@ -80,7 +80,7 @@ P-256, so these signatures are not [post-quantum](post-quantum.md); record the d
 ## Hash checks: what is compared, and why a pin goes stale
 
 CI compares SHA-256 values in exactly three places, and none of them is an image digest. Container
-images are referenced by tag (`node:26.12.0-alpine`), so CI does not compare image hashes at all.
+images are referenced by tag (`node:26.15.1-alpine`), so CI does not compare image hashes at all.
 The `sha256:` lines in a failed Docker log are BuildKit printing layer ids while it pulls.
 
 | Check | Pinned value | Why |
@@ -158,19 +158,19 @@ listed here where it cannot be:
 
 | Tool | Single source | Other places to bump with it |
 |---|---|---|
-| Node 26.12.0 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:26.12.0-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `26.x` and need no change for a patch release) |
-| Foundry v1.10.1 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
+| Node 26.15.1 | `.nvmrc` (every `actions/setup-node` step reads it) | `node:26.15.1-alpine` in `docs/Dockerfile`, both frontend Dockerfiles and `zama-relayer/Dockerfile` (the `engines` fields say `26.x` and need no change for a patch release) |
+| Foundry v1.11.0 | `.github/actions/setup-foundry` | `contracts/Dockerfile.demo`, the anvil image in `docker-compose.yml`, `GraphNodeReorgIT` |
 | Scarb 2.22.0 and Starknet Foundry 0.65.0 | `contracts/cairo/.tool-versions` (`cairo.yml` reads it) | the exact `starknet` and `snforge_std` versions in `contracts/cairo/Scarb.toml` |
 | solc 0.8.39 | `solc_version` in `contracts/foundry.toml` | the compiler downloaded by `contracts/Dockerfile.demo` |
-| Agave v4.4.2 (`solana-test-validator`, with its SHA-256) | `.github/actions/setup-solana-test-validator` | none. `SolanaTokenValidatorIT` is skipped unless `SOLANA_TEST_VALIDATOR` names a validator binary; the backend workflow fails if it did not run |
-| `@solana-program/token-2022` 0.20.1 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |
-| PostgreSQL 18.6 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
-| Trivy v0.76.0 | `.github/actions/trivy-image-scan` (every image scan and its SARIF upload) | none |
-| Kong 3.9.4 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `kong.image.tag` in the Helm `values.yaml` (the Kong subchart otherwise defaults to an old image), the two `kong config parse` jobs in `infra.yml` |
-| Valkey 9.1.2 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `valkey.image.tag` in the Helm `values.yaml` |
-| nginx 1.30.7 (stable line) | `frontend-operator/Dockerfile` | `frontend-customer/Dockerfile`, `docs/Dockerfile`, the comments in the Helm `values.yaml` that name it |
-| Go 1.27.2 and WAL-G v3.0.9 | `postgres-wal/Dockerfile` | none (WAL-G publishes no images, it is built from the tag) |
-| Mermaid 12.2.0 | `docs/package.json` | the vendored file name in `docs/Dockerfile` and `docs/overrides/main.html` |
+| Agave v4.5.0 (`solana-test-validator`, with its SHA-256) | `.github/actions/setup-solana-test-validator` | none. `SolanaTokenValidatorIT` is skipped unless `SOLANA_TEST_VALIDATOR` names a validator binary; the backend workflow fails if it did not run |
+| `@solana-program/token-2022` 0.21.0 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |
+| PostgreSQL 18.7 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
+| Trivy v0.77.0 | `.github/actions/trivy-image-scan` (every image scan and its SARIF upload) | none |
+| Kong 3.9.5 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `kong.image.tag` in the Helm `values.yaml` (the Kong subchart otherwise defaults to an old image), the two `kong config parse` jobs in `infra.yml` |
+| Valkey 9.2.2 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `valkey.image.tag` in the Helm `values.yaml` |
+| nginx 1.30.9 (stable line) | `frontend-operator/Dockerfile` | `frontend-customer/Dockerfile`, `docs/Dockerfile`, the comments in the Helm `values.yaml` that name it |
+| Go 1.27.5 and WAL-G v3.0.10 | `postgres-wal/Dockerfile` | none (WAL-G publishes no images, it is built from the tag) |
+| Mermaid 12.4.1 (stay on 12.x: 13 prints tags such as `<small>` in node labels) | `docs/package.json` | the vendored file name in `docs/Dockerfile` and `docs/overrides/main.html` |
 
 The contracts' Solidity libraries are git submodules under `contracts/lib/`. CI initialises only those
 (the `.github/actions/contract-libs` action) because `docs/_chaincache` is a private repository the

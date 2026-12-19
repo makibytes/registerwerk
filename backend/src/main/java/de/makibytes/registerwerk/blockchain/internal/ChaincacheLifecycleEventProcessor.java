@@ -10,7 +10,7 @@ import de.makibytes.registerwerk.finality.api.BlockFinalityFeed;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.finality.api.QuarantineTrigger;
 import de.makibytes.registerwerk.finality.api.ReorgObservation;
-import de.makibytes.registerwerk.indexer.api.TypedReorgCompensationException;
+import de.makibytes.registerwerk.blockchain.api.TypedReorgCompensationException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;

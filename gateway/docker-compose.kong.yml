@@ -24,7 +24,7 @@ services:
   # file loads the same kong.yml and would otherwise fail to boot standalone (rate-limiting
   # errors out at startup if it can't reach its configured Redis-protocol host).
   valkey:
-    image: valkey/valkey:9.1.2-alpine
+    image: valkey/valkey:9.2.2-alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
@@ -40,7 +40,7 @@ services:
           memory: 256m
 
   kong:
-    image: kong:3.9.4
+    image: kong:3.9.5
     environment:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml

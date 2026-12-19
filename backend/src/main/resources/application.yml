@@ -124,7 +124,10 @@ server:
   # Client address for the login throttle (K3, 6-10): Tomcat's RemoteIpValve replaces getRemoteAddr()
   # with the X-Forwarded-For client ONLY when the TCP peer matches registerwerk.auth.trusted-proxies.
   # A client that reaches the backend directly can therefore not pick its own throttle bucket.
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server
   tomcat:
     remoteip:
       internal-proxies: ${registerwerk.auth.trusted-proxies}

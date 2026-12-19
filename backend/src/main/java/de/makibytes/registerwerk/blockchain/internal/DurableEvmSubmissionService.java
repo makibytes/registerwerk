@@ -172,7 +172,7 @@ public class DurableEvmSubmissionService implements DurableEvmSubmissionPort {
                     }
                 }
             }
-            // Idempotent: prepare() already created the row; this covers pre-V22 PREPARED rows.
+            // Idempotent: prepare() already created the row; this covers PREPARED rows without one.
             txService.recordPrepared(row.getTxHash(), row.getMethodName(), row.getChainConfigId(),
                     row.getChainName(), row.getNetwork(), row.getContractAddress(), row.getParams(),
                     row.getActorName(), row.getActorRole());

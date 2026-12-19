@@ -82,7 +82,7 @@ class RetentionAndPartitioningIT {
 
         // 3,000 rows spread across today through ~6 months ahead (well within "thousands, not
         // millions"). Forward-looking on purpose: rw_ensure_monthly_partitions (called both by
-        // the V3 migration itself and by PartitionMaintenanceJob.onStartup() during this test's
+        // the baseline migration itself and by PartitionMaintenanceJob.onStartup() during this test's
         // context boot) only ever bootstraps the current month and months *ahead* of it, exactly
         // like audit_event_ensure_partitions already does for audit_event — it does not backfill
         // months before whatever data already existed at migration time (this table was empty

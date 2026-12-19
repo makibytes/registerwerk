@@ -33,7 +33,7 @@ graph TB
     end
 
     subgraph Data
-        PG[("PostgreSQL 18.6<br/>registerwerk (Kong is DB-less — no kong/konga database)")]
+        PG[("PostgreSQL 18.7<br/>registerwerk (Kong is DB-less — no kong/konga database)")]
         S3["S3 / Object Store<br/>KYC documents"]
     end
 
@@ -144,7 +144,7 @@ Voir [Architecture modulaire](../platform/modules.md) pour le graphe complet des
 
 ## Persistance des données
 
-Toutes les données applicatives résident dans une unique instance **PostgreSQL 18.6** dotée d'une seule base :
+Toutes les données applicatives résident dans une unique instance **PostgreSQL 18.7** dotée d'une seule base :
 
 | Base | Propriétaire | Contenu |
 |---|---|---|

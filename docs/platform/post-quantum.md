@@ -79,7 +79,7 @@ to support it.
 | Backend to an SFTP server (regulatory reports) | hybrid SSH key exchange (`sntrup761x25519`, `mlkem768x25519`) offered first |
 | Zama relayer and other Node 26 services | offered first by Node's own default |
 | Browser to your TLS terminator | needs OpenSSL 3.5, BoringSSL or Go 1.24 (or newer) on the server; current browsers offer it |
-| Kong 3.9.4 (`:8443`) | **not available** (OpenSSL 3.2). Terminate public TLS in front of Kong |
+| Kong 3.9.5 (`:8443`) | **not available** (OpenSSL 3.2). Terminate public TLS in front of Kong |
 | PostgreSQL | **only when configured**, see below |
 | Between the containers of a compose stack or cluster | plain HTTP; encrypting it is a service-mesh decision |
 

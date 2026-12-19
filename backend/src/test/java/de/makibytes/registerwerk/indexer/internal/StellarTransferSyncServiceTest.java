@@ -76,7 +76,7 @@ class StellarTransferSyncServiceTest {
         deployment.setAssetId(UUID.randomUUID());
         deployment.setContractAddress(CONTRACT);
         when(deployments.findByChainAndNetwork(Chain.STELLAR, Network.TESTNET)).thenReturn(List.of(deployment));
-        when(server.getHealth()).thenReturn(new GetHealthResponse("healthy", LATEST, OLDEST, LATEST - OLDEST));
+        when(server.getHealth()).thenReturn(new GetHealthResponse("healthy", LATEST, null, OLDEST, null, LATEST - OLDEST));
         when(states.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 

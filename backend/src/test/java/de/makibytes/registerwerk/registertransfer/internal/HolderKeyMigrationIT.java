@@ -71,7 +71,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The holder key migration against a real database (V21, the wallet index, the holder sync): the chain calls are
+ * The holder key migration against a real database (its tables, the wallet index, the holder sync): the chain calls are
  * mocked and the indexed transfers that would follow them are written as rows.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)

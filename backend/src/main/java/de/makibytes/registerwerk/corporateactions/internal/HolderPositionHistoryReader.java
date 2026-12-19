@@ -12,14 +12,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Reads {@code asset_holder_position_history} (V13, trigger-maintained): each holder row's state
+ * Reads {@code asset_holder_position_history} (trigger-maintained): each holder row's state
  * as of an instant — the latest history row with {@code valid_from < cutoff} (T3-06).
  */
 @Component
 class HolderPositionHistoryReader {
 
     /**
-     * @param backfilled  written by the V13 backfill rather than the trigger — its values are the
+     * @param backfilled  written by a backfill rather than the trigger — its values are the
      *                    state at {@code recordedAt}, back-dated to the row's creation
      */
     record HistoricPosition(UUID holderId, UUID investorId, String walletAddress, HolderKind holderKind,
