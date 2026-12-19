@@ -60,7 +60,6 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Starknet and Stellar token operations | Tested with mocked clients and, opt-in, end to end against starknet-devnet and a local Stellar network (`STARKNET_DEVNET_IT`, `STELLAR_QUICKSTART_IT`); never against a public network |
 | Reinstatement tests | The reinstatement tests (customer state machine and migration) were written together with the code, so there is no red run against the unchanged code; a re-injection check is still owed |
 | Immediate-path idempotency | Idempotency of the immediate EVM send path is not de-duplicated at the nonce level (a design change to the nonce hot path); the `Idempotency-Key` is honoured at the API and on the outbox row |
-| Audit signatures | Audit signatures do not yet carry a domain-separation prefix |
 | Block-time evidence | Record-date freshness uses on-chain block time for EVM only (Graph Node or the [RPC fallback indexer](../operator/indexers/evm-rpc.md)); Starknet, Solana, Stellar and Canton fall back to the wall-clock rule |
 | RPC fallback indexer | Tested with a mocked JSON-RPC client and end to end on the demo's local Anvil chain, not against a public network or a rate-limiting RPC provider |
 | Browser verification | The headless-browser smoke checks are run as a separate release step against the built containers and are not part of this documentation |
