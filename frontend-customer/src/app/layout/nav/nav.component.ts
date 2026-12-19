@@ -376,11 +376,14 @@ const { operatorUrl } = environment;
       font-size: 13px;
       font-weight: 500;
       transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
 
       mat-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
+        flex-shrink: 0;
         opacity: 0.7;
       }
 
@@ -518,6 +521,24 @@ const { operatorUrl } = environment;
     .mobile-menu-toggle,
     .mobile-nav {
       display: none;
+    }
+
+    /* The trader workspace has six links and needs about 1450px for everything. Give things up in this order:
+       brand text and user name (both still in reach), spacing, then the link icons; below 1100px the menu button. */
+    @media (max-width: 1460px) {
+      .brand-text,
+      .user-label {
+        display: none;
+      }
+    }
+
+    @media (max-width: 1300px) {
+      .nav-link { padding-inline: 8px; }
+      .divider-v { margin: 0 8px; }
+    }
+
+    @media (max-width: 1240px) {
+      .nav-link mat-icon { display: none; }
     }
 
     @media (max-width: 1100px) {

@@ -25,18 +25,18 @@ import { AuthService } from './auth.service';
     .page {
       display: flex;
       min-height: 100vh;
-      background: #07091A;
+      background: var(--rw-auth-bg);
     }
 
     /* Left panel — decorative */
     .panel-left {
       display: none;
       flex: 1;
-      background: linear-gradient(160deg, #0F1535 0%, #07091A 60%);
+      background: linear-gradient(160deg, var(--rw-auth-bg-raised) 0%, var(--rw-auth-bg) 60%);
       padding: 48px;
       flex-direction: column;
       justify-content: space-between;
-      border-right: 1px solid rgba(255,255,255,0.05);
+      border-right: 1px solid rgba(var(--rw-auth-white-rgb), 0.05);
       position: relative;
       overflow: hidden;
 
@@ -47,8 +47,8 @@ import { AuthService } from './auth.service';
       position: absolute;
       inset: 0;
       background-image:
-        linear-gradient(rgba(252,211,77,0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(252,211,77,0.03) 1px, transparent 1px);
+        linear-gradient(rgba(var(--rw-auth-amber-light-rgb), 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(var(--rw-auth-amber-light-rgb), 0.03) 1px, transparent 1px);
       background-size: 40px 40px;
     }
 
@@ -57,7 +57,7 @@ import { AuthService } from './auth.service';
       width: 400px;
       height: 400px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(245,158,11,0.08) 0%, transparent 70%);
+      background: radial-gradient(circle, rgba(var(--rw-auth-amber-rgb), 0.08) 0%, transparent 70%);
       top: -100px;
       right: -100px;
     }
@@ -74,7 +74,7 @@ import { AuthService } from './auth.service';
       width: 36px;
       height: 36px;
       border-radius: 9px;
-      background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+      background: linear-gradient(135deg, var(--rw-auth-amber) 0%, var(--rw-auth-amber-deep) 100%);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -83,14 +83,14 @@ import { AuthService } from './auth.service';
         font-size: 20px;
         width: 20px;
         height: 20px;
-        color: #07091A;
+        color: var(--rw-auth-bg);
       }
     }
 
     .panel-brand-text {
       font-size: 15px;
       font-weight: 700;
-      color: #FFFFFF;
+      color: var(--rw-auth-white);
       letter-spacing: -0.2px;
     }
 
@@ -102,7 +102,7 @@ import { AuthService } from './auth.service';
     .panel-headline {
       font-size: 32px;
       font-weight: 800;
-      color: #FFFFFF;
+      color: var(--rw-auth-white);
       line-height: 1.2;
       letter-spacing: -0.8px;
       margin: 0 0 12px;
@@ -110,14 +110,14 @@ import { AuthService } from './auth.service';
 
     .panel-subtext {
       font-size: 14px;
-      color: rgba(255,255,255,0.4);
+      color: rgba(var(--rw-auth-white-rgb), 0.4);
       line-height: 1.6;
       margin: 0;
     }
 
     .panel-footer {
       font-size: 11px;
-      color: rgba(255,255,255,0.2);
+      color: rgba(var(--rw-auth-white-rgb), 0.2);
       position: relative;
       z-index: 1;
       letter-spacing: 0.3px;
@@ -131,7 +131,7 @@ import { AuthService } from './auth.service';
       align-items: center;
       justify-content: center;
       padding: 40px 32px;
-      background: #0D1020;
+      background: var(--rw-auth-panel);
 
       @media (min-width: 900px) { padding: 48px 52px; }
     }
@@ -148,23 +148,23 @@ import { AuthService } from './auth.service';
     .form-title {
       font-size: 22px;
       font-weight: 800;
-      color: #FFFFFF;
+      color: var(--rw-auth-white);
       margin: 0 0 6px;
       letter-spacing: -0.4px;
     }
 
     .form-subtitle {
       font-size: 13px;
-      color: rgba(255,255,255,0.4);
+      color: rgba(var(--rw-auth-white-rgb), 0.4);
       margin: 0;
     }
 
     .microsoft-btn {
       width: 100%;
       height: 44px;
-      border: 1px solid rgba(255,255,255,0.12) !important;
-      color: rgba(255,255,255,0.75) !important;
-      background: rgba(255,255,255,0.04) !important;
+      border: 1px solid rgba(var(--rw-auth-white-rgb), 0.12) !important;
+      color: rgba(var(--rw-auth-white-rgb), 0.75) !important;
+      background: rgba(var(--rw-auth-white-rgb), 0.04) !important;
       border-radius: 8px !important;
       font-size: 14px !important;
       font-weight: 500 !important;
@@ -176,8 +176,8 @@ import { AuthService } from './auth.service';
       transition: background 0.15s ease, border-color 0.15s ease;
 
       &:hover {
-        background: rgba(255,255,255,0.07) !important;
-        border-color: rgba(255,255,255,0.2) !important;
+        background: rgba(var(--rw-auth-white-rgb), 0.07) !important;
+        border-color: rgba(var(--rw-auth-white-rgb), 0.2) !important;
       }
 
       .ms-logo {
@@ -193,28 +193,28 @@ import { AuthService } from './auth.service';
       margin-bottom: 4px;
 
       .mdc-text-field {
-        background: rgba(255,255,255,0.04) !important;
+        background: rgba(var(--rw-auth-white-rgb), 0.04) !important;
         border-radius: 8px !important;
       }
 
       .mdc-text-field--outlined:not(.mdc-text-field--disabled) .mdc-notched-outline__leading,
       .mdc-text-field--outlined:not(.mdc-text-field--disabled) .mdc-notched-outline__notch,
       .mdc-text-field--outlined:not(.mdc-text-field--disabled) .mdc-notched-outline__trailing {
-        border-color: rgba(255,255,255,0.12) !important;
+        border-color: rgba(var(--rw-auth-white-rgb), 0.12) !important;
       }
 
       .mdc-text-field--outlined:not(.mdc-text-field--disabled):hover .mdc-notched-outline__leading,
       .mdc-text-field--outlined:not(.mdc-text-field--disabled):hover .mdc-notched-outline__notch,
       .mdc-text-field--outlined:not(.mdc-text-field--disabled):hover .mdc-notched-outline__trailing {
-        border-color: rgba(255,255,255,0.25) !important;
+        border-color: rgba(var(--rw-auth-white-rgb), 0.25) !important;
       }
 
       .mat-mdc-form-field-infix input {
-        color: #FFFFFF !important;
-        caret-color: #FCD34D !important;
+        color: var(--rw-auth-white) !important;
+        caret-color: var(--rw-auth-amber-light) !important;
       }
 
-      .mat-mdc-floating-label { color: rgba(255,255,255,0.4) !important; }
+      .mat-mdc-floating-label { color: rgba(var(--rw-auth-white-rgb), 0.4) !important; }
     }
 
     .fields-stack {
@@ -227,16 +227,16 @@ import { AuthService } from './auth.service';
     .submit-btn {
       width: 100%;
       height: 44px;
-      background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%) !important;
-      color: #07091A !important;
+      background: linear-gradient(135deg, var(--rw-auth-amber) 0%, var(--rw-auth-amber-deep) 100%) !important;
+      color: var(--rw-auth-bg) !important;
       border-radius: 8px !important;
       font-size: 14px !important;
       font-weight: 700 !important;
       letter-spacing: 0.1px !important;
-      box-shadow: 0 2px 8px rgba(245,158,11,0.3) !important;
+      box-shadow: 0 2px 8px rgba(var(--rw-auth-amber-rgb), 0.3) !important;
       transition: opacity 0.15s ease, box-shadow 0.15s ease !important;
 
-      &:hover { box-shadow: 0 4px 14px rgba(245,158,11,0.4) !important; }
+      &:hover { box-shadow: 0 4px 14px rgba(var(--rw-auth-amber-rgb), 0.4) !important; }
       &:disabled { opacity: 0.5 !important; cursor: not-allowed !important; }
     }
 
@@ -244,14 +244,14 @@ import { AuthService } from './auth.service';
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      color: #07091A;
+      color: var(--rw-auth-bg);
     }
 
     .form-footer {
       margin-top: 28px;
       text-align: center;
       font-size: 11px;
-      color: rgba(255,255,255,0.2);
+      color: rgba(var(--rw-auth-white-rgb), 0.2);
       letter-spacing: 0.3px;
     }
   `],

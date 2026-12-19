@@ -122,12 +122,12 @@ import { OnboardingTokenInfo } from '../../../core/models';
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      background: linear-gradient(135deg, #1a237e 0%, #00695c 100%);
+      background: linear-gradient(135deg, var(--rw-onboarding-indigo) 0%, var(--rw-onboarding-teal) 100%);
       padding: 24px;
     }
     .onboarding-card { width: 480px; }
     .header-icon {
-      background: #00695c;
+      background: var(--rw-onboarding-teal);
       color: white;
       border-radius: 50%;
       padding: 8px;
@@ -139,7 +139,7 @@ import { OnboardingTokenInfo } from '../../../core/models';
       justify-content: center;
     }
     .entity-info {
-      background: #e0f2f1;
+      background: var(--rw-onboarding-teal-pale);
       border-radius: 8px;
       padding: 16px;
       margin: 16px 0;
@@ -157,8 +157,8 @@ import { OnboardingTokenInfo } from '../../../core/models';
       padding: 32px;
       text-align: center;
     }
-    .error-icon { font-size: 56px; width: 56px; height: 56px; color: #c62828; }
-    .success-icon { font-size: 56px; width: 56px; height: 56px; color: #2e7d32; }
+    .error-icon { font-size: 56px; width: 56px; height: 56px; color: var(--rw-onboarding-error); }
+    .success-icon { font-size: 56px; width: 56px; height: 56px; color: var(--rw-onboarding-success); }
     .loading-overlay { display: flex; justify-content: center; padding: 48px; }
   `]
 })

@@ -17,7 +17,7 @@ import { AuthService } from './auth.service';
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0F1A2E;
+      background: var(--rw-auth-bg);
       padding: 24px;
       position: relative;
       overflow: hidden;
@@ -29,9 +29,9 @@ import { AuthService } from './auth.service';
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(ellipse 60% 50% at 15% 80%, rgba(13,148,136,0.12) 0%, transparent 60%),
-        radial-gradient(ellipse 50% 60% at 85% 20%, rgba(45,212,191,0.06) 0%, transparent 60%),
-        radial-gradient(ellipse 80% 40% at 50% 50%, rgba(15,26,46,0.8) 0%, transparent 100%);
+        radial-gradient(ellipse 60% 50% at 15% 80%, rgba(var(--rw-auth-teal-deep-rgb), 0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 60% at 85% 20%, rgba(var(--rw-auth-teal-rgb), 0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 80% 40% at 50% 50%, rgba(var(--rw-auth-bg-rgb), 0.8) 0%, transparent 100%);
       pointer-events: none;
     }
 
@@ -40,7 +40,7 @@ import { AuthService } from './auth.service';
       content: '';
       position: absolute;
       inset: 0;
-      background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-image: radial-gradient(circle, rgba(var(--rw-auth-white-rgb), 0.04) 1px, transparent 1px);
       background-size: 28px 28px;
       pointer-events: none;
     }
@@ -50,15 +50,15 @@ import { AuthService } from './auth.service';
       z-index: 1;
       width: 100%;
       max-width: 420px;
-      background: rgba(255,255,255,0.03);
-      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(var(--rw-auth-white-rgb), 0.03);
+      border: 1px solid rgba(var(--rw-auth-white-rgb), 0.08);
       border-radius: 18px;
       padding: 40px;
       backdrop-filter: blur(20px);
       box-shadow:
-        0 0 0 1px rgba(255,255,255,0.04),
-        0 24px 64px rgba(0,0,0,0.5),
-        0 4px 16px rgba(0,0,0,0.3);
+        0 0 0 1px rgba(var(--rw-auth-white-rgb), 0.04),
+        0 24px 64px rgba(var(--rw-auth-black-rgb), 0.5),
+        0 4px 16px rgba(var(--rw-auth-black-rgb), 0.3);
     }
 
     .card-header {
@@ -70,12 +70,12 @@ import { AuthService } from './auth.service';
       width: 52px;
       height: 52px;
       border-radius: 14px;
-      background: linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%);
+      background: linear-gradient(135deg, var(--rw-auth-teal) 0%, var(--rw-auth-teal-deep) 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       margin: 0 auto 16px;
-      box-shadow: 0 8px 20px rgba(13,148,136,0.3);
+      box-shadow: 0 8px 20px rgba(var(--rw-auth-teal-deep-rgb), 0.3);
 
       mat-icon {
         font-size: 26px;
@@ -88,14 +88,14 @@ import { AuthService } from './auth.service';
     .card-title {
       font-size: 22px;
       font-weight: 800;
-      color: #FFFFFF;
+      color: var(--rw-auth-white);
       margin: 0 0 6px;
       letter-spacing: -0.4px;
     }
 
     .card-subtitle {
       font-size: 13px;
-      color: rgba(255,255,255,0.4);
+      color: rgba(var(--rw-auth-white-rgb), 0.4);
       margin: 0;
     }
 
@@ -110,7 +110,7 @@ import { AuthService } from './auth.service';
     .field-label {
       font-size: 12px;
       font-weight: 600;
-      color: rgba(255,255,255,0.5);
+      color: rgba(var(--rw-auth-white-rgb), 0.5);
       letter-spacing: 0.4px;
       text-transform: uppercase;
       margin-bottom: 4px;
@@ -119,22 +119,22 @@ import { AuthService } from './auth.service';
 
     .field-input {
       width: 100%;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(var(--rw-auth-white-rgb), 0.05);
+      border: 1px solid rgba(var(--rw-auth-white-rgb), 0.1);
       border-radius: 9px;
       padding: 11px 14px;
       font-family: 'Manrope Variable', sans-serif;
       font-size: 14px;
       font-weight: 500;
-      color: #FFFFFF;
+      color: var(--rw-auth-white);
       outline: none;
       transition: border-color 0.15s ease, background 0.15s ease;
 
-      &::placeholder { color: rgba(255,255,255,0.2); }
+      &::placeholder { color: rgba(var(--rw-auth-white-rgb), 0.2); }
 
       &:focus {
-        border-color: rgba(45,212,191,0.5);
-        background: rgba(45,212,191,0.04);
+        border-color: rgba(var(--rw-auth-teal-rgb), 0.5);
+        background: rgba(var(--rw-auth-teal-rgb), 0.04);
       }
     }
 
@@ -152,7 +152,7 @@ import { AuthService } from './auth.service';
         border: none;
         cursor: pointer;
         padding: 4px;
-        color: rgba(255,255,255,0.3);
+        color: rgba(var(--rw-auth-white-rgb), 0.3);
         display: flex;
         align-items: center;
 
@@ -162,17 +162,17 @@ import { AuthService } from './auth.service';
           height: 18px;
         }
 
-        &:hover { color: rgba(255,255,255,0.6); }
+        &:hover { color: rgba(var(--rw-auth-white-rgb), 0.6); }
       }
     }
 
     .error-msg {
-      background: rgba(190,18,60,0.12);
-      border: 1px solid rgba(190,18,60,0.2);
+      background: rgba(var(--rw-auth-rose-rgb), 0.12);
+      border: 1px solid rgba(var(--rw-auth-rose-rgb), 0.2);
       border-radius: 8px;
       padding: 10px 14px;
       font-size: 13px;
-      color: #FDA4AF;
+      color: var(--rw-auth-rose);
       margin-bottom: 16px;
       display: flex;
       align-items: center;
@@ -190,14 +190,14 @@ import { AuthService } from './auth.service';
       margin: 0 0 20px;
       font-size: 13px;
       line-height: 1.55;
-      color: var(--rw-text-muted, #6B7280);
+      color: var(--rw-text-muted);
     }
 
     .submit-btn {
       width: 100%;
       height: 46px;
-      background: linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%);
-      color: #FFFFFF;
+      background: linear-gradient(135deg, var(--rw-auth-teal) 0%, var(--rw-auth-teal-deep) 100%);
+      color: var(--rw-auth-white);
       border: none;
       border-radius: 9px;
       font-family: 'Manrope Variable', sans-serif;
@@ -209,10 +209,10 @@ import { AuthService } from './auth.service';
       align-items: center;
       justify-content: center;
       gap: 8px;
-      box-shadow: 0 2px 12px rgba(13,148,136,0.3);
+      box-shadow: 0 2px 12px rgba(var(--rw-auth-teal-deep-rgb), 0.3);
       transition: box-shadow 0.15s ease, opacity 0.15s ease;
 
-      &:hover { box-shadow: 0 4px 18px rgba(13,148,136,0.45); }
+      &:hover { box-shadow: 0 4px 18px rgba(var(--rw-auth-teal-deep-rgb), 0.45); }
       &:disabled {
         opacity: 0.55;
         cursor: not-allowed;
@@ -230,10 +230,10 @@ import { AuthService } from './auth.service';
 
     .onboarding-link {
       font-size: 13px;
-      color: rgba(255,255,255,0.35);
+      color: rgba(var(--rw-auth-white-rgb), 0.35);
 
       a {
-        color: #2DD4BF;
+        color: var(--rw-auth-teal);
         text-decoration: none;
         font-weight: 600;
 
