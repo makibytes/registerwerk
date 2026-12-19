@@ -39,6 +39,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
   over a SHA-384 hash chain, AES-256-GCM keystores and HS512 session tokens.
 - ERC-7984 confidential tokens on OpenZeppelin Confidential Contracts and the current Zama SDK, a Soroban RWA
   token for Stellar, a CIP-0056 token registry for Canton, and an AWS KMS audit-signing provider.
+- The Holder Blocks page shows how far each block's freeze has arrived on chain ("2 of 3 confirmed") and the state
+  on every deployment.
 
 ### Changed
 
@@ -99,6 +101,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The demo's Green Bond never counted as indexed: its seeded placeholder history was added to the real token's
   mints, so the supply check failed.
 - The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
+- Portal tables that load their rows asynchronously showed every row at once, their pager read "0 of 0" and
+  clicking a column header did nothing.
 
 ### Security
 

@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -729,6 +729,65 @@ async function issueToken(units) {
 }
 
 /**
+ * A Sperrvermerk on the demo investor's wallet, against the real backend and the demo chain: the freeze has to arrive,
+ * the operator portal has to show how far it got per deployment, and the block is lifted again afterwards.
+ */
+async function verifyHolderBlocks() {
+  const admin = await apiSession(supportEmail);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const failures = [];
+  const dualControl = async (action, target, body) => {
+    const second = await approverToken(action, `POST ${target}`, body);
+    return admin.send('POST', target, body,
+      { Authorization: `Bearer ${await admin.stepUp()}`, 'X-Dual-Control-Token': second });
+  };
+  let block;
+  try {
+    block = await dualControl('SPERRVERMERK_CREATE', '/api/v1/holder-blocks',
+      { walletAddress: demoWallet, blockType: 'GERICHTSBESCHLUSS', legalBasis: 'Browser check' });
+    const freezes = async () => (await admin.send('GET', '/api/v1/holder-blocks/freezes'))
+      .filter((freeze) => freeze.holderBlockId === block.id);
+    let sent = await freezes();
+    for (let wait = 0; wait < 60 && !(sent.length && sent.every((f) => f.status !== 'SUBMITTED')); wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      sent = await freezes();
+    }
+    assert.ok(sent.some((f) => f.status === 'CONFIRMED'),
+      `The freeze must be confirmed on the demo chain: ${JSON.stringify(sent.map((f) => [f.assetName, f.status, f.detail]))}`);
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(operatorEmail);
+    await page.locator('input[formcontrolname="password"]').fill(operatorPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    await visit(page, operatorUrl, '/compliance/holder-blocks', 'Holder Blocks');
+    const row = page.locator('tr', { hasText: 'Browser check' }).first();
+    await row.getByText(/\d+ of \d+ confirmed/).waitFor({ state: 'visible' });
+    // The rows arrive after the table is first shown: the pager has to count them all the same.
+    await page.locator('.mat-mdc-paginator-range-label', { hasText: /of [1-9]/ }).waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator /compliance/holder-blocks');
+    await page.screenshot({ path: `${screenshotDir}/operator-holder-blocks.png`, fullPage: true });
+    await row.getByRole('button', { name: /Chain status/ }).click();
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.getByText('Frozen').first().waitFor({ state: 'visible' });
+    assert.equal(await dialog.locator('tbody tr').count(), sent.length, 'One line per deployment the freeze was sent to');
+    await page.waitForTimeout(600); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/operator-holder-block-chain-status.png` });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    assert.deepEqual(failures, [], `holder blocks: ${failures.join('\n')}`);
+  } finally {
+    // The other journeys use this wallet.
+    if (block) await dualControl('SPERRVERMERK_LIFT', `/api/v1/holder-blocks/${block.id}/lift`, { reason: 'Browser check done' });
+    await context.close();
+    await admin.close();
+  }
+}
+
+/**
  * A holder moves a wallet, against the real backend: filed in the customer portal and signed with the new wallet,
  * identity check in the operator portal, then a rejection, which leaves the demo data as it was. With
  * {@code KEY_MIGRATION_EXECUTE=1} it instead issues its own token first and moves it on the demo chain, with a second
@@ -894,8 +953,9 @@ try {
   if (!only || only === 'wallets') await verifyWallets();
   if (!only || only === 'chain-crypto') await verifyChainCrypto();
   // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
+  if (!only || only === 'holder-blocks') await verifyHolderBlocks();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

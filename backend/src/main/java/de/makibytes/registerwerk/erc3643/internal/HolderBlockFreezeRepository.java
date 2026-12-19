@@ -18,6 +18,8 @@ interface HolderBlockFreezeRepository extends JpaRepository<HolderBlockFreeze, U
 
     List<HolderBlockFreeze> findByHolderBlockId(UUID holderBlockId);
 
+    List<HolderBlockFreeze> findByHolderBlockIdIn(Collection<UUID> holderBlockIds);
+
     List<HolderBlockFreeze> findByTxId(UUID txId);
 
     List<HolderBlockFreeze> findByStatusIn(Collection<HolderBlockFreeze.Status> statuses);
