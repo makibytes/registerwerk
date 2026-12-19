@@ -163,7 +163,7 @@ listed here where it cannot be:
 | Scarb 2.22.0 and Starknet Foundry 0.65.0 | `contracts/cairo/.tool-versions` (`cairo.yml` reads it) | the exact `starknet` and `snforge_std` versions in `contracts/cairo/Scarb.toml` |
 | solc 0.8.39 | `solc_version` in `contracts/foundry.toml` | the compiler downloaded by `contracts/Dockerfile.demo` |
 | Agave v4.5.0 (`solana-test-validator`, with its SHA-256) | `.github/actions/setup-solana-test-validator` | none. `SolanaTokenValidatorIT` is skipped unless `SOLANA_TEST_VALIDATOR` names a validator binary; the backend workflow fails if it did not run |
-| `@solana-program/token-2022` 0.20.1 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |
+| `@solana-program/token-2022` 0.21.0 | `backend/tools/solana-golden/package.json` | the golden vectors it generates (`npm run golden`), which `Token2022GoldenTest` compares against |
 | PostgreSQL 18.7 | `TestPostgres.IMAGE` | `docker-compose.yml`, `postgres-wal/Dockerfile`, the service image in `backend.yml` |
 | Trivy v0.77.0 | `.github/actions/trivy-image-scan` (every image scan and its SARIF upload) | none |
 | Kong 3.9.5 | `docker-compose.yml` | `gateway/docker-compose.kong.yml`, `kong.image.tag` in the Helm `values.yaml` (the Kong subchart otherwise defaults to an old image), the two `kong config parse` jobs in `infra.yml` |
