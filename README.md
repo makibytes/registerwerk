@@ -119,7 +119,7 @@ through Kong, which adds rate limiting, caching and security headers. The backen
 graph TB
     OP["Operator portal :44200<br/>Angular 22"] -->|/api| BE
     CU["Customer portal :44201<br/>Angular 22"] -->|/api| KONG["Kong :48000"]
-    KONG --> BE["Backend :48080<br/>Spring Boot 4.1, modular monolith"]
+    KONG --> BE["Backend :48080<br/>Spring Boot 4.2, modular monolith"]
     BE --> DB[("PostgreSQL")]
     BE --> OBJ[("Object storage")]
     BE -.->|opt-in| REL["zama-relayer"]
@@ -148,7 +148,7 @@ Network tests against local chains in containers are opt-in:
 
 | Path | Contents |
 |---|---|
-| `backend/` | The API: Spring Boot 4.1 on JDK 25, Spring Modulith modules ([module reference](docs/platform/modules.md)) |
+| `backend/` | The API: Spring Boot 4.2 on JDK 25, Spring Modulith modules ([module reference](docs/platform/modules.md)) |
 | `frontend-operator/`, `frontend-customer/`, `frontend-shared/` | The two Angular 22 portals and their shared library |
 | `contracts/` | Solidity (Foundry); `contracts/cairo` for Starknet, `contracts/soroban` for Stellar |
 | `daml/` | The Canton registry and bond templates |

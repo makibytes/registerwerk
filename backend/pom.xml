@@ -8,7 +8,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
 
@@ -28,52 +28,33 @@
 
   <properties>
     <java.version>25</java.version>
-    <spring-modulith.version>2.1.1</spring-modulith.version>
-    <web3j.version>6.1.0</web3j.version>
+    <spring-modulith.version>2.2.0</spring-modulith.version>
+    <web3j.version>6.2.0</web3j.version>
     <solanaj.version>1.28.0</solanaj.version>
     <!-- Official Stellar SDK: XDR, signing and the Stellar RPC client. -->
-    <stellar-sdk.version>6.0.0</stellar-sdk.version>
+    <stellar-sdk.version>6.1.0</stellar-sdk.version>
     <daml-bindings.version>3.7.5</daml-bindings.version>
     <!-- Spring Boot's gRPC BOM property: overriding it keeps every io.grpc module on one version. -->
-    <grpc-java.version>1.85.0</grpc-java.version>
+    <grpc-java.version>1.86.0</grpc-java.version>
     <mapstruct.version>1.6.3</mapstruct.version>
-    <springdoc.version>3.1.1</springdoc.version>
+    <springdoc.version>3.3.0</springdoc.version>
     <!-- Ahead of springdoc 3.1.1's own choice (5.32.14, DOMPurify 3.4.13): 5.36.0 bundles DOMPurify 3.4.17. Drop the
          override once springdoc ships a Swagger UI at least this new. -->
     <swagger-ui.version>5.36.0</swagger-ui.version>
     <testcontainers.version>2.0.5</testcontainers.version>
-    <jacoco.version>0.8.15</jacoco.version>
-    <awssdk.version>2.59.11</awssdk.version>
-    <shedlock.version>7.10.1</shedlock.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <awssdk.version>2.61.4</awssdk.version>
+    <shedlock.version>7.12.0</shedlock.version>
     <resilience4j.version>2.4.0</resilience4j.version>
-    <!-- Narrow security patch overrides until the next Spring Boot BOM release carries them. Boot 4.1.1
-         manages Tomcat 11.0.24, Jackson 3.1.5 / 2.21.5, Netty 4.2.17 and PostgreSQL JDBC 42.7.13, which the
-         Trivy image scan and the OWASP gate in backend.yml reject:
-         - Tomcat security-constraint/authentication bypasses (fixed in 11.0.25; 11.0.27 is the newest 11.0.x);
-         - jackson-core/-databind HIGHs (fixed in 3.1.7 / 2.21.7; the newest patches of those lines are used —
-           Jackson 3.2 / 2.22 are new minors outside the Boot 4.1 line and stay out until Boot ships them);
-         - Netty 4.2.13–4.2.17 request smuggling through a malformed Transfer-Encoding (CVE-2026-89044, fixed in 4.2.18);
-         - pgjdbc 42.7.4–42.7.13 pads short values with bytes of earlier statements on the same connection
-           (CVE-2026-107315, a leak across requests on a pooled connection) and ignores a `requireAuth` that
-           excludes every method (CVE-2026-107314); both fixed in 42.7.14.
-         Drop each line when the Boot BOM catches up. -->
-    <tomcat.version>11.0.27</tomcat.version>
-    <jackson-bom.version>3.1.8</jackson-bom.version>
-    <jackson-2-bom.version>2.21.8</jackson-2-bom.version>
-    <netty.version>4.2.19.Final</netty.version>
-    <postgresql.version>42.7.14</postgresql.version>
     <!-- Dependency-Check findings (backend.yml, failBuildOnCVSS=7) that are real, so fixed rather than suppressed:
-         - Kotlin: CVE-2026-53914 affects Kotlin before 2.4.20 (the BOM still manages 2.3.21 for kotlin-stdlib,
-           which okhttp/web3j and tuweni pull in); 2.4.21 is the newest 2.4.x.
          - vertx-core 4.5.11 reaches the app only through web3j -> tuweni-bytes, but it carries real advisories
            (GHSA-3g76-f9xq-8vp6 / GHSA-cphf-4846-3xx9, fixed in 4.5.27; CVE-2026-15075/15076 up to and including
            4.5.29). 4.5.35 is the newest 4.5.x patch release; the Boot BOM does not manage vert.x. -->
-    <kotlin.version>2.4.21</kotlin.version>
     <vertx.version>4.5.35</vertx.version>
     <!-- Guava reaches the app only through grpc-netty-shaded 1.85.0, which brings 33.6.0; CVE-2026-102554 (HIGH,
          rejected by the Trivy image scan) is fixed in 33.7.2. The "android" flavour is the one gRPC depends on.
          Drop this once gRPC does so itself. -->
-    <guava.version>33.7.2-android</guava.version>
+    <guava.version>33.8.0-android</guava.version>
     <!-- Bouncy Castle: provider, util and PKIX artifacts are all published at 1.86 now (they used to differ by a patch). -->
     <bouncycastle.version>1.87</bouncycastle.version>
     <!--
@@ -204,7 +185,7 @@
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
-      <version>3.0.8</version>
+      <version>3.0.9</version>
     </dependency>
 
     <!-- ── Blockchain — EVM ────────────────────────────────────────────────── -->
@@ -269,24 +250,24 @@
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-security-keyvault-keys</artifactId>
-      <version>4.13.0</version>
+      <version>4.13.2</version>
     </dependency>
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-identity</artifactId>
-      <version>1.19.0</version>
+      <version>1.19.1</version>
     </dependency>
     <!-- ── GCP Cloud KMS (activate via REGISTERWERK_WALLET_KEK_PROVIDER=GCP_KMS) ─────────── -->
     <dependency>
       <groupId>com.google.cloud</groupId>
       <artifactId>google-cloud-kms</artifactId>
-      <version>2.106.0</version>
+      <version>2.109.0</version>
     </dependency>
     <!-- ── Apache MINA SSHD SFTP (regulatory report filing) ─────────────── -->
     <dependency>
       <groupId>org.apache.sshd</groupId>
       <artifactId>sshd-sftp</artifactId>
-      <version>2.20.0</version>
+      <version>2.21.0</version>
     </dependency>
 
     <!-- ── Mapping ─────────────────────────────────────────────────────────── -->
@@ -778,7 +759,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.6.4</version>
+            <version>3.8.0</version>
             <executions>
               <execution>
                 <id>forge-test</id>
