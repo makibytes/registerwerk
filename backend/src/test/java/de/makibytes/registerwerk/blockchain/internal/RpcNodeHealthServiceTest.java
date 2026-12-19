@@ -15,12 +15,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.RpcNode;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.web3j.protocol.core.Response;
+import org.web3j.protocol.core.methods.response.EthSyncing;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -216,5 +217,14 @@ class RpcNodeHealthServiceTest {
         service.applyLagAndHealth(List.of(n), probes(java.util.Map.of(n, 101L)), true);
         assertThat(n.isHealthy()).isTrue();
         assertThat(n.getHealthReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("a node without eth_syncing (coreth, Arbitrum) is judged by its other calls, not failed")
+    void ethSyncingNotImplemented() {
+        EthSyncing response = new EthSyncing();
+        response.setError(new Response.Error(-32601, "the method eth_syncing does not exist/is not available"));
+
+        assertThat(RpcNodeHealthService.isSyncing(response)).isFalse();
     }
 }
