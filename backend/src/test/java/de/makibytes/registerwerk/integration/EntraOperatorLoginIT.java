@@ -104,6 +104,8 @@ class EntraOperatorLoginIT {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(bearer);
         headers.setContentType(MediaType.APPLICATION_JSON);
+        // Payment-rail writes require one; a fresh value per call, so nothing is replayed.
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
         return rest.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), type);
     }
 }
