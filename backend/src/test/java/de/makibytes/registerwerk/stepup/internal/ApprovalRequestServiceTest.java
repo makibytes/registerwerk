@@ -68,7 +68,7 @@ class ApprovalRequestServiceTest {
         service = new ApprovalRequestService(repository, catalog, properties, dualControl, issuer, enforcer, users,
                 events, txManager);
         org.mockito.Mockito.lenient().when(catalog.accepts(eq(ACTION), anyString(), eq(PATH))).thenReturn(true);
-        org.mockito.Mockito.lenient().when(enforcer.mode()).thenReturn(StepUpMode.LOCAL_TOTP);
+        org.mockito.Mockito.lenient().when(enforcer.mode(org.mockito.ArgumentMatchers.any())).thenReturn(StepUpMode.LOCAL_TOTP);
         org.mockito.Mockito.lenient().when(users.findById(approverId)).thenReturn(Optional.of(user(approverId, true, AppUserRole.COMPLIANCE_OFFICER)));
         org.mockito.Mockito.lenient().when(users.findById(requesterId)).thenReturn(Optional.of(user(requesterId, true, AppUserRole.REGISTRY_ADMIN)));
     }

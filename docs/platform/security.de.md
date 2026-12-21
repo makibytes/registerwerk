@@ -120,8 +120,8 @@ vollständigen Portalausfall verwandeln.
 
 ### Step-up: Claims-Challenge { #step-up-claims-challenge }
 
-Wird in Entra-Modus ein `@RequiresStepUp`-Endpunkt aufgerufen und dem Token fehlt der
-erforderliche Conditional-Access-Authentifizierungskontext, antwortet das Backend mit **401**
+Wird ein `@RequiresStepUp`-Endpunkt mit einem Entra-Token aufgerufen, dem der
+erforderliche Conditional-Access-Authentifizierungskontext fehlt, antwortet das Backend mit **401**
 (nicht 403) mit:
 
 ```

@@ -3,6 +3,7 @@ package de.makibytes.registerwerk.stepup.internal;
 import de.makibytes.registerwerk.auth.api.AppUser;
 import de.makibytes.registerwerk.auth.api.AppUserRepository;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
+import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
 import de.makibytes.registerwerk.auth.api.UserAuthProvider;
 import de.makibytes.registerwerk.crypto.api.AlgorithmId;
 import de.makibytes.registerwerk.crypto.api.CryptoException;
@@ -77,6 +78,7 @@ public class StepUpTokenIssuer {
     private final MacService macs;
     private final PasswordEncoder passwordEncoder;
     private final DualControlProperties dualControl;
+    private final RegisterwerkAuthProperties authProperties;
     private final ApplicationEventPublisher events;
     private final boolean allowUnenrolled;
     /**
@@ -89,6 +91,7 @@ public class StepUpTokenIssuer {
     StepUpTokenIssuer(AppUserRepository userRepository, JwtMintingService jwtMintingService,
                       TotpSecretStore secrets, TotpStateRepository state, PasswordEncoder passwordEncoder,
                       DualControlProperties dualControl, ApplicationEventPublisher events, MacService macs,
+                      RegisterwerkAuthProperties authProperties,
                       @Value("${registerwerk.auth.step-up.allow-unenrolled:false}") boolean allowUnenrolled,
                       PlatformTransactionManager txManager) {
         this.tx = new TransactionTemplate(txManager);
@@ -98,6 +101,7 @@ public class StepUpTokenIssuer {
         this.state = state;
         this.passwordEncoder = passwordEncoder;
         this.dualControl = dualControl;
+        this.authProperties = authProperties;
         this.events = events;
         this.macs = macs;
         this.allowUnenrolled = allowUnenrolled;
@@ -130,6 +134,12 @@ public class StepUpTokenIssuer {
                     "Invalid TOTP code. Provide a 6-digit code from your authenticator app.");
         }
         boolean approval = action != null && !action.isBlank();
+        // Without an action the result is a session token that passes local step-up. With Entra on, any other
+        // account could use it to step around Conditional Access. Approval tokens are no session and stay open.
+        if (!approval && !authProperties.allowsBuiltInSignIn(user)) {
+            throw new AccessDeniedException(
+                    "Step-up for this account is handled by your identity provider.");
+        }
         String targetDigest = null;
         if (approval && dualControl.bindsTarget(action)) {
             if (target == null || target.isBlank()) {

@@ -163,9 +163,16 @@ ENTRA_STEPUP_AUTH_CONTEXT_ID=c1
 senza una verifica dell'audience un token rilasciato a *qualsiasi altra applicazione nel tuo tenant* viene
 accettato qui come sessione Registerwerk. `ProductionReadinessCheck` si rifiuta di avviarsi senza di essa.
 
-Il portale dell'operatore non è influenzato da tutto ciò: mantiene il login HS512 integrato e lo step-up TOTP
-locale, motivo per cui `JWT_DEV_SECRET` è ancora importante anche in una distribuzione completamente abilitata per
-Entra.
+Il portale dell'operatore non ha l'accesso con Entra. Mantiene il login HS512 integrato e lo step-up
+TOTP locale, motivo per cui `JWT_DEV_SECRET` è ancora importante anche in una distribuzione
+completamente abilitata per Entra. Questo vale per gli account operatore: account integrati che non
+appartengono ad alcuna persona giuridica. Finché Entra è abilitato, l'accesso con password rifiuta
+tutti gli altri account.
+
+Finché Entra è abilitato, gli account operatore non possono essere invitati, ricevere nuovi ruoli,
+essere riattivati, ricevere una reimpostazione della password né essere eliminati. Creali prima di
+abilitarlo, incluso un secondo amministratore con un autenticatore, altrimenti il doppio controllo non
+ha una seconda persona.
 
 ---
 

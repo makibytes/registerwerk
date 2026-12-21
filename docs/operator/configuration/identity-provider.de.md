@@ -29,8 +29,8 @@ seiner Anlage noch das Kennzeichen trägt oder `DEFAULT_ADMIN_PASSWORD` noch akz
 !!! warning "Nicht für die Produktion"
     Das HS512-Entwicklungsgeheimnis und der integrierte Administrator sind nur für lokale Entwicklungs- und Demo-
     Umgebungen gedacht. Konfigurieren Sie für die Produktion unten einen echten Identitätsanbieter und setzen Sie
-    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Der Endpunkt `/api/v1/public/auth/login`
-    liefert 404, wenn `ENTRA_ENABLED=true` gesetzt ist.
+    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Mit `ENTRA_ENABLED=true` akzeptiert
+    `/api/v1/public/auth/login` nur Betreiberkonten (integrierte Konten ohne juristische Person).
 
 
 

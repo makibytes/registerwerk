@@ -28,8 +28,8 @@ when the seeded account still has the flag, or still accepts `DEFAULT_ADMIN_PASS
 !!! warning "Not for production"
     The HS512 dev secret and the built-in admin are intended for local development and demo
     environments only. For production, configure a real identity provider below and set
-    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. The `/api/v1/public/auth/login`
-    endpoint returns 404 when `ENTRA_ENABLED=true`.
+    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. With `ENTRA_ENABLED=true`, `/api/v1/public/auth/login`
+    accepts operator accounts only (built-in accounts that belong to no legal entity).
 
 
 

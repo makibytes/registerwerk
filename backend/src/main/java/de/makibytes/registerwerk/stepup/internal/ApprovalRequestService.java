@@ -194,7 +194,7 @@ public class ApprovalRequestService {
         ApprovalRequestRecord r = loadDecidable(caller, id);
         // Entra mode: the approver's own session must carry the Conditional Access context, as on any
         // @RequiresStepUp endpoint (a claims challenge when it does not). Local mode proves the factor by the code.
-        if (enforcer.mode() == StepUpMode.ENTRA_AUTH_CONTEXT) {
+        if (enforcer.mode(caller.jwt()) == StepUpMode.ENTRA_AUTH_CONTEXT) {
             enforcer.enforce(caller.jwt(), r.action(), STEP_UP_MAX_AGE_MINUTES);
         }
         issuer.verifySecondFactor(caller.userId(), code);

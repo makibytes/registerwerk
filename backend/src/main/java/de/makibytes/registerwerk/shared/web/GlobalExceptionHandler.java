@@ -4,7 +4,6 @@ import de.makibytes.registerwerk.shared.ComplianceGateException;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.InvalidCredentialsException;
 import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
-import de.makibytes.registerwerk.shared.LoginDisabledException;
 import de.makibytes.registerwerk.shared.LoginThrottledException;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.shared.TransientChainException;
@@ -95,11 +94,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()))
                 .body(body);
-    }
-
-    @ExceptionHandler(LoginDisabledException.class)
-    public ResponseEntity<ErrorResponse> handleLoginDisabled(LoginDisabledException ex, HttpServletRequest request) {
-        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI());
     }
 
     @ExceptionHandler(InvalidStateTransitionException.class)

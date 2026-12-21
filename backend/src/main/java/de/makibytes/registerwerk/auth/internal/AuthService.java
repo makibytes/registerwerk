@@ -1,7 +1,6 @@
 package de.makibytes.registerwerk.auth.internal;
 
 import de.makibytes.registerwerk.shared.InvalidCredentialsException;
-import de.makibytes.registerwerk.shared.LoginDisabledException;
 import de.makibytes.registerwerk.shared.LoginThrottledException;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
@@ -72,9 +71,6 @@ public class AuthService {
      * sleeps: a caller who must wait is answered with 429 and {@code Retry-After}.
      */
     public LoginResult login(String email, String rawPassword, String clientIp) {
-        if (props.isEntraEnabled()) {
-            throw new LoginDisabledException();
-        }
         LoginAttemptLimiter.Decision decision = attemptLimiter.check(email, clientIp);
         if (decision.blocked()) {
             // Keyed on e-mail and client address only, never on whether the account exists, so the same
@@ -83,7 +79,9 @@ public class AuthService {
         }
         Optional<AppUser> candidate = users.findByEmailIgnoreCase(email)
             .filter(AppUser::isEnabled)
-            .filter(found -> found.getAuthProvider() == UserAuthProvider.LOCAL);
+            .filter(found -> found.getAuthProvider() == UserAuthProvider.LOCAL)
+            // With Entra on, a customer's password is answered like a wrong one.
+            .filter(props::allowsBuiltInSignIn);
 
         if (candidate.isEmpty()) {
             // Burn a comparable amount of CPU so unknown emails are not

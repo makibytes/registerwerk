@@ -28,8 +28,8 @@ Un avvio in produzione fallisce se, 24 ore dopo la creazione, l'account porta an
 
 !!! warning "Non per la produzione"
     Il segreto di sviluppo HS512 e l'amministratore integrato sono destinati esclusivamente allo sviluppo locale e agli ambienti demo. Per la produzione, configura un provider di identità reale di seguito e imposta
-    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. L'endpoint `/api/v1/public/auth/login`
-    restituisce 404 quando `ENTRA_ENABLED=true`.
+    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Con `ENTRA_ENABLED=true`, `/api/v1/public/auth/login`
+    accetta solo gli account operatore (account integrati senza persona giuridica).
 
 
 
