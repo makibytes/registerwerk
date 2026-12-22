@@ -93,7 +93,7 @@ El SPA recupera su configuración de inicio de sesión en tiempo de ejecución e
 
 ### Step-up: desafío de atestaciones (claims challenge) { #step-up-claims-challenge }
 
-Cuando se llama a un punto final `@RequiresStepUp` en modo Entra y el token carece del contexto de autenticación de acceso condicional requerido, el backend responde **401** (no 403) con:
+Cuando se llama a un punto final `@RequiresStepUp` con un token de Entra que carece del contexto de autenticación de acceso condicional requerido, el backend responde **401** (no 403) con:
 
 ```
 WWW-Authenticate: Bearer realm="", authorization_uri="…", error="insufficient_claims", claims="<base64>"

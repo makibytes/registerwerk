@@ -93,7 +93,7 @@ La SPA recupera la configurazione di accesso in fase di runtime anziché integra
 
 ### Step-up: sfida delle attestazioni (claims challenge) { #step-up-claims-challenge }
 
-Quando un endpoint `@RequiresStepUp` viene chiamato in modalità Entra e il token non dispone del contesto di autenticazione di accesso condizionale richiesto, il backend risponde **401** (non 403) con:
+Quando un endpoint `@RequiresStepUp` viene chiamato con un token Entra che non dispone del contesto di autenticazione di accesso condizionale richiesto, il backend risponde **401** (non 403) con:
 
 ```
 WWW-Authenticate: Bearer realm="", authorization_uri="…", error="insufficient_claims", claims="<base64>"

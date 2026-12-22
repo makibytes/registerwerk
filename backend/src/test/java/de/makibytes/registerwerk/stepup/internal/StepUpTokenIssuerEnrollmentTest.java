@@ -67,6 +67,7 @@ class StepUpTokenIssuerEnrollmentTest {
             };
 
     private StepUpTokenIssuer issuer;
+    private final RegisterwerkAuthProperties auth = new RegisterwerkAuthProperties();
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
@@ -84,7 +85,7 @@ class StepUpTokenIssuerEnrollmentTest {
         RegisterwerkAuthProperties props = new RegisterwerkAuthProperties();
         props.setDevSecret("test-secret-".repeat(6));
         return new StepUpTokenIssuer(userRepository, new JwtMintingService(props), new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK),
-                state, passwordEncoder, new DualControlProperties(), events, macs, false, txManager);
+                state, passwordEncoder, new DualControlProperties(), events, macs, auth, false, txManager);
     }
 
     private AppUser freshUser() {
@@ -529,5 +530,64 @@ class StepUpTokenIssuerEnrollmentTest {
         issuer.reset(userId, UUID.randomUUID(), "REGISTRY_ADMIN", UUID.randomUUID());
 
         assertThat(user.getTotpAlgorithm()).isNull();
+    }
+
+    // ── Entra mode ────────────────────────────────────────────────────────────
+    // A token minted here passes local TOTP step-up, so with Entra on only operator accounts may get one.
+
+    private AppUser enrolled(UserAuthProvider provider, UUID legalEntityId) {
+        AppUser user = freshUser();
+        user.setAuthProvider(provider);
+        user.setLegalEntityId(legalEntityId);
+        String secret = "JBSWY3DPEHPK3PXP";
+        user.setTotpSecret(new TotpSecretStore(EnvelopeCipherFactory.defaults(), XOR_KEK).encrypt(userId, secret));
+        user.setTotpEnabled(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private String currentCode() {
+        return StepUpTokenIssuer.generateTotp("JBSWY3DPEHPK3PXP", Instant.now().getEpochSecond() / 30);
+    }
+
+    @Test
+    @DisplayName("Entra mode: an operator account gets a step-up token")
+    void entraMode_operatorAccountStepsUp() {
+        auth.setEntraEnabled(true);
+        enrolled(UserAuthProvider.LOCAL, null);
+
+        assertThat(issuer.issueAfterVerification(userId, currentCode(), "totp")).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("Entra mode: an Entra account cannot swap Conditional Access for a local step-up token")
+    void entraMode_entraAccountGetsNoStepUpToken() {
+        auth.setEntraEnabled(true);
+        enrolled(UserAuthProvider.ENTRA, null);
+
+        assertThatThrownBy(() -> issuer.issueAfterVerification(userId, "123456", "totp"))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("identity provider");
+    }
+
+    @Test
+    @DisplayName("Entra mode: a customer account cannot either")
+    void entraMode_customerAccountGetsNoStepUpToken() {
+        auth.setEntraEnabled(true);
+        enrolled(UserAuthProvider.LOCAL, UUID.randomUUID());
+
+        assertThatThrownBy(() -> issuer.issueAfterVerification(userId, "123456", "totp"))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("identity provider");
+    }
+
+    @Test
+    @DisplayName("Entra mode: an Entra approver can still approve someone else's request")
+    void entraMode_entraAccountStillMintsApproval() {
+        auth.setEntraEnabled(true);
+        enrolled(UserAuthProvider.ENTRA, null);
+
+        assertThat(issuer.issueAfterVerification(userId, currentCode(), "totp", "FORCE_BURN_EWG26",
+                "POST /api/v1/assets/1/burn", null)).isNotBlank();
     }
 }

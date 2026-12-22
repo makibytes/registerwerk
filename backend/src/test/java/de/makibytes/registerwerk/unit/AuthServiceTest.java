@@ -5,7 +5,6 @@ import de.makibytes.registerwerk.auth.internal.LoginAttemptLimiter;
 import de.makibytes.registerwerk.auth.internal.AuthService.LoginResult;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
 import de.makibytes.registerwerk.shared.InvalidCredentialsException;
-import de.makibytes.registerwerk.shared.LoginDisabledException;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
 import de.makibytes.registerwerk.auth.api.AppUser;
 import de.makibytes.registerwerk.auth.api.AppUserRole;
@@ -116,12 +115,32 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("entraEnabled=true throws LoginDisabledException")
-    void entraEnabled_throwsLoginDisabled() {
+    @DisplayName("Entra enabled: an operator account keeps the password login")
+    void entraEnabled_operatorAccountSignsIn() {
         props.setEntraEnabled(true);
+        AppUser operator = buildUser();
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(operator));
+        when(encoder.matches("secret", "hash")).thenReturn(true);
+        when(minter.mint(operator)).thenReturn("jwt-token");
+
+        assertThat(service.login("admin@local", "secret", "10.0.0.1").token()).isEqualTo("jwt-token");
+    }
+
+    @Test
+    @DisplayName("Entra enabled: a customer account's password is refused like a wrong password")
+    void entraEnabled_customerAccountIsRefused() {
+        props.setEntraEnabled(true);
+        AppUser customer = buildUser();
+        customer.setLegalEntityId(UUID.randomUUID());
+        when(users.findByEmailIgnoreCase("admin@local")).thenReturn(Optional.of(customer));
 
         assertThatThrownBy(() -> service.login("admin@local", "secret", "10.0.0.1"))
-            .isInstanceOf(LoginDisabledException.class);
+            .isInstanceOf(InvalidCredentialsException.class);
+
+        // The customer's own hash is never compared, so a right and a wrong password look the same.
+        verify(encoder, org.mockito.Mockito.never()).matches("secret", "hash");
+        verify(attemptLimiter).recordFailure("admin@local", "10.0.0.1");
+        verify(minter, org.mockito.Mockito.never()).mint(any());
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

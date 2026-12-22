@@ -69,6 +69,7 @@ This page lists, in one place, what you should not assume. It has three parts: [
 - An existing Helm release must add `runtime-password` to `registerwerk-postgres-secret` before upgrading, or the init container fails fast.
 - An S3 audit-anchor bucket with the default `COMPLIANCE` retention of 3,650 days keeps its objects for ten years even for a try-out; use `GOVERNANCE` and a short retention for trials.
 - In production mode, a registry-mutating transaction on a chain with fewer than two healthy RPC nodes stays pending instead of completing. A permanently dead configured node blocks automatic nonce repair until it is disabled.
+- With `ENTRA_ENABLED=true`, operator accounts cannot be invited, given new roles, re-enabled, sent a password reset or deleted, and the operator portal has no Entra sign-in. Create them before switching Entra on ([Entra setup](entra-setup.md)).
 - The two portals must be served on distinct hostnames in production (the session cookie is shared per host). One-host deployments need the documented workaround.
 - The Helm chart is checked with `helm lint`, `helm template` and `kubeconform`, not installed on a cluster in CI: a manifest that is schema-valid but wrong at runtime (probes, volume permissions) is not caught. Install it on a test cluster before relying on a change.
 - A `helm upgrade` that changes the gateway configuration does not restart Kong, which reads it only at start: run `kubectl rollout restart deployment/<release>-kong`.

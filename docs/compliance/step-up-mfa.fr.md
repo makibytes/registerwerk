@@ -71,7 +71,7 @@ appliquées par la même annotation `@RequiresStepUp` et le même aspect ; seule
 TOTP RFC 6238 (HMAC-SHA1 par défaut ; le hachage est enregistré à chaque inscription et choisi par l’usage cryptographique `totp` ; fenêtre de 30 secondes, 6 chiffres), vérifié par `StepUpTokenIssuer`. Inscription via
 `POST /api/v1/auth/step-up/enroll`, confirmation via `/enroll/confirm`, puis échange d'un code via
 `POST /api/v1/auth/step-up` contre un jeton de courte durée portant `acr=stepup`, valable 10 minutes.
-L'appelant envoie ce jeton à la place de son jeton de session sur la requête protégée. Le rejet est **403**.
+L'appelant envoie ce jeton à la place de son jeton de session sur la requête protégée. Le rejet est **403**. Lorsqu'Entra est activé, ce jeton n'est délivré qu'aux comptes opérateur (intégrés, sans entité juridique), afin qu'il ne puisse pas remplacer l'accès conditionnel ; les jetons d'approbation du double contrôle restent délivrés à tout approbateur habilité.
 
 > **WebAuthn / FIDO2 n'est pas implémenté.** Le champ `method` de la requête de step-up est accepté et ignoré.
 > D'anciennes versions de ce document le décrivaient comme le facteur principal ; il n'a jamais existé dans le
@@ -80,7 +80,7 @@ L'appelant envoie ce jeton à la place de son jeton de session sur la requête p
 
 ### Contexte d'authentification Entra — `ENTRA_ENABLED=true` {#entra-authentication-context-entraenabledtrue}
 
-Le jeton d'accès doit porter le contexte d'authentification d'accès conditionnel requis dans sa revendication
+Un jeton d'accès Entra doit porter le contexte d'authentification d'accès conditionnel requis dans sa revendication
 `acrs`. Registerwerk ne vérifie pas lui-même un facteur ; il énonce une exigence et laisse l'accès conditionnel
 décider de ce qui la satisfait — ce qui permet à un opérateur d'exiger un MFA résistant au phishing pour les
 transferts forcés sans changement de code.

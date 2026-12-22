@@ -72,7 +72,7 @@ RFC 6238 TOTP (HMAC-SHA1 por defecto; el hash se registra en cada alta y lo elig
 `StepUpTokenIssuer`. Inscríbase en `POST /api/v1/auth/step-up/enroll`, confirme en
 `/enroll/confirm`, y luego canjee un código en `POST /api/v1/auth/step-up` por un token de corta duración
 que lleva `acr=stepup`, válido durante 10 minutos. Quien llama envía ese token en lugar de su token de sesión
-en la solicitud protegida. El rechazo es **403**.
+en la solicitud protegida. El rechazo es **403**. Con Entra habilitado, este token solo se emite a cuentas de operador (integradas, sin entidad jurídica), para que no pueda sustituir a Conditional Access; los tokens de aprobación de control dual se siguen emitiendo a cualquier aprobador autorizado.
 
 > **WebAuthn / FIDO2 no está implementado.** El campo `method` de la solicitud de step-up se acepta
 > y se ignora. Versiones anteriores de este documento lo describían como el factor principal; nunca
@@ -81,7 +81,7 @@ en la solicitud protegida. El rechazo es **403**.
 
 ### Contexto de autenticación de Entra: `ENTRA_ENABLED=true` { #entra-authentication-context-entraenabledtrue }
 
-El access token debe llevar el contexto de autenticación de Conditional Access requerido en su claim `acrs`.
+Un access token de Entra debe llevar el contexto de autenticación de Conditional Access requerido en su claim `acrs`.
 Registerwerk no verifica un factor por sí mismo; declara un requisito y deja que Conditional Access decida
 qué lo satisface — lo que permite a un operador exigir MFA resistente al phishing para las transferencias
 forzosas sin ningún cambio de código.

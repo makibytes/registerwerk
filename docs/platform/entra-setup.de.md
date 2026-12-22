@@ -177,9 +177,16 @@ Mandanten mit denselben Schlüsseln, sodass ohne Audience-Prüfung ein Token, da
 andere Anwendung in Ihrem Mandanten* ausgestellt wurde, hier als Registerwerk-Sitzung akzeptiert
 würde. `ProductionReadinessCheck` verweigert ohne sie den Start.
 
-Das Betreiberportal ist von alledem nicht betroffen: Es behält die integrierte HS512-Anmeldung und
-das lokale TOTP-Step-up bei, weshalb `JWT_DEV_SECRET` auch in einer vollständig
-Entra-aktivierten Bereitstellung weiterhin wichtig ist.
+Das Betreiberportal hat keine Entra-Anmeldung. Es behält die integrierte HS512-Anmeldung und das
+lokale TOTP-Step-up bei, weshalb `JWT_DEV_SECRET` auch in einer vollständig Entra-aktivierten
+Bereitstellung weiterhin wichtig ist. Das gilt für Betreiberkonten: integrierte Konten, die zu keiner
+juristischen Person gehören. Solange Entra aktiviert ist, weist die Passwortanmeldung alle anderen
+Konten ab.
+
+Solange Entra aktiviert ist, können Betreiberkonten nicht eingeladen, mit neuen Rollen versehen,
+wieder aktiviert, mit einem Passwort-Reset versorgt oder gelöscht werden. Legen Sie sie vor dem
+Aktivieren an, einschließlich eines zweiten Administrators mit Authenticator, sonst fehlt beim
+Vier-Augen-Prinzip die zweite Person.
 
 ---
 

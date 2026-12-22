@@ -173,9 +173,16 @@ claves, así que sin una comprobación de audiencia, un token emitido para *cual
 su tenant* se aceptaría aquí como una sesión de Registerwerk. `ProductionReadinessCheck` se niega a
 arrancar sin ella.
 
-El portal del operador no se ve afectado por nada de esto: conserva el inicio de sesión HS512
+El portal del operador no tiene inicio de sesión con Entra. Conserva el inicio de sesión HS512
 integrado y el step-up local por TOTP, razón por la cual `JWT_DEV_SECRET` sigue siendo importante
-incluso en una implementación totalmente habilitada para Entra.
+incluso en una implementación totalmente habilitada para Entra. Esto se aplica a las cuentas de
+operador: cuentas integradas que no pertenecen a ninguna entidad jurídica. Mientras Entra esté
+habilitado, el inicio de sesión con contraseña rechaza todas las demás cuentas.
+
+Mientras Entra esté habilitado, las cuentas de operador no se pueden invitar, recibir nuevos roles,
+reactivar, recibir un restablecimiento de contraseña ni eliminar. Créelas antes de habilitarlo,
+incluido un segundo administrador con autenticador; de lo contrario, el control dual no tiene una
+segunda persona.
 
 ---
 

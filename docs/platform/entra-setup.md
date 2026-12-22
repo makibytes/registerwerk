@@ -177,8 +177,14 @@ ENTRA_STEPUP_AUTH_CONTEXT_ID=c1
 keys, so without an audience check a token issued to *any other application in your tenant* is
 accepted here as a Registerwerk session. `ProductionReadinessCheck` refuses to start without it.
 
-The operator portal is unaffected by all of this: it keeps built-in HS512 login and local TOTP
-step-up, which is why `JWT_DEV_SECRET` still matters even in a fully Entra-enabled deployment.
+The operator portal has no Entra sign-in. It keeps built-in HS512 login and local TOTP step-up,
+which is why `JWT_DEV_SECRET` still matters even in a fully Entra-enabled deployment. This covers
+operator accounts: built-in accounts that belong to no legal entity. While Entra is enabled, the
+password login refuses every other account.
+
+While Entra is enabled, operator accounts cannot be invited, given new roles, re-enabled, sent a
+password reset or deleted. Create them before you switch it on, including a second administrator
+with an authenticator, or dual control has no second person.
 
 ---
 
