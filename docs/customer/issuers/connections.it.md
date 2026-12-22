@@ -24,8 +24,9 @@ L'amministratore o gli investitori della società vedono la richiesta in **Conne
 ## Che cosa consente un collegamento
 
 Una volta accettata la richiesta, l'emittente può scegliere l'investitore per nome quando richiede una
-[iscrizione del titolare](managing-investors.md), invece di digitarne l'identificativo. Non dà accesso ai dati KYC,
-alle posizioni o ai documenti dell'investitore.
+[iscrizione del titolare](managing-investors.md), invece di digitarne l'identificativo. L'investitore vede inoltre, in
+**My Orders**, gli strumenti dell'emittente aperti alla sottoscrizione; senza connessione non ne vede nessuno. Non dà
+accesso ai dati KYC, alle posizioni o ai documenti dell'investitore.
 
 Entrambe le parti possono interrompere il collegamento in qualsiasi momento. L'operatore del registro vede tutte le
 richieste e la loro cronologia.

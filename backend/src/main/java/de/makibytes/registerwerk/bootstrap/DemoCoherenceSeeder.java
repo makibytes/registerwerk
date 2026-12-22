@@ -27,7 +27,10 @@ import java.util.UUID;
  *   <li>a {@code kyc_approval_record} (decision history, two approvers) for every APPROVED entity;</li>
  *   <li>a public term sheet (an inline {@code TERM_SHEET} document) for every ISSUED / SUSPENDED / REDEEMED asset;</li>
  *   <li>a VERIFIED operator-attested {@code wallet_control_proof} for every registered holder wallet
- *       (Travel Rule Art. 14(5) TFR gate for self-hosted wallets).</li>
+ *       (Travel Rule Art. 14(5) TFR gate for self-hosted wallets);</li>
+ *   <li>an accepted connection between an issuer and every investor already holding one of its assets
+ *       (an investor sees offerings only from connected issuers). A pair with any history is left alone,
+ *       so a revoked connection stays revoked.</li>
  * </ul>
  * Every row is marked {@code DEMO-SEED} and nothing here is real evidence. Pure SQL against rows that already
  * exist, "insert where missing", so it is idempotent and repairs an already-seeded database. Runs after every other
@@ -59,20 +62,42 @@ public class DemoCoherenceSeeder implements ApplicationRunner, Ordered, de.makib
     @Transactional
     public void run(ApplicationArguments args) {
         int[] done = seed();
-        if (done[0] + done[1] + done[2] > 0) {
-            log.info("Demo coherence: {} KYC approval record(s), {} term sheet(s), {} wallet-control proof(s) seeded.",
-                    done[0], done[1], done[2]);
+        if (done[0] + done[1] + done[2] + done[3] > 0) {
+            log.info("Demo coherence: {} KYC approval record(s), {} term sheet(s), {} wallet-control proof(s), "
+                    + "{} connection(s) seeded.", done[0], done[1], done[2], done[3]);
         }
     }
 
-    /** @return {kycApprovalRecords, termSheets, walletControlProofs} newly written */
+    /** @return {kycApprovalRecords, termSheets, walletControlProofs, connections} newly written */
     int[] seed() {
         UUID second = firstId("SELECT id FROM app_user WHERE lower(email) = lower(?)", SECOND_APPROVER_EMAIL);
         UUID first = firstId("""
                 SELECT u.id FROM app_user u JOIN app_user_role r ON r.app_user_id = u.id
                  WHERE r.role = 'REGISTRY_ADMIN' AND u.enabled AND (?::uuid IS NULL OR u.id <> ?::uuid)
                  ORDER BY u.created_at LIMIT 1""", second, second);
-        return new int[] {kycApprovalRecords(first, second), termSheets(first), walletControlProofs(first, second)};
+        return new int[] {kycApprovalRecords(first, second), termSheets(first), walletControlProofs(first, second),
+                holderConnections(first)};
+    }
+
+    private int holderConnections(UUID fallbackUser) {
+        return jdbc.update("""
+                INSERT INTO connection_request (id, requester_entity_id, target_entity_id, status, requested_by,
+                                                decided_at, decided_by, decided_by_entity_id)
+                SELECT gen_random_uuid(), pair.issuer_id, pair.investor_id, 'ACCEPTED',
+                       COALESCE((SELECT u.id FROM app_user u WHERE u.legal_entity_id = pair.issuer_id
+                                  ORDER BY u.created_at LIMIT 1), ?, pair.issuer_id),
+                       now(),
+                       COALESCE((SELECT u.id FROM app_user u WHERE u.legal_entity_id = pair.investor_id
+                                  ORDER BY u.created_at LIMIT 1), ?, pair.investor_id),
+                       pair.investor_id
+                  FROM (SELECT DISTINCT a.issuer_id, h.investor_id
+                          FROM asset_holder h JOIN asset a ON a.id = h.asset_id) pair
+                  JOIN legal_entity i ON i.id = pair.issuer_id AND i.type = 'ISSUER' AND i.status = 'ACTIVE'
+                  JOIN legal_entity v ON v.id = pair.investor_id AND v.type = 'INVESTOR' AND v.status = 'ACTIVE'
+                 WHERE NOT EXISTS (
+                       SELECT 1 FROM connection_request c
+                        WHERE c.requester_entity_id = pair.issuer_id AND c.target_entity_id = pair.investor_id)
+                """, fallbackUser, fallbackUser);
     }
 
     private int kycApprovalRecords(UUID approver, UUID second) {

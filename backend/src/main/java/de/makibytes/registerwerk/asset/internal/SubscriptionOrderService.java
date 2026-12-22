@@ -36,6 +36,7 @@ import de.makibytes.registerwerk.customer.api.LegalEntity;
 import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.customer.api.SuitabilityAssessment;
 import de.makibytes.registerwerk.customer.api.SuitabilityAssessmentRepository;
+import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
 import de.makibytes.registerwerk.shared.ComplianceGateException;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
@@ -51,10 +52,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Primary-market subscription/allocation/confirmation flow — see {@link SubscriptionOrder}'s
@@ -176,9 +180,16 @@ public class SubscriptionOrderService {
 
     /** Current legal names of the investors behind a page of orders, for the issuer's and operator's lists. */
     @Transactional(readOnly = true)
-    public Map<UUID, String> investorNames(java.util.Collection<UUID> investorEntityIds) {
+    public Map<UUID, String> companyNames(java.util.Collection<UUID> entityIds) {
         Map<UUID, String> names = new java.util.HashMap<>();
-        legalEntityRepository.findAllById(investorEntityIds).forEach(e -> names.put(e.getId(), e.getCurrentName()));
+        legalEntityRepository.findAllById(entityIds).forEach(e -> names.put(e.getId(), e.getCurrentName()));
+        return names;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> assetNames(java.util.Collection<UUID> assetIds) {
+        Map<UUID, String> names = new java.util.HashMap<>();
+        assetRepository.findAllById(assetIds).forEach(a -> names.put(a.getId(), a.getName()));
         return names;
     }
 
@@ -508,16 +519,28 @@ public class SubscriptionOrderService {
      */
     private void requireSettlementWallet(UUID assetId, UUID entityId, String walletAddress) {
         String wallet = AddressNormalizer.normalize(walletAddress);
-        boolean held = assetHolderRepository.findActiveByInvestorId(entityId).stream()
-                .filter(h -> assetId.equals(h.getAssetId()))
-                .anyMatch(h -> wallet != null && wallet.equalsIgnoreCase(AddressNormalizer.normalize(h.getWalletAddress())));
-        boolean bound = !held && memberWallets.findActiveByLegalEntityId(entityId).stream()
-                .map(OrgMemberWallet::getWalletAddress)
-                .anyMatch(w -> wallet != null && wallet.equalsIgnoreCase(AddressNormalizer.normalize(w)));
-        if (!held && !bound) {
+        if (settlementWallets(assetId, entityId).stream().noneMatch(w -> w.equalsIgnoreCase(wallet))) {
             throw new ComplianceGateException("Wallet " + walletAddress + " is not bound to entity " + entityId
                     + " (and not an existing holder wallet for this asset) — bind the wallet first.");
         }
+    }
+
+    /**
+     * The wallets an order for this asset may name: those the company already holds the asset on, and those it
+     * has proven to be its own (bound). The offering list shows exactly these.
+     */
+    List<String> settlementWallets(UUID assetId, UUID entityId) {
+        Stream<String> held = assetHolderRepository.findActiveByInvestorId(entityId).stream()
+                .filter(h -> assetId.equals(h.getAssetId()))
+                .map(AssetHolder::getWalletAddress);
+        Stream<String> bound = memberWallets.findActiveByLegalEntityId(entityId).stream()
+                .map(OrgMemberWallet::getWalletAddress);
+        Map<String, String> byLowerCase = new LinkedHashMap<>();
+        Stream.concat(held, bound)
+                .map(AddressNormalizer::normalize)
+                .filter(Objects::nonNull)
+                .forEach(w -> byLowerCase.putIfAbsent(w.toLowerCase(Locale.ROOT), w));
+        return List.copyOf(byLowerCase.values());
     }
 
     /**

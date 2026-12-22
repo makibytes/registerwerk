@@ -64,6 +64,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The demo records the creation block of its pre-seeded tokens, so the RPC indexer covers them.
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
+- Investors choose from a list of offerings and their own wallets instead of typing an asset ID and an address.
+  They see the offerings of issuers they are connected with; the demo connects each issuer with the investors
+  already holding its assets. The order endpoint itself is unchanged.
 - The test template starts without the unpublished Chaincache component.
 - Dependencies and images were brought up to date, among them Spring Boot 4.2 with Modulith 2.2, Angular 22.3,
   Forge 1.11, PostgreSQL 18.7, Kong 3.9.5, Node 26.15 and Tempo 3.1. Tempo 3 cannot be rolled back to 2.x.

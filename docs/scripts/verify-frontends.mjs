@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1050,6 +1050,71 @@ async function verifyKeyMigration() {
   }
 }
 
+/** An investor picks an offering from a connected issuer, orders it and withdraws the order again. */
+async function verifyOfferings() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const assetName = 'Musterhafen Digital Equity Series A';
+
+  const api = await apiSession(investor);
+  let offering;
+  try {
+    // An earlier run that stopped halfway may have left an order open.
+    for (const order of (await api.send('GET', '/api/v1/me/orders')).filter((o) => o.status === 'SUBMITTED')) {
+      await api.send('POST', `/api/v1/orders/${order.id}/cancel`, {});
+    }
+    offering = (await api.send('GET', '/api/v1/me/offerings')).find((o) => o.name === assetName);
+  } finally {
+    await api.close();
+  }
+  assert.ok(offering, `${assetName} must be on offer to an investor connected with its issuer`);
+  assert.ok(offering.wallets.length, 'The demo holding must be a selectable settlement wallet');
+
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  let page;
+  try {
+    page = await context.newPage();
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(investor);
+    await page.locator('#password').fill(customerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Investor');
+    await waitForDashboard(page, 'Investor', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+
+    await visit(page, customerUrl, '/investments/orders', 'Offerings open to you');
+    await page.getByTestId('order-offering').click();
+    await page.getByRole('option', { name: new RegExp(assetName) }).click();
+    const wallet = page.getByTestId('order-wallet');
+    if (offering.wallets.length > 1) {
+      await wallet.click();
+      await page.getByRole('option', { name: offering.wallets[0] }).click();
+    }
+    await eventually(async () => (await wallet.textContent()).includes(offering.wallets[0]),
+      'A settlement wallet must be selected');
+    await page.getByTestId('order-amount').fill(String(Math.max(offering.minInvestment ?? 0, 10)));
+    await page.waitForTimeout(600); // field labels and the select panel animate
+    await assertVisualFoundation(page, 'customer /investments/orders');
+    await page.screenshot({ path: `${screenshotDir}/customer-order-offering.png`, fullPage: true });
+    await page.getByTestId('order-submit').click();
+
+    const row = page.locator('tr', { hasText: assetName }).first();
+    await row.getByRole('button', { name: 'Cancel' }).waitFor({ state: 'visible' });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${screenshotDir}/customer-order-submitted.png`, fullPage: true });
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await row.getByRole('button', { name: 'Cancel' }).waitFor({ state: 'detached' });
+    await settle(page);
+    assert.deepEqual(failures, [], 'The offering journey must not raise errors');
+  } catch (error) {
+    await page?.screenshot({ path: `${screenshotDir}/offerings-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * A company asks for its wallet to be entered in an ERC-3643 identity registry. The operator finds the request,
  * sends the registration under four eyes and then turns the request down; the company reads the reason. The demo
@@ -1167,8 +1232,9 @@ try {
   if (!only || only === 'holder-blocks') await verifyHolderBlocks();
   if (!only || only === 'connections') await verifyConnections();
   if (!only || only === 'identity-request') await verifyIdentityRequest();
+  if (!only || only === 'offerings') await verifyOfferings();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

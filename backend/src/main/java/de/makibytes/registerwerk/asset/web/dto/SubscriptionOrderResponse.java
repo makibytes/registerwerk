@@ -37,13 +37,19 @@ public record SubscriptionOrderResponse(
         // C7: why the mint of a SETTLEMENT_FAILED order did not happen (null otherwise)
         String settlementFailureReason,
         // Only the issuer's and operator's list fill this in (an investor's own orders leave it null).
-        String investorName
+        String investorName,
+        // Only the investor's own list fills this in.
+        String assetName
 ) {
     public static SubscriptionOrderResponse from(SubscriptionOrder o) {
         return from(o, null);
     }
 
     public static SubscriptionOrderResponse from(SubscriptionOrder o, String investorName) {
+        return from(o, investorName, null);
+    }
+
+    public static SubscriptionOrderResponse from(SubscriptionOrder o, String investorName, String assetName) {
         return new SubscriptionOrderResponse(
                 o.getId(), o.getAssetId(), o.getInvestorEntityId(), o.getWalletAddress(),
                 o.getRequestedAmount(), o.getAllocatedAmount(), o.getStatus().name(),
@@ -52,6 +58,6 @@ public record SubscriptionOrderResponse(
                 o.getAcceptedAt(), o.getAllocationExpiresAt(), o.getAmountDue(), o.getPaymentCurrency(),
                 o.getPaidAmount(), o.getRefundDue(), o.getPaymentReference(), o.getPaymentValueDate(),
                 o.getPaymentConfirmedAt(), o.getSettledAt(), o.getSettlementTxId(), o.getLapsedAt(),
-                o.getReleaseReason(), o.getSettlementFailureReason(), investorName);
+                o.getReleaseReason(), o.getSettlementFailureReason(), investorName, assetName);
     }
 }

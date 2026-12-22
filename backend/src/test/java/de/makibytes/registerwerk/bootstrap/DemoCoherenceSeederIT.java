@@ -96,6 +96,11 @@ class DemoCoherenceSeederIT {
         String wallet = "0x" + "ab".repeat(20);
         jdbc.update("INSERT INTO asset_holder (asset_id, investor_id, wallet_address, nominal_amount) VALUES (?,?,?,?)",
                 issued.getId(), approved.getId(), wallet, 10);
+        LegalEntity investor = entity("DEMO-V-" + sfx, KycStatus.APPROVED);
+        investor.setType(EntityType.INVESTOR);
+        entities.saveAndFlush(investor);
+        jdbc.update("INSERT INTO asset_holder (asset_id, investor_id, wallet_address, nominal_amount) VALUES (?,?,?,?)",
+                issued.getId(), investor.getId(), "0x" + "cd".repeat(20), 5);
 
         assertThat(termSheets.publicTermSheet(issued)).as("no public term sheet before seeding").isEmpty();
         assertThat(proofs.findValidProof(issued.getId(), wallet)).isEmpty();
@@ -111,10 +116,16 @@ class DemoCoherenceSeederIT {
         assertThat(termSheets.publicTermSheet(issued)).as("public term sheet gate").isPresent();
         assertThat(count("SELECT count(*) FROM asset_document WHERE asset_id = ?", draft.getId())).isZero();
         assertThat(proofs.findValidProof(issued.getId(), wallet)).as("Travel Rule wallet-control gate").isPresent();
+        String connection = "SELECT count(*) FROM connection_request WHERE requester_entity_id = ? "
+                + "AND target_entity_id = ? AND status = 'ACCEPTED'";
+        assertThat(count(connection, approved.getId(), investor.getId())).as("holder is connected").isEqualTo(1);
+        jdbc.update("UPDATE connection_request SET status = 'REVOKED' WHERE target_entity_id = ?", investor.getId());
 
         int[] second = seeder.seed();
 
-        assertThat(second).containsExactly(0, 0, 0);
+        assertThat(second).containsExactly(0, 0, 0, 0);
+        assertThat(count(connection, approved.getId(), investor.getId())).as("a revoked connection stays revoked")
+                .isZero();
         assertThat(count("SELECT count(*) FROM kyc_approval_record WHERE entity_id = ?", approved.getId())).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM asset_document WHERE asset_id = ? AND document_type = 'TERM_SHEET'",
                 issued.getId())).isEqualTo(1);

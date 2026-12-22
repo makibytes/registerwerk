@@ -23,8 +23,9 @@ ou **Decline**. Après un refus, le même émetteur ne peut pas redemander penda
 ## Ce que permet une relation
 
 Une fois la demande acceptée, l'émetteur peut choisir l'investisseur par son nom lorsqu'il demande une
-[inscription de détenteur](managing-investors.md), au lieu de saisir son identifiant. Elle ne donne accès ni aux
-données KYC, ni aux positions, ni aux documents de l'investisseur.
+[inscription de détenteur](managing-investors.md), au lieu de saisir son identifiant. L'investisseur voit aussi, sous
+**My Orders**, les actifs de l'émetteur ouverts à la souscription ; sans connexion, il n'en voit aucun. Elle ne donne
+accès ni aux données KYC, ni aux positions, ni aux documents de l'investisseur.
 
 Chaque partie peut mettre fin à la relation à tout moment. L'opérateur du registre voit toutes les demandes et leur
 historique.

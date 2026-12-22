@@ -81,6 +81,14 @@ Hierhin gehen Sie, wenn Sie etwas *nachweisen* statt nur sehen müssen.
 
 ---
 
+### My Orders
+
+Eine Neuemission zeichnen. **Offering** listet die zur Zeichnung offenen Werte der Emittenten, mit denen Ihr Unternehmen [verbunden](../issuers/connections.md) ist; wählen Sie das Abwicklungs-Wallet (eines, auf dem Sie den Wert schon halten, oder ein an Ihr Unternehmen gebundenes) und die Anzahl der Einheiten. Von Emittenten ohne Verbindung wird nichts angezeigt.
+
+Nach der Zuteilung durch den Emittenten nehmen Sie diese an und zahlen bis zum genannten Termin; der Registereintrag folgt, sobald die Zahlung bestätigt und die Einheiten ausgegeben sind.
+
+---
+
 ## Was Ihnen widerfahren wird
 
 ### Sie erhalten einen Registerauszug

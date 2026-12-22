@@ -23,8 +23,9 @@ The investor's administrator or investors see the request under **Connections** 
 ## What a connection does
 
 Once accepted, the issuer can pick the investor by name when requesting a
-[holder entry](managing-investors.md) instead of typing their ID. It grants no access to the investor's KYC data,
-holdings or documents.
+[holder entry](managing-investors.md) instead of typing their ID. The investor also sees the issuer's assets that are open for subscription, under
+**My Orders**; without a connection they see none. It grants no access to the investor's KYC data, holdings or
+documents.
 
 Either side can end a connection at any time. The registry operator sees all requests and their history.
 

@@ -1,7 +1,9 @@
 package de.makibytes.registerwerk.asset.web;
 
+import de.makibytes.registerwerk.asset.internal.OfferingService;
 import de.makibytes.registerwerk.asset.internal.SubscriptionOrder;
 import de.makibytes.registerwerk.asset.internal.SubscriptionOrderService;
+import de.makibytes.registerwerk.asset.web.dto.OfferingResponse;
 import de.makibytes.registerwerk.asset.web.dto.SubscriptionOrderResponse;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
@@ -39,8 +41,23 @@ public class SubscriptionOrderController {
 
     private final SubscriptionOrderService service;
 
-    public SubscriptionOrderController(SubscriptionOrderService service) {
+    private final OfferingService offerings;
+
+    public SubscriptionOrderController(SubscriptionOrderService service, OfferingService offerings) {
         this.service = service;
+        this.offerings = offerings;
+    }
+
+    /** What the caller's company can subscribe to, from the issuers it is connected with. */
+    @GetMapping("/me/offerings")
+    @PreAuthorize("isAuthenticated()")
+    public List<OfferingResponse> myOfferings(Authentication auth) {
+        var open = offerings.openFor(SecurityUtils.extractEntityId(auth));
+        var issuers = service.companyNames(open.stream().map(o -> o.asset().getIssuerId()).distinct().toList());
+        return open.stream().map(o -> new OfferingResponse(
+                o.asset().getId(), o.asset().getAssetNumber(), o.asset().getName(), o.asset().getIsin(),
+                o.asset().getTokenStandard().name(), o.asset().getStatus().name(),
+                issuers.get(o.asset().getIssuerId()), o.minInvestment(), o.wallets())).toList();
     }
 
     // ── Investor-side ────────────────────────────────────────────────────────
@@ -64,8 +81,10 @@ public class SubscriptionOrderController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<SubscriptionOrderResponse>> myOrders(Authentication auth) {
         UUID investorEntityId = SecurityUtils.extractEntityId(auth);
-        List<SubscriptionOrderResponse> orders = service.listForInvestor(investorEntityId).stream()
-                .map(SubscriptionOrderResponse::from).toList();
+        List<SubscriptionOrder> own = service.listForInvestor(investorEntityId);
+        var names = service.assetNames(own.stream().map(SubscriptionOrder::getAssetId).distinct().toList());
+        List<SubscriptionOrderResponse> orders = own.stream()
+                .map(o -> SubscriptionOrderResponse.from(o, null, names.get(o.getAssetId()))).toList();
         return ResponseEntity.ok(orders);
     }
 
@@ -105,7 +124,7 @@ public class SubscriptionOrderController {
     public ResponseEntity<PageResponse<SubscriptionOrderResponse>> listForAsset(
             @PathVariable UUID assetId, Pageable pageable) {
         Page<SubscriptionOrder> orders = service.listForAsset(assetId, pageable);
-        var names = service.investorNames(orders.stream().map(SubscriptionOrder::getInvestorEntityId).distinct().toList());
+        var names = service.companyNames(orders.stream().map(SubscriptionOrder::getInvestorEntityId).distinct().toList());
         Page<SubscriptionOrderResponse> page = orders
                 .map(o -> SubscriptionOrderResponse.from(o, names.get(o.getInvestorEntityId())));
         return ResponseEntity.ok(PageResponse.of(page));

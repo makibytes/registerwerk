@@ -24,7 +24,8 @@ El administrador o los inversores de la empresa ven la solicitud en **Connection
 ## Qué permite una conexión
 
 Una vez aceptada, el emisor puede elegir al inversor por su nombre al solicitar una
-[inscripción de titular](managing-investors.md), en lugar de escribir su identificador. No da acceso a los datos KYC,
+[inscripción de titular](managing-investors.md), en lugar de escribir su identificador. El inversor ve además, en
+**My Orders**, los activos del emisor abiertos a suscripción; sin conexión no ve ninguno. No da acceso a los datos KYC,
 las posiciones ni los documentos del inversor.
 
 Cualquiera de las partes puede poner fin a la conexión en cualquier momento. El operador del registro ve todas las
