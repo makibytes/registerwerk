@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1050,6 +1050,112 @@ async function verifyKeyMigration() {
   }
 }
 
+/**
+ * A company asks for its wallet to be entered in an ERC-3643 identity registry. The operator finds the request,
+ * sends the registration under four eyes and then turns the request down; the company reads the reason. The demo
+ * records no identity registry for its ERC-3643 token, so the registration itself must answer 404: that proves the
+ * portal sent both tokens, bound to what it sent (a missing or wrong one is a 403).
+ */
+async function verifyIdentityRequest() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const wallet = '0x4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e'; // Elbmuster's holding of the demo equity token
+  const reason = 'Browser check: not registered';
+
+  // An earlier run that stopped halfway may have left the request open.
+  const api = await apiSession(supportEmail);
+  try {
+    const open = await api.send('GET', '/api/v1/identity-registration-requests?size=200');
+    for (const request of open.content.filter((r) => r.walletAddress === wallet)) {
+      await api.send('POST', `/api/v1/identity-registration-requests/${request.id}/reject`,
+        { reason: 'Left over from an earlier browser check' });
+    }
+  } finally {
+    await api.close();
+  }
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="email"]' : '#email').fill(email);
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="password"]' : '#password').fill(password);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  let customer;
+  let operator;
+  try {
+    customer = await signIn(customerUrl, investor, customerPassword, 'Investor');
+    await visit(customer, customerUrl, '/investments', 'Investments');
+    await customer.locator('tr', { hasText: 'Musterhafen Digital Equity Series A' })
+      .locator('a[href*="/investments/"]').first().click();
+    const card = customer.locator('.identity-card');
+    await card.getByText('Wallet not in Identity Registry').waitFor({ state: 'visible' });
+    await card.getByTestId('identity-request-start').click();
+    await card.getByRole('button', { name: 'Submit Request' }).click();
+    await card.getByTestId('identity-request-open').waitFor({ state: 'visible' });
+    await assertVisualFoundation(customer, 'customer identity request');
+    await card.screenshot({ path: `${screenshotDir}/customer-identity-request-open.png` });
+
+    operator = await signIn(operatorUrl, supportEmail, supportPassword, 'Operator');
+    await visit(operator, operatorUrl, '/compliance/identity-requests', 'Wallet Registrations');
+    const row = operator.locator('tr', { hasText: wallet });
+    await row.waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator wallet registrations');
+    await operator.screenshot({ path: `${screenshotDir}/operator-identity-requests.png`, fullPage: true });
+
+    const dialog = operator.locator('mat-dialog-container');
+    await row.getByRole('button', { name: 'Register' }).click();
+    assert.equal(await dialog.getByLabel('Wallet Address').inputValue(), wallet, 'The wallet is prefilled');
+    await eventually(async () => await dialog.getByRole('button', { name: 'Register' }).isEnabled(),
+      'Company, chain and country must be prefilled');
+    await dialog.getByRole('button', { name: 'Register' }).click();
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    // The dialog shows the request the second approver signs: the target, then the JSON body.
+    const signed = await dialog.locator('.manual-fallback pre').textContent();
+    const bodyStart = signed.indexOf('{');
+    const token = await approverToken('IDENTITY_REGISTRATION', signed.slice(0, bodyStart).trim(),
+      JSON.parse(signed.slice(bodyStart)));
+    await dialog.getByText('Manual fallback', { exact: false }).click();
+    await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+    await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    const answered = operator.waitForResponse((r) => r.url().endsWith('/identity-registry') && r.request().method() === 'POST');
+    await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    const response = await answered;
+    assert.equal(response.status(), 404, `Registration without an identity registry: ${await response.text()}`);
+    // That answer is expected; anything else still fails the run.
+    await operator.waitForTimeout(500);
+    for (let i = failures.length - 1; i >= 0; i--) {
+      if (/identity-registry|status of 404/.test(failures[i])) failures.splice(i, 1);
+    }
+
+    await row.getByRole('button', { name: 'Reject' }).click();
+    await dialog.getByTestId('reject-identity-reason').fill(reason);
+    await dialog.getByTestId('reject-identity-confirm').click();
+    await row.waitFor({ state: 'detached' });
+
+    await customer.reload({ waitUntil: 'domcontentloaded' });
+    await settle(customer);
+    await card.getByTestId('identity-request-rejected').getByText(reason).waitFor({ state: 'visible' });
+    await card.screenshot({ path: `${screenshotDir}/customer-identity-request-rejected.png` });
+
+    assert.deepEqual(failures, [], `Identity request runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await customer?.screenshot({ path: `${screenshotDir}/identity-request-customer-failure.png`, fullPage: true });
+    await operator?.screenshot({ path: `${screenshotDir}/identity-request-operator-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -1060,8 +1166,9 @@ try {
   // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
   if (!only || only === 'holder-blocks') await verifyHolderBlocks();
   if (!only || only === 'connections') await verifyConnections();
+  if (!only || only === 'identity-request') await verifyIdentityRequest();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

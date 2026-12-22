@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 class Erc3643IdentityRegistryConfirmationListenerTest {
 
     @Mock private Erc3643IdentityRegistryRepository repository;
+    @Mock private IdentityRegistrationRequestService registrationRequests;
     @Mock private BlockchainTransactionService blockchainTransactionService;
     @Mock private ChainEffectRecorder chainEffectRecorder;
     @Mock private de.makibytes.registerwerk.shared.IsolatedTransactionExecutor isolatedTransactions;
@@ -39,7 +40,8 @@ class Erc3643IdentityRegistryConfirmationListenerTest {
     @BeforeEach
     void setUp() {
         listener = new Erc3643IdentityRegistryConfirmationListener(
-                repository, blockchainTransactionService, chainEffectRecorder, isolatedTransactions);
+                repository, blockchainTransactionService, chainEffectRecorder, isolatedTransactions,
+                registrationRequests);
         org.mockito.Mockito.doAnswer(invocation -> {
             invocation.getArgument(0, de.makibytes.registerwerk.shared.IsolatedTransactionExecutor.Work.class).run();
             return null;
@@ -127,6 +129,8 @@ class Erc3643IdentityRegistryConfirmationListenerTest {
         assertThat(entry.isActive()).isFalse();
         verify(repository).save(entry);
         verify(chainEffectRecorder, never()).recordFinalized(any());
+        // The company that asked for this wallet goes back into the operator's queue.
+        verify(registrationRequests).reopenFor(entry);
     }
 
     @Test

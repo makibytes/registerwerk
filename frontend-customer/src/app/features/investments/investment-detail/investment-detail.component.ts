@@ -21,8 +21,12 @@ import { firstValueFrom } from 'rxjs';
 import { numberToHex } from 'viem';
 import { InvestmentService } from '../../../core/api/investment.service';
 import { IssuanceService } from '../../../core/api/issuance.service';
-import { Erc3643Service, IdentityRegistryEntry } from '../../../core/api/erc3643.service';
-import { IdentityRequestService } from '../../../core/api/identity-request.service';
+import { IdentityRegistryEntry } from '../../../core/api/erc3643.service';
+import {
+  IdentityRegistrationRequest,
+  IdentityRequestService,
+  OwnIdentityStatus,
+} from '../../../core/api/identity-request.service';
 import { RegisterDocumentService } from '../../../core/api/register-document.service';
 import { RegisterInspectionService } from '../../../core/api/register-inspection.service';
 import { BondTermsService } from '../../../core/api/bond-terms.service';
@@ -331,28 +335,28 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
               <app-data-state-pill [status]="identitySection.status" />
             </mat-card-header>
             <mat-card-content>
-              @if (identitySection.data) {
+              @if (identityEntry; as entry) {
                 <div class="identity-row">
-                  <mat-icon [style.color]="identitySection.data.verified ? 'var(--rw-text-success)' : 'var(--rw-text-warning)'">
-                    {{ identitySection.data.syncStatus === 'PENDING' ? 'hourglass_top' : 'check_circle' }}
+                  <mat-icon [style.color]="entry.verified ? 'var(--rw-text-success)' : 'var(--rw-text-warning)'">
+                    {{ entry.syncStatus === 'PENDING' ? 'hourglass_top' : 'check_circle' }}
                   </mat-icon>
                   <div>
                     <span class="identity-label">
-                      {{ identitySection.data.syncStatus === 'PENDING' ? 'Identity registration pending' : 'ONCHAINID registered' }}
+                      {{ entry.syncStatus === 'PENDING' ? 'Identity registration pending' : 'ONCHAINID registered' }}
                     </span>
-                    @if (identitySection.data.identityAddress) {
-                      <code class="identity-address">{{ identitySection.data.identityAddress }}</code>
+                    @if (entry.identityAddress) {
+                      <code class="identity-address">{{ entry.identityAddress }}</code>
                     }
                   </div>
                 </div>
                 <div class="claim-status-grid">
-                  <div class="claim-item" [class.claim-ok]="identitySection.data.verified" [class.claim-fail]="!identitySection.data.verified">
-                    <mat-icon>{{ identitySection.data.verified ? 'verified' : 'gpp_bad' }}</mat-icon>
+                  <div class="claim-item" [class.claim-ok]="entry.verified" [class.claim-fail]="!entry.verified">
+                    <mat-icon>{{ entry.verified ? 'verified' : 'gpp_bad' }}</mat-icon>
                     <div>
                       <span class="claim-label">KYC (Topic 1)</span>
                       <span class="claim-status">
-                        @if (identitySection.data.syncStatus === 'PENDING') { Waiting for chain confirmation }
-                        @else if (identitySection.data.verified) { Valid }
+                        @if (entry.syncStatus === 'PENDING') { Waiting for chain confirmation }
+                        @else if (entry.verified) { Valid }
                         @else { Missing or expired }
                       </span>
                     </div>
@@ -361,24 +365,36 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
                 <div class="identity-external-id">
                   <app-external-id-editor
                     [subjectType]="'ERC3643_IDENTITY_REGISTRY_ENTRY'"
-                    [subjectId]="identitySection.data.id"
-                    [value]="identitySection.data.externalId"
+                    [subjectId]="entry.id"
+                    [value]="entry.externalId"
                     label="Identity registry external ID"
                     placeholder="Your internal identity entry ID"
-                    (valueChange)="identitySection.data!.externalId = $event"
+                    (valueChange)="entry.externalId = $event"
                   />
                 </div>
 
-              } @else if (identityRegistryMissing) {
-                <p>The register records no identity registry for this token's deployment, so the on-chain
-                  registration of your wallet cannot be shown. Ask the issuer.</p>
               } @else if (identitySection.status === 'ready') {
+                @if (identityRequest?.status === 'OPEN') {
+                  <div class="request-sent" role="status" data-testid="identity-request-open">
+                    <mat-icon>hourglass_top</mat-icon>
+                    Waiting for the registry operator since {{ identityRequest!.requestedAt | date:'medium' }}.
+                  </div>
+                } @else if (identityRequest?.status === 'REJECTED') {
+                  <p class="confidential-error" role="status" data-testid="identity-request-rejected">
+                    The operator rejected your request on {{ identityRequest!.decidedAt | date:'mediumDate' }}:
+                    {{ identityRequest!.decisionReason }}
+                  </p>
+                }
                 <!-- Dead-end replaced with actionable self-service flow -->
                 <div class="identity-not-registered">
                   <div class="idr-header">
                     <mat-icon class="idr-icon warn">assignment_late</mat-icon>
                     <div>
                       <div class="identity-label">Wallet not in Identity Registry</div>
+                      @if (!identitySection.data?.registryKnown) {
+                        <div class="identity-sub">The register records no identity registry for this token's
+                          deployment yet. The operator sees your request and can complete the setup.</div>
+                      }
                       <div class="identity-sub">
                         This is a permissioned security token (ERC-3643). Your wallet must be
                         registered in the on-chain Identity Registry before transfers are possible.
@@ -405,12 +421,7 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
                         <strong>Request Identity Registration</strong>
                         <span>Once KYC is approved, submit a registration request to the operator.</span>
 
-                        @if (registrationRequested) {
-                          <div class="request-sent">
-                            <mat-icon>check_circle</mat-icon>
-                            Request submitted. The registry operator will register your wallet.
-                          </div>
-                        } @else {
+                        @if (identityRequest?.status !== 'OPEN') {
                           @if (showRegistrationForm) {
                             <div class="reg-form">
                               <mat-form-field appearance="outline" style="width:100%">
@@ -432,7 +443,7 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
                             <button mat-stroked-button color="primary" type="button"
                                     (click)="showRegistrationForm = true"
                                     style="margin-top:8px;width:fit-content"
-                                    [disabled]="deploymentsSection.data.length === 0">
+                                    data-testid="identity-request-start">
                               <mat-icon>how_to_reg</mat-icon>
                               Request Registration
                             </button>
@@ -779,6 +790,7 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
     .confidential-transfer-form mat-form-field { flex: 1; min-width: 220px; }
 
     /* ── Identity not registered: actionable flow ──────────────────────────── */
+    .identity-card .request-sent, .identity-card .confidential-error { margin-bottom: 16px; }
     .identity-not-registered { display: flex; flex-direction: column; gap: 20px; }
     .idr-header { display: flex; gap: 12px; align-items: flex-start; }
     .idr-icon { font-size: 28px; width: 28px; height: 28px; flex-shrink: 0; margin-top: 2px; }
@@ -816,7 +828,6 @@ export class InvestmentDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly investmentService = inject(InvestmentService);
   private readonly issuanceService = inject(IssuanceService);
-  private readonly erc3643Service = inject(Erc3643Service);
   private readonly identityRequestService = inject(IdentityRequestService);
   private readonly registerDocumentService = inject(RegisterDocumentService);
   private readonly registerInspectionService = inject(RegisterInspectionService);
@@ -842,9 +853,21 @@ export class InvestmentDetailComponent implements OnInit {
   }
   loading = true;
   deploymentsSection: AsyncSection<AssetDeployment[]> = createAsyncSection<AssetDeployment[]>([]);
-  identitySection: AsyncSection<IdentityRegistryEntry | null> = createAsyncSection<IdentityRegistryEntry | null>(null);
-  /** The deployment has no T-REX suite in the register (204). */
-  identityRegistryMissing = false;
+  identitySection: AsyncSection<OwnIdentityStatus | null> = createAsyncSection<OwnIdentityStatus | null>(null);
+
+  /** The registry entry of this holding's wallet, if the company has one. */
+  get identityEntry(): IdentityRegistryEntry | null {
+    return this.identitySection.data?.registrations.find(e => this.isHoldingWallet(e.walletAddress)) ?? null;
+  }
+
+  /** The newest request for this holding's wallet. */
+  get identityRequest(): IdentityRegistrationRequest | null {
+    return this.identitySection.data?.requests.find(r => this.isHoldingWallet(r.walletAddress)) ?? null;
+  }
+
+  private isHoldingWallet(address: string): boolean {
+    return !!this.record && address.toLowerCase() === this.record.walletAddress.toLowerCase();
+  }
   transferHistorySection: AsyncSection<TokenTransferResponse[]> = createAsyncSection<TokenTransferResponse[]>([]);
   corporateActionsSection: AsyncSection<CorporateActionView[]> = createAsyncSection<CorporateActionView[]>([]);
   readonly corporateActionColumns = ['type', 'status', 'paymentDate', 'entitlement', 'progress', 'actions'];
@@ -862,7 +885,6 @@ export class InvestmentDetailComponent implements OnInit {
   showRegistrationForm = false;
   registrationNote = '';
   registrationSubmitting = false;
-  registrationRequested = false;
 
   connecting = false;
   revealing = false;
@@ -907,7 +929,7 @@ export class InvestmentDetailComponent implements OnInit {
         this.record = record;
         this.loading = false;
         this.cdr.markForCheck();
-        this.loadDeployments(record.assetId, record.walletAddress);
+        this.loadDeployments(record.assetId);
         this.loadRegisterDocMeta(record.assetId);
         this.loadBondTerms(record.assetId);
         this.loadTransferHistory(record.assetId);
@@ -1076,11 +1098,11 @@ export class InvestmentDetailComponent implements OnInit {
   }
 
   submitRegistrationRequest(): void {
-    if (!this.record || this.deploymentsSection.data.length === 0 || this.registrationSubmitting) return;
+    const deployment = this.deploymentsSection.data.find(d => d.deploymentStatus === 'CONFIRMED');
+    if (!this.record || !deployment || this.registrationSubmitting) return;
     this.registrationSubmitting = true;
     this.cdr.markForCheck();
 
-    const deployment = this.deploymentsSection.data[0];
     this.identityRequestService.requestIdentityRegistration({
       assetId: this.record.assetId,
       deploymentId: deployment.id,
@@ -1088,12 +1110,12 @@ export class InvestmentDetailComponent implements OnInit {
       note: this.registrationNote.trim() || undefined,
     }).subscribe({
       next: () => {
-        this.registrationRequested = true;
         this.registrationSubmitting = false;
         this.showRegistrationForm = false;
+        this.retryIdentityStatus();
         this.cdr.markForCheck();
         this.snackBar.open(
-          'Registration request submitted. The registry operator will contact you.',
+          'Registration request submitted to the registry operator.',
           'Dismiss',
           { duration: 6000 },
         );
@@ -1110,7 +1132,7 @@ export class InvestmentDetailComponent implements OnInit {
     });
   }
 
-  private loadDeployments(assetId: string, walletAddress: string): void {
+  private loadDeployments(assetId: string): void {
     this.deploymentsSection = beginAsyncSection(this.deploymentsSection);
     this.issuanceService.getDeployments(assetId).subscribe({
       next: (deployments) => {
@@ -1119,7 +1141,7 @@ export class InvestmentDetailComponent implements OnInit {
         // The T-REX suite exists once a deployment is CONFIRMED; asking earlier is a guaranteed 404.
         const suiteDeployment = deployments.find(d => d.deploymentStatus === 'CONFIRMED');
         if (this.isErc3643 && suiteDeployment) {
-          this.loadIdentityStatus(assetId, suiteDeployment.id, walletAddress);
+          this.loadIdentityStatus(assetId, suiteDeployment.id);
         }
       },
       error: () => {
@@ -1129,15 +1151,11 @@ export class InvestmentDetailComponent implements OnInit {
     });
   }
 
-  private loadIdentityStatus(assetId: string, deploymentId: string, walletAddress: string): void {
+  private loadIdentityStatus(assetId: string, deploymentId: string): void {
     this.identitySection = beginAsyncSection(this.identitySection);
-    this.erc3643Service.getIdentityRegistry(assetId, deploymentId).subscribe({
-      next: (entries) => {
-        this.identityRegistryMissing = entries === null;
-        const match = entries?.find(
-          entry => entry.walletAddress.toLowerCase() === walletAddress.toLowerCase()
-        ) ?? null;
-        this.identitySection = resolveAsyncSection(this.identitySection, match);
+    this.identityRequestService.ownStatus(assetId, deploymentId).subscribe({
+      next: (status) => {
+        this.identitySection = resolveAsyncSection(this.identitySection, status);
         this.cdr.markForCheck();
       },
       error: () => {
@@ -1148,13 +1166,13 @@ export class InvestmentDetailComponent implements OnInit {
   }
 
   retryDeployments(): void {
-    if (this.record) this.loadDeployments(this.record.assetId, this.record.walletAddress);
+    if (this.record) this.loadDeployments(this.record.assetId);
   }
 
   retryIdentityStatus(): void {
     const deployment = this.deploymentsSection.data.find(d => d.deploymentStatus === 'CONFIRMED');
     if (this.record && deployment) {
-      this.loadIdentityStatus(this.record.assetId, deployment.id, this.record.walletAddress);
+      this.loadIdentityStatus(this.record.assetId, deployment.id);
     }
   }
 

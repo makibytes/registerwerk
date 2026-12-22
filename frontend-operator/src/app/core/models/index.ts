@@ -595,6 +595,8 @@ export interface AssetDeployment {
   deploymentStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';
   deployedAt?: string;
   txHash?: string;
+  /** The configured chain the token lives on. */
+  chainConfigId?: string;
 }
 
 /** Raw register row of `GET /assets/{id}/holders` (backend `HolderResponse`). */

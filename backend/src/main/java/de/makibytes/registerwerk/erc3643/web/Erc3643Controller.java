@@ -19,20 +19,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.makibytes.registerwerk.blockchain.BlockchainApi;
 import de.makibytes.registerwerk.erc3643.api.Erc3643ClaimTopic;
 import de.makibytes.registerwerk.erc3643.api.Erc3643ClaimTopicRepository;
 import de.makibytes.registerwerk.erc3643.api.Erc3643IdentityRegistry;
 import de.makibytes.registerwerk.erc3643.api.Erc3643Suite;
 import de.makibytes.registerwerk.erc3643.api.Erc3643TrustedIssuer;
 import de.makibytes.registerwerk.erc3643.api.Erc3643TrustedIssuerRepository;
-import de.makibytes.registerwerk.erc3643.api.OnchainIdentityRepository;
 import de.makibytes.registerwerk.erc3643.internal.Erc3643LifecycleService;
 import de.makibytes.registerwerk.erc3643.internal.IdentityRegistryService;
-import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.deployment.api.ForcedOpTargetGuard;
 import de.makibytes.registerwerk.shared.SecurityUtils;
-import de.makibytes.registerwerk.shared.api.AsyncDataStatus;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import de.makibytes.registerwerk.blockchain.web.dto.FreezePartialRequest;
 import de.makibytes.registerwerk.blockchain.web.dto.TxSubmissionResponse;
@@ -58,28 +54,22 @@ public class Erc3643Controller {
 
     private final Erc3643LifecycleService lifecycleService;
     private final IdentityRegistryService identityRegistryService;
-    private final OnchainIdentityRepository identityRepo;
-    private final LegalEntityRepository entityRepo;
+    private final IdentityRegistryEntryMapper entryMapper;
     private final Erc3643TrustedIssuerRepository trustedIssuerRepo;
     private final Erc3643ClaimTopicRepository claimTopicRepo;
-    private final BlockchainApi blockchainApi;
     private final ForcedOpTargetGuard targetGuard;
 
     public Erc3643Controller(Erc3643LifecycleService lifecycleService,
                              IdentityRegistryService identityRegistryService,
-                             OnchainIdentityRepository identityRepo,
-                             LegalEntityRepository entityRepo,
+                             IdentityRegistryEntryMapper entryMapper,
                              Erc3643TrustedIssuerRepository trustedIssuerRepo,
                              Erc3643ClaimTopicRepository claimTopicRepo,
-                             BlockchainApi blockchainApi,
                              ForcedOpTargetGuard targetGuard) {
         this.lifecycleService = lifecycleService;
         this.identityRegistryService = identityRegistryService;
-        this.identityRepo = identityRepo;
-        this.entityRepo = entityRepo;
+        this.entryMapper = entryMapper;
         this.trustedIssuerRepo = trustedIssuerRepo;
         this.claimTopicRepo = claimTopicRepo;
-        this.blockchainApi = blockchainApi;
         this.targetGuard = targetGuard;
     }
 
@@ -248,11 +238,10 @@ public class Erc3643Controller {
     @PreAuthorize("hasRole('REGISTRY_ADMIN') or hasRole('AUDIT') or @assetAccessChecker.canRead(#assetId, authentication)")
     public ResponseEntity<java.util.List<IdentityRegistryEntryResponse>> listIdentityRegistry(
             @PathVariable UUID assetId,
-            @PathVariable UUID deploymentId,
-            Authentication authentication) {
+            @PathVariable UUID deploymentId) {
         return forSuite(assetId, deploymentId, suite -> identityRegistryService.getRegisteredInvestors(suite.getId())
                 .stream()
-                .map(entry -> toRegistryEntryResponse(entry, authentication))
+                .map(entryMapper::toResponse)
                 .toList());
     }
 
@@ -274,7 +263,7 @@ public class Erc3643Controller {
                 suiteId, request.walletAddress(), request.legalEntityId(),
                 request.chainConfigId(), request.countryCode(),
                 actorId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
-        return ResponseEntity.status(HttpStatus.CREATED).body(toRegistryEntryResponse(entry, null));
+        return ResponseEntity.status(HttpStatus.CREATED).body(entryMapper.toResponse(entry));
     }
 
     /**
@@ -543,41 +532,5 @@ public class Erc3643Controller {
             suite.getIsConfidential(),
             suite.getCreatedAt()
         );
-    }
-
-    private IdentityRegistryEntryResponse toRegistryEntryResponse(
-            Erc3643IdentityRegistry entry,
-            Authentication authentication) {
-        var identity = identityRepo.findById(entry.getOnchainIdentityId()).orElse(null);
-        String identityAddress = identity != null ? identity.getIdentityAddress() : null;
-        UUID legalEntityId = identity != null ? identity.getLegalEntityId() : null;
-        String entityName = legalEntityId != null
-                ? entityRepo.findById(legalEntityId).map(e -> e.getCurrentName()).orElse(null)
-                : null;
-        boolean verified = identityRegistryService.isVerified(entry.getSuiteId(), entry.getWalletAddress());
-        return new IdentityRegistryEntryResponse(
-            entry.getId(), entry.getSuiteId(), entry.getWalletAddress(),
-            entry.getOnchainIdentityId(), identityAddress, legalEntityId, entityName,
-            entry.getCountryCode(), entry.getRegisteredAt(), entry.getRegisteredByTx(),
-            resolveSyncStatus(entry, identityAddress), entry.isActive(), verified,
-            null,
-            null);
-    }
-
-    private AsyncDataStatus resolveSyncStatus(Erc3643IdentityRegistry entry, String identityAddress) {
-        if (identityAddress == null || identityAddress.startsWith("0x-PENDING")) {
-            return AsyncDataStatus.PENDING;
-        }
-        if (isTransactionPending(entry.getRegisteredByTx())) {
-            return AsyncDataStatus.PENDING;
-        }
-        return AsyncDataStatus.READY;
-    }
-
-    private boolean isTransactionPending(String txHash) {
-        if (txHash == null || txHash.isBlank()) return false;
-        return blockchainApi.findByTxHash(txHash)
-                .map(tx -> "PENDING".equals(tx.status()))
-                .orElse(true);
     }
 }

@@ -42,16 +42,19 @@ class Erc3643IdentityRegistryConfirmationListener {
     private final BlockchainTransactionService blockchainTransactionService;
     private final ChainEffectRecorder chainEffectRecorder;
     private final IsolatedTransactionExecutor isolatedTransactions;
+    private final IdentityRegistrationRequestService registrationRequests;
 
     Erc3643IdentityRegistryConfirmationListener(
             Erc3643IdentityRegistryRepository repository,
             BlockchainTransactionService blockchainTransactionService,
             ChainEffectRecorder chainEffectRecorder,
-            IsolatedTransactionExecutor isolatedTransactions) {
+            IsolatedTransactionExecutor isolatedTransactions,
+            IdentityRegistrationRequestService registrationRequests) {
         this.repository = repository;
         this.blockchainTransactionService = blockchainTransactionService;
         this.chainEffectRecorder = chainEffectRecorder;
         this.isolatedTransactions = isolatedTransactions;
+        this.registrationRequests = registrationRequests;
     }
 
     @SchedulerLock(name = "erc3643IdentityRegistryConfirmationListener", lockAtMostFor = "PT1M", lockAtLeastFor = "PT20S")
@@ -82,6 +85,7 @@ class Erc3643IdentityRegistryConfirmationListener {
             entry.setRegistrationConfirmed(true);
             entry.setRemovedAt(java.time.Instant.now());
             repository.save(entry);
+            registrationRequests.reopenFor(entry);
             return;
         }
         Optional<BlockchainTransactionService.ConfirmedTxLocation> location =

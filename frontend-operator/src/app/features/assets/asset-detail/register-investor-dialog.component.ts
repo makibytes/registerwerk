@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, ReactiveFormsModule, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialogModule, MatDialogRef, MatDialog } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef, MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -26,6 +26,9 @@ export interface RegisterInvestorData {
   chainConfigId: string;
   countryCode: number;
 }
+
+/** What is already known when the dialog opens (a company's request, or the asset's deployment). */
+export type RegisterInvestorPrefill = Partial<Pick<RegisterInvestorData, 'walletAddress' | 'legalEntityId' | 'chainConfigId'>>;
 
 @Component({
   selector: 'app-register-investor-dialog',
@@ -84,6 +87,7 @@ export class RegisterInvestorDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly entityService = inject(EntityService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly prefill = inject<RegisterInvestorPrefill | null>(MAT_DIALOG_DATA, { optional: true });
 
   form = this.fb.group({
     walletAddress: ['', [Validators.required, Validators.pattern(/^0x[0-9a-fA-F]{40}$/)]],
@@ -120,6 +124,8 @@ export class RegisterInvestorDialogComponent {
         error: () => { /* unknown entity: the operator picks the country manually */ },
       });
     });
+    // After the subscriptions, so that a known company also gets its country filled in.
+    if (this.prefill) this.form.patchValue(this.prefill);
   }
 
   displayCountry(c: IsoCountry | string | null): string {

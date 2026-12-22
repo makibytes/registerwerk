@@ -1662,6 +1662,30 @@ CREATE INDEX idx_erc3643_identity_registry_pending_removal
     ON erc3643_identity_registry (removed_by_tx)
     WHERE removal_confirmed = false AND removed_by_tx IS NOT NULL;
 
+-- An investor's request to have a wallet entered in a deployment's identity registry. The operator
+-- answers it by registering the wallet (the existing four-eyes action) or by rejecting it.
+CREATE TABLE identity_registration_request (
+    id              UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    entity_id       UUID          NOT NULL REFERENCES legal_entity(id),
+    asset_id        UUID          NOT NULL REFERENCES asset(id),
+    deployment_id   UUID          NOT NULL REFERENCES asset_deployment(id),
+    wallet_address  VARCHAR(66)   NOT NULL,
+    note            VARCHAR(1000),
+    status          VARCHAR(12)   NOT NULL CHECK (status IN ('OPEN', 'REGISTERED', 'REJECTED')),
+    requested_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    requested_by    UUID          NOT NULL,
+    decided_at      TIMESTAMPTZ,
+    decided_by      UUID,
+    decision_reason VARCHAR(1000),
+    version         BIGINT        NOT NULL DEFAULT 0
+);
+-- Per company, so that nobody can block another company's request for the same wallet.
+CREATE UNIQUE INDEX identity_registration_request_open_unique
+    ON identity_registration_request (entity_id, deployment_id, wallet_address)
+    WHERE status = 'OPEN';
+CREATE INDEX idx_identity_registration_request_entity ON identity_registration_request (entity_id, requested_at DESC);
+CREATE INDEX idx_identity_registration_request_status ON identity_registration_request (status, requested_at);
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- BLOCKCHAIN TRANSACTIONS & WALLETS
 -- ═══════════════════════════════════════════════════════════════════════════

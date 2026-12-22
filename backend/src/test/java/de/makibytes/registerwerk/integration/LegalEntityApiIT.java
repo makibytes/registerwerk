@@ -147,6 +147,7 @@ class LegalEntityApiIT {
         EntityResponse body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.currentName()).isEqualTo("Helvetica Fintech AG");
+        assertThat(body.registrationCountry()).isEqualTo("CH");
         assertThat(body.id()).isNotNull();
         assertThat(body.entityNumber()).startsWith("ENT-");
     }

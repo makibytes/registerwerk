@@ -338,6 +338,7 @@ public class CustomerController {
                 base.currentName(),
                 base.leiCode(),
                 base.registrationNumber(),
+                base.registrationCountry(),
                 base.kycStatus(),
                 base.createdAt(),
                 null,

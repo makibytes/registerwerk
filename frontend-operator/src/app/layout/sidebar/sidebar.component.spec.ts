@@ -89,6 +89,7 @@ describe('SidebarComponent', () => {
               'Finality Policy',
               'Indexers',
               'Entity Tasks',
+              'Wallet Registrations',
               'Support Tickets',
               'Key Migration',
               'Chain Crypto',
