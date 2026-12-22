@@ -1,5 +1,13 @@
 package de.makibytes.registerwerk.notification.internal;
 
+import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.Instant;
+import java.time.Clock;
+import de.makibytes.registerwerk.stepup.events.ApprovalRequestEvent;
+import de.makibytes.registerwerk.shared.RegisterClock;
+import de.makibytes.registerwerk.asset.events.SubscriptionOrderSubmittedEvent;
+import de.makibytes.registerwerk.admin.events.AdminImpersonationStartedEvent;
 import de.makibytes.registerwerk.asset.api.Asset;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
 import de.makibytes.registerwerk.asset.events.AssetApprovedEvent;
@@ -105,6 +113,58 @@ class EmailTemplatesTest {
         ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
         verify(smtp, org.mockito.Mockito.atLeastOnce()).sendHtml(eq(ADMIN), anyString(), html.capture());
         return html.getValue();
+    }
+
+    @Test
+    void approvalRequestsReachTheOtherApprovers() throws Exception {
+        AppUser requester = new AppUser();
+        requester.setId(UUID.randomUUID());
+        requester.setFullName("Rita Requester");
+        AppUser approver = new AppUser();
+        approver.setId(UUID.randomUUID());
+        approver.setEmail(ADMIN);
+        when(users.findById(requester.getId())).thenReturn(Optional.of(requester));
+        when(users.findEnabledWithRole(AppUserRole.REGISTRY_ADMIN)).thenReturn(List.of(requester, approver));
+        when(users.findEnabledWithRole(AppUserRole.COMPLIANCE_OFFICER)).thenReturn(List.of(approver));
+        var listener = new ApprovalRequestAlertListener(users, email);
+
+        assertThat(body(() -> listener.on(approval("CREATED", requester.getId()))))
+                .contains("Rita Requester", "subscription settle");
+        verify(smtp).sendHtml(anyString(), anyString(), anyString()); // one approver once, never the requester
+
+        clearInvocations(smtp);
+        listener.on(approval("APPROVED", requester.getId()));
+        org.mockito.Mockito.verifyNoInteractions(smtp);
+    }
+
+    private static ApprovalRequestEvent approval(String outcome, UUID requester) {
+        return new ApprovalRequestEvent(outcome, UUID.randomUUID(), requester, "REGISTRY_ADMIN", requester, null,
+                "SUBSCRIPTION_SETTLE", "POST", "/api/v1/orders/x/settle", "digest", null, null);
+    }
+
+    @Test
+    void aNewOrderReachesTheIssuerWithoutNamingTheInvestor() throws Exception {
+        var listener = new SubscriptionOrderAlertListener(users, assets, email);
+        AppUser issuer = users.findByLegalEntityIdOrderByFullNameAscEmailAsc(entityId).getFirst();
+        issuer.setEnabled(true);
+
+        assertThat(body(() -> listener.on(new SubscriptionOrderSubmittedEvent(UUID.randomUUID(), UUID.randomUUID(),
+                "INVESTOR", Map.of("assetId", assetId, "requestedAmount", new java.math.BigDecimal("250.000"))))))
+                .contains("Example Bond 2030", "250").doesNotContain("250.000");
+    }
+
+    @Test
+    void aSupportSessionIsReportedWithoutItsReason() throws Exception {
+        var listener = new SupportSessionNoticeListener(users, email,
+                new RegisterClock(Clock.fixed(Instant.parse("2026-03-02T10:00:00Z"), ZoneOffset.UTC),
+                        ZoneId.of("Europe/Berlin")));
+        users.findByLegalEntityIdOrderByFullNameAscEmailAsc(entityId).getFirst().setEnabled(true);
+
+        assertThat(body(() -> listener.on(new AdminImpersonationStartedEvent(UUID.randomUUID(), UUID.randomUUID(),
+                "SUPPORT_AGENT", Map.of("targetEntityId", entityId.toString(), "targetEntityName", "Example Issuer AG",
+                        "mode", "READ_ONLY", "expiresAt", "2026-03-02T11:00:00Z", "reason", "suspected fraud"), null))))
+                .contains("Example Issuer AG", "can only read", "2 March 2026, 12:00")
+                .doesNotContain("fraud");
     }
 
     @Test

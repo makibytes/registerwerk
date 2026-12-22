@@ -55,6 +55,8 @@ La lista de denegación de `ACT_ON_BEHALF` (`registerwerk.auth.impersonation-den
 
 Solo se pueden suplantar entidades jurídicas **activas**. La sesión queda registrada en `impersonation_session` (actor, entidad, modo, motivo, ticket, aprobador, caducidad), y **los administradores de la empresa del cliente ven cada sesión sobre su entidad** en `GET /api/v1/company/impersonation-sessions`.
 
+**La empresa recibe aviso.** Al iniciarse una sesión, sus administradores de empresa (o todos los usuarios, si no hay ninguno) reciben un correo con la hora de finalización y si la sesión es de solo lectura. El motivo se omite a propósito, porque puede describir una investigación. No se puede abrir una sesión sin este aviso.
+
 ---
 
 ## Usarlo

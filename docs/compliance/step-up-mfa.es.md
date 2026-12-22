@@ -175,6 +175,8 @@ Ambos portales presentan y deciden las aprobaciones mediante `/api/v1/approvals`
 
 Las solicitudes que nadie decide, o que no se recogen, caducan a los 15 minutos (`registerwerk.auth.step-up.approval-queue.ttl`). La cola rechaza las sesiones de modo soporte. Eventos de auditoría: `APPROVAL_REQUEST_CREATED`, `_APPROVED`, `_REJECTED`, `_CANCELLED`, `_CLAIMED`, `_EXPIRED` (el cuerpo nunca figura en el evento; su resumen sí).
 
+Al presentar una solicitud se envía un correo a todas las personas que pueden aprobarla (no a quien la presenta). El correo nombra la acción y a quien la presenta, nunca el contenido de la petición; como la solicitud dura poco, se envía una vez y no se reintenta.
+
 ---
 
 ## Alta de TOTP, almacenamiento y restablecimiento { #totp-enrolment-storage-reset }

@@ -55,6 +55,8 @@ La liste d'interdictions de `ACT_ON_BEHALF` (`registerwerk.auth.impersonation-de
 
 Seules les entités juridiques **actives** peuvent être utilisées en mode support. La session est enregistrée dans `impersonation_session` (acteur, entité, mode, motif, ticket, approbateur, expiration), et **les administrateurs de l'entreprise du client voient chaque session sur leur entité** à `GET /api/v1/company/impersonation-sessions`.
 
+**L'entreprise en est informée.** Au démarrage d'une session, ses administrateurs d'entreprise (ou tous les utilisateurs, s'il n'y en a pas) reçoivent un courriel indiquant l'heure de fin et si la session est en lecture seule. Le motif est volontairement omis, car il peut décrire une enquête. Il n'est pas possible d'ouvrir une session sans cet avis.
+
 ---
 
 ## L'utiliser
