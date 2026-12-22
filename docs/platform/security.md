@@ -93,7 +93,7 @@ The SPA fetches its sign-in configuration at runtime rather than having it baked
 
 ### Step-up: claims challenge
 
-When a `@RequiresStepUp` endpoint is called in Entra mode and the token lacks the required Conditional Access authentication context, the backend replies **401** (not 403) with:
+When a `@RequiresStepUp` endpoint is called with an Entra token that lacks the required Conditional Access authentication context, the backend replies **401** (not 403) with:
 
 ```
 WWW-Authenticate: Bearer realm="", authorization_uri="…", error="insufficient_claims", claims="<base64>"

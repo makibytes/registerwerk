@@ -93,7 +93,7 @@ Le SPA récupère sa configuration de connexion à l'exécution plutôt que de l
 
 ### Step-up : défi de revendications { #step-up-claims-challenge }
 
-Lorsqu'un point de terminaison `@RequiresStepUp` est appelé en mode Entra et que le jeton ne porte pas le contexte d'authentification d'accès conditionnel requis, le backend répond **401** (et non 403) avec :
+Lorsqu'un point de terminaison `@RequiresStepUp` est appelé avec un jeton Entra qui ne porte pas le contexte d'authentification d'accès conditionnel requis, le backend répond **401** (et non 403) avec :
 
 ```
 WWW-Authenticate: Bearer realm="", authorization_uri="…", error="insufficient_claims", claims="<base64>"

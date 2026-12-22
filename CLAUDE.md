@@ -12,7 +12,7 @@ contracts/            Foundry smart contracts (EVM + confidential)
 frontend-operator/    Angular 22 — operator admin portal (:44200)
 frontend-customer/    Angular 22 — customer portal (:44201)
 gateway/              Kong declarative config
-indexer/              Off-chain event indexers (EVM + Solana)
+indexer/              Optional indexer sidecars (EVM, Canton) and local nodes (Starknet, Stellar)
 docker-compose.yml    / .env.example
 ```
 
@@ -23,8 +23,8 @@ docker-compose.yml    / .env.example
 - **Operator frontend bypasses Kong** — nginx proxies `/api/` directly to `backend:8080`. Uses built-in HS512 JWT login (`POST /api/v1/public/auth/login`).
 - **Customer frontend's API calls go through Kong** (the frontend itself is always opened directly at `:44201`) — Kong adds rate limiting/caching/security headers only; JWT validation and entity/role extraction happen in the backend itself (`SecurityConfig` + `EntraPrincipalNormalizationFilter`), not via a Kong-injected header. Kong's `openid-connect` plugin is Enterprise/Konnect-only and not active in this repo's OSS setup (`gateway/plugins/oidc-entra.yml` is a ready-to-merge snippet for anyone who is running Enterprise/Konnect).
 - **Backend is a pure resource server** — stateless JWT validation; does not issue OIDC tokens.
-- **Auth toggle:** `ENTRA_ENABLED=false` → HS512 local login with `JWT_DEV_SECRET` (≥ 64 bytes); `=true` → Entra sign-in for customers, validated by the backend. `DelegatingJwtDecoder` routes on the JWS `alg` header (HS512 → local, else JWKS), so the operator portal keeps built-in login and local TOTP step-up in both modes. Both branches are issuer-pinned; the OIDC branch is also audience-pinned via `JWT_AUDIENCE`.
-- **Two-factor auth** is Entra's, not ours: Graph cannot create an Authenticator/TOTP method, so enrolment happens on Microsoft's security-info page and `/security` guides users there. Conditional Access enforces it at sign-in — no app-side gate. Step-up is dual-track: local TOTP (403) in local-login mode, `acrs` + a 401 claims challenge in Entra mode. Runbook: `docs/platform/entra-setup.md`.
+- **Auth toggle:** `ENTRA_ENABLED=false` → HS512 local login with `JWT_DEV_SECRET` (≥ 64 bytes); `=true` → Entra sign-in for customers, validated by the backend. `DelegatingJwtDecoder` routes on the JWS `alg` header (HS512 → local, else JWKS), so the operator portal keeps built-in login and local TOTP step-up in both modes. With Entra on, the password login and the local session step-up token are for operator accounts only (`RegisterwerkAuthProperties.allowsBuiltInSignIn`: `LOCAL` provider, no legal entity). Both branches are issuer-pinned; the OIDC branch is also audience-pinned via `JWT_AUDIENCE`.
+- **Two-factor auth** is Entra's, not ours: Graph cannot create an Authenticator/TOTP method, so enrolment happens on Microsoft's security-info page and `/security` guides users there. Conditional Access enforces it at sign-in — no app-side gate. Step-up is dual-track and chosen per token by its issuer: local TOTP (403) for tokens Registerwerk minted, `acrs` + a 401 claims challenge for Entra tokens. Runbook: `docs/platform/entra-setup.md`.
 - **Dual control (four eyes)** — a second, different, enabled `REGISTRY_ADMIN` or `COMPLIANCE_OFFICER` approves sharp operations (`@RequiresStepUp(requireSecondApprover = true)` plus the `DualControlGate` reasons; generated list: `docs/compliance/step-up-matrix.md`). The approver's token is `use=dual_control` (audience `registerwerk-dual-control`), valid only in the `X-Dual-Control-Token` header — it is refused as a Bearer on every endpoint — and is bound to the action (reason) and a digest of the exact target (method, path, query and canonical JSON body), single use, with a 300 s window (`registerwerk.auth.step-up.dual-control.window-seconds`). The body is bound for every reason except the five in `body-opt-out-reasons` (secret-bearing or non-JSON payloads; their method/path/query stay bound). The initiator sends the real request with their *own* step-up token as Bearer. Until two enabled, TOTP-enrolled admins exist a write-once bootstrap latch lets one step-up suffice. Duplicate JSON keys, repeated query parameters and numbers that are not exact decimals are refused when the digest is built.
 - **In-app approval queue** (`/api/v1/approvals`, `stepup` module, both portals): the initiator files `{action, method, path, query, body}`, an eligible approver sees it in the inbox and approves with their own fresh TOTP, the initiator *claims* the single-use token (the claimed token also carries the initiator id, so it is useless to anyone else) and retries the original request. Self-approval is impossible (DB constraint); requests expire after 15 min (`registerwerk.auth.step-up.approval-queue.*`). The copy-the-block flow (`POST /api/v1/auth/step-up` with `action`/`target`/`targetBody`) still works.
 - **Production mode has one switch**: `shared.ProductionMode` (`REGISTERWERK_PRODUCTION_MODE` / `registerwerk.production-mode`, resolved from the Spring `Environment`). Never read the variable with `System.getenv` or `@Value` — inject `ProductionMode`. It turns the readiness checks into start-up refusals (`docs/operator/security/production-mode.md`) and enables the production-only behaviour: impersonation is read-only only, lenders need an eligible entity, peer listings are refused while the venue is `DEMO_ONLY`, forward-priced vaults need a dealing cut-off.
@@ -57,16 +57,17 @@ Modules (41, every top-level package carries `@ApplicationModule`): `accessrevie
 |---|---|
 | `/api/v1/public/**` | No |
 | `/api/v1/onboarding/token-info/**`, `/onboarding/complete` | No |
+| `/api/v1/demo/onchain` (exists only with `registerwerk.seed-demo-data=true`) | No |
 | `/api/v1/**` | JWT required |
 
 **Error handling:** `GlobalExceptionHandler` maps to `ErrorResponse(status, message, timestamp, path)`.
 `EntityNotFoundException`→404, `InvalidCredentialsException`→401, `AccessDeniedException`→403, `InvalidStateTransitionException`→409, `IllegalArgumentException`→400.
 
-**Audit:** every state-mutating operation emits via `AuditEventPublisher` → `audit_event` table (partitioned).
+**Audit:** every state-mutating operation publishes a domain event implementing `audit.api.AuditableEvent`; `audit/internal/AuditEventCapture` turns it into an `AuditRecord`, which `AuditEventRecorder` writes to the `audit_event` table (partitioned).
 
 **Coding conventions:**
-- Domain entities in `domain/` — no Spring deps
-- Services in `application/` — business logic; never depend on controllers or DTOs
+- Domain entities in the module's `api/` (or `internal/`) — no Spring deps
+- Services in `internal/` — business logic; never depend on controllers or DTOs
 - Controllers in `web/` — call services, no business logic
 - DTOs are Java `record` types with Bean Validation annotations
 - `@Transactional` at service method level, not on repositories
@@ -100,8 +101,8 @@ by default, so neither Zone.js nor an explicit `provideZonelessChangeDetection()
 | Identity | Key tokens |
 |---|---|
 | Operator | `--rw-sidebar-bg: #07091A`, `--rw-accent: #F59E0B` (amber), IBM Plex Mono for addresses |
-| Customer | `--rw-nav-bg: #111827`, `--rw-accent: #0D9488` (teal) |
-| Both | Font: **Manrope**; Angular Material M3 (operator: indigo palette, customer: teal palette) |
+| Customer | `--rw-nav-bg: #FFFFFF` (dark: `#0D1117`), `--rw-accent: #0D9488` (teal) |
+| Both | Font: **Manrope**; Angular Material M3 (operator: azure palette, customer: cyan palette) |
 
 **Shared UI library:** `frontend-shared/` (`@registerwerk/ui`) is compiled by whichever app imports it, so its `node_modules` must point at *that app's* single copy of Angular. It is an untracked symlink, re-pointed by `frontend-shared/link-node-modules.mjs` from the `pre*` npm hooks (`prestart`/`prebuild`/`pretest`/`prelint`) and by the Dockerfiles. Never commit it, and never build with a link to the other app: two Angular copies crash at runtime inside shared components, a dangling link fails the build with NG2012. `frontend-shared/package.json` is not a package: its `"sideEffects": false` is what lets the bundler drop the unused parts of the `@registerwerk/ui` barrel, so a portal that imports one helper from an eager place (interceptor, `app.config.ts`) does not pull every shared component into its initial bundle (measured: 1.0 MB → 680 kB). Keep import-time side effects out of the library.
 
@@ -198,7 +199,7 @@ MkDocs builds a page for every Markdown file under `docs_dir`; the explicit `nav
 
 ## Smart Contracts (`contracts/`)
 
-Foundry; libs are pinned git submodules under `contracts/lib/` (`git submodule update --init` after clone), except the Zama fhEVM library and `encrypted-types`, whose sources are only published on npm (`cd contracts && npm ci`, pinned by `contracts/package-lock.json`). `AssetTokenFactory` uses `CREATE2` for deterministic pre-computed addresses. Standards: `EwpgERC20/721/1155/3643`, confidential variants (Zama fhEVM). Contract addresses stored in `registerwerk.contracts.*` config post-deployment.
+Foundry; libs are pinned git submodules under `contracts/lib/` (`git submodule update --init` after clone), except the Zama fhEVM library, `@openzeppelin/confidential-contracts` and `encrypted-types`, which come from npm (`cd contracts && npm ci`, pinned by `contracts/package-lock.json`). `AssetTokenFactory` uses `CREATE2` for deterministic pre-computed addresses. Standards: `EwpgERC20/721/1155/3525/3643/4626/7540`, confidential variants (Zama fhEVM). Contract addresses stored in `registerwerk.contracts.*` config post-deployment.
 
 ## Ecosystem (onchain identity, permissions, dApp marketplace)
 
@@ -218,6 +219,6 @@ Marketplace = metadata-only listings: signed manifests (EIP-191 `personal_sign` 
 
 ## Indexers / Gateway
 
-**Indexers:** EVM (Graph Node / Chaincache) and Solana write to `token_transfer` / `indexer_state` tables. `IndexerMonitorService` checks liveness. For an EVM chain with neither a Graph Node nor Chaincache, `EvmRpcTransferSyncService` (`registerwerk.indexer.evm-rpc.enabled`, off by default, on in Compose) reads finalized ERC-20 `Transfer` logs; a deployment counts as indexed only once `totalSupply()` matches indexed mints minus burns (`docs/operator/indexers/evm-rpc.md`).
+**Indexers:** EVM (Graph Node / Chaincache), Solana, Canton, Starknet and Stellar sync services write to `token_transfer` / `indexer_state` tables. `IndexerMonitorService` checks liveness. For an EVM chain with neither a Graph Node nor Chaincache, `EvmRpcTransferSyncService` (`registerwerk.indexer.evm-rpc.enabled`, off by default, on in Compose) reads finalized ERC-20 `Transfer` logs; a deployment counts as indexed only once `totalSupply()` matches indexed mints minus burns (`docs/operator/indexers/evm-rpc.md`).
 
-**Kong 3.9** (`gateway/`, image `kong:3.9.5` in `docker-compose.yml`): declarative `kong.yml`, DB-less. Plugins: `rate-limiting`, `proxy-cache` on public routes, `request-transformer` (strips client-supplied identity headers), `cors`, `bot-detection`, `ip-restriction` on `/api/v1/admin`, `response-transformer` (security headers). It does **not** validate JWTs — `openid-connect` is Enterprise/Konnect-only. Operator bypasses Kong entirely.
+**Kong 3.9** (`gateway/`, image `kong:3.9.5` in `docker-compose.yml`): declarative `kong.yml`, DB-less. Plugins: `rate-limiting`, `proxy-cache` on public routes, `request-transformer` (strips client-supplied identity headers), `cors`, `bot-detection`, `ip-restriction` on `/api/v1/admin`, `response-transformer` (security headers), `request-size-limiting`, `prometheus`. It does **not** validate JWTs — `openid-connect` is Enterprise/Konnect-only. Operator bypasses Kong entirely.

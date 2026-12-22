@@ -30,8 +30,8 @@ class StepUpEnforcer {
         this.policy = policy;
     }
 
-    StepUpMode mode() {
-        return policy.mode();
+    StepUpMode mode(Jwt jwt) {
+        return policy.mode(jwt);
     }
 
     void enforce(Jwt jwt, String reason, int maxAgeMinutes) {
@@ -44,7 +44,7 @@ class StepUpEnforcer {
                     "A dual-control approver token cannot be used as the caller's own step-up proof. "
                     + "Complete MFA step-up at /api/v1/auth/step-up for your own session.");
         }
-        switch (policy.mode()) {
+        switch (policy.mode(jwt)) {
             case LOCAL_TOTP -> enforceLocalTotp(jwt, reason, maxAgeMinutes);
             case ENTRA_AUTH_CONTEXT -> enforceEntraAuthContext(jwt, reason, maxAgeMinutes);
         }

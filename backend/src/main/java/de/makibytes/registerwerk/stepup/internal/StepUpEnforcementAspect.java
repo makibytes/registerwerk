@@ -75,7 +75,7 @@ class StepUpEnforcementAspect {
         }
 
         log.info("Step-up auth passed: mode={} sub={} action={} 4eyes={}",
-                enforcer.mode(), jwt.getSubject(), stepUp.reason(), stepUp.requireSecondApprover());
+                enforcer.mode(jwt), jwt.getSubject(), stepUp.reason(), stepUp.requireSecondApprover());
         return pjp.proceed();
     }
 

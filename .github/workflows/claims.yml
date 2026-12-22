@@ -61,6 +61,10 @@ jobs:
           java-version: "25"
           distribution: temurin
           cache: maven
+
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh backend/.mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
       - run: node scripts/run-claim-evidence.mjs backend-regreporting
 
   indexer-evidence:

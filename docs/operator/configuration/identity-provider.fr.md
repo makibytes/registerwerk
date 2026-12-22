@@ -28,8 +28,8 @@ porte encore l'indicateur ou accepte encore `DEFAULT_ADMIN_PASSWORD`.
 
 !!! warning "Pas pour la production"
     Le secret de développement HS512 et l'administrateur intégré sont destinés uniquement au développement local et aux environnements de démonstration. Pour la production, configurez un véritable fournisseur d'identité ci-dessous et définissez
-    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Le point de terminaison `/api/v1/public/auth/login`
-    renvoie 404 lorsque `ENTRA_ENABLED=true`.
+    `ENTRA_ENABLED=true` + `JWT_ISSUER_URI=<your-issuer>`. Avec `ENTRA_ENABLED=true`, `/api/v1/public/auth/login`
+    n'accepte que les comptes opérateur (comptes intégrés sans entité juridique).
 
 
 

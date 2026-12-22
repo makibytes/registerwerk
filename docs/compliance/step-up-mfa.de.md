@@ -64,13 +64,13 @@ Wie der zweite Faktor nachgewiesen wird, hängt davon ab, wer die Sitzungstoken 
 
 ### Lokales TOTP — `ENTRA_ENABLED=false`, und im Betreiberportal immer { #local-totp-entraenabledfalse-and-the-operator-portal-always }
 
-RFC 6238 TOTP (HMAC-SHA1 als Vorgabe, der Hash wird je Registrierung gespeichert und durch den Krypto-Zweck `totp` gewählt; 30-Sekunden-Fenster, 6 Ziffern), verifiziert durch `StepUpTokenIssuer`. Registrieren Sie sich bei `POST /api/v1/auth/step-up/enroll`, bestätigen Sie bei `/enroll/confirm`, und tauschen Sie dann bei `POST /api/v1/auth/step-up` einen Code gegen ein kurzlebiges Token mit `acr=stepup` ein, das 10 Minuten gültig ist. Der Aufrufer sendet dieses Token anstelle seines Sitzungstokens bei der geschützten Anfrage. Die Ablehnung erfolgt mit **403**.
+RFC 6238 TOTP (HMAC-SHA1 als Vorgabe, der Hash wird je Registrierung gespeichert und durch den Krypto-Zweck `totp` gewählt; 30-Sekunden-Fenster, 6 Ziffern), verifiziert durch `StepUpTokenIssuer`. Registrieren Sie sich bei `POST /api/v1/auth/step-up/enroll`, bestätigen Sie bei `/enroll/confirm`, und tauschen Sie dann bei `POST /api/v1/auth/step-up` einen Code gegen ein kurzlebiges Token mit `acr=stepup` ein, das 10 Minuten gültig ist. Der Aufrufer sendet dieses Token anstelle seines Sitzungstokens bei der geschützten Anfrage. Die Ablehnung erfolgt mit **403**. Bei aktiviertem Entra wird dieses Token nur an Betreiberkonten ausgegeben (integriert, ohne juristische Person), damit es Conditional Access nicht ersetzen kann; Freigabetoken für das Vier-Augen-Prinzip erhält weiterhin jede berechtigte zweite Person.
 
 > **WebAuthn/FIDO2 ist nicht implementiert.** Das Feld `method` in der Step-up-Anfrage wird akzeptiert und ignoriert. Frühere Versionen dieses Dokuments beschrieben es als primären Faktor; es existierte nie im Code. Bei der Entra-Anmeldung ist phishingresistente MFA verfügbar — allerdings über Conditional Access, nicht über dieses Modul.
 
 ### Entra-Authentifizierungskontext — `ENTRA_ENABLED=true` { #entra-authentication-context-entraenabledtrue }
 
-Das Zugriffstoken muss den erforderlichen Conditional-Access-Authentifizierungskontext in seinem `acrs`-Claim tragen. Registerwerk verifiziert selbst keinen Faktor; es stellt eine Anforderung und überlässt Conditional Access die Entscheidung, was diese erfüllt — wodurch ein Betreiber phishingresistente MFA für erzwungene Übertragungen verlangen kann, ohne den Code zu ändern.
+Ein Entra-Zugriffstoken muss den erforderlichen Conditional-Access-Authentifizierungskontext in seinem `acrs`-Claim tragen. Registerwerk verifiziert selbst keinen Faktor; es stellt eine Anforderung und überlässt Conditional Access die Entscheidung, was diese erfüllt — wodurch ein Betreiber phishingresistente MFA für erzwungene Übertragungen verlangen kann, ohne den Code zu ändern.
 
 Die Ablehnung erfolgt als **401-Claims-Challenge**, sodass sich die SPA nur für diese eine Aktion erneut authentifiziert, statt den Benutzer abzumelden:
 

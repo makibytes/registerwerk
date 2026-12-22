@@ -95,6 +95,16 @@ public class RegisterwerkAuthProperties implements EnvironmentAware {
     public boolean isEntraEnabled() { return entraEnabled; }
     public void setEntraEnabled(boolean entraEnabled) { this.entraEnabled = entraEnabled; }
 
+    /**
+     * Whether this account signs in here, with a password and local TOTP. With Entra on, customers sign in
+     * through Entra. Operator accounts (built-in, bound to no legal entity) keep the built-in sign-in,
+     * because the operator portal has no Entra sign-in.
+     */
+    public boolean allowsBuiltInSignIn(AppUser user) {
+        return !entraEnabled
+                || (user.getAuthProvider() == UserAuthProvider.LOCAL && user.getLegalEntityId() == null);
+    }
+
     public String getDevSecret() { return devSecret; }
     public void setDevSecret(String devSecret) { this.devSecret = devSecret == null ? "" : devSecret.trim(); }
 

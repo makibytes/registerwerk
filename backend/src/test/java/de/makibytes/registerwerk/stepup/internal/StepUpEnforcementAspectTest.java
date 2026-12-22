@@ -111,6 +111,36 @@ class StepUpEnforcementAspectTest {
 
     // ── ENTRA_AUTH_CONTEXT ────────────────────────────────────────────────────
 
+    // Operator accounts keep the built-in login in Entra mode, so their tokens stay on local TOTP.
+
+    @Test
+    @DisplayName("Entra mode: a locally minted step-up token is accepted")
+    void entra_localStepUpToken_proceeds() throws Throwable {
+        authProperties.setEntraEnabled(true);
+        authenticate(jwt(Map.of("iss", "registerwerk-local", "acr", "stepup"), Instant.now()));
+
+        assertThat(aspect.enforce(joinPoint())).isEqualTo("ok");
+    }
+
+    @Test
+    @DisplayName("Entra mode: a local session token without step-up gets the local refusal, not a claims challenge")
+    void entra_localSessionToken_isRefusedLocally() {
+        authProperties.setEntraEnabled(true);
+        authenticate(jwt(Map.of("iss", "registerwerk-local"), Instant.now()));
+
+        assertThatThrownBy(() -> aspect.enforce(joinPoint())).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    @DisplayName("Entra mode: an Entra token cannot satisfy step-up with a local-style acr claim")
+    void entra_externalTokenWithAcr_isChallenged() {
+        authProperties.setEntraEnabled(true);
+        authenticate(jwt(Map.of("iss", "https://login.microsoftonline.com/tenant/v2.0", "acr", "stepup"),
+                Instant.now()));
+
+        assertThatThrownBy(() -> aspect.enforce(joinPoint())).isInstanceOf(ClaimsChallengeException.class);
+    }
+
     @Test
     @DisplayName("Entra mode: a matching acrs claim with recent auth_time is accepted")
     void entra_matchingAcrs_proceeds() throws Throwable {

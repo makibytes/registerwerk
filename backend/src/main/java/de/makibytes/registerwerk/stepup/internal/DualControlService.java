@@ -91,7 +91,7 @@ class DualControlService implements DualControlGate {
         DualControlApprovedEvent event = new DualControlApprovedEvent(
                 initiatorId, SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"),
                 approval.approverId(), requestId, reason, request.getMethod(), request.getRequestURI(),
-                enforcer.mode().name(), approval.jti(), approval.targetDigest());
+                enforcer.mode(initiator).name(), approval.jti(), approval.targetDigest());
         tx.executeWithoutResult(status -> {
             // Single use is unconditional: the validator guarantees a jti even while target binding is rolled back.
             if (!tokenUse.tryConsume(approval.jti(), approval.approverId(),

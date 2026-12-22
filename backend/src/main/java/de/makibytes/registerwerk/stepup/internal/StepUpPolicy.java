@@ -1,8 +1,10 @@
 package de.makibytes.registerwerk.stepup.internal;
 
+import de.makibytes.registerwerk.auth.api.JwtMintingService;
 import de.makibytes.registerwerk.auth.api.RegisterwerkAuthProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,8 +24,15 @@ class StepUpPolicy {
         this.entraProperties = entraProperties;
     }
 
-    StepUpMode mode() {
-        return authProperties.isEntraEnabled() ? StepUpMode.ENTRA_AUTH_CONTEXT : StepUpMode.LOCAL_TOTP;
+    /**
+     * Decided per token, not per deployment: with Entra on, operator accounts still hold tokens this
+     * application minted, and those are stepped up with local TOTP. The issuer is trustworthy here because
+     * each decoder pins its own.
+     */
+    StepUpMode mode(Jwt jwt) {
+        boolean entraToken = authProperties.isEntraEnabled()
+                && !JwtMintingService.LOCAL_ISSUER.equals(jwt.getClaimAsString("iss"));
+        return entraToken ? StepUpMode.ENTRA_AUTH_CONTEXT : StepUpMode.LOCAL_TOTP;
     }
 
     /**

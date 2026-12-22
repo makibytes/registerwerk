@@ -109,9 +109,12 @@ Act when any of these is credible, and do not wait for all of them:
    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
   ```
 
-  An account is signed in by this switch only when its provider is `LOCAL` and it has a password; the others need an
-  operator to give them local credentials (company user management, password reset) while Entra is still
-  trustworthy, so do this as preparation, not in the middle of an incident.
+  This switch signs in an account only when its provider is `LOCAL` and it has a password. A sign-in through Entra
+  marks the account `ENTRA`, and Registerwerk has no function that turns it back into a local account: a password reset
+  is refused while Entra is enabled, and a reset after the switch leaves the provider as it is. So these accounts cannot
+  be prepared in advance. After the switch, an operator can delete such an account and invite the same address again,
+  which creates a new local account; an account that other records still refer to cannot be deleted. Plan for how
+  those customers are served before you rely on this fallback.
 - **Documents.** Keep issuing statements, but state that the PDF signature is not evidence by itself. Every register
   statement prints its verification number and content digest, and anyone holding it can
   [check it against the register](document-signing.md#checking-a-statement-against-the-register).
