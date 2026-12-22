@@ -65,6 +65,10 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh .mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
+
       - name: Set up solana-test-validator
         uses: ./.github/actions/setup-solana-test-validator
 
@@ -130,7 +134,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build production container
-        run: ../scripts/docker-build-retry.sh -t registerwerk-backend:ci .
+        run: >-
+          ../scripts/docker-build-retry.sh
+          --build-arg MAVEN_CENTRAL_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
+          -t registerwerk-backend:ci .
 
       - name: Scan production container
         uses: ./.github/actions/trivy-image-scan
@@ -174,6 +181,10 @@ jobs:
           java-version: "25"
           distribution: temurin
           cache: maven
+
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh .mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
 
       - name: Week of the database cache
         id: week
@@ -275,6 +286,10 @@ jobs:
           java-version: "25"
           distribution: temurin
           cache: maven
+
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh .mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

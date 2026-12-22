@@ -5,8 +5,14 @@ COPY mvnw ./mvnw
 COPY pom.xml .
 RUN chmod +x ./mvnw
 COPY src ./src
+# CI passes a mirror of Maven Central here (.mvn/central-mirror.sh). Empty, the default, means Central only.
+ARG MAVEN_CENTRAL_MIRROR=""
 RUN --mount=type=cache,target=/root/.m2 \
-    ./mvnw -B -q package -Dmaven.test.skip=true
+    if [ -n "$MAVEN_CENTRAL_MIRROR" ]; then \
+      export MVNW_REPOURL="$(sh .mvn/central-mirror.sh /tmp/maven-settings.xml)"; \
+      set -- -s /tmp/maven-settings.xml; \
+    fi; \
+    ./mvnw -B -q "$@" package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
