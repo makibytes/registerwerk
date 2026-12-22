@@ -39,7 +39,7 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | ONCHAINID per entity | The backend creates one identity per legal entity and chain with `createIdentityWithManagementKeys`: the registry signer is its management key, and the factory links it to an anchor address derived from the entity id (the factory allows one identity per wallet). The registry signer must own the `IdFactory` (it is `onlyOwner`). Investors' own wallets are mapped to the identity in the identity registry, not linked on the factory |
 | Migration pod | Flyway runs inside the backend, so the backend pod also holds the schema owner's password. A separate migration job is not built |
 | Evidence renewal | A renewal re-signs and re-timestamps the audit anchors and tip but does not re-hash the rows, so a weakened chain hash (SHA-384) would need a renewal over the rows themselves. Renewals are not published to the S3 anchor bucket ([evidence renewal](audit-log.md#evidence-renewal)) |
-| Checkable documents | Register statements print a verification number and content digest that the register confirms publicly; register extracts, tax certificates, position statements and corporate-action confirmations carry only their PDF signature |
+| Checkable documents | Register statements print a verification number and content digest that the register confirms publicly (the portal page `/verify-statement`); the PDF itself is not archived, so an issued statement is listed but cannot be downloaded again as issued; register extracts, tax certificates, position statements and corporate-action confirmations carry only their PDF signature |
 
 ### Where the product is looser than the backend
 

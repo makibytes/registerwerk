@@ -614,6 +614,8 @@ export interface HolderRegisterRow {
 export interface AssetHolder {
   id?: string;
   investorId?: string | null;
+  /** 'INDIVIDUAL' entries receive register statements. */
+  entryType?: string | null;
   /** Wallet address; '' for a register entry without a wallet. */
   address: string;
   /** Same as `address`; kept explicit for wallet pickers. */

@@ -150,6 +150,17 @@ Registerwerk generates these automatically and keeps them. They are register rec
 
 Institutional holders in a collective entry are outside this obligation, which is why not every holder sees statements.
 
+**Where to find them.** *Statements* in the investor workspace lists what the register issued to your company: date,
+asset, occasion, units and the verification number. The list records what was said then; it does not keep the old PDF.
+A current statement can be downloaded on the investment's page.
+
+**Checking a statement.** Anyone holding a printed or e-mailed statement can check it on the portal's
+`/verify-statement` page, without signing in, with the verification number and content digest at the foot of the
+document. The answer says only whether the register issued it, when and on what occasion.
+
+The registry's staff see every statement and its delivery state under *Statements* in the operator portal, and can
+issue a new one there or from the asset's holder list.
+
 ---
 
 ## Where you are

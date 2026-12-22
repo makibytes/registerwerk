@@ -90,6 +90,15 @@ export const COMPLIANCE_ROUTES: Routes = [
       ),
   },
   {
+    path: 'register-statements',
+    canActivate: [roleGuard],
+    data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+    loadComponent: () =>
+      import('./register-statements/register-statements.component').then(
+        (m) => m.RegisterStatementsComponent,
+      ),
+  },
+  {
     path: 'holder-blocks',
     canActivate: [roleGuard],
     data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER'] },

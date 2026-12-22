@@ -631,6 +631,12 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 "0x4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E",
                 "0xa7d8b9c0a1e2f3d4b5c6a7d8e9f0a1b2c3d4e5f6",
                 bd("10000"), daysAgo(115));
+        // One individual entry, so the demo has a holder the register sends statements to (§19 eWpG).
+        equityToken.setEntryType(de.makibytes.registerwerk.deployment.api.EntryType.MIXED);
+        assets.save(equityToken);
+        eqElbe.setEntryType(de.makibytes.registerwerk.deployment.api.EntryType.INDIVIDUAL);
+        eqElbe.setHolderReference("RW-DEMO0001-0001");
+        holders.save(eqElbe);
 
         AssetHolder eqFantasia = holder(equityToken.getId(), fantasiaDigital.getId(),
                 "0x5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B1C2D3E4F",

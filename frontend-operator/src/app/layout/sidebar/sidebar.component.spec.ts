@@ -96,7 +96,7 @@ describe('SidebarComponent', () => {
               'Audit Log',
             ]);
         expect(sections.find(section => section.label === 'Registry')?.items.map(item => item.label))
-            .toEqual(['Assets', 'Customers', 'Registry']);
+            .toEqual(['Assets', 'Customers', 'Registry', 'Statements']);
     });
 
     it('shows the KYC queue to compliance officers and registry administrators, not to audit', () => {

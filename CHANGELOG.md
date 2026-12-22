@@ -64,6 +64,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The demo records the creation block of its pre-seeded tokens, so the RPC indexer covers them.
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
+- Register statements have screens: the operator lists them with their delivery state and can issue one on request,
+  investors see those issued to them, and a public page checks a printed statement. In the demo, one holding of the
+  equity token is an individual entry.
 - Investors choose from a list of offerings and their own wallets instead of typing an asset ID and an address.
   They see the offerings of issuers they are connected with; the demo connects each issuer with the investors
   already holding its assets. The order endpoint itself is unchanged.

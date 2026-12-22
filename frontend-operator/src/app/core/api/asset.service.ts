@@ -98,6 +98,7 @@ export class AssetService {
     return rows.map((r, i) => ({
       id: r.id,
       investorId: r.investorId,
+      entryType: r.entryType,
       address: r.walletAddress ?? '',
       walletAddress: r.walletAddress ?? '',
       balance: balances[i],
