@@ -9,8 +9,7 @@
 #
 # Dependencies: the mirror is an extra repository searched before Central, so what it lacks or cannot serve still
 # comes from Central. The wrapper's download of Maven itself has no fallback, so the script prints the value for
-# MVNW_REPOURL only when the mirror has the wrapper's Maven version, and nothing otherwise. That download is
-# checked against distributionSha256Sum wherever it comes from.
+# MVNW_REPOURL only when the mirror has the wrapper's Maven version, and nothing otherwise.
 set -eu
 settings=$1
 mirror=${MAVEN_CENTRAL_MIRROR:-https://maven-central.storage-download.googleapis.com/maven2}
