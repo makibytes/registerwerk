@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.web;
 
+import de.makibytes.registerwerk.shared.IsolatedTransactionExecutor;
 import de.makibytes.registerwerk.idempotency.api.RequiresIdempotencyKey;
 import de.makibytes.registerwerk.blockchain.api.BlockchainTransactionService;
 import de.makibytes.registerwerk.blockchain.events.TokenAdminActionEvent;
@@ -49,6 +50,7 @@ public class SolanaTokenAdminController {
     private final AssetDeploymentRepository deploymentRepository;
     private final BlockchainTransactionService txService;
     private final ApplicationEventPublisher eventPublisher;
+    private final IsolatedTransactionExecutor isolated;
     private final de.makibytes.registerwerk.kyc.api.OutboundDestinationGate destinationGate;
 
     public SolanaTokenAdminController(
@@ -56,12 +58,14 @@ public class SolanaTokenAdminController {
             AssetDeploymentRepository deploymentRepository,
             BlockchainTransactionService txService,
             ApplicationEventPublisher eventPublisher,
-            de.makibytes.registerwerk.kyc.api.OutboundDestinationGate destinationGate) {
+            de.makibytes.registerwerk.kyc.api.OutboundDestinationGate destinationGate,
+            IsolatedTransactionExecutor isolated) {
         this.destinationGate = destinationGate;
         this.adminService = adminService;
         this.deploymentRepository = deploymentRepository;
         this.txService = txService;
         this.eventPublisher = eventPublisher;
+        this.isolated = isolated;
     }
 
     @PostMapping("/forced-transfer")
@@ -152,7 +156,9 @@ public class SolanaTokenAdminController {
         UUID actorId = SecurityUtils.extractUserId(auth);
         String actorRole = SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN");
 
-        eventPublisher.publishEvent(new TokenAdminActionEvent(depId, methodName, actorId, actorRole, params));
+        // In a transaction, or the lending module's after-commit listener never hears of a forced move.
+        isolated.run(() -> eventPublisher.publishEvent(
+                new TokenAdminActionEvent(depId, methodName, actorId, actorRole, params)));
 
         return txService.record(txHash, methodName, depId, dep.getAssetId(),
                 dep.getChain().name(), dep.getNetwork().name(), dep.getContractAddress(), params);

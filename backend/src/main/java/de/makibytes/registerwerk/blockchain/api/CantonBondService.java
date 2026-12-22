@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.api;
 
+import de.makibytes.registerwerk.shared.IsolatedTransactionExecutor;
 import com.daml.ledger.javaapi.data.Bool;
 import com.daml.ledger.javaapi.data.CreateCommand;
 import com.daml.ledger.javaapi.data.DamlEnum;
@@ -61,13 +62,16 @@ public class CantonBondService implements CantonBondOperations {
     private final AssetLookupPort assetLookupPort;
     private final AssetBondTermsRepository bondTermsRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final IsolatedTransactionExecutor isolated;
 
     CantonBondService(CantonLedgerAccess ledger, AssetLookupPort assetLookupPort,
-                      AssetBondTermsRepository bondTermsRepository, ApplicationEventPublisher eventPublisher) {
+                      AssetBondTermsRepository bondTermsRepository, ApplicationEventPublisher eventPublisher,
+                      IsolatedTransactionExecutor isolated) {
         this.ledger = ledger;
         this.assetLookupPort = assetLookupPort;
         this.bondTermsRepository = bondTermsRepository;
         this.eventPublisher = eventPublisher;
+        this.isolated = isolated;
     }
 
     // ── Bond instrument creation ──────────────────────────────────────────────
@@ -160,8 +164,7 @@ public class CantonBondService implements CantonBondOperations {
     public CompletableFuture<String> redeem(UUID deploymentId, Instant maturityDate, UUID actorId) {
         return ledger.onDeployment(deploymentId, target -> {
             String updateId = exercise(target, "Redeem", f("redemptionDate", date(maturityDate)));
-            markEnded(target, BondStatus.REDEEMED);
-            eventPublisher.publishEvent(new CantonBondRedeemedEvent(deploymentId, actorId, maturityDate));
+            recordEnd(target, BondStatus.REDEEMED, new CantonBondRedeemedEvent(deploymentId, actorId, maturityDate));
             return updateId;
         });
     }
@@ -173,8 +176,7 @@ public class CantonBondService implements CantonBondOperations {
             String updateId = exercise(target, "EarlyCall",
                     f("callDate", date(callDate)),
                     f("callPrice", new Numeric(callPrice)));
-            markEnded(target, BondStatus.CALLED);
-            eventPublisher.publishEvent(new CantonBondCalledEvent(deploymentId, actorId, callDate, callPrice));
+            recordEnd(target, BondStatus.CALLED, new CantonBondCalledEvent(deploymentId, actorId, callDate, callPrice));
             return updateId;
         });
     }
@@ -191,6 +193,17 @@ public class CantonBondService implements CantonBondOperations {
                 template.getEntityName() + " contracts of asset " + assetId).contractId();
         return target.client().submit(List.of(target.instrument().admin()),
                 List.of(new ExerciseCommand(template, contractId, choice, rec(arguments)))).getUpdateId();
+    }
+
+    /**
+     * Records the ledger's result and announces it in one transaction. Ledger operations run on their own thread,
+     * and an event published outside a transaction never reaches its after-commit listeners.
+     */
+    private void recordEnd(CantonLedgerAccess.Deployed target, BondStatus status, Object event) {
+        isolated.run(() -> {
+            markEnded(target, status);
+            eventPublisher.publishEvent(event);
+        });
     }
 
     private void markEnded(CantonLedgerAccess.Deployed target, BondStatus status) {

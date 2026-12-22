@@ -1,6 +1,7 @@
 package de.makibytes.registerwerk.audit.internal;
 
 import de.makibytes.registerwerk.audit.AuditApi;
+import de.makibytes.registerwerk.audit.events.AuditDeadLetteredEvent;
 import de.makibytes.registerwerk.kyc.events.KycApprovedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
@@ -8,7 +9,9 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
@@ -16,12 +19,15 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,6 +56,7 @@ class AuditIntegrityIT {
     @Autowired AuditAnchorService anchors;
     @Autowired AuditResubmissionJob resubmission;
     @Autowired AuditApi auditApi;
+    @Autowired DeadLetterProbe deadLetters;
     @Autowired JdbcTemplate jdbc;
 
     private void publishAndWait(Scenario scenario, UUID subject) {
@@ -211,9 +218,34 @@ class AuditIntegrityIT {
                 VALUES (?, 'de.makibytes.registerwerk.audit.internal.AuditEventRecorder.on(de.makibytes.registerwerk.audit.internal.AuditRecord)',
                         'x.Poison', '{}', now() - interval '1 hour', 25)
                 """, id);
-        resubmission.moveToDeadLetter();
+        resubmission.runOnce();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event_dead_letter WHERE publication_id = ?", Integer.class, id)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM event_publication WHERE id = ?", Integer.class, id)).isZero();
+        // An after-commit listener (DORA opens an incident) must hear of it, so it has to be published in a transaction.
+        assertThat(deadLetters.heard()).contains(id);
+    }
+
+    /** Stands in for the after-commit listeners of other modules, which this module test does not load. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Listeners {
+        @Bean
+        DeadLetterProbe deadLetterProbe() {
+            return new DeadLetterProbe();
+        }
+    }
+
+    static class DeadLetterProbe {
+        private final List<UUID> heard = new CopyOnWriteArrayList<>();
+
+        // Read through a method: the bean is a proxy, whose own fields are empty.
+        List<UUID> heard() {
+            return heard;
+        }
+
+        @TransactionalEventListener
+        void on(AuditDeadLetteredEvent event) {
+            heard.add(event.publicationId());
+        }
     }
 
     @Test @Order(9)

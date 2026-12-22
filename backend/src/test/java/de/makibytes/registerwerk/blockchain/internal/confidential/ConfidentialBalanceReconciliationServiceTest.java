@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.confidential;
 
+import de.makibytes.registerwerk.TestTransactions;
 import de.makibytes.registerwerk.blockchain.api.BlockchainClientRegistry;
 import de.makibytes.registerwerk.blockchain.api.EvmContractService;
 import de.makibytes.registerwerk.blockchain.api.ZamaRelayerClient;
@@ -62,7 +63,8 @@ class ConfidentialBalanceReconciliationServiceTest {
         meterRegistry = new SimpleMeterRegistry();
         service = new ConfidentialBalanceReconciliationService(
                 assetLookupPort, deploymentRepository, holderRepository,
-                clientRegistry, evmContractService, zamaRelayerClient, eventPublisher, meterRegistry);
+                clientRegistry, evmContractService, zamaRelayerClient, eventPublisher, meterRegistry,
+                TestTransactions.executor());
     }
 
     private double gauge(String name) {
@@ -150,6 +152,25 @@ class ConfidentialBalanceReconciliationServiceTest {
         // the 1-arg overload (no authenticated caller, e.g. the scheduled sweep) attributes to SYSTEM
         assertThat(captor.getValue().actorId()).isEqualTo(new UUID(0L, 0L));
         assertThat(captor.getValue().actorRole()).isEqualTo("SYSTEM");
+    }
+
+    @Test
+    @DisplayName("the scheduled run publishes inside a transaction, or the mismatch alert is never raised")
+    void reconcileAll_publishesInsideATransaction() {
+        stubConfidentialAsset(TokenStandard.CONF_ERC20);
+        when(assetLookupPort.findAll()).thenReturn(List.of(new AssetLookupPort.AssetInfo(
+                ASSET_ID, "Confidential Asset", null, TokenStandard.CONF_ERC20, null, null, null, "AST-100", null)));
+        when(zamaRelayerClient.isConfigured()).thenReturn(true);
+        when(deploymentRepository.findByAssetId(ASSET_ID)).thenReturn(List.of(confirmedDeployment()));
+        when(holderRepository.findByAssetId(ASSET_ID)).thenReturn(List.of());
+        var inTransaction = new java.util.ArrayList<Boolean>();
+        org.mockito.Mockito.doAnswer(call -> inTransaction.add(
+                        org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()))
+                .when(eventPublisher).publishEvent(any(ConfidentialReconciliationCompletedEvent.class));
+
+        service.reconcileAll();
+
+        assertThat(inTransaction).containsExactly(true);
     }
 
     @Test

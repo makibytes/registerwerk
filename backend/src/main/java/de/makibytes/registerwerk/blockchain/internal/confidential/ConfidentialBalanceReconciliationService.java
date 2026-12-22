@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.blockchain.internal.confidential;
 
+import de.makibytes.registerwerk.shared.IsolatedTransactionExecutor;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
@@ -67,6 +68,7 @@ public class ConfidentialBalanceReconciliationService {
     private final EvmContractService evmContractService;
     private final ZamaRelayerClient zamaRelayerClient;
     private final ApplicationEventPublisher eventPublisher;
+    private final IsolatedTransactionExecutor isolated;
 
     // No dedicated table records confidential-reconciliation mismatches (unlike
     // indexer/ChainDriftDetectionJob's chain_drift_event) — the only trace today is a
@@ -83,7 +85,8 @@ public class ConfidentialBalanceReconciliationService {
             EvmContractService evmContractService,
             ZamaRelayerClient zamaRelayerClient,
             ApplicationEventPublisher eventPublisher,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry,
+            IsolatedTransactionExecutor isolated) {
         this.assetLookupPort = assetLookupPort;
         this.deploymentRepository = deploymentRepository;
         this.holderRepository = holderRepository;
@@ -91,6 +94,7 @@ public class ConfidentialBalanceReconciliationService {
         this.evmContractService = evmContractService;
         this.zamaRelayerClient = zamaRelayerClient;
         this.eventPublisher = eventPublisher;
+        this.isolated = isolated;
 
         Gauge.builder("registerwerk_confidential_reconciliation_mismatch_total", lastMismatchCountByAsset,
                         map -> map.values().stream().mapToInt(Integer::intValue).sum())
@@ -133,7 +137,9 @@ public class ConfidentialBalanceReconciliationService {
                 continue;
             }
             try {
-                reconcile(asset.id(), SYSTEM_ACTOR, "SYSTEM");
+                // Through this service's own method @Transactional would not apply, and without a transaction
+                // the after-commit mismatch alert is silently skipped.
+                isolated.run(() -> reconcile(asset.id(), SYSTEM_ACTOR, "SYSTEM"));
             } catch (Exception e) {
                 log.warn("Scheduled confidential reconciliation failed for asset={}: {}", asset.id(), e.getMessage());
             }
