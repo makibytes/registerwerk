@@ -63,6 +63,10 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh backend/.mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
+
       - name: Run the drill in a throwaway container
         run: scripts/pkcs11-pq-drill.sh
 
@@ -80,6 +84,10 @@ jobs:
           distribution: temurin
           cache: maven
           cache-dependency-path: backend/pom.xml
+
+      # Maven Central rate-limits shared runner addresses; the script explains the fallback.
+      - name: Use the Maven Central mirror
+        run: echo "MVNW_REPOURL=$(sh backend/.mvn/central-mirror.sh "$HOME/.m2/settings.xml")" >> "$GITHUB_ENV"
 
       - name: Run the drill in a throwaway container
         run: scripts/pades-validation-drill.sh
