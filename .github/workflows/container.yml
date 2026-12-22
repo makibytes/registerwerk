@@ -95,7 +95,11 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          # Maven Central rate-limits shared runner addresses, so dependencies are searched on Google's mirror first
+          # (backend/.mvn/central-mirror.sh). The push step below must pass the same argument, or it builds another image.
           context: backend
+          build-args: |
+            MAVEN_CENTRAL_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
           push: false
           load: true
           tags: ghcr.io/${{ github.repository }}/backend:${{ needs.gate.outputs.sha }}
@@ -120,6 +124,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
+          build-args: |
+            MAVEN_CENTRAL_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
           push: true
           tags: ghcr.io/${{ github.repository }}/backend:${{ needs.gate.outputs.sha }},ghcr.io/${{ github.repository }}/backend:latest
           # scoped explicitly (scope=backend) now that this workflow builds four images
