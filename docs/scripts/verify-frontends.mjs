@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1050,6 +1050,100 @@ async function verifyKeyMigration() {
   }
 }
 
+/**
+ * The registry issues a statement on the asset page and again from the statement list; the holder finds it under
+ * "Register Statements"; anyone can check it without signing in.
+ */
+async function verifyStatements() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const assetName = 'Musterhafen Digital Equity Series A';
+
+  const api = await apiSession(supportEmail);
+  let assetId;
+  try {
+    assetId = (await api.send('GET', '/api/v1/assets?size=200')).content.find((a) => a.name === assetName)?.id;
+  } finally {
+    await api.close();
+  }
+  assert.ok(assetId, `${assetName} must exist`);
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="email"]' : '#email').fill(email);
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="password"]' : '#password').fill(password);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  let operator;
+  let holder;
+  let visitor;
+  try {
+    operator = await signIn(operatorUrl, supportEmail, supportPassword, 'Operator');
+    await visit(operator, operatorUrl, `/assets/${assetId}`, assetName);
+    await operator.getByRole('tab', { name: 'Holders' }).click();
+    const issued = operator.waitForResponse((r) => r.url().includes('/register-statements/holders/'));
+    await operator.getByRole('button', { name: 'Issue statement' }).click();
+    const statement = await (await issued).json();
+    assert.ok(statement.id && statement.contentDigest, 'A statement must be issued for the individual entry');
+
+    await visit(operator, operatorUrl, '/compliance/register-statements', 'Register Statements');
+    const row = operator.locator('tr', { hasText: statement.id });
+    await row.waitFor({ state: 'visible' });
+    await operator.waitForTimeout(600);
+    await assertVisualFoundation(operator, 'operator register statements');
+    await operator.screenshot({ path: `${screenshotDir}/operator-register-statements.png`, fullPage: true });
+    const reissued = operator.waitForResponse((r) => r.url().includes('/register-statements/holders/'));
+    await row.getByRole('button', { name: 'Issue again' }).click();
+    const second = await (await reissued).json();
+    await operator.locator('tr', { hasText: second.id }).waitFor({ state: 'visible' });
+
+    holder = await signIn(customerUrl, investor, customerPassword, 'Investor');
+    await visit(holder, customerUrl, '/statements', 'Register Statements');
+    const own = holder.locator('tr', { hasText: statement.id });
+    await own.getByText(assetName).waitFor({ state: 'visible' });
+    await assertVisualFoundation(holder, 'customer /statements');
+    await holder.screenshot({ path: `${screenshotDir}/customer-statements.png`, fullPage: true });
+
+    // The public check, in a browser with no session.
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    visitor = await context.newPage();
+    monitor(visitor, new URL(customerUrl).origin, failures);
+    const link = new URL('/verify-statement', customerUrl);
+    link.search = new URLSearchParams({ id: statement.id, digest: statement.contentDigest }).toString();
+    await visitor.goto(link.href, { waitUntil: 'domcontentloaded' });
+    await visitor.getByTestId('verify-match').waitFor({ state: 'visible' });
+    await visitor.waitForTimeout(600);
+    await assertVisualFoundation(visitor, 'public /verify-statement');
+    await visitor.screenshot({ path: `${screenshotDir}/public-verify-statement.png`, fullPage: true });
+    await visitor.getByLabel('Content digest').fill(`0x${'0'.repeat(64)}`);
+    await visitor.getByTestId('verify-submit').click();
+    await visitor.getByTestId('verify-mismatch').waitFor({ state: 'visible' });
+    assert.ok(new URL(visitor.url()).pathname === '/verify-statement', 'The check must not ask for a sign-in');
+    await settle(visitor);
+    // The app asks who is signed in on every page; for a visitor the answer is 401, by design.
+    assert.deepEqual(failures.filter((f) => !f.endsWith('/api/v1/auth/session') && !f.includes('status of 401')), [],
+      'The statement journey must not raise errors');
+  } catch (error) {
+    await operator?.screenshot({ path: `${screenshotDir}/statements-operator-failure.png`, fullPage: true });
+    await holder?.screenshot({ path: `${screenshotDir}/statements-holder-failure.png`, fullPage: true });
+    await visitor?.screenshot({ path: `${screenshotDir}/statements-visitor-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+}
+
 /** An investor picks an offering from a connected issuer, orders it and withdraws the order again. */
 async function verifyOfferings() {
   const investor = 'petra.zimmermann@elbmuster-asset.example';
@@ -1202,8 +1296,12 @@ async function verifyIdentityRequest() {
     }
 
     await row.getByRole('button', { name: 'Reject' }).click();
+    // A new dialog is in the DOM before Angular has bound it, and binding the field then clears what was typed.
+    // The disabled button shows that the bindings are applied.
+    const confirm = dialog.getByTestId('reject-identity-confirm');
+    await eventually(() => confirm.isDisabled(), 'Reject needs a reason');
     await dialog.getByTestId('reject-identity-reason').fill(reason);
-    await dialog.getByTestId('reject-identity-confirm').click();
+    await confirm.click();
     await row.waitFor({ state: 'detached' });
 
     await customer.reload({ waitUntil: 'domcontentloaded' });
@@ -1233,8 +1331,9 @@ try {
   if (!only || only === 'connections') await verifyConnections();
   if (!only || only === 'identity-request') await verifyIdentityRequest();
   if (!only || only === 'offerings') await verifyOfferings();
+  if (!only || only === 'statements') await verifyStatements();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

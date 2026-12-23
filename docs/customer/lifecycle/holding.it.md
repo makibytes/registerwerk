@@ -150,6 +150,10 @@ Registerwerk li genera automaticamente e li conserva. Sono documenti di registro
 
 I titolari istituzionali in un'iscrizione collettiva non rientrano in questo obbligo — ecco perché non tutti i titolari ricevono estratti.
 
+**Dove trovarli.** *Statements*, nell'area investitore, elenca ciò che il registro ha rilasciato alla tua società: data, strumento, occasione, unità e numero di verifica. L'elenco conserva ciò che fu dichiarato allora; il vecchio PDF non viene archiviato. Un estratto aggiornato si scarica dalla pagina dell'investimento.
+
+**Verificare un estratto.** Chi possiede un estratto stampato o ricevuto via e-mail può verificarlo senza accedere, sulla pagina `/verify-statement` del portale, con il numero di verifica e l'impronta del contenuto riportati in fondo al documento. La risposta dice soltanto se il registro lo ha rilasciato, quando e in quale occasione.
+
 ---
 
 ## Dove sei

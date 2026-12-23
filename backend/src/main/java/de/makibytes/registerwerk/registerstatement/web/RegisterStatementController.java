@@ -1,9 +1,10 @@
 package de.makibytes.registerwerk.registerstatement.web;
 
-import de.makibytes.registerwerk.registerstatement.api.RegisterStatement;
-import de.makibytes.registerwerk.registerstatement.api.RegisterStatementRepository;
+import de.makibytes.registerwerk.registerstatement.api.DeliveryStatus;
+import de.makibytes.registerwerk.registerstatement.internal.RegisterStatementQueryService;
 import de.makibytes.registerwerk.registerstatement.internal.RegisterStatementService;
-import org.springframework.data.domain.Page;
+import de.makibytes.registerwerk.registerstatement.web.dto.RegisterStatementResponse;
+import de.makibytes.registerwerk.shared.api.PageResponse;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,8 +26,8 @@ import jakarta.validation.constraints.Min;
  * <ul>
  *   <li>{@code POST /holders/{holderId}/issue} — operator issues an on-demand
  *       statement (§19(1)).</li>
- *   <li>{@code GET /investors/{investorId}} — statement history for an investor
- *       (operator view / investor self-service audit trail).</li>
+ *   <li>{@code GET /} and {@code GET /investors/{investorId}} — issued statements
+ *       (operator view; investors read their own under {@code /me/register-statements}).</li>
  * </ul>
  */
 @RestController
@@ -36,29 +37,39 @@ import jakarta.validation.constraints.Min;
 public class RegisterStatementController {
 
     private final RegisterStatementService statementService;
-    private final RegisterStatementRepository statementRepository;
+    private final RegisterStatementQueryService queries;
 
-    RegisterStatementController(RegisterStatementService statementService,
-                                RegisterStatementRepository statementRepository) {
+    RegisterStatementController(RegisterStatementService statementService, RegisterStatementQueryService queries) {
         this.statementService = statementService;
-        this.statementRepository = statementRepository;
+        this.queries = queries;
+    }
+
+    /** Every issued statement with its delivery state; {@code deliveryStatus=FAILED} is the work list. */
+    @GetMapping
+    @PreAuthorize("hasAnyRole('REGISTRY_ADMIN','COMPLIANCE_OFFICER','AUDIT')")
+    public PageResponse<RegisterStatementResponse> list(
+            @RequestParam(required = false) DeliveryStatus deliveryStatus,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return PageResponse.of(queries.all(deliveryStatus, PageRequest.of(page, size))
+                .map(RegisterStatementResponse::from));
     }
 
     @PostMapping("/holders/{holderId}/issue")
-    public ResponseEntity<RegisterStatement> issueOnDemand(@PathVariable UUID holderId) {
+    public ResponseEntity<RegisterStatementResponse> issueOnDemand(@PathVariable UUID holderId) {
         return statementService.issueOnDemand(holderId)
-                .map(ResponseEntity::ok)
+                .map(statement -> ResponseEntity.ok(RegisterStatementResponse.from(queries.named(statement))))
                 // Holder not eligible (not single entry) — 409 rather than 404,
                 // the holder exists but a statement cannot be issued for it.
                 .orElseGet(() -> ResponseEntity.status(409).build());
     }
 
     @GetMapping("/investors/{investorId}")
-    public Page<RegisterStatement> listForInvestor(
+    public PageResponse<RegisterStatementResponse> listForInvestor(
             @PathVariable UUID investorId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return statementRepository.findByInvestorIdOrderByIssuedAtDesc(
-                investorId, PageRequest.of(page, size));
+        return PageResponse.of(queries.ofInvestor(investorId, PageRequest.of(page, size))
+                .map(RegisterStatementResponse::from));
     }
 }

@@ -150,6 +150,10 @@ Registerwerk los genera automáticamente y los conserva. Son documentos registra
 
 Los titulares institucionales en una inscripción colectiva quedan fuera de esta obligación — de ahí que no todos los titulares reciban extractos.
 
+**Dónde encontrarlos.** *Statements*, en el área del inversor, enumera lo que el registro ha emitido a su empresa: fecha, activo, motivo, unidades y número de verificación. La lista conserva lo que se dijo entonces; el PDF antiguo no se archiva. Un extracto actual se descarga en la página de la inversión.
+
+**Comprobar un extracto.** Quien tenga un extracto impreso o recibido por correo puede comprobarlo sin iniciar sesión, en la página `/verify-statement` del portal, con el número de verificación y el resumen del contenido que figuran al pie del documento. La respuesta solo dice si el registro lo emitió, cuándo y con qué motivo.
+
 ---
 
 ## Dónde está usted

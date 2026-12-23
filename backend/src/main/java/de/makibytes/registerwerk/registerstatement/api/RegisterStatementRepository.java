@@ -13,6 +13,10 @@ public interface RegisterStatementRepository extends JpaRepository<RegisterState
 
     List<RegisterStatement> findByHolderIdOrderByIssuedAtDesc(UUID holderId);
 
+    Page<RegisterStatement> findAllByOrderByIssuedAtDesc(Pageable pageable);
+
+    Page<RegisterStatement> findByDeliveryStatusOrderByIssuedAtDesc(DeliveryStatus deliveryStatus, Pageable pageable);
+
     /** Retry queue for the delivery worker. */
     List<RegisterStatement> findByDeliveryStatus(DeliveryStatus deliveryStatus);
 }

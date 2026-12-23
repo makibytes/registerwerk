@@ -272,6 +272,8 @@ export class SidebarComponent {
         { label: 'Assets',     icon: 'account_balance_wallet', route: '/assets' },
         { label: 'Customers',  icon: 'people_outline',         route: '/customers' },
         { label: 'Registry',   icon: 'hub',                    route: '/registry' },
+        { label: 'Statements', icon: 'receipt_long', route: '/compliance/register-statements',
+          roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
         { label: 'Onboarding', icon: 'person_add_alt', route: '/onboarding', roles: ['REGISTRY_ADMIN'] },
         { label: 'Connections', icon: 'handshake', route: '/connections', roles: ['REGISTRY_ADMIN'] },
       ],
