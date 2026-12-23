@@ -81,6 +81,14 @@ Una posizione, in profondità. Le condizioni dello strumento, il suo indirizzo o
 
 ---
 
+### My Orders
+
+Sottoscrivere una nuova emissione. **Offering** elenca gli strumenti aperti alla sottoscrizione degli emittenti con cui la tua società è [connessa](../issuers/connections.md); scegli il wallet di regolamento (uno su cui detieni già lo strumento, o uno vincolato alla tua società) e il numero di unità. Un emittente senza connessione non compare.
+
+Dopo l'assegnazione da parte dell'emittente, la accetti e paghi entro la data indicata; l'iscrizione a registro segue quando il pagamento è confermato e le unità sono emesse.
+
+---
+
 ## Che cosa ti succederà
 
 ### Riceverai un estratto di registro

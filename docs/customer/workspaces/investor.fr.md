@@ -81,6 +81,14 @@ C'est là que vous allez quand vous devez *prouver* quelque chose plutôt que si
 
 ---
 
+### My Orders
+
+Souscrire à une nouvelle émission. **Offering** liste les actifs ouverts à la souscription des émetteurs avec lesquels votre société est [connectée](../issuers/connections.md) ; choisissez le portefeuille de règlement (un portefeuille sur lequel vous détenez déjà l'actif, ou un portefeuille rattaché à votre société) et le nombre d'unités. Un émetteur sans connexion n'apparaît pas.
+
+Après l'allocation par l'émetteur, vous l'acceptez et payez avant la date indiquée ; l'inscription au registre suit une fois le paiement confirmé et les unités émises.
+
+---
+
 ## Ce qui va vous arriver
 
 ### Vous recevrez un relevé de registre

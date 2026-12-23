@@ -81,6 +81,14 @@ This is where you go when you need to *prove* something rather than merely see i
 
 ---
 
+### My Orders
+
+Subscribing to a new issue. **Offering** lists the assets open for subscription from issuers your company is [connected](../issuers/connections.md) with; pick the settlement wallet (one you already hold the asset on, or one bound to your company) and the number of units. An issuer you are not connected with shows nothing here.
+
+After the issuer allocates, you accept the allocation and pay by the stated date; the register entry follows once the payment is confirmed and the units are issued.
+
+---
+
 ## Things that will happen to you
 
 ### You will receive a register statement

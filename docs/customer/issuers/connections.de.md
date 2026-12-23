@@ -24,8 +24,9 @@ Der Administrator oder die Anleger-Benutzer des Unternehmens sehen die Anfrage u
 ## Was eine Verbindung bewirkt
 
 Nach der Annahme kann der Emittent den Anleger beim Beantragen eines [Inhabereintrags](managing-investors.md) nach
-Namen auswählen, statt dessen ID einzutippen. Sie gewährt keinen Zugriff auf KYC-Daten, Bestände oder Dokumente des
-Anlegers.
+Namen auswählen, statt dessen ID einzutippen. Der Anleger sieht außerdem unter **My Orders** die zur Zeichnung offenen
+Werte des Emittenten; ohne Verbindung sieht er keine. Sie gewährt keinen Zugriff auf KYC-Daten, Bestände oder Dokumente
+des Anlegers.
 
 Beide Seiten können eine Verbindung jederzeit beenden. Der Registerbetreiber sieht alle Anfragen und ihren Verlauf.
 

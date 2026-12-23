@@ -26,6 +26,8 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
     /** Every asset in one status (Wave 0b C7: the redemption sweep over REDEMPTION_PENDING). */
     java.util.List<Asset> findByStatus(AssetStatus status);
 
+    java.util.List<Asset> findByStatusIn(java.util.Collection<AssetStatus> statuses);
+
     Page<Asset> findByIssuerIdAndStatus(UUID issuerId, AssetStatus status, Pageable pageable);
 
     /** T3-08: serialises allocation/settlement (issue-size + holding-cap checks) per asset. */

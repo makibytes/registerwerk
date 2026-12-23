@@ -517,6 +517,23 @@ export interface SubscriptionOrder {
   settlementFailureReason?: string | null;
   /** The investor's current legal name; only the issuer's list fills it in. */
   investorName?: string | null;
+  /** Only the investor's own list fills it in. */
+  assetName?: string | null;
+}
+
+/** An asset open for subscription, from an issuer the company is connected with. */
+export interface Offering {
+  assetId: string;
+  assetNumber: string;
+  name: string;
+  isin: string | null;
+  tokenStandard: string;
+  status: string;
+  issuerName: string;
+  /** In the unit of an order's requested amount; null when there is no minimum. */
+  minInvestment: number | null;
+  /** The wallets an order may name; empty until the company has bound one. */
+  wallets: string[];
 }
 
 // ─── Company / User Administration ───────────────────────────────────────────

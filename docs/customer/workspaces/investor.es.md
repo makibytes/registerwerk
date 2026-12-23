@@ -81,6 +81,14 @@ Aquí es donde acude cuando necesita *acreditar* algo en lugar de simplemente ve
 
 ---
 
+### My Orders
+
+Suscribir una nueva emisión. **Offering** enumera los activos abiertos a suscripción de los emisores con los que su empresa está [conectada](../issuers/connections.md); elija la cartera de liquidación (una en la que ya tenga el activo, o una vinculada a su empresa) y el número de unidades. Un emisor sin conexión no muestra nada aquí.
+
+Tras la asignación del emisor, usted la acepta y paga antes de la fecha indicada; la inscripción en el registro se produce una vez confirmado el pago y emitidas las unidades.
+
+---
+
 ## Lo que le va a ocurrir
 
 ### Recibirá un extracto registral
