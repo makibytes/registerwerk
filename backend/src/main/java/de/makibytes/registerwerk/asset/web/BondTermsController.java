@@ -5,6 +5,7 @@ import de.makibytes.registerwerk.asset.internal.BondTermsService;
 import de.makibytes.registerwerk.asset.internal.CouponScheduleService;
 import de.makibytes.registerwerk.asset.web.dto.BondTermsRequest;
 import de.makibytes.registerwerk.asset.web.dto.CouponScheduleEntryResponse;
+import de.makibytes.registerwerk.asset.web.dto.RateFixingRequest;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import jakarta.validation.Valid;
@@ -74,7 +75,21 @@ public class BondTermsController {
             + "or @assetAccessChecker.canRead(#assetId, authentication) "
             + "or @assetAccessChecker.isHolderOfAsset(#assetId, authentication)")
     public ResponseEntity<List<CouponScheduleEntryResponse>> getCouponSchedule(@PathVariable UUID assetId) {
+        var terms = bondTermsService.find(assetId);
         return ResponseEntity.ok(couponScheduleService.schedule(assetId).stream()
-                .map(CouponScheduleEntryResponse::from).toList());
+                .map(row -> CouponScheduleEntryResponse.from(row,
+                        terms.map(t -> CouponScheduleService.fixingDate(t, row)).orElse(null)))
+                .toList());
+    }
+
+    /** Records the reference rate of a floating-rate period, which fixes the coupon amount. */
+    @PostMapping("/schedule/{couponPaymentId}/fixing")
+    @RequiresStepUp(requireSecondApprover = true, reason = "COUPON_RATE_FIXING")
+    public ResponseEntity<CouponScheduleEntryResponse> recordRateFixing(
+            @PathVariable UUID assetId, @PathVariable UUID couponPaymentId,
+            @Valid @RequestBody RateFixingRequest request, Authentication auth) {
+        var row = couponScheduleService.recordRateFixing(assetId, couponPaymentId, request.referenceRate(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.ok(CouponScheduleEntryResponse.from(row, row.getRateFixingDate()));
     }
 }

@@ -13,6 +13,10 @@ import de.makibytes.registerwerk.deployment.api.schedule.CouponScheduleCalculato
 import de.makibytes.registerwerk.deployment.api.schedule.DayCountFractions;
 import de.makibytes.registerwerk.deployment.api.schedule.HolidayCalendar;
 import de.makibytes.registerwerk.shared.RegisterClock;
+import de.makibytes.registerwerk.deployment.api.schedule.Target2Calendar;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
+import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.asset.events.CouponRateFixedEvent;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -41,8 +45,9 @@ import java.util.UUID;
  * entering terms late (or the backfill) never creates retroactive coupons.
  *
  * <p>{@code amountPerUnit = faceValue × couponRate × dayCountFraction}, unrounded (scale 18);
- * rounding happens only per holder entitlement. Floating-rate rows get a null amount until a
- * fixing sets it, and the job does not raise them before that.
+ * rounding happens only per holder entitlement. Floating-rate rows get a null amount until
+ * {@link #recordRateFixing} sets it, and the job does not raise them before that. A row with a recorded fixing is kept
+ * on regeneration; only a terms amendment replaces it.
  */
 @Service
 public class CouponScheduleService {
@@ -111,6 +116,63 @@ public class CouponScheduleService {
     }
 
     /**
+     * The date the reference rate of a period fixes on: {@code fixingLagBusinessDays} TARGET days before the period
+     * starts. Null for a fixed-rate bond.
+     */
+    public static LocalDate fixingDate(AssetBondTerms terms, AssetCouponPayment row) {
+        if (terms.getReferenceRate() == null || row.getPeriodStart() == null) {
+            return null;
+        }
+        return Target2Calendar.INSTANCE.addBusinessDays(row.getPeriodStart(), -terms.getFixingLagBusinessDays());
+    }
+
+    /**
+     * Records the reference rate of one floating-rate period, which fixes its amount:
+     * {@code faceValue × max(0, rate + spread) × dayCountFraction}. It may be corrected until the coupon has been
+     * raised as a corporate action.
+     *
+     * @param referenceRate the fixing as a fraction (0.025 = 2.5 %)
+     */
+    @Transactional
+    public AssetCouponPayment recordRateFixing(UUID assetId, UUID paymentId, BigDecimal referenceRate, UUID actorId,
+                                               String actorRole) {
+        if (referenceRate.abs().compareTo(BigDecimal.ONE) >= 0) {
+            throw new IllegalArgumentException("The reference rate is a fraction (0.025 for 2.5 %), not "
+                    + referenceRate.toPlainString());
+        }
+        AssetCouponPayment row = couponPaymentRepository.findById(paymentId)
+                .filter(p -> assetId.equals(p.getAssetId()))
+                .orElseThrow(() -> new EntityNotFoundException("AssetCouponPayment", paymentId));
+        AssetBondTerms terms = bondTermsRepository.findById(assetId)
+                .orElseThrow(() -> new EntityNotFoundException("AssetBondTerms", assetId));
+        LocalDate fixingDate = fixingDate(terms, row);
+        if (fixingDate == null) {
+            throw new InvalidStateTransitionException("Coupon " + row.getPeriodNo() + " of asset " + assetId
+                    + " has no floating rate to fix.");
+        }
+        if (row.getCouponStatus() != CouponStatus.SCHEDULED || actionLookup.hasCorporateAction(row.getId())) {
+            throw new InvalidStateTransitionException("Coupon " + row.getPeriodNo() + " has already been raised; its "
+                    + "rate can no longer be changed.");
+        }
+        if (fixingDate.isAfter(registerClock.today())) {
+            throw new InvalidStateTransitionException("The rate of this period fixes on " + fixingDate
+                    + "; it cannot be recorded before then.");
+        }
+        BigDecimal spread = terms.getSpread() != null ? terms.getSpread() : BigDecimal.ZERO;
+        BigDecimal amount = terms.getFaceValue()
+                .multiply(referenceRate.add(spread).max(BigDecimal.ZERO))
+                .multiply(row.getDayCountFraction())
+                .setScale(DayCountFractions.SCALE, RoundingMode.HALF_EVEN);
+        row.setReferenceRateValue(referenceRate);
+        row.setRateFixingDate(fixingDate);
+        row.setAmountPerUnit(amount);
+        AssetCouponPayment saved = couponPaymentRepository.save(row);
+        events.publishEvent(new CouponRateFixedEvent(assetId, saved.getId(), saved.getPeriodNo(),
+                terms.getReferenceRate(), referenceRate, fixingDate, amount, actorId, actorRole));
+        return saved;
+    }
+
+    /**
      * (Re)generates the schedule for one bond. No-op (returns 0) when the asset has no terms.
      *
      * @return number of rows written
@@ -131,6 +193,7 @@ public class CouponScheduleService {
             version = Math.max(version, row.getScheduleVersion());
             boolean replace = row.getCouponStatus() == CouponStatus.SCHEDULED
                     && !row.getScheduledDate().isBefore(today)
+                    && (row.getRateFixingDate() == null || TRIGGER_TERMS_AMENDMENT.equals(trigger))
                     && !actionLookup.hasCorporateAction(row.getId());
             if (replace) {
                 replaceable.add(row);

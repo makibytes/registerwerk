@@ -41,6 +41,8 @@ import java.util.List;
  * @param announcementLeadBd announcement = record date minus this many business days (default 5).
  * @param interestGraceDays calendar days before an unpaid coupon counts as missed (default 30).
  * @param principalGraceDays calendar days before unpaid principal counts as a default (default 7).
+ * @param fixingLagBusinessDays floating rate: the reference rate fixes this many TARGET days before each interest
+ *                          period starts (default 2, the EURIBOR convention).
  * @param stubRule          irregular-period placement (default SHORT_FIRST).
  */
 public record BondTermsRequest(
@@ -91,7 +93,10 @@ public record BondTermsRequest(
         @Min(0) @Max(365)
         Integer principalGraceDays,
 
-        StubRule stubRule
+        StubRule stubRule,
+
+        @Min(0) @Max(10)
+        Integer fixingLagBusinessDays
 ) {
     public record CallScheduleEntry(
             @NotNull LocalDate callDate,

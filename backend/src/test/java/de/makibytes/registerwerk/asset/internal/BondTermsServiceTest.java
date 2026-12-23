@@ -54,7 +54,7 @@ class BondTermsServiceTest {
                 PaymentFrequency.QUARTERLY, true,
                 List.of(new BondTermsRequest.CallScheduleEntry(
                         issue.plusYears(2), new BigDecimal("100"))),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -100,7 +100,7 @@ class BondTermsServiceTest {
         BondTermsRequest r = request();
         BondTermsRequest noDayCount = new BondTermsRequest(r.faceValue(), r.currencyIso(), r.issueDate(),
                 r.maturityDate(), r.couponRate(), null, null, null, r.paymentFrequency(), false, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
 
         AssetBondTerms result = service().upsert(assetId, noDayCount, actorId, "REGISTRY_ADMIN");
 
