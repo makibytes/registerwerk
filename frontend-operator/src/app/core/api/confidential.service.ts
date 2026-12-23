@@ -48,8 +48,11 @@ export class ConfidentialService {
     return this.http.get<ReconciliationReport>(`${this.base}/${assetId}/confidential-reconciliation`);
   }
 
-  mintConfidential(assetId: string, depId: string, body: { toAddress: string; amount: string; reason?: string }): Observable<{ txId: string }> {
-    return this.http.post<{ txId: string }>(`${this.base}/${assetId}/deployments/${depId}/issuer/mint-confidential`, body);
+  /** Step-up + 4-eyes (`ISSUER_MINT_CONFIDENTIAL`). */
+  mintConfidential(assetId: string, depId: string, body: { toAddress: string; amount: string; reason?: string },
+                   tokens: DualControlTokens): Observable<{ txId: string }> {
+    return this.http.post<{ txId: string }>(`${this.base}/${assetId}/deployments/${depId}/issuer/mint-confidential`, body,
+      { headers: dualControlHeaders(tokens) });
   }
 
   /** Step-up + 4-eyes (`CONFIDENTIAL_VIEWER_GRANT`). */
