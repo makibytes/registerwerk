@@ -1,11 +1,14 @@
 package de.makibytes.registerwerk.corporateactions.api;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface CorporateActionEntryRepository extends JpaRepository<CorporateActionEntry, UUID> {
@@ -28,4 +31,9 @@ public interface CorporateActionEntryRepository extends JpaRepository<CorporateA
             + "AND e.settledAt IS NOT NULL AND e.settledAt >= :from AND e.settledAt < :to")
     List<CorporateActionEntry> findSettledByInvestorAndPeriod(
             @Param("investorId") UUID investorId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /** The entry, locked: recording a held payment must not happen twice. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM CorporateActionEntry e WHERE e.id = :id")
+    Optional<CorporateActionEntry> findByIdForUpdate(@Param("id") UUID id);
 }

@@ -23,6 +23,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- Held payouts on an asset's corporate actions: once a blocked holder passes the eligibility checks again, the
+  operator records the payment of the entitlement that settlement had held back (second approver). After a redemption
+  has run, that also burns the units it paid for.
 - Floating-rate coupons can be paid: the operator records each period's reference rate from its fixing date on (step-up
   and a second approver), which sets the amount. The fixing lag in TARGET days is part of the bond terms (default 2).
 - MIT licence, with a GPL-3.0 exception for the ERC-3643-based contracts
@@ -49,6 +52,11 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- A paid order on an ERC-3643 token whose investor is not yet in the identity registry offers "Register investor"
+  in the operator portal, and settlement refuses it with that reason instead of failing on chain.
+- Redemption now burns ERC-3643 units through the token's T-REX suite, and the asset becomes `REDEEMED` only
+  once those burns are final, as for ERC-20, ERC-721 and ERC-1155. Before, the operator had to burn each holder by
+  hand.
 - The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
   only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
 - The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
@@ -95,6 +103,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
   confidential-balance reconciliation raised no mismatch alert, dead-lettered audit records opened no DORA
   incident, a Canton bond redemption was not applied to the register, and Solana forced moves raised no lending
   warning. A restart delivered them later.
+- Registering an organization or deploying an ONCHAINID on a chain without a configured factory answered 500
+  "An unexpected error occurred" instead of naming the missing setting.
 - With `ENTRA_ENABLED=true` nobody could sign in to the operator portal, which has no Entra sign-in, and step-up
   asked for Entra even for Registerwerk's own tokens. Operator accounts (built-in, no legal entity) now keep the
   password login and local TOTP step-up. The login answers every other account with 401, no longer with 404.

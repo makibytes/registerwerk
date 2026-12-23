@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-199 annotated routes, 160 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+200 annotated routes, 161 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -130,6 +130,7 @@ Columns:
 | `POST /api/v1/corporate-actions/{corporateActionId}/approve-proposal` | `CORPORATE_ACTION_PROPOSAL_REVIEW` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.approveProposal` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/cancel` | `CORPORATE_ACTION_CANCELLATION` | 10 | yes | yes | REGISTRY_ADMIN | `CorporateActionAdminController.cancel` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/confirm-settlement` | `CORPORATE_ACTION_SETTLEMENT_CONFIRMATION` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.confirmSettlement` |
+| `POST /api/v1/corporate-actions/{corporateActionId}/held-entitlements/{entryId}/pay` | `CORPORATE_ACTION_HELD_PAYOUT` | 10 | yes | yes | REGISTRY_ADMIN | `CorporateActionAdminController.payHeldEntitlement` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/mark-settled` | `CORPORATE_ACTION_MANUAL_SETTLEMENT` | 10 | yes | yes | REGISTRY_ADMIN | `CorporateActionAdminController.markSettled` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/override-attestation` | `CORPORATE_ACTION_ATTESTATION_OVERRIDE` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.overrideAttestation` |
 | `POST /api/v1/corporate-actions/{corporateActionId}/reject-proposal` | `CORPORATE_ACTION_PROPOSAL_REVIEW` | 10 | no | n/a | REGISTRY_ADMIN | `CorporateActionAdminController.rejectProposal` |

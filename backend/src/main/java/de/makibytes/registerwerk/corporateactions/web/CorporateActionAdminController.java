@@ -3,9 +3,11 @@ package de.makibytes.registerwerk.corporateactions.web;
 import de.makibytes.registerwerk.corporateactions.api.CorporateAction;
 import de.makibytes.registerwerk.corporateactions.internal.CorporateActionConfirmationService;
 import de.makibytes.registerwerk.corporateactions.internal.CorporateActionService;
+import de.makibytes.registerwerk.corporateactions.internal.HeldEntitlementService;
 import de.makibytes.registerwerk.corporateactions.web.dto.CancelCorporateActionRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.ConfirmSettlementRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.CorporateActionView;
+import de.makibytes.registerwerk.corporateactions.web.dto.HeldEntitlementView;
 import de.makibytes.registerwerk.corporateactions.web.dto.MarkSettledRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.OverrideAttestationRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.RejectProposalRequest;
@@ -54,10 +56,14 @@ public class CorporateActionAdminController {
     private final CorporateActionService corporateActionService;
     private final CorporateActionConfirmationService confirmationService;
 
+    private final HeldEntitlementService heldEntitlements;
+
     public CorporateActionAdminController(CorporateActionService corporateActionService,
-                                           CorporateActionConfirmationService confirmationService) {
+                                           CorporateActionConfirmationService confirmationService,
+                                           HeldEntitlementService heldEntitlements) {
         this.corporateActionService = corporateActionService;
         this.confirmationService = confirmationService;
+        this.heldEntitlements = heldEntitlements;
     }
 
     @GetMapping
@@ -70,6 +76,23 @@ public class CorporateActionAdminController {
     public ResponseEntity<List<CorporateActionView>> pendingProposals() {
         return ResponseEntity.ok(corporateActionService.findProposalsPendingReview().stream()
                 .map(CorporateActionView::of).toList());
+    }
+
+    /** Entitlements of the asset that settlement held back and that are still unpaid. */
+    @GetMapping("/held-entitlements")
+    public ResponseEntity<List<HeldEntitlementView>> heldEntitlements(@RequestParam UUID assetId) {
+        return ResponseEntity.ok(heldEntitlements.heldFor(assetId).stream().map(HeldEntitlementView::of).toList());
+    }
+
+    /** Records the payment of a held entitlement, once its holder passes the eligibility checks again. */
+    @PostMapping("/{corporateActionId}/held-entitlements/{entryId}/pay")
+    @RequiresStepUp(requireSecondApprover = true, reason = "CORPORATE_ACTION_HELD_PAYOUT")
+    public ResponseEntity<Void> payHeldEntitlement(
+            @PathVariable UUID corporateActionId, @PathVariable UUID entryId,
+            @Valid @RequestBody MarkSettledRequest request, Authentication auth) {
+        heldEntitlements.recordPayment(corporateActionId, entryId, request.reference(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{corporateActionId}/approve-proposal")
