@@ -14,6 +14,8 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { StepUpDialogComponent, StepUpDialogResult } from '../../../../shared/components/step-up/step-up-dialog.component';
 import { SubscriptionOrderService } from '../../../../core/api/subscription-order.service';
 import { SubscriptionOrder } from '../../../../core/models';
+import { Erc3643Service } from '../../../../core/api/erc3643.service';
+import { registerInvestorWithApproval } from '../../asset-detail/register-investor-flow';
 
 type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
 
@@ -95,11 +97,19 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
                   </span>
                 }
                 @if (o.status === 'PAYMENT_CONFIRMED' || o.status === 'SETTLEMENT_FAILED') {
+                  @if (o.identityRegistration) {
+                    <button type="button" mat-stroked-button color="primary" (click)="registerInvestor(o)"
+                            matTooltip="The token only accepts registered investors: register this wallet, then settle">
+                      <mat-icon>how_to_reg</mat-icon>
+                      Register investor
+                    </button>
+                  } @else {
                   <button type="button" mat-icon-button color="primary"
                           [matTooltip]="o.status === 'SETTLEMENT_FAILED' ? 'Settle again: submit a new mint (the previous one did not happen)' : 'Settle: enter on the register (mint if deployed); needs a second approver'"
                           (click)="settle(o)">
                     <mat-icon>{{ o.status === 'SETTLEMENT_FAILED' ? 'replay' : 'verified' }}</mat-icon>
                   </button>
+                  }
                   <button type="button" mat-icon-button color="warn" matTooltip="Release and mark payment for refund" (click)="openDecisionDialog(o, 'release')">
                     <mat-icon>undo</mat-icon>
                   </button>
@@ -250,6 +260,7 @@ export class SubscriptionOrdersComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly erc3643 = inject(Erc3643Service);
 
   orders: SubscriptionOrder[] = [];
   ordersTruncated = false;
@@ -359,6 +370,28 @@ export class SubscriptionOrdersComponent implements OnInit {
         },
         error: (err) => this.snackBar.open(err?.error?.message ?? 'Settlement failed.', 'Dismiss', { duration: 9000 }),
       });
+    });
+  }
+
+  registerInvestor(order: SubscriptionOrder): void {
+    const registration = order.identityRegistration;
+    if (!registration) return;
+    registerInvestorWithApproval(this.dialog, this.erc3643, {
+      assetId: this.assetId,
+      deploymentId: registration.deploymentId,
+      investor: order.investorName ?? order.investorEntityId,
+    }, {
+      walletAddress: order.walletAddress,
+      legalEntityId: order.investorEntityId,
+      chainConfigId: registration.chainConfigId,
+    }).subscribe({
+      next: () => {
+        this.snackBar.open('Investor registered. Settle the order once the registration is confirmed on chain.',
+          'Dismiss', { duration: 8000 });
+        this.load();
+      },
+      error: (err) => this.snackBar.open(err?.error?.message ?? 'Failed to register the investor.', 'Dismiss',
+        { duration: 9000 }),
     });
   }
 

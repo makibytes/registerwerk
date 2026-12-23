@@ -82,8 +82,4 @@ export class VaultService {
     return this.http.post<{ txId: string }>(
       `${this.base}/deployments/${deploymentId}/dealing-cutoff`, body, { headers: dualControlHeaders(tokens) });
   }
-
-  setDepositCap(deploymentId: string, cap: string): Observable<{ txId: string }> {
-    return this.http.post<{ txId: string }>(`${this.base}/deployments/${deploymentId}/deposit-cap`, { cap });
-  }
 }

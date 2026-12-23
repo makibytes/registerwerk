@@ -70,8 +70,10 @@ export class EntityService {
     return this.http.post<LegalEntity>(this.base, body);
   }
 
-  updateEntity(id: string, body: Partial<LegalEntity>): Observable<LegalEntity> {
-    return this.http.put<LegalEntity>(`${this.base}/${id}`, body);
+  /** Single step-up (`ENTITY_MASTER_DATA_CHANGE`). */
+  updateEntity(id: string, body: Partial<LegalEntity>, stepUpToken: string): Observable<LegalEntity> {
+    return this.http.put<LegalEntity>(`${this.base}/${id}`, body,
+      { headers: new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` }) });
   }
 
   /** Step-up + second approver (`ENTITY_SUSPEND`); a reason is mandatory. ACTIVE -> SUSPENDED only. */

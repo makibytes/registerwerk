@@ -9,6 +9,10 @@ on:
       - frontend-shared/**
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
+      - scripts/check-stepup-callers*.mjs
+      # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
+      - docs/compliance/step-up-matrix.md
+      - docs/platform/api-routes.md
       - .github/workflows/frontend.yml
       - .github/actions/trivy-image-scan/**
   pull_request:
@@ -19,6 +23,10 @@ on:
       - frontend-shared/**
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
+      - scripts/check-stepup-callers*.mjs
+      # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
+      - docs/compliance/step-up-matrix.md
+      - docs/platform/api-routes.md
       - .github/workflows/frontend.yml
       - .github/actions/trivy-image-scan/**
 
@@ -54,6 +62,25 @@ jobs:
         working-directory: frontend-operator
       - run: ./node_modules/.bin/eslint projects/ui/src
         working-directory: frontend-shared
+
+  # A button that calls a step-up route without the proof is refused on every click, and unit tests with a
+  # mocked backend cannot see it.
+  step-up-callers:
+    name: Portal calls send their step-up proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend-operator/package-lock.json
+      # Only for the TypeScript compiler the check parses the portals with.
+      - run: npm ci --ignore-scripts
+        working-directory: frontend-operator
+      - run: node --test scripts/check-stepup-callers.test.mjs
+      - run: node scripts/check-stepup-callers.mjs
 
   frontend-operator:
     name: Operator Frontend

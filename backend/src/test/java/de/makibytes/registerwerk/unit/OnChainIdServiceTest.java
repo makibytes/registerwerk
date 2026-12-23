@@ -64,9 +64,9 @@ class OnChainIdServiceTest {
 
         assertThatThrownBy(() -> service.getOrCreate(
                 legalEntityId, chainConfigId, UUID.randomUUID(), "REGISTRY_ADMIN"))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("createIdentityWithManagementKeys submission failed")
-                .hasRootCauseMessage("missing IdFactory");
+                // Unwrapped: an IllegalStateException answers 409 with its message, anything else a bare 500.
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("missing IdFactory");
 
         verify(identityRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
