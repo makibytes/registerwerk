@@ -89,6 +89,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
   KYC and AML claims and registering an organization, so every attempt was refused. After a KYC approval the
   claims are now asked for one at a time, each with its own approval.
 - The operator's list of subscription orders named investors by ID instead of company name.
+- Events published outside a transaction never reached their after-commit listeners, silently: the scheduled
+  confidential-balance reconciliation raised no mismatch alert, dead-lettered audit records opened no DORA
+  incident, a Canton bond redemption was not applied to the register, and Solana forced moves raised no lending
+  warning. A restart delivered them later.
 - With `ENTRA_ENABLED=true` nobody could sign in to the operator portal, which has no Entra sign-in, and step-up
   asked for Entra even for Registerwerk's own tokens. Operator accounts (built-in, no legal entity) now keep the
   password login and local TOTP step-up. The login answers every other account with 401, no longer with 404.

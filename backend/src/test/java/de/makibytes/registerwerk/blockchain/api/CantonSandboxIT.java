@@ -374,7 +374,8 @@ public class CantonSandboxIT {
         CantonTokenService token = new CantonTokenService(ledger, assets, mock(HolderBlockGate.class),
                 mock(TravelRuleGate.class), mock(ApplicationEventPublisher.class));
         CantonBondService bonds = new CantonBondService(
-                ledger, assets, bondTerms, mock(ApplicationEventPublisher.class));
+                ledger, assets, bondTerms, mock(ApplicationEventPublisher.class),
+                de.makibytes.registerwerk.TestTransactions.executor());
         UUID assetId = UUID.randomUUID();
         asset(assetId, TokenStandard.DAML_BOND_FLOATING);
         AssetBondTerms terms = new AssetBondTerms();

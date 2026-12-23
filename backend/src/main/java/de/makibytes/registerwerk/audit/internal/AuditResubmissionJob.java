@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.audit.internal;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import de.makibytes.registerwerk.audit.events.AuditDeadLetteredEvent;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -34,6 +36,7 @@ class AuditResubmissionJob {
     static final String AUDIT_LISTENER_PREFIX = "de.makibytes.registerwerk.audit.";
 
     private final IncompleteEventPublications incomplete;
+    private final TransactionTemplate transaction;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher publisher;
     private final Counter deadLettered;
@@ -48,7 +51,8 @@ class AuditResubmissionJob {
     private long olderThanSeconds;
 
     AuditResubmissionJob(IncompleteEventPublications incomplete, JdbcTemplate jdbc,
-                         ApplicationEventPublisher publisher, MeterRegistry registry) {
+                         ApplicationEventPublisher publisher, MeterRegistry registry, PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.incomplete = incomplete;
         this.jdbc = jdbc;
         this.publisher = publisher;
@@ -95,7 +99,8 @@ class AuditResubmissionJob {
     }
 
     void runOnce() {
-        moveToDeadLetter();
+        // A call on this object skips @Transactional, and the dead-letter event would then reach no listener.
+        transaction.executeWithoutResult(status -> moveToDeadLetter());
         java.time.Instant cutoff = java.time.Instant.now().minus(Duration.ofSeconds(olderThanSeconds));
         java.util.concurrent.atomic.AtomicInteger resubmitted = new java.util.concurrent.atomic.AtomicInteger();
         incomplete.resubmitIncompletePublications(p -> {
