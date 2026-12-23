@@ -13,6 +13,8 @@ import {
   KnowledgeExperienceLevel,
   RiskTolerance,
   SuitabilityAssessment,
+  EntityCreateRequest,
+  EntityUpdateRequest,
 } from '../models';
 
 export interface OffboardingObligation {
@@ -66,12 +68,12 @@ export class EntityService {
     return this.http.post<LegalEntity>(`${this.base}/${id}/relationship-manager`, { relationshipManagerId });
   }
 
-  createEntity(body: Partial<LegalEntity>): Observable<LegalEntity> {
+  createEntity(body: EntityCreateRequest): Observable<LegalEntity> {
     return this.http.post<LegalEntity>(this.base, body);
   }
 
   /** Single step-up (`ENTITY_MASTER_DATA_CHANGE`). */
-  updateEntity(id: string, body: Partial<LegalEntity>, stepUpToken: string): Observable<LegalEntity> {
+  updateEntity(id: string, body: EntityUpdateRequest, stepUpToken: string): Observable<LegalEntity> {
     return this.http.put<LegalEntity>(`${this.base}/${id}`, body,
       { headers: new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` }) });
   }

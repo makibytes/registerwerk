@@ -10,6 +10,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { EntityCreateRequest } from '../../../core/models';
 import { EntityService } from '../../../core/api/entity.service';
 
 @Component({
@@ -172,12 +173,12 @@ export class CreateEntityComponent {
     this.submitting = true;
     const value = this.form.getRawValue();
     this.entityService.createEntity({
-      ...value,
-      currentName: value.currentName?.trim(),
+      type: value.type as EntityCreateRequest['type'],
+      currentName: value.currentName?.trim() ?? '',
       registrationNumber: value.registrationNumber?.trim(),
       registrationCountry: value.registrationCountry?.trim().toUpperCase(),
       leiCode: value.leiCode?.trim().toUpperCase(),
-    } as Record<string, string>).subscribe({
+    }).subscribe({
       next: (entity) => {
         this.submitting = false;
         this.router.navigate(['/onboarding/token', entity.id]);

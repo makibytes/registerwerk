@@ -4,6 +4,11 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { CorporateAction, HeldEntitlement } from '../models';
 
+/** The proposal queue answers with less than the per-asset list: no attestation or settlement details. */
+export type CorporateActionProposal = Pick<CorporateAction,
+  'id' | 'assetId' | 'actionType' | 'status' | 'announcementDate' | 'recordDate' | 'paymentDate'
+  | 'ratioNumerator' | 'ratioDenominator' | 'amountPerUnit' | 'totalAmount' | 'currency'>;
+
 @Injectable({ providedIn: 'root' })
 export class CorporateActionsService {
   private readonly http = inject(HttpClient);
@@ -44,8 +49,8 @@ export class CorporateActionsService {
   }
 
   /** Every issuer-submitted proposal awaiting review, across all assets, oldest first. */
-  listPendingProposals(): Observable<CorporateAction[]> {
-    return this.http.get<CorporateAction[]>(`${this.base}/proposals`);
+  listPendingProposals(): Observable<CorporateActionProposal[]> {
+    return this.http.get<CorporateActionProposal[]>(`${this.base}/proposals`);
   }
 
   approveProposal(corporateActionId: string, stepUpToken: string): Observable<CorporateAction> {

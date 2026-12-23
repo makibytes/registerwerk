@@ -27,7 +27,7 @@ describe('AdminService', () => {
         expect(req.request.params.get('page')).toBe('0');
         expect(req.request.params.get('size')).toBe('50');
         expect(req.request.params.has('search')).toBe(false);
-        req.flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 50 });
+        req.flush({ content: [], totalElements: 0, totalPages: 0, page: 0, size: 50 });
     });
 
     it('listEntities() forwards a search term and custom paging', () => {
@@ -36,7 +36,7 @@ describe('AdminService', () => {
         expect(req.request.params.get('search')).toBe('acme');
         expect(req.request.params.get('page')).toBe('2');
         expect(req.request.params.get('size')).toBe('10');
-        req.flush({ content: [], totalElements: 0, totalPages: 0, number: 2, size: 10 });
+        req.flush({ content: [], totalElements: 0, totalPages: 0, page: 2, size: 10 });
     });
 
     it('impersonate() POSTs to the dedicated /impersonation URL — deliberately outside /admin/**', () => {

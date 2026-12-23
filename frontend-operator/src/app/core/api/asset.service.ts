@@ -14,6 +14,8 @@ import {
   PageResponse,
   AssetFilterParams,
   TokenTransferResponse,
+  AssetCreateRequest,
+  AssetUpdateRequest,
 } from '../models';
 
 @Injectable({ providedIn: 'root' })
@@ -38,11 +40,11 @@ export class AssetService {
     return this.http.get<Asset>(`${this.base}/${id}`);
   }
 
-  createAsset(body: Partial<Asset>): Observable<Asset> {
+  createAsset(body: AssetCreateRequest): Observable<Asset> {
     return this.http.post<Asset>(this.base, body);
   }
 
-  updateAsset(id: string, body: Partial<Asset>): Observable<Asset> {
+  updateAsset(id: string, body: AssetUpdateRequest): Observable<Asset> {
     return this.http.put<Asset>(`${this.base}/${id}`, body);
   }
 
@@ -179,7 +181,7 @@ export class AssetService {
     return this.http.get<KycComplianceResponse>(`${this.base}/${assetId}/kyc-compliance`);
   }
 
-  deployAsset(assetId: string, body: { chain: string; network: string; tokenStandard: string }): Observable<AssetDeployment> {
+  deployAsset(assetId: string, body: { chain: string; network: string; underlyingAssetId?: string }): Observable<AssetDeployment> {
     return this.http.post<AssetDeployment>(`${this.base}/${assetId}/deploy`, body);
   }
 

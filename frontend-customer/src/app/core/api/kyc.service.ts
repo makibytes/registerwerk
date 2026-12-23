@@ -42,10 +42,6 @@ export class KycService {
     return this.http.get(`${this.base}/${entityId}/kyc/documents/${docId}`, { responseType: 'blob' });
   }
 
-  deleteDocument(entityId: string, docId: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${entityId}/kyc/documents/${docId}`);
-  }
-
   getCompliance(entityId: string, jurisdiction: Jurisdiction): Observable<KycComplianceResponse> {
     return this.http.get<KycComplianceResponse>(
       `${this.base}/${entityId}/kyc/compliance/${jurisdiction}`

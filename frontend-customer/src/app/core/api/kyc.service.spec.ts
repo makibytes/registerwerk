@@ -58,13 +58,6 @@ describe('KycService', () => {
         req.flush(new Blob());
     });
 
-    it('deleteDocument() issues a DELETE', () => {
-        service.deleteDocument('ent-1', 'doc-1').subscribe();
-        const req = httpMock.expectOne(`${entitiesBase}/ent-1/kyc/documents/doc-1`);
-        expect(req.request.method).toBe('DELETE');
-        req.flush(null);
-    });
-
     it('getCompliance() GETs the jurisdiction-scoped compliance URL', () => {
         service.getCompliance('ent-1', 'FR_AMF').subscribe();
         const req = httpMock.expectOne(`${entitiesBase}/ent-1/kyc/compliance/FR_AMF`);

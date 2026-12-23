@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AssetUpdateRequest,
   Asset,
   AssetDeployment,
   AssetDocument,
@@ -64,7 +65,7 @@ export class IssuanceService {
    * denomination, dates; min/max investment from ISSUED) with 400 — those change only through an
    * operator 4-eyes terms amendment. Name and public data stay editable.
    */
-  updateIssuance(id: string, body: Partial<Asset>): Observable<Asset> {
+  updateIssuance(id: string, body: AssetUpdateRequest): Observable<Asset> {
     return this.http.put<Asset>(`${this.base}/${id}`, body);
   }
 

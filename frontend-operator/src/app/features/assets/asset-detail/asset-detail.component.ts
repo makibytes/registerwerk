@@ -1,6 +1,6 @@
 import { SlotService } from '../../../core/api/slot.service';
 import { ChangeDetectorRef, Component, OnInit, Input, ViewChild, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatTabGroup, MatTabsModule } from '@angular/material/tabs';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -39,6 +39,7 @@ import { InvestorLimitsComponent } from '../wizards/investor-limits/investor-lim
 import { RegisterTransferComponent } from '../wizards/register-transfer/register-transfer.component';
 import { SolanaAdminComponent } from '../wizards/solana-admin/solana-admin.component';
 import { BulkErc3643OpsComponent } from '../wizards/bulk-erc3643-ops/bulk-erc3643-ops.component';
+import { BOND_STANDARD_CHAINS } from '../wizards/bond-issuance/bond-issuance-wizard.component';
 import { ForceGrantsComponent } from '../wizards/force-grants/force-grants.component';
 import {
   Asset, AssetDeployment, AssetDocument, AssetHolder,
@@ -66,6 +67,7 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
   selector: 'app-asset-detail',
   standalone: true,
   imports: [
+    RouterLink,
     MatTabsModule,
     MatCardModule,
     MatButtonModule,
@@ -321,14 +323,6 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 <div class="field-value">{{ asset.onchainLevel }}</div>
               </div>
               <div class="field-item">
-                <div class="field-label">Total Supply</div>
-                <div class="field-value">{{ (asset.totalSupply ?? 0) | number }}</div>
-              </div>
-              <div class="field-item">
-                <div class="field-label">Decimals</div>
-                <div class="field-value">{{ asset.decimals ?? '—' }}</div>
-              </div>
-              <div class="field-item">
                 <div class="field-label">Currency</div>
                 <div class="field-value">{{ asset.currency ?? '—' }}</div>
               </div>
@@ -411,6 +405,14 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
             @if (deploymentsLoading) {
               <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
             } @else {
+              @if (deploymentWizard; as wizard) {
+                <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+                  <a mat-stroked-button [routerLink]="['/assets', id, 'wizards', wizard.path]">
+                    <mat-icon>rocket_launch</mat-icon>
+                    {{ wizard.label }}
+                  </a>
+                </div>
+              }
               <table mat-table [dataSource]="deployments">
                 <ng-container matColumnDef="chain">
                   <th mat-header-cell *matHeaderCellDef>Chain</th>
@@ -1422,6 +1424,13 @@ export class AssetDetailComponent implements OnInit {
 
   get isConfidential(): boolean {
     return this.asset?.tokenStandard === 'CONF_ERC20' || this.asset?.tokenStandard === 'CONF_ERC3643';
+  }
+
+  /** The wizard that deploys this asset, while there is no deployment running or live. */
+  get deploymentWizard(): { path: string; label: string } | null {
+    if (!this.asset || !this.canMutate || this.deployments.some((d) => d.deploymentStatus !== 'FAILED')) return null;
+    if (this.isVaultStandard) return { path: 'vault-setup', label: 'Deploy vault' };
+    return BOND_STANDARD_CHAINS[this.asset.tokenStandard] ? { path: 'bond-issuance', label: 'Set bond terms and deploy' } : null;
   }
 
   get isVaultStandard(): boolean {

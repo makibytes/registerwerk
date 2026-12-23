@@ -48,7 +48,6 @@ import { AuthService } from '../../../core/auth/auth.service';
 
 interface OnchainIdentityView {
   id: string;
-  chainConfigId: string;
   chainIdentifier: string;
   identityAddress: string;
   deployedByTx?: string | null;

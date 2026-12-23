@@ -53,7 +53,7 @@ export class CaspRegisterService {
   }
 
   /** Idempotent upsert keyed by vaspDid. Step-up + second approver (`CASP_REGISTER_EDIT`). */
-  upsert(entry: CaspAuthorization, tokens: DualControlTokens): Observable<CaspAuthorization> {
+  upsert(entry: Omit<CaspAuthorization, 'id'>, tokens: DualControlTokens): Observable<CaspAuthorization> {
     return this.http.put<CaspAuthorization>(this.base, entry, { headers: dualControlHeaders(tokens) });
   }
 

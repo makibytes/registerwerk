@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -220,11 +220,12 @@ async function verifyIssuer() {
     monitor(page, new URL(customerUrl).origin, failures);
     await visit(page, customerUrl, '/issuances', 'Issuances');
     // The primary-market card sits on an approved or issued issuance: open the first one that shows it.
-    const links = page.locator('a[href^="/issuances/"]');
-    const count = await links.count();
+    // Read all of them first: the list is gone once an issuance is open.
+    const hrefs = await page.locator('a[href^="/issuances/"]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
     let found = false;
-    for (let i = 0; i < count && !found; i++) {
-      const href = await links.nth(i).getAttribute('href');
+    for (const href of hrefs) {
+      if (found) break;
       if (!href || href.endsWith('/new')) continue;
       await visit(page, customerUrl, href, 'Issuance');
       found = (await page.getByText('Subscription orders', { exact: true }).count()) > 0;
@@ -482,6 +483,13 @@ async function apiSession(email) {
   await send('POST', '/api/v1/public/auth/login', { email, password: supportPassword });
   return {
     send,
+    upload: async (path, multipart) => {
+      const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value;
+      const response = await context.request.post(new URL(path, operatorUrl).href,
+        { multipart, headers: xsrf ? { 'X-XSRF-TOKEN': xsrf } : {} });
+      assert.ok(response.ok(), `${email}: POST ${path} returned HTTP ${response.status()}: ${await response.text()}`);
+      return response.json();
+    },
     stepUp: async (binding = {}) => (await send('POST', '/api/v1/auth/step-up',
       { code: await unusedTotp(email, supportTotpSecret), method: 'TOTP', ...binding })).stepUpToken,
     close: () => context.close(),
@@ -1493,7 +1501,8 @@ async function verifyRateFixing() {
   try {
     const listed = await api.send('GET', '/api/v1/assets?size=100');
     const assets = listed.content ?? listed;
-    const asset = assets.find((a) => ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(a.status));
+    const asset = assets.find((a) => ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(a.status)
+      && !['ERC4626', 'ERC7540'].includes(a.tokenStandard));
     assert.ok(asset, 'The demo data needs an asset that is not issued yet');
     // A recorded rate is kept for the same index, so switch to the other one to start unfixed again.
     const current = await api.send('GET', `/api/v1/assets/${asset.id}/bond-terms`);
@@ -1537,6 +1546,109 @@ async function verifyRateFixing() {
   }
 }
 
+/** Asset screens whose fields must match the API: the edit form, the vault wizard and the audit log. */
+async function verifyAssetScreens() {
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const api = await apiSession(supportEmail);
+  try {
+    const listed = await api.send('GET', '/api/v1/assets?size=100');
+    // The demo issuer's own deployed ERC-20, so that the KYC part below can sign in as that company.
+    const underlying = (listed.content ?? listed).find((a) => a.assetNumber === 'DEMO-BOND-MC-001');
+    assert.ok(underlying, 'The demo data needs its deployed ERC-20 bond');
+    const vault = await api.send('POST', '/api/v1/assets', {
+      name: `Browser vault ${Date.now()}`, issuerId: underlying.issuerId, tokenStandard: 'ERC4626',
+      onchainLevel: 'SIMPLE', chain: 'ETHEREUM', network: 'TESTNET',
+    });
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    // An asset without a currency used to be refused, because the form sent "".
+    await page.goto(new URL(`/assets/${vault.id}/edit`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    const renamed = `${vault.name} (renamed)`;
+    await page.locator('input[formcontrolname="name"]').fill(renamed);
+    const [saved] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/api/v1/assets/${vault.id}`) && r.request().method() === 'PUT'),
+      page.getByRole('button', { name: 'Save Changes' }).click(),
+    ]);
+    assert.equal(saved.status(), 200, `Saving the asset answered HTTP ${saved.status()}: ${await saved.text()}`);
+    await page.getByText(renamed).first().waitFor({ state: 'visible' });
+
+    await page.getByRole('tab', { name: 'Deployments' }).click();
+    await page.getByRole('link', { name: 'Deploy vault' }).click();
+    // The whole field, not the select inside it: the empty select's label lies on top of it.
+    await page.locator('mat-form-field').filter({ hasText: 'Underlying asset' }).locator('.mat-mdc-text-field-wrapper').click();
+    await page.getByRole('option', { name: new RegExp(underlying.assetNumber) }).click();
+    await page.getByRole('button', { name: 'Review' }).click();
+    await page.waitForTimeout(600); // the step slides in
+    await assertVisualFoundation(page, 'operator vault wizard');
+    await page.screenshot({ path: `${screenshotDir}/operator-vault-wizard.png`, fullPage: true });
+    const [deployed] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/api/v1/assets/${vault.id}/deploy`)),
+      page.getByRole('button', { name: 'Deploy vault' }).click(),
+    ]);
+    assert.equal(deployed.status(), 201, `Deploying the vault answered HTTP ${deployed.status()}: ${await deployed.text()}`);
+    let deployment;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      [deployment] = await api.send('GET', `/api/v1/assets/${vault.id}/deployments`);
+      if (deployment.contractAddress || deployment.deploymentStatus === 'FAILED') break;
+      await page.waitForTimeout(1000);
+    }
+    assert.notEqual(deployment.deploymentStatus, 'FAILED', 'The local chain refused the vault');
+    assert.ok(deployment.contractAddress, 'The vault got no contract address');
+
+    await page.goto(new URL('/audit', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    const payloads = page.locator('.metadata-cell').filter({ hasText: '{' });
+    await payloads.first().waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, 'operator audit log');
+    await page.screenshot({ path: `${screenshotDir}/operator-audit-log.png`, fullPage: true });
+
+    // A KYC document keeps its jurisdiction on both sides; only an administrator can delete one.
+    const customerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      const portal = await customerContext.newPage();
+      await portal.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+      await portal.locator('#email').fill(issuerEmail);
+      await portal.locator('#password').fill(issuerPassword);
+      await submitLogin(portal, portal.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Issuer');
+      await waitForDashboard(portal, 'Issuer', failures);
+      await settle(portal);
+      monitor(portal, new URL(customerUrl).origin, failures);
+      const fileName = `browser-register-extract-${Date.now()}.pdf`;
+      await api.upload(`/api/v1/entities/${underlying.issuerId}/kyc/documents`, {
+        file: { name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') },
+        documentType: 'OTHER', jurisdiction: 'DE_EWPG',
+      });
+
+      await page.goto(new URL(`/customers/${underlying.issuerId}`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('tab', { name: 'KYC Documents' }).click();
+      await page.getByRole('row').filter({ hasText: fileName }).getByText('DE_EWPG').waitFor({ state: 'visible' });
+
+      await portal.goto(new URL('/kyc', customerUrl).href, { waitUntil: 'domcontentloaded' });
+      await portal.getByRole('tab', { name: 'All Documents' }).click();
+      const row = portal.getByRole('row').filter({ hasText: fileName });
+      await row.getByText('DE_EWPG').waitFor({ state: 'visible' });
+      assert.equal(await row.getByRole('button').count(), 1, 'Download is the only action a customer has');
+      await portal.waitForTimeout(600); // the tab slides in
+      await assertVisualFoundation(portal, 'customer KYC documents');
+      await portal.screenshot({ path: `${screenshotDir}/customer-kyc-documents.png`, fullPage: true });
+    } finally {
+      await customerContext.close();
+    }
+    assert.deepEqual(failures, [], `Asset screens: ${failures.join('; ')}`);
+  } finally {
+    await api.close();
+    await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -1552,8 +1664,9 @@ try {
   if (!only || only === 'statements') await verifyStatements();
   if (!only || only === 'step-up-actions') await verifyStepUpActions();
   if (!only || only === 'rate-fixing') await verifyRateFixing();
+  if (!only || only === 'asset-screens') await verifyAssetScreens();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

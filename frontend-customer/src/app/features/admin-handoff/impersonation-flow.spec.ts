@@ -60,7 +60,7 @@ describe('impersonation journey (real services, mocked network)', () => {
     function openForm(): { fixture: ReturnType<typeof TestBed.createComponent<SelectCompanyComponent>>; root: HTMLElement } {
         const fixture = TestBed.createComponent(SelectCompanyComponent);
         fixture.detectChanges();
-        http.expectOne(r => r.url === `${api}/entities`).flush({ content: [company], totalElements: 1, totalPages: 1, number: 0, size: 50 });
+        http.expectOne(r => r.url === `${api}/entities`).flush({ content: [company], totalElements: 1, totalPages: 1, page: 0, size: 50 });
         fixture.detectChanges();
         const root: HTMLElement = fixture.nativeElement;
         (root.querySelector('button.entity-row') as HTMLButtonElement).click();

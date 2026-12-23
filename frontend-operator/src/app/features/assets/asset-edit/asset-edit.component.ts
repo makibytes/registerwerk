@@ -4,7 +4,6 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -29,7 +28,6 @@ const LOCKED_STATUSES: Asset['status'][] = ['APPROVED', 'ISSUED', 'SUSPENDED', '
     MatCardModule,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule,
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
@@ -91,7 +89,7 @@ const LOCKED_STATUSES: Asset['status'][] = ['APPROVED', 'ISSUED', 'SUSPENDED', '
         <mat-card-header>
           <mat-icon mat-card-avatar>edit</mat-icon>
           <mat-card-title>Edit Asset</mat-card-title>
-          <mat-card-subtitle>{{ termsLocked ? 'Economic terms locked after approval' : 'Operator — all fields editable' }}</mat-card-subtitle>
+          <mat-card-subtitle>{{ termsLocked ? 'Economic terms locked after approval' : 'Token standard, issuer and status are not edited here' }}</mat-card-subtitle>
         </mat-card-header>
 
         <mat-card-content>
@@ -119,57 +117,6 @@ const LOCKED_STATUSES: Asset['status'][] = ['APPROVED', 'ISSUED', 'SUSPENDED', '
                 <mat-label>ISIN</mat-label>
                 <input matInput formControlName="isin" placeholder="CH0012221716" />
                 <mat-hint>12-character ISIN (optional)</mat-hint>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Token Standard</mat-label>
-                <mat-select formControlName="tokenStandard">
-                  <mat-option value="ERC20">ERC-20</mat-option>
-                  <mat-option value="ERC721">ERC-721</mat-option>
-                  <mat-option value="ERC1155">ERC-1155</mat-option>
-                  <mat-option value="ERC3643">ERC-3643</mat-option>
-                  <mat-option value="CONF_ERC20">Confidential ERC-20</mat-option>
-                  <mat-option value="CONF_ERC3643">Confidential ERC-3643</mat-option>
-                  <mat-option value="SPL">SPL</mat-option>
-                </mat-select>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>On-chain Level</mat-label>
-                <mat-select formControlName="onchainLevel">
-                  <mat-option value="NONE">None</mat-option>
-                  <mat-option value="SIMPLE">Simple</mat-option>
-                  <mat-option value="CONTROL">Control</mat-option>
-                </mat-select>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Status</mat-label>
-                <mat-select formControlName="status">
-                  <mat-option value="DRAFT">Draft</mat-option>
-                  <mat-option value="PENDING_APPROVAL">Pending Approval</mat-option>
-                  <mat-option value="APPROVED">Approved</mat-option>
-                  <mat-option value="ISSUED">Issued</mat-option>
-                  <mat-option value="SUSPENDED">Suspended</mat-option>
-                  <mat-option value="REDEMPTION_PENDING">Redemption pending</mat-option>
-                  <mat-option value="REDEEMED">Redeemed</mat-option>
-                </mat-select>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Total Supply</mat-label>
-                <input matInput type="number" formControlName="totalSupply" />
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Decimals</mat-label>
-                <input matInput type="number" formControlName="decimals" />
-              </mat-form-field>
-
-              <mat-form-field appearance="outline" class="full-span">
-                <mat-label>Issuer ID</mat-label>
-                <input matInput formControlName="issuerId" />
-                <mat-hint>UUID of the issuing entity</mat-hint>
               </mat-form-field>
 
               <mat-form-field appearance="outline">
@@ -243,12 +190,6 @@ export class AssetEditComponent implements OnInit {
   readonly form = this.fb.group({
     name: ['', Validators.required],
     isin: [''],
-    tokenStandard: ['', Validators.required],
-    onchainLevel: ['', Validators.required],
-    status: ['', Validators.required],
-    totalSupply: [null as number | null],
-    decimals: [null as number | null],
-    issuerId: ['', Validators.required],
     currency: [''],
     issueSize: [null as number | null],
     denomination: [null as number | null],
@@ -268,12 +209,6 @@ export class AssetEditComponent implements OnInit {
         this.form.patchValue({
           name: asset.name,
           isin: asset.isin ?? '',
-          tokenStandard: asset.tokenStandard,
-          onchainLevel: asset.onchainLevel,
-          status: asset.status,
-          totalSupply: asset.totalSupply ?? null,
-          decimals: asset.decimals ?? null,
-          issuerId: asset.issuerId,
           currency: asset.currency ?? '',
           issueSize: asset.issueSize ?? null,
           denomination: asset.denomination ?? null,
@@ -306,12 +241,16 @@ export class AssetEditComponent implements OnInit {
     }
     this.submitting = true;
     const value = this.form.getRawValue();
+    // A field left empty is left out: the backend keeps what it has, and refuses "" for a currency.
     this.assetService.updateAsset(this.id, {
-      ...value,
-      currency: value.currency?.trim().toUpperCase(),
+      name: value.name ?? undefined,
       isin: value.isin?.trim().toUpperCase(),
-      issuerId: value.issuerId?.trim(),
-    } as Partial<Asset>).subscribe({
+      currency: value.currency?.trim().toUpperCase() || undefined,
+      issueSize: value.issueSize,
+      denomination: value.denomination,
+      issueDate: value.issueDate || undefined,
+      maturityDate: value.maturityDate || undefined,
+    }).subscribe({
       next: () => {
         this.submitting = false;
         this.router.navigate(['/assets', this.id]);

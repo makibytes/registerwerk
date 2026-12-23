@@ -106,6 +106,9 @@ class AssetDeploymentServiceTest {
     @Mock
     private de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
 
+    @Mock
+    private de.makibytes.registerwerk.deployment.api.AssetVaultStateRepository vaultStateRepository;
+
     /** Real instance (not a mock), same pattern as BlockchainTransactionServiceTest — a plain
      *  POJO with getters/setters is more reliable to configure directly than to stub. */
     private BlockchainTxProperties txProperties;
@@ -145,7 +148,8 @@ class AssetDeploymentServiceTest {
                 assetDeploymentRepository, assetRepository, eventPublisher, tokenDeploymentPort,
                 erc3643DeploymentPort, blockchainClientRegistry, evmContractService, completionWriter,
                 txProperties, chainConfigRepository, finalityResolver, restClientBuilder,
-                chainEffectRecorder, walletSigner, solanaFinalityReader, vaultAdminPort, false);
+                chainEffectRecorder, walletSigner, solanaFinalityReader, vaultAdminPort,
+                vaultStateRepository, false);
     }
 
     @AfterEach
@@ -209,11 +213,93 @@ class AssetDeploymentServiceTest {
             lenient().when(tokenDeploymentPort.deploy(any(), any(), any(), any(), any()))
                     .thenReturn(new CompletableFuture<>());
             Chain chain = standard == TokenStandard.STARKNET_ERC20 ? Chain.STARKNET : Chain.ETHEREUM;
+            UUID underlying = standard == TokenStandard.ERC4626 ? deployedErc20(Chain.ETHEREUM) : null;
 
-            AssetDeployment deployment = assetDeploymentService.deploy(assetId, chain, Network.TESTNET, UUID.randomUUID());
+            AssetDeployment deployment =
+                    assetDeploymentService.deploy(assetId, chain, Network.TESTNET, underlying, UUID.randomUUID());
 
             assertThat(deployment.getTokenDecimals()).as(standard.name()).isEqualTo(expected);
         }
+    }
+
+    private Asset asset(TokenStandard standard) {
+        Asset asset = new Asset();
+        asset.setId(UUID.randomUUID());
+        asset.setName(standard.name() + " asset");
+        asset.setTokenStandard(standard);
+        when(assetRepository.findById(asset.getId())).thenReturn(Optional.of(asset));
+        return asset;
+    }
+
+    /** An ERC-20 asset with a confirmed deployment on {@code chain}'s testnet: what a vault can hold. */
+    private UUID deployedErc20(Chain chain) {
+        Asset underlying = asset(TokenStandard.ERC20);
+        AssetDeployment deployment = new AssetDeployment();
+        deployment.setChain(chain);
+        deployment.setNetwork(Network.TESTNET);
+        deployment.setContractAddress("0x" + "ab".repeat(20));
+        deployment.setDeploymentStatus(AssetDeployment.DeploymentStatus.CONFIRMED);
+        lenient().when(assetDeploymentRepository.findByAssetId(underlying.getId())).thenReturn(List.of(deployment));
+        return underlying.getId();
+    }
+
+    @Test
+    @DisplayName("a vault records the underlying asset it was deployed with")
+    void deploy_recordsTheVaultUnderlying() {
+        Asset vault = asset(TokenStandard.ERC7540);
+        UUID underlying = deployedErc20(Chain.ETHEREUM);
+        when(assetDeploymentRepository.save(any(AssetDeployment.class))).thenAnswer(invocation -> {
+            AssetDeployment deployment = invocation.getArgument(0);
+            deployment.setId(UUID.randomUUID());
+            return deployment;
+        });
+        TransactionSynchronizationManager.initSynchronization();
+
+        assetDeploymentService.deploy(vault.getId(), Chain.ETHEREUM, Network.TESTNET, underlying, UUID.randomUUID());
+
+        var saved = org.mockito.ArgumentCaptor.forClass(de.makibytes.registerwerk.deployment.api.AssetVaultState.class);
+        verify(vaultStateRepository).save(saved.capture());
+        assertThat(saved.getValue().getAssetId()).isEqualTo(vault.getId());
+        assertThat(saved.getValue().getUnderlyingAssetId()).isEqualTo(underlying);
+    }
+
+    @Test
+    @DisplayName("a vault without a usable underlying is refused before a deployment row or transaction exists")
+    void deploy_refusesAVaultWithoutUsableUnderlying() {
+        UUID vault = asset(TokenStandard.ERC4626).getId();
+        UUID actor = UUID.randomUUID();
+
+        assertThatThrownBy(() -> assetDeploymentService.deploy(vault, Chain.ETHEREUM, Network.TESTNET, actor))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("underlyingAssetId");
+
+        UUID notErc20 = asset(TokenStandard.ERC3643).getId();
+        assertThatThrownBy(() -> assetDeploymentService.deploy(
+                vault, Chain.ETHEREUM, Network.TESTNET, notErc20, actor))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be an ERC-20 asset");
+
+        UUID elsewhere = deployedErc20(Chain.BASE);
+        assertThatThrownBy(() -> assetDeploymentService.deploy(
+                vault, Chain.ETHEREUM, Network.TESTNET, elsewhere, actor))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("no confirmed deployment on ETHEREUM");
+
+        verify(assetDeploymentRepository, never()).save(any());
+        verify(vaultStateRepository, never()).save(any());
+        verify(tokenDeploymentPort, never()).deploy(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("an underlying asset is refused for a token that is not a vault")
+    void deploy_refusesAnUnderlyingForOtherStandards() {
+        UUID bond = asset(TokenStandard.ERC3525).getId();
+
+        assertThatThrownBy(() -> assetDeploymentService.deploy(
+                bond, Chain.ETHEREUM, Network.TESTNET, UUID.randomUUID(), UUID.randomUUID()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Only ERC-4626 and ERC-7540");
+        verify(assetDeploymentRepository, never()).save(any());
     }
 
     @Test
@@ -479,7 +565,8 @@ class AssetDeploymentServiceTest {
                 erc3643DeploymentPort, blockchainClientRegistry, evmContractService, completionWriter,
                 txProperties, chainConfigRepository,
                 new EvmFinalityResolver(chainConfigRepository, txProperties), restClientBuilder,
-                chainEffectRecorder, walletSigner, solanaFinalityReader, vaultAdminPort, true);
+                chainEffectRecorder, walletSigner, solanaFinalityReader, vaultAdminPort,
+                vaultStateRepository, true);
         when(chainConfigRepository.findByIdentifierStartingWith("STARKNET_")).thenAnswer(invocation -> {
             ChainConfig config = new ChainConfig();
             config.setId(UUID.randomUUID());

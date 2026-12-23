@@ -38,10 +38,7 @@ export interface ComplianceModuleInfo {
   id: string;
   moduleAddress: string;
   moduleType: string;
-  maxInvestors: number | null;
-  maxBalance: string | null;
-  transferCooldown: number | null;
-  blockedCountries: number[];
+  active: boolean;
 }
 
 export interface ComplianceStatus {

@@ -5,13 +5,12 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
 import { MatStepperModule } from '@angular/material/stepper';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AssetService } from '../../../../core/api/asset.service';
-import { TokenStandard } from '../../../../core/models';
+import { Asset } from '../../../../core/models';
 
 @Component({
   selector: 'app-vault-setup-wizard',
@@ -19,7 +18,7 @@ import { TokenStandard } from '../../../../core/models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, MatIconModule, MatStepperModule,
+    MatSelectModule, MatIconModule, MatStepperModule,
   ],
   template: `
     <div class="vault-wizard">
@@ -29,142 +28,86 @@ import { TokenStandard } from '../../../../core/models';
         <p class="vault-sub">Configure a tokenized fund or bond vault</p>
       </header>
 
-      <mat-stepper linear class="vault-stepper">
+      @if (loadError) {
+        <p class="vault-note" role="alert">The asset could not be loaded.</p>
+      } @else if (asset && !vaultType) {
+        <p class="vault-note" role="note">
+          {{ asset.name }} is a {{ asset.tokenStandard }} asset. Only ERC-4626 and ERC-7540 assets are deployed as vaults.
+        </p>
+      } @else if (vaultType) {
+        <mat-stepper linear class="vault-stepper">
 
-        <!-- Step 1: Vault type -->
-        <mat-step label="Type">
-          <div class="step-body">
-            <h2 class="step-h">Select vault standard</h2>
-            <div class="type-cards">
-              <div
-                class="type-card"
-                role="button"
-                tabindex="0"
-                [class.selected]="vaultType === 'ERC4626'"
-                (click)="vaultType = 'ERC4626'"
-                (keydown.enter)="vaultType = 'ERC4626'"
-                (keydown.space)="vaultType = 'ERC4626'; $event.preventDefault()"
-              >
-                <div class="type-icon">◈</div>
-                <span class="type-name">ERC-4626</span>
-                <span class="type-desc">Synchronous vault — deposits and redemptions settle instantly at current NAV</span>
-                <ul class="type-features">
-                  <li>Immediate settlement</li>
-                  <li>Operator-controlled NAV</li>
-                  <li>eWpG regulatory controls</li>
-                </ul>
-              </div>
-              <div
-                class="type-card async"
-                role="button"
-                tabindex="0"
-                [class.selected]="vaultType === 'ERC7540'"
-                (click)="vaultType = 'ERC7540'"
-                (keydown.enter)="vaultType = 'ERC7540'"
-                (keydown.space)="vaultType = 'ERC7540'; $event.preventDefault()"
-              >
-                <div class="type-icon">◇</div>
-                <span class="type-name">ERC-7540 <span class="async-badge">ASYNC</span></span>
-                <span class="type-desc">Request-based vault — investors submit requests; operator fulfills after NAV strike</span>
-                <ul class="type-features">
-                  <li>T+1 / NAV cutoff settlement</li>
-                  <li>Operator approval queue</li>
-                  <li>Institutional-grade</li>
-                </ul>
-              </div>
-            </div>
-            <div class="step-actions">
-              <button type="button" mat-flat-button class="btn-primary" [disabled]="!vaultType" matStepperNext>
-                Next <mat-icon>arrow_forward</mat-icon>
-              </button>
-            </div>
-          </div>
-        </mat-step>
-
-        <!-- Step 2: Parameters -->
-        <mat-step label="Parameters">
-          <div class="step-body">
-            <h2 class="step-h">Vault parameters</h2>
-            <form [formGroup]="form" class="form-grid">
-              <mat-form-field appearance="outline" class="field-full">
-                <mat-label>Vault name</mat-label>
-                <input matInput formControlName="vaultName" placeholder="Registerwerk Bond Fund A">
-              </mat-form-field>
-
-              <mat-form-field appearance="outline" class="field-full">
-                <mat-label>Underlying asset ID (UUID of the ERC-20 asset to deposit)</mat-label>
-                <input matInput formControlName="underlyingAssetId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Deposit cap (0 = unlimited)</mat-label>
-                <input matInput type="number" formControlName="depositCap" placeholder="0">
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Chain</mat-label>
-                <mat-select formControlName="chain">
-                  <mat-option value="ETHEREUM">Ethereum</mat-option>
-                  <mat-option value="POLYGON">Polygon</mat-option>
-                  <mat-option value="BASE">Base</mat-option>
-                  <mat-option value="ARBITRUM">Arbitrum</mat-option>
-                </mat-select>
-              </mat-form-field>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Network</mat-label>
-                <mat-select formControlName="network">
-                  <mat-option value="TESTNET">Testnet</mat-option>
-                  <mat-option value="MAINNET">Mainnet</mat-option>
-                </mat-select>
-              </mat-form-field>
-
-              @if (vaultType === 'ERC7540') {
+          <mat-step label="Parameters">
+            <div class="step-body">
+              <h2 class="step-h">Vault parameters</h2>
+              <p class="vault-note">
+                <span class="mono">{{ vaultType }}</span>:
+                {{ vaultType === 'ERC4626'
+                  ? 'deposits and redemptions settle at once at the current NAV.'
+                  : 'investors file requests, which the operator fulfils after the NAV strike.' }}
+              </p>
+              <form [formGroup]="form" class="form-grid">
                 <mat-form-field appearance="outline" class="field-full">
-                  <mat-label>Minimum settlement delay (seconds, e.g. 86400 = 1 day)</mat-label>
-                  <input matInput type="number" formControlName="minSettlementDelay" placeholder="86400">
+                  <mat-label>Underlying asset (ERC-20 the vault takes deposits in)</mat-label>
+                  <mat-select formControlName="underlyingAssetId">
+                    @for (candidate of underlyingAssets; track candidate.id) {
+                      <mat-option [value]="candidate.id">{{ candidate.name }} · {{ candidate.assetNumber }}</mat-option>
+                    }
+                  </mat-select>
+                  <mat-hint>It must already be deployed on the chain and network below.</mat-hint>
                 </mat-form-field>
-              }
-            </form>
-            <div class="step-actions">
-              <button type="button" mat-stroked-button matStepperPrevious class="btn-back">Back</button>
-              <button type="button" mat-flat-button class="btn-primary" [disabled]="form.invalid" matStepperNext>
-                Review <mat-icon>arrow_forward</mat-icon>
-              </button>
-            </div>
-          </div>
-        </mat-step>
 
-        <!-- Step 3: Deploy -->
-        <mat-step label="Deploy">
-          <div class="step-body">
-            <h2 class="step-h">Review &amp; deploy</h2>
-            <div class="review-card">
-              <div class="rv-row"><span>Standard</span><span class="mono">{{ vaultType }}</span></div>
-              <div class="rv-row"><span>Name</span><span>{{ form.get('vaultName')?.value }}</span></div>
-              <div class="rv-row"><span>Chain</span><span class="mono">{{ form.get('chain')?.value }}</span></div>
-              <div class="rv-row"><span>Network</span><span class="mono">{{ form.get('network')?.value }}</span></div>
-              @if (vaultType === 'ERC7540') {
-                <div class="rv-row">
-                  <span>Settlement delay</span>
-                  <span class="mono">{{ form.get('minSettlementDelay')?.value }}s</span>
-                </div>
-              }
-            </div>
-            <div class="step-actions">
-              <button type="button" mat-stroked-button matStepperPrevious class="btn-back">Back</button>
-              <button type="button" mat-flat-button class="btn-deploy" [disabled]="deploying" (click)="deploy()">
-                @if (deploying) {
-                  <span class="spinner"></span> Deploying…
-                } @else {
-                  <ng-container><mat-icon>rocket_launch</mat-icon> Deploy vault</ng-container>
-                }
-              </button>
-            </div>
-          </div>
-        </mat-step>
+                <mat-form-field appearance="outline">
+                  <mat-label>Chain</mat-label>
+                  <mat-select formControlName="chain">
+                    <mat-option value="ETHEREUM">Ethereum</mat-option>
+                    <mat-option value="POLYGON">Polygon</mat-option>
+                    <mat-option value="BASE">Base</mat-option>
+                    <mat-option value="ARBITRUM">Arbitrum</mat-option>
+                  </mat-select>
+                </mat-form-field>
 
-      </mat-stepper>
+                <mat-form-field appearance="outline">
+                  <mat-label>Network</mat-label>
+                  <mat-select formControlName="network">
+                    <mat-option value="TESTNET">Testnet</mat-option>
+                    <mat-option value="MAINNET">Mainnet</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </form>
+              <div class="step-actions">
+                <button type="button" mat-flat-button class="btn-primary" [disabled]="form.invalid" matStepperNext>
+                  Review <mat-icon>arrow_forward</mat-icon>
+                </button>
+              </div>
+            </div>
+          </mat-step>
+
+          <mat-step label="Deploy">
+            <div class="step-body">
+              <h2 class="step-h">Review &amp; deploy</h2>
+              <div class="review-card">
+                <div class="rv-row"><span>Asset</span><span>{{ asset?.name }}</span></div>
+                <div class="rv-row"><span>Standard</span><span class="mono">{{ vaultType }}</span></div>
+                <div class="rv-row"><span>Underlying</span><span>{{ underlyingName }}</span></div>
+                <div class="rv-row"><span>Chain</span><span class="mono">{{ form.get('chain')?.value }}</span></div>
+                <div class="rv-row"><span>Network</span><span class="mono">{{ form.get('network')?.value }}</span></div>
+              </div>
+              <div class="step-actions">
+                <button type="button" mat-stroked-button matStepperPrevious class="btn-back">Back</button>
+                <button type="button" mat-flat-button class="btn-deploy" [disabled]="deploying" (click)="deploy()">
+                  @if (deploying) {
+                    <span class="spinner"></span> Deploying…
+                  } @else {
+                    <ng-container><mat-icon>rocket_launch</mat-icon> Deploy vault</ng-container>
+                  }
+                </button>
+              </div>
+            </div>
+          </mat-step>
+
+        </mat-stepper>
+      }
     </div>
   `,
   styles: [`
@@ -202,6 +145,8 @@ import { TokenStandard } from '../../../../core/models';
 
     .vault-stepper { background: transparent; }
 
+    .vault-note { color: var(--rw-text-secondary); font-size: .875rem; margin: 0 0 1rem; }
+    .mono { font-family: 'IBM Plex Mono', monospace; }
     .step-body { padding: 1.5rem 0; }
 
     .step-h {
@@ -212,67 +157,13 @@ import { TokenStandard } from '../../../../core/models';
       margin: 0 0 1.25rem;
     }
 
-    .type-cards {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
 
-    .type-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1.5rem;
-      cursor: pointer;
-      transition: border-color .15s;
-      display: flex;
-      flex-direction: column;
-      gap: .5rem;
-    }
 
-    .type-card:hover { border-color: var(--rw-accent); }
-    .type-card.selected { border-color: var(--accent); background: rgba(245,158,11,.05); }
 
-    .type-icon {
-      font-size: 1.75rem;
-      color: var(--accent);
-      line-height: 1;
-      margin-bottom: .25rem;
-    }
 
-    .type-name {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: .875rem;
-      color: var(--rw-text-primary);
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-    }
 
-    .async-badge {
-      font-size: .5625rem;
-      padding: .1rem .35rem;
-      background: var(--rw-pending-bg);
-      color: var(--rw-text-warning);
-      border-radius: 2px;
-      letter-spacing: .08em;
-    }
 
-    .type-desc {
-      font-size: .8125rem;
-      color: var(--rw-text-secondary);
-      line-height: 1.5;
-    }
 
-    .type-features {
-      margin: .5rem 0 0;
-      padding-left: 1rem;
-      font-size: .75rem;
-      color: var(--rw-text-success);
-      line-height: 1.8;
-    }
 
     .form-grid {
       display: grid;
@@ -362,31 +253,48 @@ export class VaultSetupWizardComponent {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly fb = inject(FormBuilder);
 
-  vaultType: TokenStandard | null = null;
+  private readonly assetId = this.route.snapshot.paramMap.get('id') ?? '';
+
+  asset: Asset | null = null;
+  /** The asset's own standard when it is a vault: the backend deploys that, nothing chosen here. */
+  vaultType: 'ERC4626' | 'ERC7540' | null = null;
+  underlyingAssets: Asset[] = [];
+  loadError = false;
   deploying = false;
 
   readonly form: FormGroup = this.fb.group({
-    vaultName: ['', Validators.required],
     underlyingAssetId: ['', Validators.required],
-    depositCap: [0],
     chain: ['ETHEREUM', Validators.required],
     network: ['TESTNET', Validators.required],
-    minSettlementDelay: [86400],
   });
 
+  constructor() {
+    this.assetService.getAsset(this.assetId).subscribe({
+      next: (asset) => {
+        this.asset = asset;
+        this.vaultType = asset.tokenStandard === 'ERC4626' || asset.tokenStandard === 'ERC7540' ? asset.tokenStandard : null;
+        this.cdr.markForCheck();
+      },
+      error: () => { this.loadError = true; this.cdr.markForCheck(); },
+    });
+    this.assetService.getAssets({ tokenStandard: 'ERC20', size: 200 }).subscribe({
+      next: (page) => { this.underlyingAssets = page.content; this.cdr.markForCheck(); },
+      error: () => this.snackBar.open('The ERC-20 assets could not be loaded.', 'Dismiss', { duration: 6000 }),
+    });
+  }
+
+  get underlyingName(): string {
+    return this.underlyingAssets.find((a) => a.id === this.form.value.underlyingAssetId)?.name ?? '';
+  }
+
   deploy(): void {
-    const assetId = this.route.snapshot.paramMap.get('id') ?? '';
     this.deploying = true;
     this.cdr.markForCheck();
 
-    this.assetService.deployAsset(assetId, {
-      chain: this.form.value.chain,
-      network: this.form.value.network,
-      tokenStandard: this.vaultType!,
-    }).subscribe({
+    this.assetService.deployAsset(this.assetId, this.form.getRawValue()).subscribe({
       next: () => {
         this.snackBar.open('Vault deployment initiated', 'Dismiss', { duration: 4000 });
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/assets', this.assetId]);
       },
       error: (err) => {
         this.snackBar.open(err?.error?.message ?? 'Deployment failed', 'Dismiss', { duration: 6000 });

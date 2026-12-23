@@ -17,7 +17,7 @@ import { BondService } from '../../../../core/api/bond.service';
 import { AssetService } from '../../../../core/api/asset.service';
 import { StepUpDialogComponent } from '../../../../shared/components/step-up/step-up-dialog.component';
 import {
-  TokenStandard
+  Asset, TokenStandard
 } from '../../../../core/models';
 
 /** The chain each bond standard deploys to; the backend refuses any other combination. */
@@ -52,18 +52,19 @@ export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
         <!-- Step 1: Choose Standard -->
         <mat-step label="Standard">
           <div class="step-body">
-            <h2 class="step-heading">Select token standard</h2>
+            <h2 class="step-heading">Token standard of {{ asset?.name ?? 'this asset' }}</h2>
             <div class="standard-grid">
               @for (std of bondStandards; track std) {
-                <button type="button"
-                  class="std-card"
-                  [class.selected]="selectedStandard === std"
-                  (click)="selectedStandard = std">
+                <div class="std-card selected">
                   <span class="std-tag">{{ stdLabel(std) }}</span>
                   <span class="std-desc">{{ stdDesc(std) }}</span>
-                </button>
+                </div>
               }
             </div>
+            @if (asset && !selectedStandard) {
+              <p role="note">{{ asset.name }} is a {{ asset.tokenStandard }} asset. Bond terms are deployed for ERC-3525,
+                Daml bond, SPL-2022 bond and Cairo ERC-3525 assets.</p>
+            }
             <div class="step-actions">
               <button type="button" mat-flat-button class="btn-primary" [disabled]="!selectedStandard" matStepperNext>
                 Next <mat-icon>arrow_forward</mat-icon>
@@ -77,11 +78,6 @@ export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
           <div class="step-body">
             <h2 class="step-heading">Bond terms</h2>
             <form [formGroup]="termsForm" class="form-grid">
-              <mat-form-field appearance="outline" class="field-full">
-                <mat-label>Asset name</mat-label>
-                <input matInput formControlName="assetName" placeholder="Registerwerk Bond 2030">
-              </mat-form-field>
-
               <mat-form-field appearance="outline">
                 <mat-label>Face value</mat-label>
                 <input matInput type="number" formControlName="faceValue" placeholder="1000">
@@ -291,7 +287,7 @@ export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
               </div>
               <div class="review-row">
                 <span class="review-label">Asset</span>
-                <span class="review-value">{{ termsForm.get('assetName')?.value }}</span>
+                <span class="review-value">{{ asset?.name }}</span>
               </div>
               <div class="review-row">
                 <span class="review-label">Face value</span>
@@ -454,12 +450,10 @@ export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 6px;
-      cursor: pointer;
       transition: border-color .15s, background .15s;
       text-align: left;
     }
 
-    .std-card:hover { border-color: var(--rw-accent); }
 
     .std-card.selected {
       border-color: var(--accent);
@@ -662,7 +656,9 @@ export class BondIssuanceWizardComponent {
   step = 0;
   deploying = false;
 
-  readonly bondStandards = Object.keys(BOND_STANDARD_CHAINS) as TokenStandard[];
+  asset: Asset | null = null;
+  /** Only the asset's own standard: the backend deploys that, nothing chosen here. */
+  bondStandards: TokenStandard[] = [];
 
   readonly currencies = ['EUR', 'USD', 'GBP', 'CHF'];
 
@@ -673,7 +669,6 @@ export class BondIssuanceWizardComponent {
   slotSupplyCap = 0;
 
   readonly termsForm: FormGroup = this.fb.group({
-    assetName: ['', Validators.required],
     faceValue: [1000, [Validators.required, Validators.min(1)]],
     currencyIso: ['EUR', Validators.required],
     issueDate: ['', Validators.required],
@@ -692,6 +687,18 @@ export class BondIssuanceWizardComponent {
     interestGraceDays: [30, [Validators.required, Validators.min(0), Validators.max(365)]],
     principalGraceDays: [7, [Validators.required, Validators.min(0), Validators.max(365)]],
   });
+
+  constructor() {
+    this.assetService.getAsset(this.route.snapshot.paramMap.get('id') ?? '').subscribe({
+      next: (asset) => {
+        this.asset = asset;
+        this.selectedStandard = BOND_STANDARD_CHAINS[asset.tokenStandard] ? asset.tokenStandard : null;
+        this.bondStandards = this.selectedStandard ? [this.selectedStandard] : [];
+        this.cdr.markForCheck();
+      },
+      error: () => this.snackBar.open('The asset could not be loaded.', 'Dismiss', { duration: 6000 }),
+    });
+  }
 
   get isFixed(): boolean { return this.selectedStandard === 'DAML_BOND_FIXED' || this.selectedStandard === 'ERC3525' || this.selectedStandard === 'SPL_2022_BOND' || this.selectedStandard === 'STARKNET_ERC3525'; }
   get isFloating(): boolean { return this.selectedStandard === 'DAML_BOND_FLOATING'; }
@@ -733,9 +740,7 @@ export class BondIssuanceWizardComponent {
   deploy(): void {
     if (!this.selectedStandard) return;
     const assetId = this.route.snapshot.paramMap.get('id') ?? '';
-    // The asset name belongs to the asset, not to the terms payload.
-    const terms = { ...this.termsForm.value };
-    delete terms.assetName;
+    const terms = this.termsForm.value;
     // The form takes rates in percent; the backend stores fractions (4 % → 0.04).
     const termsPayload = {
       ...terms,
@@ -760,12 +765,10 @@ export class BondIssuanceWizardComponent {
   private saveAndDeploy(assetId: string, termsPayload: Record<string, unknown>, stepUpToken: string): void {
     this.bondService.saveBondTerms(assetId, termsPayload, stepUpToken).subscribe({
       next: () => {
-        this.assetService.deployAsset(assetId, {
-          chain: this.targetChain, network: 'TESTNET', tokenStandard: this.selectedStandard!,
-        }).subscribe({
+        this.assetService.deployAsset(assetId, { chain: this.targetChain, network: 'TESTNET' }).subscribe({
           next: () => {
             this.snackBar.open('Bond deployment initiated', 'Dismiss', { duration: 4000 });
-            this.router.navigate(['..'], { relativeTo: this.route });
+            this.router.navigate(['/assets', assetId]);
           },
           error: (err) => {
             this.snackBar.open(err?.error?.message ?? 'Deployment failed', 'Dismiss', { duration: 6000 });
