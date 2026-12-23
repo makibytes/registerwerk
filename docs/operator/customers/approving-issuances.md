@@ -67,7 +67,17 @@ Saving the bond terms generates the coupon schedule the corporate-action jobs wo
 | Announcement | 5 business days before the record date | When the coupon is announced. |
 | Grace periods | 30 days interest, 7 days principal | How long after the payment date an unpaid amount is still only overdue. |
 
-The coupon per unit is face value × coupon rate × day-count fraction, kept unrounded; rounding happens only on each holder's entitlement. A floating-rate coupon has no amount until its rate is fixed and is not announced before then. Only future payment dates are generated, so terms entered late do not create back-dated coupons. The schedule appears on the asset's **Corporate Actions** tab.
+The coupon per unit is face value × coupon rate × day-count fraction, kept unrounded; rounding happens only on each holder's entitlement. Only future payment dates are generated, so terms entered late do not create back-dated coupons. The schedule appears on the asset's **Corporate Actions** tab.
+
+### Floating-rate coupons
+
+A floating-rate coupon has no amount until its reference rate is recorded, and it is not announced before then.
+
+- The rate fixes **before the interest period starts**, once per period: by default 2 TARGET business days before (the EURIBOR convention). Set another lag (0 to 10) in the bond terms.
+- From that day on, **Record rate** on the coupon schedule takes the fixing in percent. It needs step-up and a second approver. Registerwerk has no market-data feed, so the number is whatever you enter from your source.
+- The amount per unit is face value × (reference rate + spread) × day-count fraction, and never below zero.
+- A rate can be corrected until the coupon has been raised. A change to the bond terms keeps the recorded rate if the same rate still fixes on the same day, and recomputes the amount from the new terms; otherwise record it again.
+- Rates that are compounded in arrears over the period (the usual convention for SOFR and SONIA) are not computed. Record the single rate your terms define.
 
 ### How coupons and the redemption are raised
 

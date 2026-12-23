@@ -29,6 +29,18 @@ export class BondService {
     return this.http.get<CouponScheduleEntry[]>(`${this.base}/assets/${assetId}/bond-terms/schedule`);
   }
 
+  /**
+   * Records a floating-rate period's reference rate, which fixes the coupon amount. Step-up and a second approver;
+   * the second token may only be missing while fewer than two admins are enrolled, and the backend decides that.
+   */
+  recordRateFixing(assetId: string, couponId: string, referenceRate: number, stepUpToken: string,
+                   dualControlToken?: string): Observable<CouponScheduleEntry> {
+    let headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
+    if (dualControlToken) headers = headers.set('X-Dual-Control-Token', dualControlToken);
+    return this.http.post<CouponScheduleEntry>(
+      `${this.base}/assets/${assetId}/bond-terms/schedule/${couponId}/fixing`, { referenceRate }, { headers });
+  }
+
   /** Post-approval economic-terms amendment: step-up + second approver (reason TERMS_AMENDMENT). */
   amendTerms(assetId: string, body: TermsAmendment, stepUpToken: string, dualControlToken: string): Observable<Asset> {
     const headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}`, 'X-Dual-Control-Token': dualControlToken });

@@ -548,8 +548,9 @@
             <phase>verify</phase>
             <goals><goal>check</goal></goals>
             <configuration>
-              <!-- The whole-bundle floor is a regression guard; compliance-critical packages
-                   below carry their own, higher floors. -->
+              <!-- Every floor sits about three points below the coverage measured when it was last raised
+                   (2026-12-23), so it fails on a real loss and not on incidental fluctuation. Raise it
+                   when coverage rises; do not lower it to make a build pass. -->
               <excludes>
                 <!-- Domain event records — pure data carriers with generated equals/hashCode -->
                 <exclude>**/events/*Event.class</exclude>
@@ -565,23 +566,22 @@
                     <limit>
                       <counter>LINE</counter>
                       <value>COVEREDRATIO</value>
-                      <minimum>0.36</minimum>
+                      <minimum>0.71</minimum>
                     </limit>
                     <!-- Branch coverage is a distinct dimension: the compliance/financial
                          services are branch-heavy and line coverage alone hides untested paths. -->
                     <limit>
                       <counter>BRANCH</counter>
                       <value>COVEREDRATIO</value>
-                      <minimum>0.23</minimum>
+                      <minimum>0.58</minimum>
                     </limit>
                   </limits>
                 </rule>
               </rules>
             </configuration>
           </execution>
-          <!-- Regression floors for the compliance-critical packages that are already well
-               covered (§19 register statements, customer/DSAR lifecycle). These lock in the
-               current coverage so future changes to legally-sensitive logic cannot erode it. -->
+          <!-- Higher floors for the compliance-critical packages (register statements, customer and
+               DSAR lifecycle). -->
           <execution>
             <id>check-compliance-critical</id>
             <phase>verify</phase>
@@ -594,8 +594,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.65</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.42</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.89</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.70</minimum></limit>
                   </limits>
                 </rule>
               </rules>
@@ -613,17 +613,14 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.60</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.40</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.82</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.62</minimum></limit>
                   </limits>
                 </rule>
               </rules>
             </configuration>
           </execution>
-          <!-- Targeted floors for the previously near-untested financial packages (trading,
-               registertransfer, blockchain.api — measured at ~14%/2%, ~7%/0%, ~17%/2% line/branch
-               respectively before this round). Set just below what unit tests now cover, so the
-               gate ratchets forward without going red on incidental fluctuation. -->
+          <!-- Own floors for the financial packages, so a loss there cannot hide in the bundle figure. -->
           <execution>
             <id>check-trading</id>
             <phase>verify</phase>
@@ -636,8 +633,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.45</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.25</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.77</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.59</minimum></limit>
                   </limits>
                 </rule>
               </rules>
@@ -655,8 +652,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.85</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.70</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.88</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.72</minimum></limit>
                   </limits>
                 </rule>
               </rules>
@@ -674,19 +671,15 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.35</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.20</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.69</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.51</minimum></limit>
                   </limits>
                 </rule>
               </rules>
             </configuration>
           </execution>
-          <!-- floors for the production-readiness program's own packages, set just
-               below measured coverage (blockchain/internal 38.8%/27.8%, indexer/internal
-               66.1%/42.1%, infrastructure 95.8%/67.9% at the time these were added) so the
-               retention/partitioning, reorg-safety, nonce-coordination and observability work
-               this program added can't silently regress, the same ratchet pattern as the
-               floors above. -->
+          <!-- Own floors for retention and partitioning, reorg safety, nonce coordination and the
+               chain adapters. -->
           <execution>
             <id>check-infrastructure</id>
             <phase>verify</phase>
@@ -699,8 +692,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.90</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.60</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.91</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.72</minimum></limit>
                   </limits>
                 </rule>
               </rules>
@@ -718,8 +711,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.60</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.38</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.74</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.57</minimum></limit>
                   </limits>
                 </rule>
               </rules>
@@ -737,8 +730,8 @@
                 <rule>
                   <element>BUNDLE</element>
                   <limits>
-                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.35</minimum></limit>
-                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.25</minimum></limit>
+                    <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.69</minimum></limit>
+                    <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.55</minimum></limit>
                   </limits>
                 </rule>
               </rules>

@@ -127,6 +127,10 @@ export const BOND_STANDARD_CHAINS: Partial<Record<TokenStandard, string>> = {
                   <mat-label>Spread (%)</mat-label>
                   <input matInput type="number" step="0.01" formControlName="spread" placeholder="1.50">
                 </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Rate fixing (TARGET days before period)</mat-label>
+                  <input matInput type="number" min="0" max="10" step="1" formControlName="fixingLagBusinessDays">
+                </mat-form-field>
               }
 
               <mat-form-field appearance="outline">
@@ -677,6 +681,7 @@ export class BondIssuanceWizardComponent {
     couponRate: [null],
     referenceRate: [null],
     spread: [null],
+    fixingLagBusinessDays: [2, [Validators.min(0), Validators.max(10)]],
     dayCount: ['ACT_ACT_ICMA', Validators.required],
     paymentFrequency: ['ANNUAL', Validators.required],
     callable: [false],

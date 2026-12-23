@@ -45,6 +45,10 @@ export type BusinessDayConvention = 'MODIFIED_FOLLOWING' | 'FOLLOWING' | 'PRECED
 
 /** One row of `GET /assets/{id}/bond-terms/schedule`. `amountPerUnit` is null for an unfixed floating coupon. */
 export interface CouponScheduleEntry {
+  id: string;
+  /** Floating rate only: the day the period's reference rate fixes, and the recorded rate (a fraction). */
+  fixingDate?: string | null;
+  referenceRateValue?: number | null;
   periodNo: number;
   periodStart: string | null;
   periodEnd: string | null;

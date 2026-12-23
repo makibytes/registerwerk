@@ -40,6 +40,9 @@ public class AssetBondTerms {
     @Column(name = "reference_rate", length = 32)
     private String referenceRate;
 
+    @Column(name = "fixing_lag_business_days", nullable = false)
+    private int fixingLagBusinessDays = 2;
+
     @Column(name = "spread", precision = 10, scale = 8)
     private BigDecimal spread;
 
@@ -129,6 +132,9 @@ public class AssetBondTerms {
     public String getReferenceRate() { return referenceRate; }
     public void setReferenceRate(String referenceRate) { this.referenceRate = referenceRate; }
 
+    /** Floating rate: the reference rate fixes this many TARGET days before the interest period starts. */
+    public int getFixingLagBusinessDays() { return fixingLagBusinessDays; }
+    public void setFixingLagBusinessDays(int v) { this.fixingLagBusinessDays = v; }
     public BigDecimal getSpread() { return spread; }
     public void setSpread(BigDecimal spread) { this.spread = spread; }
 

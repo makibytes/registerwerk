@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1481,6 +1481,62 @@ async function verifyStepUpActions() {
   }
 }
 
+/**
+ * A floating-rate coupon has no amount until the operator records its reference rate with a second approver. The terms
+ * are set on an asset that is not issued yet, so they can be replaced and the check can run again on the same stack.
+ */
+async function verifyRateFixing() {
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const api = await apiSession(supportEmail);
+  try {
+    const listed = await api.send('GET', '/api/v1/assets?size=100');
+    const assets = listed.content ?? listed;
+    const asset = assets.find((a) => ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(a.status));
+    assert.ok(asset, 'The demo data needs an asset that is not issued yet');
+    // A recorded rate is kept for the same index, so switch to the other one to start unfixed again.
+    const current = await api.send('GET', `/api/v1/assets/${asset.id}/bond-terms`);
+    const referenceRate = current?.referenceRate === 'EURIBOR_6M' ? 'EURIBOR_3M' : 'EURIBOR_6M';
+    const month = 30 * 24 * 3600 * 1000;
+    const day = (time) => new Date(time).toISOString().slice(0, 10);
+    await api.send('POST', `/api/v1/assets/${asset.id}/bond-terms`, {
+      faceValue: 1000, currencyIso: 'EUR', issueDate: day(Date.now() - month), maturityDate: day(Date.now() + 24 * month),
+      referenceRate, spread: 0.01, paymentFrequency: 'SEMI_ANNUAL', dayCount: 'ACT_360', callable: false,
+    }, { Authorization: `Bearer ${await api.stepUp()}` });
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    await page.goto(new URL(`/assets/${asset.id}`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Corporate Actions' }).click();
+    const first = page.locator('app-coupon-schedule tbody tr').first();
+    await first.waitFor({ state: 'visible' });
+    assert.match(await first.innerText(), /awaiting fixing/, 'An unfixed coupon has no amount');
+    page.once('dialog', (prompt) => prompt.accept('2.9'));
+    await first.getByRole('button', { name: 'Record rate' }).click();
+    const answer = await confirmDualControl(page, page.locator('mat-dialog-container'), 'COUPON_RATE_FIXING', '/fixing');
+    assert.equal(answer.status(), 200, `Recording the rate answered HTTP ${answer.status()}: ${await answer.text()}`);
+    await first.getByText('2.90 %').waitFor({ state: 'visible' });
+    // 1000 x (2.9 % + 1 %) x days/360: the period is about half a year, so about 19.
+    const { amountPerUnit, dayCountFraction } = await answer.json();
+    assert.ok(Math.abs(amountPerUnit - 1000 * 0.039 * dayCountFraction) < 1e-9, `Unexpected amount ${amountPerUnit}`);
+    assert.doesNotMatch(await first.innerText(), /awaiting fixing/);
+    await page.waitForTimeout(600); // the tab slides in
+    await assertVisualFoundation(page, 'operator coupon rate fixing');
+    await page.screenshot({ path: `${screenshotDir}/operator-rate-fixing.png`, fullPage: true });
+    assert.deepEqual(failures, [], `Rate fixing: ${failures.join('; ')}`);
+  } finally {
+    await api.close();
+    await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -1495,8 +1551,9 @@ try {
   if (!only || only === 'offerings') await verifyOfferings();
   if (!only || only === 'statements') await verifyStatements();
   if (!only || only === 'step-up-actions') await verifyStepUpActions();
+  if (!only || only === 'rate-fixing') await verifyRateFixing();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

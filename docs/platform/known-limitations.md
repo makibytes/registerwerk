@@ -105,7 +105,7 @@ Everything below keeps its conservative interim until the responsible person dec
 
 | Id | Question | Interim in the code | Change at |
 |---|---|---|---|
-| T1-11 | Floating-rate fixing conventions (lag, reset per period) | Floating coupons are blocked from automatic settlement | Corporate-action settlement (code) |
+| T1-11 | Floating-rate fixing conventions beyond the built one | Fixed in advance, reset every period, configurable lag; an operator records each rate (no market-data feed, no compounding in arrears). Canton floating-rate bonds are still not settled automatically | Bond terms; corporate-action settlement (code) |
 | T1-04 | Vault liquidity model and redemption gate | No gate by default (the recommended option) | Vault configuration |
 | T1-05 | Where a frozen investor's escrowed shares and cash go | Held in place; force-cancel only under a legal order | Operator action with step-up and four eyes |
 | T1-06 | Third-party payer or non-owner receiver in vaults | Payer whitelisted; receiver is the owner or whitelisted | Vault contract |

@@ -1108,6 +1108,7 @@ CREATE TABLE asset_bond_terms (
     interest_grace_days     INTEGER     NOT NULL DEFAULT 30,
     principal_grace_days    INTEGER     NOT NULL DEFAULT 7,
     stub_rule               VARCHAR(16) NOT NULL DEFAULT 'SHORT_FIRST',
+    fixing_lag_business_days INTEGER    NOT NULL DEFAULT 2 CHECK (fixing_lag_business_days BETWEEN 0 AND 10),
     CONSTRAINT ck_bond_terms_schedule_offsets CHECK (
         record_date_offset_bd >= 0 AND announcement_lead_bd >= 0
         AND interest_grace_days >= 0 AND principal_grace_days >= 0)
@@ -1296,7 +1297,11 @@ CREATE TABLE asset_coupon_payment (
     record_date        DATE,
     announcement_date  DATE,
     day_count_fraction NUMERIC(38,18),
-    schedule_version   INTEGER NOT NULL DEFAULT 1
+    schedule_version   INTEGER NOT NULL DEFAULT 1,
+    -- Floating-rate coupons: the reference rate recorded for this period, which rate it was and the date it fixed on.
+    reference_rate_code  VARCHAR(32),
+    reference_rate_value NUMERIC(12,8),
+    rate_fixing_date     DATE
 );
 CREATE INDEX ON asset_coupon_payment (asset_id, coupon_status);
 

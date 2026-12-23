@@ -5,7 +5,7 @@
     in `backend/src/main/java`. Do not edit it by hand; a CI check (`--check`) fails when it is stale.
     English only. See [Step-up authentication and four-eyes](step-up-mfa.md) for how the controls work.
 
-199 annotated routes, 160 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
+200 annotated routes, 161 distinct reasons, plus 9 reasons enforced inside services through `DualControlGate`.
 
 Columns:
 
@@ -54,6 +54,7 @@ Columns:
 |---|---|---|---|---|---|---|
 | `PATCH /api/v1/assets/{assetId}/holders/{holderId}/single-entry-attributes` | `REGISTER_ENTRY_RIGHTS_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `HolderController.updateSingleEntryAttributes` |
 | `POST /api/v1/assets/{assetId}/bond-terms` | `BOND_TERMS_UPSERT` | 10 | no | n/a | REGISTRY_ADMIN | `BondTermsController.upsertBondTerms` |
+| `POST /api/v1/assets/{assetId}/bond-terms/schedule/{couponPaymentId}/fixing` | `COUPON_RATE_FIXING` | 10 | yes | yes | REGISTRY_ADMIN | `BondTermsController.recordRateFixing` |
 | `POST /api/v1/assets/{assetId}/documents/term-sheet-amendment` | `TERM_SHEET_AMENDMENT` | 10 | yes | no (method, path, query only) | REGISTRY_ADMIN | `AssetDocumentController.amendTermSheet` |
 | `POST /api/v1/assets/{assetId}/holders` | `REGISTER_ENTRY_CREATE` | 10 | no | n/a | REGISTRY_ADMIN | `HolderController.addHolder` |
 | `POST /api/v1/assets/{assetId}/holders/change-requests/{requestId}/execute` | `REGISTER_ENTRY_RIGHTS_CHANGE` | 10 | yes | yes | REGISTRY_ADMIN | `HolderController.executeChangeRequest` |

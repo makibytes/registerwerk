@@ -81,6 +81,7 @@ public class BondTermsService {
         terms.setCouponRate(request.couponRate());
         terms.setReferenceRate(trimToNull(request.referenceRate()));
         terms.setSpread(request.spread());
+        terms.setFixingLagBusinessDays(request.fixingLagBusinessDays() != null ? request.fixingLagBusinessDays() : 2);
         terms.setDayCount(request.dayCount() != null ? request.dayCount() : DayCountConvention.ACT_ACT_ICMA);
         terms.setPaymentFrequency(request.paymentFrequency());
         terms.setCallable(request.callable());
