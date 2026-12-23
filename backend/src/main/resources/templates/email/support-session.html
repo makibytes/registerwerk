@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body style="font-family: Arial, sans-serif; color: #111827;">
+  <p>A member of the registry's staff opened a support session for
+     <strong th:text="${company}">your company</strong>.</p>
+  <p th:if="${readOnly}">The session can only read. It cannot change anything.</p>
+  <p th:unless="${readOnly}">The session can act in your company's name.</p>
+  <p>It ends at the latest on <span th:text="${endsAt}">a date</span>.</p>
+  <p>If you did not expect this, contact the registry operator.</p>
+</body>
+</html>

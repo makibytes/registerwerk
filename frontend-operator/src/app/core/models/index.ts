@@ -595,6 +595,8 @@ export interface AssetDeployment {
   deploymentStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';
   deployedAt?: string;
   txHash?: string;
+  /** The configured chain the token lives on. */
+  chainConfigId?: string;
 }
 
 /** Raw register row of `GET /assets/{id}/holders` (backend `HolderResponse`). */
@@ -612,6 +614,8 @@ export interface HolderRegisterRow {
 export interface AssetHolder {
   id?: string;
   investorId?: string | null;
+  /** 'INDIVIDUAL' entries receive register statements. */
+  entryType?: string | null;
   /** Wallet address; '' for a register entry without a wallet. */
   address: string;
   /** Same as `address`; kept explicit for wallet pickers. */
@@ -778,6 +782,8 @@ export interface SubscriptionOrder {
   id: string;
   assetId: string;
   investorEntityId: string;
+  /** Filled in for the issuer's and operator's list. */
+  investorName?: string | null;
   walletAddress: string;
   requestedAmount: number;
   allocatedAmount: number | null;

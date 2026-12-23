@@ -176,6 +176,8 @@ Les deux portails déposent et décident les approbations via `/api/v1/approvals
 
 Les demandes que personne ne décide, ou qui ne sont pas récupérées, expirent après 15 minutes (`registerwerk.auth.step-up.approval-queue.ttl`). La file refuse les sessions en mode support. Événements d'audit : `APPROVAL_REQUEST_CREATED`, `_APPROVED`, `_REJECTED`, `_CANCELLED`, `_CLAIMED`, `_EXPIRED` (le corps ne figure jamais dans l'événement ; son empreinte, si).
 
+Le dépôt d'une demande envoie un courriel à toutes les personnes pouvant l'approuver (pas à son auteur). Le courriel nomme l'action et l'auteur, jamais le contenu de la requête ; la demande étant de courte durée, il est envoyé une fois, sans nouvelle tentative.
+
 ---
 
 ## Enrôlement TOTP, stockage et réinitialisation { #totp-enrolment-storage-reset }

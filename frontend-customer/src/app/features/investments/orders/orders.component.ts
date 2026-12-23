@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,10 +9,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { StatusBadgeComponent } from '@registerwerk/ui';
 import { SubscriptionOrderService } from '../../../core/api/subscription-order.service';
-import { SubscriptionOrder } from '../../../core/models';
+import { Offering, SubscriptionOrder } from '../../../core/models';
 import { AddressComponent } from '../../../shared/components/address.component';
 
 @Component({
@@ -27,6 +29,8 @@ import { AddressComponent } from '../../../shared/components/address.component';
     MatTableModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
+    RouterLink,
     StatusBadgeComponent,
     AddressComponent,
   ],
@@ -41,29 +45,54 @@ import { AddressComponent } from '../../../shared/components/address.component';
           <mat-card-title>Place a Subscription Order</mat-card-title>
         </mat-card-header>
         <mat-card-content>
-          <p class="hint">
-            Enter the asset ID for the offering you've been invited to subscribe to (your issuer
-            or relationship manager will have shared it with you), your settlement wallet address,
-            and the amount you wish to subscribe.
-          </p>
-          <div class="submit-form">
-            <mat-form-field appearance="outline">
-              <mat-label>Asset ID</mat-label>
-              <input matInput [(ngModel)]="form.assetId" placeholder="UUID">
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Wallet address</mat-label>
-              <input matInput [(ngModel)]="form.walletAddress" placeholder="0x…">
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Requested amount</mat-label>
-              <input matInput type="number" [(ngModel)]="form.requestedAmount" min="0">
-            </mat-form-field>
-            <button mat-flat-button color="primary" type="button" [disabled]="submitting || !canSubmit" (click)="submitOrder()">
-              <mat-icon>send</mat-icon>
-              {{ submitting ? 'Submitting…' : 'Submit Order' }}
-            </button>
-          </div>
+          @if (offeringsLoading) {
+            <mat-spinner diameter="28"></mat-spinner>
+          } @else if (offeringsError) {
+            <p class="hint" role="alert">
+              Offerings could not be loaded.
+              <button mat-button type="button" (click)="loadOfferings()">Retry</button>
+            </p>
+          } @else if (offerings.length === 0) {
+            <p class="hint" data-testid="no-offerings">
+              Nothing is open to you at the moment. You see offerings from issuers you are connected with:
+              <a routerLink="/connections">Connections</a>.
+            </p>
+          } @else {
+            <p class="hint">Offerings open to you, from the issuers you are connected with.</p>
+            <div class="submit-form">
+              <mat-form-field appearance="outline">
+                <mat-label>Offering</mat-label>
+                <mat-select [(ngModel)]="form.assetId" (ngModelChange)="offeringChanged()" data-testid="order-offering">
+                  @for (o of offerings; track o.assetId) {
+                    <mat-option [value]="o.assetId">{{ o.name }} · {{ o.issuerName }}</mat-option>
+                  }
+                </mat-select>
+                @if (selected; as o) { <mat-hint>{{ o.isin || o.assetNumber }}</mat-hint> }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Settlement wallet</mat-label>
+                <mat-select [(ngModel)]="form.walletAddress" [disabled]="!selected?.wallets?.length"
+                            data-testid="order-wallet">
+                  @for (wallet of selected?.wallets ?? []; track wallet) {
+                    <mat-option [value]="wallet">{{ wallet }}</mat-option>
+                  }
+                </mat-select>
+                @if (selected && !selected.wallets.length) {
+                  <mat-hint>No wallet yet: your company administrator binds one under Company Admin.</mat-hint>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Requested units</mat-label>
+                <input matInput type="number" [(ngModel)]="form.requestedAmount" min="0" data-testid="order-amount">
+                @if (selected?.minInvestment; as minimum) { <mat-hint>Minimum {{ minimum | number }}</mat-hint> }
+              </mat-form-field>
+              <button mat-flat-button color="primary" type="button" data-testid="order-submit"
+                      [disabled]="submitting || !canSubmit" (click)="submitOrder()">
+                <mat-icon>send</mat-icon>
+                {{ submitting ? 'Submitting…' : 'Submit Order' }}
+              </button>
+            </div>
+          }
         </mat-card-content>
       </mat-card>
 
@@ -80,7 +109,9 @@ import { AddressComponent } from '../../../shared/components/address.component';
           <table mat-table [dataSource]="orders" class="mat-elevation-z0">
             <ng-container matColumnDef="assetId">
               <th mat-header-cell *matHeaderCellDef>Asset</th>
-              <td mat-cell *matCellDef="let o"><code>{{ o.assetId }}</code></td>
+              <td mat-cell *matCellDef="let o">
+                @if (o.assetName) { {{ o.assetName }} } @else { <code>{{ o.assetId }}</code> }
+              </td>
             </ng-container>
             <ng-container matColumnDef="requestedAmount">
               <th mat-header-cell *matHeaderCellDef>Requested</th>
@@ -191,6 +222,9 @@ export class OrdersComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   orders: SubscriptionOrder[] = [];
+  offerings: Offering[] = [];
+  offeringsLoading = true;
+  offeringsError = false;
   loading = true;
   loadError = false;
   submitting = false;
@@ -202,13 +236,43 @@ export class OrdersComponent implements OnInit {
     'assetId', 'requestedAmount', 'allocatedAmount', 'walletAddress', 'status', 'submittedAt', 'actions',
   ];
 
+  get selected(): Offering | undefined {
+    return this.offerings.find((o) => o.assetId === this.form.assetId);
+  }
+
   get canSubmit(): boolean {
-    return !!this.form.assetId.trim() && !!this.form.walletAddress.trim()
+    return !!this.selected && !!this.form.walletAddress
       && this.form.requestedAmount !== null && this.form.requestedAmount > 0;
   }
 
   ngOnInit(): void {
+    this.loadOfferings();
     this.load();
+  }
+
+  loadOfferings(): void {
+    this.offeringsLoading = true;
+    this.offeringsError = false;
+    this.orderService.myOfferings().subscribe({
+      next: (offerings) => {
+        this.offerings = offerings;
+        this.offeringsLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.offeringsLoading = false;
+        this.offeringsError = true;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  /** Keeps the wallet only if the chosen offering allows it; a single candidate is preselected. */
+  offeringChanged(): void {
+    const wallets = this.selected?.wallets ?? [];
+    if (!wallets.includes(this.form.walletAddress)) {
+      this.form.walletAddress = wallets.length === 1 ? wallets[0] : '';
+    }
   }
 
   load(): void {
@@ -231,7 +295,7 @@ export class OrdersComponent implements OnInit {
   submitOrder(): void {
     if (this.submitting || !this.canSubmit) return;
     this.submitting = true;
-    this.orderService.submit(this.form.assetId.trim(), this.form.walletAddress.trim(), this.form.requestedAmount!).subscribe({
+    this.orderService.submit(this.form.assetId, this.form.walletAddress, this.form.requestedAmount!).subscribe({
       next: () => {
         this.submitting = false;
         this.form = { assetId: '', walletAddress: '', requestedAmount: null };

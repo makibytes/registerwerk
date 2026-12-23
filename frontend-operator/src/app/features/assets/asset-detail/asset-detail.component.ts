@@ -58,6 +58,7 @@ import { countryByNumeric } from '../../../shared/iso3166';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AsyncSectionStatus } from '../../../core/async/async-section';
 import { StepUpDialogComponent, StepUpDialogResult } from '../../../shared/components/step-up/step-up-dialog.component';
+import { RegisterStatementService } from '../../../core/api/register-statement.service';
 import { DualControlTokens } from '../../../core/api/dual-control-headers';
 import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-asset-dialog.component';
 
@@ -476,6 +477,15 @@ import { RedeemAssetDialogComponent, RedeemAssetDialogResult } from './redeem-as
                 <ng-container matColumnDef="percentage">
                   <th mat-header-cell *matHeaderCellDef>% of Supply</th>
                   <td mat-cell *matCellDef="let h">{{ holdersTruncated ? '-' : (h.percentage | number:'1.2-2') + '%' }}</td>
+                </ng-container>
+                <ng-container matColumnDef="statement">
+                  <th mat-header-cell *matHeaderCellDef></th>
+                  <td mat-cell *matCellDef="let h">
+                    @if (canIssueStatements && h.id && h.entryType === 'INDIVIDUAL') {
+                      <button type="button" mat-button [disabled]="issuingStatementFor === h.id"
+                              (click)="issueStatement(h)">Issue statement</button>
+                    }
+                  </td>
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="holderColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: holderColumns;"></tr>
@@ -1340,8 +1350,11 @@ export class AssetDetailComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly slotService = inject(SlotService);
   private readonly auth = inject(AuthService);
+  private readonly statementService = inject(RegisterStatementService);
 
   readonly canMutate = this.auth.hasRole('REGISTRY_ADMIN');
+  readonly canIssueStatements = this.canMutate || this.auth.hasRole('COMPLIANCE_OFFICER');
+  issuingStatementFor: string | null = null;
 
   loading = true;
   loadError = false;
@@ -1363,7 +1376,7 @@ export class AssetDetailComponent implements OnInit {
   holdersTotal = 0;
 
   readonly deploymentColumns = ['chain', 'network', 'contractAddress', 'deploymentStatus', 'deployedAt'];
-  readonly holderColumns = ['address', 'balance', 'percentage'];
+  readonly holderColumns = ['address', 'balance', 'percentage', 'statement'];
 
   mintAddress = '';
   /** Decimal STRING (a JS number loses precision above 2^53 - P4B-7). */
@@ -1707,35 +1720,33 @@ export class AssetDetailComponent implements OnInit {
   openRegisterInvestorDialog(): void {
     const depId = this.primaryDeploymentId;
     if (!depId) return;
-    this.dialog.open(RegisterInvestorDialogComponent, { width: '440px' })
+    const chainConfigId = this.deployments.find(d => d.id === depId)?.chainConfigId ?? '';
+    this.dialog.open(RegisterInvestorDialogComponent, { width: '440px', data: { chainConfigId } })
       .afterClosed()
-      .subscribe((data: RegisterInvestorData | undefined) => {
-        if (!data) return;
-        this.erc3643Service.registerInvestor(this.id, depId, {
-          walletAddress: data.walletAddress,
-          legalEntityId: data.legalEntityId,
-          chainConfigId: data.chainConfigId,
-          countryCode: data.countryCode,
-        }).subscribe({
-          next: () => {
-            this.loadIdentityRegistry(depId);
-            this.snackBar.open('Investor registered.', 'OK', { duration: 2000 });
-          },
-          error: (err) => this.showActionError('Failed to register investor.', err),
-        });
+      .subscribe((body: RegisterInvestorData | undefined) => {
+        if (!body) return;
+        this.withDualControl('IDENTITY_REGISTRATION', `Register ${body.walletAddress}`, (tokens) =>
+          this.erc3643Service.registerInvestor(this.id, depId, body, tokens).subscribe({
+            next: () => {
+              this.loadIdentityRegistry(depId);
+              this.snackBar.open('Investor registered.', 'OK', { duration: 2000 });
+            },
+            error: (err) => this.showActionError('Failed to register investor.', err),
+          }), `POST /api/v1/assets/${this.id}/erc3643/${depId}/identity-registry`, body);
       });
   }
 
   removeInvestor(entry: IdentityRegistryEntry): void {
     const depId = this.primaryDeploymentId;
-    if (!depId || !confirm(`Remove ${entry.walletAddress} from IdentityRegistry?`)) return;
-    this.erc3643Service.removeInvestor(this.id, depId, entry.id).subscribe({
-      next: () => {
-        this.loadIdentityRegistry(depId);
-        this.snackBar.open('Investor removed.', 'OK', { duration: 2000 });
-      },
-      error: (err) => this.showActionError('Failed to remove investor.', err),
-    });
+    if (!depId) return;
+    this.withDualControl('IDENTITY_REGISTRATION', `Remove ${entry.walletAddress} from the identity registry`, (tokens) =>
+      this.erc3643Service.removeInvestor(this.id, depId, entry.id, tokens).subscribe({
+        next: () => {
+          this.loadIdentityRegistry(depId);
+          this.snackBar.open('Investor removed.', 'OK', { duration: 2000 });
+        },
+        error: (err) => this.showActionError('Failed to remove investor.', err),
+      }), `DELETE /api/v1/assets/${this.id}/erc3643/${depId}/identity-registry/${entry.id}`);
   }
 
   openAddIssuerDialog(): void {
@@ -2005,6 +2016,26 @@ export class AssetDetailComponent implements OnInit {
         this.holdersLoading = false; this.cdr.markForCheck();
       },
       error: () => { this.holdersLoading = false; this.cdr.markForCheck(); },
+    });
+  }
+
+  /** A statement of the holder's current entry, e-mailed to the holder (§ 19 (1) eWpG, on request). */
+  issueStatement(holder: AssetHolder): void {
+    if (!holder.id || this.issuingStatementFor) return;
+    this.issuingStatementFor = holder.id;
+    this.statementService.issue(holder.id).subscribe({
+      next: (statement) => {
+        this.issuingStatementFor = null;
+        this.snackBar.open(
+          statement.deliveryStatus === 'DELIVERED' ? 'Statement sent to the holder.' : 'Statement issued, but not delivered.',
+          'Dismiss', { duration: 5000 });
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.issuingStatementFor = null;
+        this.showActionError('No statement could be issued for this entry.', err);
+        this.cdr.markForCheck();
+      },
     });
   }
 

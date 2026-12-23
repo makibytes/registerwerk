@@ -30,7 +30,7 @@ import { environment } from '../../../../environments/environment';
 import { AddressComponent } from '../../../shared/components/address.component';
 import { KycService } from '../../../core/api/kyc.service';
 import { GasSponsorshipService, GasSponsorshipPolicy, GasSponsor } from '../../../core/api/gas-sponsorship.service';
-import { DualControlTokens } from '../../../core/api/dual-control-headers';
+import { DualControlTokens, dualControlHeaders } from '../../../core/api/dual-control-headers';
 import { ImpersonateDialogComponent, ImpersonateDialogResult } from './impersonate-dialog.component';
 import { openStepUp } from '../../../shared/components/step-up/open-step-up';
 import { withDualControl } from '../../../shared/components/step-up/with-dual-control';
@@ -1481,7 +1481,7 @@ export class CustomerDetailComponent implements OnInit {
           // Prompt operator to also issue on-chain KYC claim
           if (this.identities.length > 0 && confirm(
             `KYC approved. Issue KYC claim on-chain for all deployed ONCHAINID identities?`)) {
-            this.identities.forEach(identity => this.issueKycClaim(identity));
+            this.issueKycClaims(this.identities);
           }
         },
         error: (err) => this.showActionError('Failed to approve KYC.', err),
@@ -1522,26 +1522,39 @@ export class CustomerDetailComponent implements OnInit {
     });
   }
 
-  issueKycClaim(identity: OnchainIdentityView): void {
+  /** An approval is bound to one request, so the claims are asked for one after another; cancelling stops. */
+  private issueKycClaims(identities: OnchainIdentityView[]): void {
+    const [next, ...rest] = identities;
+    if (next) this.issueKycClaim(next, () => this.issueKycClaims(rest));
+  }
+
+  issueKycClaim(identity: OnchainIdentityView, done?: () => void): void {
     const expiresAt = new Date();
     expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-    this.http.post(
-      `${environment.apiUrl}/entities/${this.id}/onchain-identity/${identity.id}/claims/kyc`,
-      { expiresAt: expiresAt.toISOString() }
-    ).subscribe({
-      next: () => this.loadIdentities(),
-      error: (err) => this.showActionError('Failed to issue KYC claim.', err),
-    });
+    this.issueClaim(identity, 'kyc', { expiresAt: expiresAt.toISOString() }, done);
   }
 
   issueAmlClaim(identity: OnchainIdentityView): void {
-    this.http.post(
-      `${environment.apiUrl}/entities/${this.id}/onchain-identity/${identity.id}/claims/aml`,
-      {}
-    ).subscribe({
-      next: () => this.loadIdentities(),
-      error: (err) => this.showActionError('Failed to issue AML claim.', err),
-    });
+    this.issueClaim(identity, 'aml', {});
+  }
+
+  /** Step-up + 4-eyes (`CLAIM_ISSUANCE`). */
+  private issueClaim(identity: OnchainIdentityView, kind: 'kyc' | 'aml', body: object, done?: () => void): void {
+    const path = `entities/${this.id}/onchain-identity/${identity.id}/claims/${kind}`;
+    const label = kind.toUpperCase();
+    this.withDualControl('CLAIM_ISSUANCE', `Issue ${label} claim to ${identity.identityAddress}`,
+      `POST /api/v1/${path}`, body, tokens => {
+        this.http.post(`${environment.apiUrl}/${path}`, body, { headers: dualControlHeaders(tokens) }).subscribe({
+          next: () => {
+            this.loadIdentities();
+            done?.();
+          },
+          error: (err) => {
+            this.showActionError(`Failed to issue ${label} claim.`, err);
+            done?.();
+          },
+        });
+      });
   }
 
   rejectKyc(): void {

@@ -17,5 +17,7 @@ public record DeploymentResponse(
     Network network,
     String contractAddress,
     AssetDeployment.DeploymentStatus deploymentStatus,
-    Instant deployedAt
+    Instant deployedAt,
+    /** The configured chain the token lives on; identity-registry actions need it. */
+    UUID chainConfigId
 ) {}

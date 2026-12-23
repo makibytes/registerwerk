@@ -60,7 +60,7 @@ type DecisionMode = 'allocate' | 'reject' | 'payment' | 'release';
 
           @for (o of orders; track o.id) {
             <div class="so-row">
-              <span class="dimmed small">{{ o.investorEntityId }}</span>
+              <span class="small" [matTooltip]="o.investorEntityId">{{ o.investorName || o.investorEntityId }}</span>
               <span class="dimmed small mono">{{ o.walletAddress }}</span>
               <span>{{ o.requestedAmount | number:'1.0-2' }}</span>
               <span>{{ o.allocatedAmount !== null ? (o.allocatedAmount | number:'1.0-2') : '—' }}</span>

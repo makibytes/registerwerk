@@ -72,12 +72,30 @@ export const COMPLIANCE_ROUTES: Routes = [
       ),
   },
   {
+    path: 'identity-requests',
+    canActivate: [roleGuard],
+    data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+    loadComponent: () =>
+      import('./identity-requests/identity-requests.component').then(
+        (m) => m.IdentityRequestsComponent,
+      ),
+  },
+  {
     path: 'entity-tasks',
     canActivate: [roleGuard],
     data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
     loadComponent: () =>
       import('./entity-tasks/entity-tasks.component').then(
         (m) => m.EntityTasksComponent,
+      ),
+  },
+  {
+    path: 'register-statements',
+    canActivate: [roleGuard],
+    data: { roles: ['REGISTRY_ADMIN', 'COMPLIANCE_OFFICER', 'AUDIT'] },
+    loadComponent: () =>
+      import('./register-statements/register-statements.component').then(
+        (m) => m.RegisterStatementsComponent,
       ),
   },
   {

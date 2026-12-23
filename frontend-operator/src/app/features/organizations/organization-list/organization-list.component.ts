@@ -8,6 +8,7 @@ import {
   inject,
 } from '@angular/core';
 import { showActionError } from '../../../shared/utils/action-error';
+import { openStepUp } from '../../../shared/components/step-up/open-step-up';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -209,29 +210,33 @@ export class OrganizationListComponent implements OnInit {
 
   submitRegister(): void {
     if (!this.selectedEntityId || !this.selectedChainId) return;
-    this.submitting = true;
+    const body = {
+      legalEntityId: this.selectedEntityId,
+      chainConfigId: this.selectedChainId,
+      countryCode: this.countryCode,
+    };
 
-    this.orgIdentityService
-      .register({
-        legalEntityId: this.selectedEntityId,
-        chainConfigId: this.selectedChainId,
-        countryCode: this.countryCode,
-      })
-      .subscribe({
-        next: (org) => {
-          this.submitting = false;
-          this.dialog.closeAll();
-          this.snackBar.open('Organization registration submitted.', 'Dismiss', { duration: 5000 });
-          this.loadOrgs();
-          this.openDetail(org);
-        },
-        error: (err) => {
-          this.submitting = false;
-          this.cdr.markForCheck();
-          this.snackBar.open(err?.error?.message ?? 'Failed to register organization.', 'Dismiss', {
-            duration: 6000,
-          });
-        },
+    openStepUp(this.dialog, { requireDualControl: false, reason: 'Register organization', action: 'Org registration' })
+      .subscribe((result) => {
+        if (!result?.stepUpToken) return;
+        this.submitting = true;
+        this.cdr.markForCheck();
+        this.orgIdentityService.register(body, result.stepUpToken).subscribe({
+          next: (org) => {
+            this.submitting = false;
+            this.dialog.closeAll();
+            this.snackBar.open('Organization registration submitted.', 'Dismiss', { duration: 5000 });
+            this.loadOrgs();
+            this.openDetail(org);
+          },
+          error: (err) => {
+            this.submitting = false;
+            this.cdr.markForCheck();
+            this.snackBar.open(err?.error?.message ?? 'Failed to register organization.', 'Dismiss', {
+              duration: 6000,
+            });
+          },
+        });
       });
   }
 

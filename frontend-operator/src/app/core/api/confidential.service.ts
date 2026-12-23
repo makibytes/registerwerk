@@ -52,9 +52,11 @@ export class ConfidentialService {
     return this.http.post<{ txId: string }>(`${this.base}/${assetId}/deployments/${depId}/issuer/mint-confidential`, body);
   }
 
-  addViewer(assetId: string, depId: string, viewerAddress: string): Observable<{ txId: string }> {
+  /** Step-up + 4-eyes (`CONFIDENTIAL_VIEWER_GRANT`). */
+  addViewer(assetId: string, depId: string, viewerAddress: string, tokens: DualControlTokens): Observable<{ txId: string }> {
     return this.http.post<{ txId: string }>(
-      `${this.base}/${assetId}/deployments/${depId}/admin/confidential-add-viewer`, { viewerAddress });
+      `${this.base}/${assetId}/deployments/${depId}/admin/confidential-add-viewer`, { viewerAddress },
+      { headers: dualControlHeaders(tokens) });
   }
 
   /** Step-up + 4-eyes (`CONFIDENTIAL_VIEWER_REVOKE`, T3-21). */

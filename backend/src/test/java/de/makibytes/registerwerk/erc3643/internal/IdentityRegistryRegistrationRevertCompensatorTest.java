@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 class IdentityRegistryRegistrationRevertCompensatorTest {
 
     @Mock private Erc3643IdentityRegistryRepository repository;
+    @Mock private IdentityRegistrationRequestService registrationRequests;
 
     private IdentityRegistryRegistrationRevertCompensator compensator;
     private final UUID id = UUID.randomUUID();
@@ -34,7 +35,7 @@ class IdentityRegistryRegistrationRevertCompensatorTest {
 
     @BeforeEach
     void setUp() {
-        compensator = new IdentityRegistryRegistrationRevertCompensator(repository);
+        compensator = new IdentityRegistryRegistrationRevertCompensator(repository, registrationRequests);
     }
 
     private ChainEffectRecord effect() {
@@ -66,6 +67,7 @@ class IdentityRegistryRegistrationRevertCompensatorTest {
         assertThat(entry.getRemovedAt()).isNotNull();
         assertThat(entry.isActive()).isFalse();
         assertThat(outcome).isInstanceOf(CompensationOutcome.Compensated.class);
+        org.mockito.Mockito.verify(registrationRequests).reopenFor(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

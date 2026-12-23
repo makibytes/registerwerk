@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'key-migration' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1050,6 +1050,437 @@ async function verifyKeyMigration() {
   }
 }
 
+/**
+ * The registry issues a statement on the asset page and again from the statement list; the holder finds it under
+ * "Register Statements"; anyone can check it without signing in.
+ */
+async function verifyStatements() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const assetName = 'Musterhafen Digital Equity Series A';
+
+  const api = await apiSession(supportEmail);
+  let assetId;
+  try {
+    assetId = (await api.send('GET', '/api/v1/assets?size=200')).content.find((a) => a.name === assetName)?.id;
+  } finally {
+    await api.close();
+  }
+  assert.ok(assetId, `${assetName} must exist`);
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="email"]' : '#email').fill(email);
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="password"]' : '#password').fill(password);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  let operator;
+  let holder;
+  let visitor;
+  try {
+    operator = await signIn(operatorUrl, supportEmail, supportPassword, 'Operator');
+    await visit(operator, operatorUrl, `/assets/${assetId}`, assetName);
+    await operator.getByRole('tab', { name: 'Holders' }).click();
+    const issued = operator.waitForResponse((r) => r.url().includes('/register-statements/holders/'));
+    await operator.getByRole('button', { name: 'Issue statement' }).click();
+    const statement = await (await issued).json();
+    assert.ok(statement.id && statement.contentDigest, 'A statement must be issued for the individual entry');
+
+    await visit(operator, operatorUrl, '/compliance/register-statements', 'Register Statements');
+    const row = operator.locator('tr', { hasText: statement.id });
+    await row.waitFor({ state: 'visible' });
+    await operator.waitForTimeout(600);
+    await assertVisualFoundation(operator, 'operator register statements');
+    await operator.screenshot({ path: `${screenshotDir}/operator-register-statements.png`, fullPage: true });
+    const reissued = operator.waitForResponse((r) => r.url().includes('/register-statements/holders/'));
+    await row.getByRole('button', { name: 'Issue again' }).click();
+    const second = await (await reissued).json();
+    await operator.locator('tr', { hasText: second.id }).waitFor({ state: 'visible' });
+
+    holder = await signIn(customerUrl, investor, customerPassword, 'Investor');
+    await visit(holder, customerUrl, '/statements', 'Register Statements');
+    const own = holder.locator('tr', { hasText: statement.id });
+    await own.getByText(assetName).waitFor({ state: 'visible' });
+    await assertVisualFoundation(holder, 'customer /statements');
+    await holder.screenshot({ path: `${screenshotDir}/customer-statements.png`, fullPage: true });
+
+    // The public check, in a browser with no session.
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    visitor = await context.newPage();
+    monitor(visitor, new URL(customerUrl).origin, failures);
+    const link = new URL('/verify-statement', customerUrl);
+    link.search = new URLSearchParams({ id: statement.id, digest: statement.contentDigest }).toString();
+    await visitor.goto(link.href, { waitUntil: 'domcontentloaded' });
+    await visitor.getByTestId('verify-match').waitFor({ state: 'visible' });
+    await visitor.waitForTimeout(600);
+    await assertVisualFoundation(visitor, 'public /verify-statement');
+    await visitor.screenshot({ path: `${screenshotDir}/public-verify-statement.png`, fullPage: true });
+    await visitor.getByLabel('Content digest').fill(`0x${'0'.repeat(64)}`);
+    await visitor.getByTestId('verify-submit').click();
+    await visitor.getByTestId('verify-mismatch').waitFor({ state: 'visible' });
+    assert.ok(new URL(visitor.url()).pathname === '/verify-statement', 'The check must not ask for a sign-in');
+    await settle(visitor);
+    // The app asks who is signed in on every page; for a visitor the answer is 401, by design.
+    assert.deepEqual(failures.filter((f) => !f.endsWith('/api/v1/auth/session') && !f.includes('status of 401')), [],
+      'The statement journey must not raise errors');
+  } catch (error) {
+    await operator?.screenshot({ path: `${screenshotDir}/statements-operator-failure.png`, fullPage: true });
+    await holder?.screenshot({ path: `${screenshotDir}/statements-holder-failure.png`, fullPage: true });
+    await visitor?.screenshot({ path: `${screenshotDir}/statements-visitor-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+}
+
+/** An investor picks an offering from a connected issuer, orders it and withdraws the order again. */
+async function verifyOfferings() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const assetName = 'Musterhafen Digital Equity Series A';
+
+  const api = await apiSession(investor);
+  let offering;
+  try {
+    // An earlier run that stopped halfway may have left an order open.
+    for (const order of (await api.send('GET', '/api/v1/me/orders')).filter((o) => o.status === 'SUBMITTED')) {
+      await api.send('POST', `/api/v1/orders/${order.id}/cancel`, {});
+    }
+    offering = (await api.send('GET', '/api/v1/me/offerings')).find((o) => o.name === assetName);
+  } finally {
+    await api.close();
+  }
+  assert.ok(offering, `${assetName} must be on offer to an investor connected with its issuer`);
+  assert.ok(offering.wallets.length, 'The demo holding must be a selectable settlement wallet');
+
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  let page;
+  try {
+    page = await context.newPage();
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(investor);
+    await page.locator('#password').fill(customerPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Investor');
+    await waitForDashboard(page, 'Investor', failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+
+    await visit(page, customerUrl, '/investments/orders', 'Offerings open to you');
+    await page.getByTestId('order-offering').click();
+    await page.getByRole('option', { name: new RegExp(assetName) }).click();
+    const wallet = page.getByTestId('order-wallet');
+    if (offering.wallets.length > 1) {
+      await wallet.click();
+      await page.getByRole('option', { name: offering.wallets[0] }).click();
+    }
+    await eventually(async () => (await wallet.textContent()).includes(offering.wallets[0]),
+      'A settlement wallet must be selected');
+    await page.getByTestId('order-amount').fill(String(Math.max(offering.minInvestment ?? 0, 10)));
+    await page.waitForTimeout(600); // field labels and the select panel animate
+    await assertVisualFoundation(page, 'customer /investments/orders');
+    await page.screenshot({ path: `${screenshotDir}/customer-order-offering.png`, fullPage: true });
+    await page.getByTestId('order-submit').click();
+
+    const row = page.locator('tr', { hasText: assetName }).first();
+    await row.getByRole('button', { name: 'Cancel' }).waitFor({ state: 'visible' });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${screenshotDir}/customer-order-submitted.png`, fullPage: true });
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await row.getByRole('button', { name: 'Cancel' }).waitFor({ state: 'detached' });
+    await settle(page);
+    assert.deepEqual(failures, [], 'The offering journey must not raise errors');
+  } catch (error) {
+    await page?.screenshot({ path: `${screenshotDir}/offerings-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * A company asks for its wallet to be entered in an ERC-3643 identity registry. The operator finds the request,
+ * sends the registration under four eyes and then turns the request down; the company reads the reason. The demo
+ * records no identity registry for its ERC-3643 token, so the registration itself must answer 404: that proves the
+ * portal sent both tokens, bound to what it sent (a missing or wrong one is a 403).
+ */
+async function verifyIdentityRequest() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const wallet = '0x4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e'; // Elbmuster's holding of the demo equity token
+  const reason = 'Browser check: not registered';
+
+  // An earlier run that stopped halfway may have left the request open.
+  const api = await apiSession(supportEmail);
+  try {
+    const open = await api.send('GET', '/api/v1/identity-registration-requests?size=200');
+    for (const request of open.content.filter((r) => r.walletAddress === wallet)) {
+      await api.send('POST', `/api/v1/identity-registration-requests/${request.id}/reject`,
+        { reason: 'Left over from an earlier browser check' });
+    }
+  } finally {
+    await api.close();
+  }
+
+  const failures = [];
+  const contexts = [];
+  const signIn = async (url, email, password, label) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    await page.goto(new URL('/login', url).href, { waitUntil: 'domcontentloaded' });
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="email"]' : '#email').fill(email);
+    await page.locator(url === operatorUrl ? 'input[formcontrolname="password"]' : '#password').fill(password);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', label);
+    await waitForDashboard(page, label, failures);
+    await settle(page);
+    monitor(page, new URL(url).origin, failures);
+    return page;
+  };
+
+  let customer;
+  let operator;
+  try {
+    customer = await signIn(customerUrl, investor, customerPassword, 'Investor');
+    await visit(customer, customerUrl, '/investments', 'Investments');
+    await customer.locator('tr', { hasText: 'Musterhafen Digital Equity Series A' })
+      .locator('a[href*="/investments/"]').first().click();
+    const card = customer.locator('.identity-card');
+    await card.getByText('Wallet not in Identity Registry').waitFor({ state: 'visible' });
+    await card.getByTestId('identity-request-start').click();
+    await card.getByRole('button', { name: 'Submit Request' }).click();
+    await card.getByTestId('identity-request-open').waitFor({ state: 'visible' });
+    await assertVisualFoundation(customer, 'customer identity request');
+    await card.screenshot({ path: `${screenshotDir}/customer-identity-request-open.png` });
+
+    operator = await signIn(operatorUrl, supportEmail, supportPassword, 'Operator');
+    await visit(operator, operatorUrl, '/compliance/identity-requests', 'Wallet Registrations');
+    const row = operator.locator('tr', { hasText: wallet });
+    await row.waitFor({ state: 'visible' });
+    await assertVisualFoundation(operator, 'operator wallet registrations');
+    await operator.screenshot({ path: `${screenshotDir}/operator-identity-requests.png`, fullPage: true });
+
+    const dialog = operator.locator('mat-dialog-container');
+    await row.getByRole('button', { name: 'Register' }).click();
+    assert.equal(await dialog.getByLabel('Wallet Address').inputValue(), wallet, 'The wallet is prefilled');
+    await eventually(async () => await dialog.getByRole('button', { name: 'Register' }).isEnabled(),
+      'Company, chain and country must be prefilled');
+    await dialog.getByRole('button', { name: 'Register' }).click();
+    await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+    const response = await confirmDualControl(operator, dialog, 'IDENTITY_REGISTRATION', '/identity-registry');
+    assert.equal(response.status(), 404, `Registration without an identity registry: ${await response.text()}`);
+    // That answer is expected; anything else still fails the run.
+    await operator.waitForTimeout(500);
+    for (let i = failures.length - 1; i >= 0; i--) {
+      if (/identity-registry|status of 404/.test(failures[i])) failures.splice(i, 1);
+    }
+
+    await row.getByRole('button', { name: 'Reject' }).click();
+    // A new dialog is in the DOM before Angular has bound it, and binding the field then clears what was typed.
+    // The disabled button shows that the bindings are applied.
+    const confirm = dialog.getByTestId('reject-identity-confirm');
+    await eventually(() => confirm.isDisabled(), 'Reject needs a reason');
+    await dialog.getByTestId('reject-identity-reason').fill(reason);
+    await confirm.click();
+    await row.waitFor({ state: 'detached' });
+
+    await customer.reload({ waitUntil: 'domcontentloaded' });
+    await settle(customer);
+    await card.getByTestId('identity-request-rejected').getByText(reason).waitFor({ state: 'visible' });
+    await card.screenshot({ path: `${screenshotDir}/customer-identity-request-rejected.png` });
+
+    assert.deepEqual(failures, [], `Identity request runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await customer?.screenshot({ path: `${screenshotDir}/identity-request-customer-failure.png`, fullPage: true });
+    await operator?.screenshot({ path: `${screenshotDir}/identity-request-operator-failure.png`, fullPage: true });
+    throw error;
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+}
+
+/**
+ * Completes an open step-up dialog for a four-eyes action: the second approver signs exactly the request the dialog
+ * shows, then the own code is entered. Returns the backend's answer to the POST whose path ends with `path`.
+ */
+async function confirmDualControl(page, dialog, action, path) {
+  await dialog.getByText('Step-Up Authentication Required').waitFor({ state: 'visible' });
+  // The target, then the JSON body (none for a request whose body is left out of the approval).
+  const signed = await dialog.locator('.manual-fallback pre').textContent();
+  const bodyStart = signed.indexOf('{');
+  const token = await approverToken(action, (bodyStart < 0 ? signed : signed.slice(0, bodyStart)).trim(),
+    bodyStart < 0 ? undefined : JSON.parse(signed.slice(bodyStart)));
+  await dialog.getByText('Manual fallback', { exact: false }).click();
+  await dialog.getByLabel("Second approver's step-up token (JWT)").fill(token);
+  await dialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+  const answered = page.waitForResponse((r) => r.url().endsWith(path) && r.request().method() === 'POST');
+  await dialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+  return answered;
+}
+
+/**
+ * Actions the operator portal once sent without any second-factor proof, so the backend always refused them:
+ * keystore export, confidential viewer grant, claim issuance and organization registration. Each must now get past
+ * the step-up check (a missing or wrong proof is a 403). Also: the order list names the investor.
+ */
+async function verifyStepUpActions() {
+  const investor = 'petra.zimmermann@elbmuster-asset.example';
+  const investorCompany = 'Elbmuster';
+  const equityName = 'Musterhafen Digital Equity Series A';
+  const confidentialName = 'Musterhafen Confidential Equity Token';
+  const walletName = 'Browser check export';
+  const fakeIdentity = '00000000-0000-4000-8000-000000000001';
+
+  const failures = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const dialog = page.locator('mat-dialog-container');
+  let api;
+  let investorApi;
+  let createdWallet;
+  let createdOrder;
+  /** An answer the demo data cannot make successful: drop the console noise it causes, keep everything else. */
+  const expected = async (response, ...statuses) => {
+    assert.ok(statuses.includes(response.status()),
+      `${response.url()} answered HTTP ${response.status()}: ${await response.text()}`);
+    if (response.status() < 400) return;
+    await page.waitForTimeout(500);
+    const path = new URL(response.url()).pathname;
+    for (let i = failures.length - 1; i >= 0; i--) {
+      if (failures[i].includes(path) || failures[i].includes(`status of ${response.status()}`)) failures.splice(i, 1);
+    }
+  };
+
+  try {
+    api = await apiSession(supportEmail);
+    const wallets = await api.send('GET', '/api/v1/admin/wallets');
+    let wallet = wallets.find((w) => w.type === 'EVM' && w.custodyType === 'SOFTWARE');
+    if (!wallet) {
+      const body = { name: walletName, type: 'EVM' };
+      wallet = await api.send('POST', '/api/v1/admin/wallets/generate', body, {
+        Authorization: `Bearer ${await api.stepUp()}`,
+        'X-Dual-Control-Token': await approverToken('WALLET_GENERATE', 'POST /api/v1/admin/wallets/generate', body),
+      });
+      createdWallet = wallet;
+    }
+
+    const assets = (await api.send('GET', '/api/v1/assets?size=200')).content;
+    const equity = assets.find((a) => a.name === equityName);
+    const confidential = assets.find((a) => a.name === confidentialName);
+    assert.ok(equity && confidential, 'The demo assets must exist');
+
+    investorApi = await apiSession(investor);
+    const offering = (await investorApi.send('GET', '/api/v1/me/offerings')).find((o) => o.name === equityName);
+    assert.ok(offering?.wallets.length, 'The demo equity must be on offer to the investor');
+    createdOrder = await investorApi.send('POST', `/api/v1/assets/${equity.id}/orders`,
+      { walletAddress: offering.wallets[0], requestedAmount: Math.max(offering.minInvestment ?? 0, 10) });
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+
+    // The order list names the investor's company.
+    await page.goto(new URL(`/assets/${equity.id}`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Subscription Orders' }).click();
+    const orders = page.locator('app-subscription-orders');
+    await orders.locator('.so-row:not(.header)').first().waitFor({ state: 'visible' });
+    assert.match(await orders.innerText(), new RegExp(investorCompany), 'The order list must name the investor');
+    await page.waitForTimeout(600); // the tab slides in
+    await assertVisualFoundation(page, 'operator subscription orders');
+    await page.screenshot({ path: `${screenshotDir}/operator-subscription-orders.png`, fullPage: true });
+
+    // Keystore export: the file arrives.
+    await visit(page, operatorUrl, '/wallets', 'Operator signing wallets');
+    await page.locator('tr', { hasText: wallet.name }).first().getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: /Export keystore/ }).click();
+    await dialog.getByLabel('Export password').fill('browser-check-Passw0rd!');
+    await dialog.getByRole('button', { name: 'Export' }).click();
+    const download = page.waitForEvent('download');
+    await expected(await confirmDualControl(page, dialog, 'WALLET_KEYSTORE_EXPORT', '/export-keystore'), 200);
+    assert.equal((await download).suggestedFilename(), `wallet-${wallet.name}.json`);
+
+    // Confidential viewer grant. The demo token's address has no contract on any chain, so the grant itself may
+    // be refused; what matters is that the proofs are accepted.
+    await page.goto(new URL(`/assets/${confidential.id}`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Confidential Balances' }).click();
+    const panel = page.locator('app-confidential-viewer-panel');
+    await panel.getByLabel('Viewer address').fill('0x' + 'ab'.repeat(20));
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${screenshotDir}/operator-confidential-viewer.png`, fullPage: true });
+    await panel.getByRole('button', { name: /Add viewer/i }).click();
+    await expected(await confirmDualControl(page, dialog, 'CONFIDENTIAL_VIEWER_GRANT', '/confidential-add-viewer'),
+      202, 404, 409, 422, 502, 503);
+
+    // Claim issuance. The demo deploys no ONCHAINID, so the list is served one that does not exist: the backend
+    // answers 404 only after the step-up check.
+    await page.route('**/api/v1/entities/*/onchain-identity', (route) => route.request().method() !== 'GET'
+      ? route.continue()
+      : route.fulfill({ json: [{ id: fakeIdentity, chainConfigId: fakeIdentity, chainIdentifier: 'browser-check',
+          identityAddress: '0x' + '11'.repeat(20), syncStatus: 'READY', deployedAt: new Date().toISOString(),
+          activeClaims: [] }] }));
+    await page.goto(new URL(`/customers/${createdOrder.investorEntityId}`, operatorUrl).href,
+      { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Identities' }).click();
+    await page.getByRole('button', { name: 'Issue KYC Claim' }).click();
+    await expected(await confirmDualControl(page, dialog, 'CLAIM_ISSUANCE', '/claims/kyc'), 404);
+    await page.getByRole('button', { name: 'Issue AML Claim' }).click();
+    await expected(await confirmDualControl(page, dialog, 'CLAIM_ISSUANCE', '/claims/aml'), 404);
+    await page.unroute('**/api/v1/entities/*/onchain-identity');
+
+    // Organization registration (single step-up), for a company and chain that are registered already: the
+    // answer is a 409 that changes nothing, and it comes from behind the step-up check.
+    const registration = (await api.send('GET', '/api/v1/org-identity/orgs?size=200')).content
+      .find((o) => o.legalEntityId === createdOrder.investorEntityId);
+    assert.ok(registration, 'The demo company must have an organization registration');
+    const chain = (await api.send('GET', '/api/v1/admin/chains/health')).find((c) => c.id === registration.chainConfigId);
+    assert.ok(chain, 'The chain of that registration must be listed');
+    await visit(page, operatorUrl, '/organizations', 'Register organization');
+    await page.getByRole('button', { name: 'Register organization' }).click();
+    await dialog.getByLabel('Legal entity').click();
+    await page.getByRole('option', { name: new RegExp(investorCompany) }).first().click();
+    await dialog.getByLabel('Chain').click();
+    await page.getByRole('option', { name: `${chain.displayName} (${chain.identifier})` }).click();
+    await dialog.getByRole('button', { name: /^Register/ }).click();
+    const codeDialog = dialog.filter({ hasText: 'Step-Up Authentication Required' });
+    await codeDialog.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    const registered = page.waitForResponse((r) => r.url().endsWith('/org-identity/orgs') && r.request().method() === 'POST');
+    await codeDialog.getByRole('button', { name: /Verify & Confirm/ }).click();
+    await expected(await registered, 409);
+
+    assert.deepEqual(failures, [], `Step-up action runtime failures:\n${failures.join('\n')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/step-up-actions-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    if (createdOrder) await investorApi.send('POST', `/api/v1/orders/${createdOrder.id}/cancel`, {});
+    if (createdWallet) {
+      const target = `DELETE /api/v1/admin/wallets/${createdWallet.id}`;
+      await api.send('DELETE', `/api/v1/admin/wallets/${createdWallet.id}`, undefined, {
+        Authorization: `Bearer ${await api.stepUp()}`,
+        'X-Dual-Control-Token': await approverToken('WALLET_DELETE', target),
+      });
+    }
+    await investorApi?.close();
+    await api?.close();
+    await context.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -1060,8 +1491,12 @@ try {
   // Last: with KEY_MIGRATION_EXECUTE=1 it moves units to another wallet.
   if (!only || only === 'holder-blocks') await verifyHolderBlocks();
   if (!only || only === 'connections') await verifyConnections();
+  if (!only || only === 'identity-request') await verifyIdentityRequest();
+  if (!only || only === 'offerings') await verifyOfferings();
+  if (!only || only === 'statements') await verifyStatements();
+  if (!only || only === 'step-up-actions') await verifyStepUpActions();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, key-migration'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, key-migration'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

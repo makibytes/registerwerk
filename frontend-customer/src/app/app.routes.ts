@@ -24,6 +24,11 @@ export const routes: Routes = [
     path: 'admin/handoff',
     loadComponent: () => import('./features/admin-handoff/handoff.component').then(m => m.HandoffComponent)
   },
+  // Public — check a printed register statement (no auth required)
+  {
+    path: 'verify-statement',
+    loadComponent: () => import('./features/verify-statement/verify-statement.component').then(m => m.VerifyStatementComponent)
+  },
   // Authenticated shell
   {
     path: '',
@@ -43,6 +48,11 @@ export const routes: Routes = [
         path: 'key-migration',
         canActivate: [roleGuard(['COMPANY_ADMIN', 'INVESTOR'])],
         loadComponent: () => import('./features/key-migration/key-migration.component').then(m => m.KeyMigrationComponent)
+      },
+      {
+        path: 'statements',
+        canActivate: [roleGuard(['INVESTOR', 'COMPANY_ADMIN', 'REGISTRY_ADMIN'])],
+        loadComponent: () => import('./features/statements/statements.component').then(m => m.StatementsComponent)
       },
       {
         path: 'connections',

@@ -27,6 +27,30 @@ describe('SubscriptionOrdersComponent settlement', () => {
     return { component, open, http: TestBed.inject(HttpTestingController) };
   }
 
+  it('names the investor in the list, and falls back to the ID', () => {
+    TestBed.configureTestingModule({
+      imports: [SubscriptionOrdersComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(SubscriptionOrdersComponent);
+    fixture.componentInstance.assetId = 'a1';
+    fixture.detectChanges();
+    const row = { status: 'SUBMITTED', requestedAmount: 1, allocatedAmount: null, amountDue: null, walletAddress: '0x1' };
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/assets/a1/orders')).flush({
+      content: [
+        { ...row, id: 'o1', investorEntityId: 'entity-1', investorName: 'Nirgendbank Invest AG' },
+        { ...row, id: 'o2', investorEntityId: 'entity-2', investorName: null },
+      ],
+      totalElements: 2, totalPages: 1, number: 0, size: 200,
+    });
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('Nirgendbank Invest AG');
+    expect(text).not.toContain('entity-1');
+    expect(text).toContain('entity-2');
+  });
+
   it('asks for a second approver, bound to this order, because settling admits the wallet to the token', () => {
     const { component, open } = setup(undefined);
 

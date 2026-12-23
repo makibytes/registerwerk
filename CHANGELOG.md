@@ -64,6 +64,14 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The demo records the creation block of its pre-seeded tokens, so the RPC indexer covers them.
 - The vault wizard deploys to testnet by default and shows the network.
 - The demo uses clearly fictional companies on reserved `.example` domains.
+- E-mails for things that wait on somebody: approvers hear of a new approval request, an issuer of a new
+  subscription order, and a company of a support session opened in its name (without the session's reason).
+- Register statements have screens: the operator lists them with their delivery state and can issue one on request,
+  investors see those issued to them, and a public page checks a printed statement. In the demo, one holding of the
+  equity token is an individual entry.
+- Investors choose from a list of offerings and their own wallets instead of typing an asset ID and an address.
+  They see the offerings of issuers they are connected with; the demo connects each issuer with the investors
+  already holding its assets. The order endpoint itself is unchanged.
 - The test template starts without the unpublished Chaincache component.
 - Dependencies and images were brought up to date, among them Spring Boot 4.2 with Modulith 2.2, Angular 22.3,
   Forge 1.11, PostgreSQL 18.7, Kong 3.9.5, Node 26.15 and Tempo 3.1. Tempo 3 cannot be rolled back to 2.x.
@@ -77,6 +85,14 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- The operator portal sent no second-factor proof with keystore export, granting a confidential viewer, issuing
+  KYC and AML claims and registering an organization, so every attempt was refused. After a KYC approval the
+  claims are now asked for one at a time, each with its own approval.
+- The operator's list of subscription orders named investors by ID instead of company name.
+- Events published outside a transaction never reached their after-commit listeners, silently: the scheduled
+  confidential-balance reconciliation raised no mismatch alert, dead-lettered audit records opened no DORA
+  incident, a Canton bond redemption was not applied to the register, and Solana forced moves raised no lending
+  warning. A restart delivered them later.
 - With `ENTRA_ENABLED=true` nobody could sign in to the operator portal, which has no Entra sign-in, and step-up
   asked for Entra even for Registerwerk's own tokens. Operator accounts (built-in, no legal entity) now keep the
   password login and local TOTP step-up. The login answers every other account with 401, no longer with 404.
@@ -111,6 +127,16 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
 - Portal tables that load their rows asynchronously showed every row at once, their pager read "0 of 0" and
   clicking a column header did nothing.
+- A request to have a wallet entered in an ERC-3643 identity registry reached nobody: it was only written to the
+  audit log, under the company's id as the acting user. Requests are now stored and validated, shown to the
+  operator under **Compliance, Wallet Registrations** (register or reject with a reason, with an e-mail to the
+  registry administrators), and the company sees the state on the investment page.
+- Registering and removing an identity-registry wallet in the operator portal always failed with 403, because the
+  portal sent no step-up or second-approver token.
+- The investment page asked for the whole identity registry, which investors may not read, so their identity
+  status never loaded. It now asks for the company's own wallets and requests only.
+- The company API did not return the registration country, so the customer page showed none and the
+  identity-registry dialog never prefilled it.
 
 ### Security
 

@@ -47,6 +47,7 @@ const WORKSPACES: Record<WorkspaceKey, WorkspaceDef> = {
       { label: 'My Positions', route: '/positions', icon: 'account_balance_wallet' },
       { label: 'Investments', route: '/investments', icon: 'savings', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
       { label: 'My Orders', route: '/investments/orders', icon: 'receipt_long', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
+      { label: 'Statements', route: '/statements', icon: 'description', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
       { label: 'Connections', route: '/connections', icon: 'handshake', roles: ['INVESTOR', 'REGISTRY_ADMIN'] },
       { label: 'Marketplace', route: '/marketplace', icon: 'storefront' },
     ],

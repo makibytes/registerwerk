@@ -80,12 +80,14 @@ describe('WalletService', () => {
         req.flush({});
     });
 
-    it('exportKeystore() POSTs the password and expects a blob response', () => {
-        service.exportKeystore('wallet-1', 'secret').subscribe();
+    it('exportKeystore() POSTs the password with both proofs and expects a blob response', () => {
+        service.exportKeystore('wallet-1', 'secret', tokens).subscribe();
         const req = httpMock.expectOne(`${base}/wallet-1/export-keystore`);
         expect(req.request.method).toBe('POST');
         expect(req.request.body).toEqual({ password: 'secret' });
         expect(req.request.responseType).toBe('blob');
+        expect(req.request.headers.get('Authorization')).toBe(`Bearer ${tokens.stepUpToken}`);
+        expect(req.request.headers.get('X-Dual-Control-Token')).toBe(tokens.dualControlToken);
         req.flush(new Blob());
     });
 

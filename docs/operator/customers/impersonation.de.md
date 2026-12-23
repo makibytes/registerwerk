@@ -55,6 +55,8 @@ Die Sperrliste für `ACT_ON_BEHALF` (`registerwerk.auth.impersonation-deny-patte
 
 Nur **aktive** Rechtsträger können übernommen werden. Die Sitzung wird in `impersonation_session` erfasst (Akteur, Rechtsträger, Modus, Begründung, Ticket, Genehmiger, Ablauf), und **die Unternehmensadministratoren des Kunden sehen jede Sitzung auf ihrem Rechtsträger** unter `GET /api/v1/company/impersonation-sessions`.
 
+**Das Unternehmen erfährt davon.** Beim Start einer Sitzung erhalten seine Unternehmensadministratoren (oder alle Benutzer, falls es keine gibt) eine E-Mail mit dem spätesten Ende und dem Hinweis, ob nur gelesen werden kann. Die Begründung wird bewusst weggelassen, weil sie eine Untersuchung beschreiben kann. Eine Sitzung ohne diese Nachricht gibt es nicht.
+
 ---
 
 ## Der Einsatz

@@ -80,12 +80,14 @@ export class Erc3643Service {
 
   registerInvestor(assetId: string, deploymentId: string, body: {
     walletAddress: string; legalEntityId: string; chainConfigId: string; countryCode: number;
-  }): Observable<IdentityRegistryEntry> {
-    return this.http.post<IdentityRegistryEntry>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry`, body);
+  }, tokens: DualControlTokens): Observable<IdentityRegistryEntry> {
+    return this.http.post<IdentityRegistryEntry>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry`, body,
+      { headers: dualControlHeaders(tokens) });
   }
 
-  removeInvestor(assetId: string, deploymentId: string, entryId: string): Observable<void> {
-    return this.http.delete<void>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry/${entryId}`);
+  removeInvestor(assetId: string, deploymentId: string, entryId: string, tokens: DualControlTokens): Observable<void> {
+    return this.http.delete<void>(`${this.suiteUrl(assetId, deploymentId)}/identity-registry/${entryId}`,
+      { headers: dualControlHeaders(tokens) });
   }
 
   getComplianceStatus(assetId: string, deploymentId: string): Observable<ComplianceStatus | null> {

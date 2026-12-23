@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-675 routes in 118 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+682 routes in 119 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -238,6 +238,7 @@
 |---|---|---|---|
 | GET | `/api/v1/assets/{assetId}/orders` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/assets/{assetId}/orders` | @assetAccessChecker.canSubscribe(#assetId, authentication) |  |
+| GET | `/api/v1/me/offerings` | isAuthenticated() |  |
 | GET | `/api/v1/me/orders` | isAuthenticated() |  |
 | POST | `/api/v1/orders/{orderId}/allocate` | REGISTRY_ADMIN |  |
 | POST | `/api/v1/orders/{orderId}/cancel` | isAuthenticated() |  |
@@ -582,12 +583,6 @@
 | GET | `/api/v1/entity-tasks` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 | POST | `/api/v1/entity-tasks/{taskId}/done` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 
-### IdentityRegistrationRequestController
-
-| Method | Path | Roles | Step-up |
-|---|---|---|---|
-| POST | `/api/v1/me/identity-registration-requests` | isAuthenticated() |  |
-
 ### PublicCompanyUserController
 
 | Method | Path | Roles | Step-up |
@@ -684,6 +679,16 @@
 | Method | Path | Roles | Step-up |
 |---|---|---|---|
 | GET | `/api/v1/holder-blocks/freezes` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
+
+### IdentityRegistrationRequestController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/identity-registration-requests` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
+| POST | `/api/v1/identity-registration-requests/{id}/reject` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
+| GET | `/api/v1/me/identity-registration-requests` | isAuthenticated() |  |
+| POST | `/api/v1/me/identity-registration-requests` | isAuthenticated() |  |
+| GET | `/api/v1/me/identity-status` | isAuthenticated() |  |
 
 ### OnChainIdController
 
@@ -981,6 +986,12 @@
 | GET | `/api/v1/me/register-documents` | isAuthenticated() |  |
 | GET | `/api/v1/me/register-documents/{assetId}` | isAuthenticated() |  |
 
+### MeRegisterStatementController
+
+| Method | Path | Roles | Step-up |
+|---|---|---|---|
+| GET | `/api/v1/me/register-statements` | isAuthenticated() |  |
+
 ### PublicRegisterStatementController
 
 | Method | Path | Roles | Step-up |
@@ -991,6 +1002,7 @@
 
 | Method | Path | Roles | Step-up |
 |---|---|---|---|
+| GET | `/api/v1/register-statements` | REGISTRY_ADMIN, COMPLIANCE_OFFICER, AUDIT |  |
 | POST | `/api/v1/register-statements/holders/{holderId}/issue` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 | GET | `/api/v1/register-statements/investors/{investorId}` | REGISTRY_ADMIN, COMPLIANCE_OFFICER |  |
 

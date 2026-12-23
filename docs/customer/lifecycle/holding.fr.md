@@ -150,6 +150,10 @@ Registerwerk les produit automatiquement et les conserve. Ce sont des documents 
 
 Les titulaires institutionnels d'une inscription collective échappent à cette obligation — d'où le fait que tous les titulaires n'en reçoivent pas.
 
+**Où les trouver.** *Statements*, dans l'espace investisseur, liste ce que le registre a délivré à votre société : date, actif, motif, unités et numéro de vérification. La liste conserve ce qui a été dit alors ; l'ancien PDF n'est pas archivé. Un relevé à jour se télécharge sur la page de l'investissement.
+
+**Vérifier un relevé.** Toute personne détenant un relevé imprimé ou reçu par courriel peut le vérifier sans se connecter, sur la page `/verify-statement` du portail, avec le numéro de vérification et l'empreinte du contenu figurant au bas du document. La réponse indique seulement si le registre l'a délivré, quand et à quelle occasion.
+
 ---
 
 ## Où vous en êtes

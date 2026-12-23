@@ -149,6 +149,8 @@ Beide Portale stellen und entscheiden Freigaben über `/api/v1/approvals`, statt
 
 Anfragen, die niemand entscheidet oder die nicht abgeholt werden, laufen nach 15 Minuten ab (`registerwerk.auth.step-up.approval-queue.ttl`). Die Warteschlange lehnt Identitätsübernahme-Sitzungen ab. Audit-Ereignisse: `APPROVAL_REQUEST_CREATED`, `_APPROVED`, `_REJECTED`, `_CANCELLED`, `_CLAIMED`, `_EXPIRED` (der Body steht nie im Ereignis, wohl aber sein Digest).
 
+Beim Einreichen erhalten alle, die genehmigen dürfen (nicht die antragstellende Person), eine E-Mail. Sie nennt die Aktion und die antragstellende Person, nie den Anfrageinhalt; weil die Anfrage kurzlebig ist, wird sie einmal verschickt und nicht wiederholt.
+
 ---
 
 ## TOTP-Registrierung, Speicherung und Zurücksetzen { #totp-enrolment-storage-reset }

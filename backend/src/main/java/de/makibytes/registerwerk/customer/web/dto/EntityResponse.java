@@ -19,6 +19,8 @@ public record EntityResponse(
     String currentName,
     String leiCode,
     String registrationNumber,
+    /** ISO 3166-1 alpha-2; the portals show it and prefill identity-registry registrations with it. */
+    String registrationCountry,
     KycStatus kycStatus,
     Instant createdAt,
     String externalId,

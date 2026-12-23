@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { HttpHeaders } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { BackendPageResponse, SubscriptionOrder } from '../models';
+import { BackendPageResponse, Offering, SubscriptionOrder } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class SubscriptionOrderService {
@@ -12,6 +12,11 @@ export class SubscriptionOrderService {
 
   submit(assetId: string, walletAddress: string, requestedAmount: number): Observable<SubscriptionOrder> {
     return this.http.post<SubscriptionOrder>(`${this.base}/assets/${assetId}/orders`, { walletAddress, requestedAmount });
+  }
+
+  /** What the company can subscribe to. */
+  myOfferings(): Observable<Offering[]> {
+    return this.http.get<Offering[]>(`${this.base}/me/offerings`);
   }
 
   myOrders(): Observable<SubscriptionOrder[]> {

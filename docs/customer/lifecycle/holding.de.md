@@ -150,6 +150,10 @@ Registerwerk erzeugt diese automatisch und bewahrt sie auf. Sie sind eigenständ
 
 Institutionelle Inhaber in einer Sammeleintragung fallen nicht unter diese Pflicht — deshalb sehen nicht alle Inhaber Auszüge.
 
+**Wo Sie sie finden.** *Statements* im Anlegerbereich listet, was das Register Ihrem Unternehmen ausgestellt hat: Datum, Wert, Anlass, Einheiten und Prüfnummer. Die Liste hält fest, was damals ausgesagt wurde; die alte PDF-Datei wird nicht aufbewahrt. Einen aktuellen Auszug laden Sie auf der Seite der jeweiligen Anlage herunter.
+
+**Einen Auszug prüfen.** Wer einen gedruckten oder per E-Mail erhaltenen Auszug besitzt, kann ihn ohne Anmeldung auf der Portalseite `/verify-statement` mit Prüfnummer und Inhalts-Prüfsumme vom Fuß des Dokuments prüfen. Die Antwort sagt nur, ob das Register ihn ausgestellt hat, wann und aus welchem Anlass.
+
 ---
 
 ## Wo Sie stehen

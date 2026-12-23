@@ -279,14 +279,14 @@ const orderRow = (page, investor) =>
   page.locator('app-subscription-orders .so-row').filter({ hasText: new RegExp(investor.wallet, 'i') });
 const iconButton = (row, icon) => row.locator('button').filter({ has: row.page().locator('mat-icon', { hasText: icon }) });
 
-async function placeOrder(persona, assetId, shotName) {
+async function placeOrder(persona, shotName) {
   await scene(persona, `Subscribes for ${persona.request.toLocaleString('en-GB')} units`, '/investments/orders',
     async (page, act, shot) => {
-      await act.type(page.getByLabel('Asset ID'), assetId);
-      await act.type(page.getByLabel('Wallet address'), persona.wallet);
-      await act.type(page.getByLabel('Requested amount'), persona.request);
+      await act.choose(page.getByTestId('order-offering'), ISSUANCE_NAME);
+      await act.choose(page.getByTestId('order-wallet'), persona.wallet);
+      await act.type(page.getByLabel('Requested units'), persona.request);
       await act.click(page.getByRole('button', { name: 'Submit Order' }));
-      await page.getByRole('row').filter({ hasText: assetId }).first().waitFor({ state: 'visible' });
+      await page.getByRole('row').filter({ hasText: ISSUANCE_NAME }).first().waitFor({ state: 'visible' });
       await pause(900);
       if (shotName) await shot(shotName);
     });
@@ -365,8 +365,8 @@ async function main() {
       await page.getByRole('button', { name: 'Suspend' }).waitFor({ state: 'visible' });
     });
 
-  await placeOrder(investorA, assetId, '04-investor-order');
-  await placeOrder(investorB, assetId);
+  await placeOrder(investorA, '04-investor-order');
+  await placeOrder(investorB);
 
   await scene(operator, 'Allocates the oversubscribed bond: B is scaled down', `/assets/${assetId}`,
     async (page, act, shot) => {
