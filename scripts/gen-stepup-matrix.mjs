@@ -138,9 +138,10 @@ function blockStart(s, pos) {
 const strings = (args) => [...args.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
 function mappingPaths(ann) {
   // value = "x" | path = "x" | "x" | {"a","b"}; no args = empty path
-  const named = /(?:value|path)\s*=\s*(\{[^}]*\}|"(?:[^"\\]|\\.)*")/.exec(ann.args);
+  // A list of paths may hold path variables, so its braces are matched around whole strings.
+  const named = /(?:value|path)\s*=\s*(\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}|"(?:[^"\\]|\\.)*")/.exec(ann.args);
   if (named) return strings(named[1]);
-  const lead = /^\s*(\{[^}]*\}|"(?:[^"\\]|\\.)*")/.exec(ann.args);
+  const lead = /^\s*(\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}|"(?:[^"\\]|\\.)*")/.exec(ann.args);
   if (lead) return strings(lead[1]);
   return [''];
 }
