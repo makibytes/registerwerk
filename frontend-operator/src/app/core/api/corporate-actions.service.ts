@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CorporateAction } from '../models';
+import { CorporateAction, HeldEntitlement } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class CorporateActionsService {
@@ -25,6 +25,22 @@ export class CorporateActionsService {
 
   listForAsset(assetId: string): Observable<CorporateAction[]> {
     return this.http.get<CorporateAction[]>(this.base, { params: { assetId } });
+  }
+
+  listHeldEntitlements(assetId: string): Observable<HeldEntitlement[]> {
+    return this.http.get<HeldEntitlement[]>(`${this.base}/held-entitlements`, { params: { assetId } });
+  }
+
+  /**
+   * Records that a held entitlement has been paid. Step-up and a second approver; the second token may only be missing
+   * while fewer than two admins are enrolled, and the backend decides that.
+   */
+  payHeldEntitlement(corporateActionId: string, entryId: string, reference: string, stepUpToken: string,
+                     dualControlToken?: string): Observable<void> {
+    let headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
+    if (dualControlToken) headers = headers.set('X-Dual-Control-Token', dualControlToken);
+    return this.http.post<void>(`${this.base}/${corporateActionId}/held-entitlements/${entryId}/pay`, { reference },
+      { headers });
   }
 
   /** Every issuer-submitted proposal awaiting review, across all assets, oldest first. */

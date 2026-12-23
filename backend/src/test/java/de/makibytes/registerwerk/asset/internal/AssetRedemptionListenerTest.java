@@ -6,6 +6,7 @@ import de.makibytes.registerwerk.asset.api.AssetStatus;
 import de.makibytes.registerwerk.asset.api.RedemptionReadinessPort;
 import de.makibytes.registerwerk.asset.events.AssetRedeemedEvent;
 import de.makibytes.registerwerk.asset.events.AssetRedemptionIncompleteEvent;
+import de.makibytes.registerwerk.asset.events.HeldRedemptionPaidEvent;
 import de.makibytes.registerwerk.blockchain.api.TokenAdminPort;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
@@ -202,6 +203,40 @@ class AssetRedemptionListenerTest {
         verify(eventPublisher).publishEvent(incomplete.capture());
         assertThat(incomplete.getValue().payload().toString()).contains("0xeee", "NO_AUTOMATED_BURN");
         verify(lifecycle).completeRedemption(assetId, 0);
+    }
+
+    @Test
+    @DisplayName("a holder paid after the redemption ran loses the paid units, no more than they held at the record date")
+    void burnsALatePaidHolder() {
+        UUID assetId = UUID.randomUUID();
+        UUID deploymentId = UUID.randomUUID();
+        Asset redeemed = asset(assetId, TokenStandard.ERC20);
+        redeemed.setStatus(AssetStatus.REDEEMED);
+        when(assetRepository.findById(assetId)).thenReturn(Optional.of(redeemed));
+        when(deploymentRepository.findByAssetId(assetId)).thenReturn(List.of(deployment(deploymentId)));
+        when(holderRepository.findActiveByAssetId(assetId)).thenReturn(List.of(
+                holder("0xlate", new BigDecimal("120")), holder("0xother", new BigDecimal("9"))));
+
+        listener.onHeldRedemptionPaid(new HeldRedemptionPaidEvent(assetId, "0xlate", new BigDecimal("100"),
+                UUID.randomUUID(), "REGISTRY_ADMIN"));
+
+        verify(tokenAdminPort).forceBurn(eq(deploymentId), eq("0xlate"), eq(BigInteger.valueOf(100)), any(), any(),
+                eq("REGISTRY_ADMIN"));
+        verify(tokenAdminPort, times(1)).forceBurn(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a late payment before the redemption runs burns nothing: the redemption will include the holder")
+    void leavesALatePaidHolderToTheRedemption() {
+        UUID assetId = UUID.randomUUID();
+        Asset issued = asset(assetId, TokenStandard.ERC20);
+        issued.setStatus(AssetStatus.ISSUED);
+        when(assetRepository.findById(assetId)).thenReturn(Optional.of(issued));
+
+        listener.onHeldRedemptionPaid(new HeldRedemptionPaidEvent(assetId, "0xlate", new BigDecimal("100"),
+                UUID.randomUUID(), "REGISTRY_ADMIN"));
+
+        verify(tokenAdminPort, never()).forceBurn(any(), any(), any(), any(), any(), any());
     }
 
     @Test

@@ -9,7 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { CorporateActionsService } from '../../../../core/api/corporate-actions.service';
-import { CorporateAction } from '../../../../core/models';
+import { CorporateAction, HeldEntitlement } from '../../../../core/models';
 import { StepUpDialogComponent } from '../../../../shared/components/step-up/step-up-dialog.component';
 
 /**
@@ -140,6 +140,35 @@ import { StepUpDialogComponent } from '../../../../shared/components/step-up/ste
           }
         </div>
       }
+
+      @if (held.length > 0) {
+        <h4 class="held-title">Held payouts</h4>
+        <p class="dimmed small">
+          Settlement held these back because the holder failed the eligibility checks. Pay them once the block is lifted,
+          then record the payment here.
+        </p>
+        <div class="ca-table">
+          @for (h of held; track h.entryId) {
+            <div class="held-row">
+              <span class="type-badge">{{ h.actionType.replace('_', ' ') }}</span>
+              <span>{{ h.investorName || h.investorId }}<br><span class="dimmed small mono">{{ h.walletAddress }}</span></span>
+              <span class="right mono">{{ h.amount | number:'1.2-8' }} {{ h.currency ?? '' }}</span>
+              <span class="dimmed small">
+                @if (h.stillBlockedBy.length) { Still blocked: the entity {{ h.stillBlockedBy.join('; ') }} }
+                @else { Was held: {{ h.heldReason }} }
+              </span>
+              <div class="row-actions">
+                <button type="button" mat-stroked-button color="primary"
+                        [disabled]="h.stillBlockedBy.length > 0 || busy.has(h.entryId)"
+                        matTooltip="Requires step-up authentication and a second approver"
+                        (click)="payHeld(h)">
+                  <mat-icon>payments</mat-icon> Record payment
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -198,6 +227,16 @@ import { StepUpDialogComponent } from '../../../../shared/components/step-up/ste
     }
 
     .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .375rem; }
+    .held-title { font-size: .875rem; font-weight: 700; margin: 1.5rem 0 .25rem; }
+    .held-row {
+      display: grid;
+      grid-template-columns: 130px 1.2fr 140px 1.5fr 190px;
+      gap: .5rem;
+      align-items: center;
+      padding: .625rem .5rem;
+      border-bottom: 1px solid var(--rw-border);
+      font-size: .8125rem;
+    }
   `],
 })
 export class CorporateActionsComponent implements OnInit {
@@ -209,6 +248,7 @@ export class CorporateActionsComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
 
   actions: CorporateAction[] = [];
+  held: HeldEntitlement[] = [];
   loading = false;
   busy = new Set<string>();
 
@@ -218,6 +258,11 @@ export class CorporateActionsComponent implements OnInit {
 
   load(): void {
     this.loading = true;
+    this.corporateActionsService.listHeldEntitlements(this.assetId).subscribe({
+      next: (held) => { this.held = held; this.cdr.markForCheck(); },
+      // The global error handler reports it; the actions above stay usable.
+      error: () => { this.held = []; this.cdr.markForCheck(); },
+    });
     this.corporateActionsService.listForAsset(this.assetId).subscribe({
       next: (actions) => {
         this.actions = actions;
@@ -354,6 +399,34 @@ export class CorporateActionsComponent implements OnInit {
       this.corporateActionsService.cancel(a.id, reason, result.stepUpToken, result.dualControlToken).subscribe({
         next: () => { this.snackBar.open('Corporate action cancelled.', 'Dismiss', { duration: 6000 }); this.busy.delete(a.id); this.load(); },
         error: (err) => this.onActionError(a.id, err, 'Failed to cancel. Check step-up authentication.'),
+      });
+    });
+  }
+
+  payHeld(h: HeldEntitlement): void {
+    const reference = prompt('Payment reference of the transfer to this holder (required for audit trail):');
+    if (!reference) return;
+    this.dialog.open(StepUpDialogComponent, {
+      data: {
+        requireDualControl: true,
+        reason: `Record the held ${h.actionType} payment to ${h.investorName || h.investorId}`,
+        action: 'CORPORATE_ACTION_HELD_PAYOUT',
+        target: `POST /api/v1/corporate-actions/${h.corporateActionId}/held-entitlements/${h.entryId}/pay`,
+        targetBody: { reference },
+      },
+      width: '500px',
+      disableClose: true,
+    }).afterClosed().subscribe((result) => {
+      if (!result) return;
+      this.busy.add(h.entryId);
+      this.corporateActionsService.payHeldEntitlement(h.corporateActionId, h.entryId, reference,
+        result.stepUpToken, result.dualControlToken).subscribe({
+        next: () => {
+          this.snackBar.open('Payment recorded.', 'Dismiss', { duration: 6000 });
+          this.busy.delete(h.entryId);
+          this.load();
+        },
+        error: (err) => this.onActionError(h.entryId, err, 'Failed to record the payment.'),
       });
     });
   }

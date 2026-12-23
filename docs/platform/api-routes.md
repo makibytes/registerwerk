@@ -479,9 +479,11 @@
 | POST | `/api/v1/corporate-actions/{corporateActionId}/confirm-settlement` | REGISTRY_ADMIN | S |
 | GET | `/api/v1/corporate-actions/{corporateActionId}/confirmation` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/corporate-actions/{corporateActionId}/confirmation/iso20022` | REGISTRY_ADMIN, AUDIT |  |
+| POST | `/api/v1/corporate-actions/{corporateActionId}/held-entitlements/{entryId}/pay` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/mark-settled` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/override-attestation` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/reject-proposal` | REGISTRY_ADMIN | S |
+| GET | `/api/v1/corporate-actions/held-entitlements` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/corporate-actions/proposals` | REGISTRY_ADMIN |  |
 
 ### IssuerCorporateActionController

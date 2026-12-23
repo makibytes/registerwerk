@@ -811,6 +811,20 @@ export interface SubscriptionOrder {
   settlementFailureReason?: string | null;
 }
 
+/** An entitlement held back at settlement and still unpaid; `stillBlockedBy` is empty when it can be paid. */
+export interface HeldEntitlement {
+  entryId: string;
+  corporateActionId: string;
+  actionType: string;
+  investorId: string;
+  investorName?: string | null;
+  walletAddress: string;
+  amount: number;
+  currency: string | null;
+  heldReason: string | null;
+  stillBlockedBy: string[];
+}
+
 export interface PageResponse<T> {
   content: T[];
   totalElements: number;
