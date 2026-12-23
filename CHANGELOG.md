@@ -23,6 +23,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- Floating-rate coupons can be paid: the operator records each period's reference rate from its fixing date on (step-up
+  and a second approver), which sets the amount. The fixing lag in TARGET days is part of the bond terms (default 2).
 - MIT licence, with a GPL-3.0 exception for the ERC-3643-based contracts
   ([third-party notices](THIRD-PARTY-NOTICES.md)), a dependency-licence check, a security policy and a
   contribution guide.

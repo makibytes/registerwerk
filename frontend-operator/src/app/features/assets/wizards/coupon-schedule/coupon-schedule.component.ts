@@ -2,22 +2,27 @@ import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, inject
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { BondService } from '../../../../core/api/bond.service';
 import { CouponScheduleEntry } from '../../../../core/models';
+import { StepUpDialogComponent, StepUpDialogResult } from '../../../../shared/components/step-up/step-up-dialog.component';
 
 /**
- * Read-only coupon schedule generated from the bond terms (ICMA day count, business-day
+ * Coupon schedule generated from the bond terms (ICMA day count, business-day
  * convention on the TARGET2 calendar, record date and announcement lead time). The backend's
- * coupon job raises a COUPON corporate action from each SCHEDULED row. Rendered nothing for
- * assets without a schedule (non-bonds, zero-coupon bonds).
+ * coupon job raises a COUPON corporate action from each SCHEDULED row. A floating-rate row has no amount until the
+ * operator records its reference rate here. Rendered nothing for assets without a schedule (non-bonds, zero-coupon
+ * bonds).
  */
 @Component({
   selector: 'app-coupon-schedule',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatIconModule, MatTooltipModule],
+  imports: [DatePipe, DecimalPipe, MatButtonModule, MatDialogModule, MatIconModule, MatTooltipModule],
   template: `
     @if (loadError) {
       <p class="cs-error" role="alert">The coupon schedule could not be loaded.</p>
@@ -36,6 +41,7 @@ import { CouponScheduleEntry } from '../../../../core/models';
                 <th scope="col">Announcement</th>
                 <th scope="col">Record date</th>
                 <th scope="col">Payment date</th>
+                @if (floating) { <th scope="col">Rate fixing</th> }
                 <th scope="col" class="right">Amount / unit</th>
                 <th scope="col">Status</th>
               </tr>
@@ -50,6 +56,20 @@ import { CouponScheduleEntry } from '../../../../core/models';
                   <td class="mono">{{ r.announcementDate ? (r.announcementDate | date:'dd MMM yyyy') : '—' }}</td>
                   <td class="mono">{{ r.recordDate ? (r.recordDate | date:'dd MMM yyyy') : '—' }}</td>
                   <td class="mono">{{ r.paymentDate | date:'dd MMM yyyy' }}</td>
+                  @if (floating) {
+                    <td class="mono">
+                      {{ r.fixingDate ? (r.fixingDate | date:'dd MMM yyyy') : '—' }}
+                      @if (r.referenceRateValue != null) {
+                        · {{ r.referenceRateValue * 100 | number:'1.2-6' }} %
+                      }
+                      @if (canFix(r)) {
+                        <button type="button" mat-button color="primary" (click)="recordRate(r)"
+                                matTooltip="Requires step-up authentication and a second approver">
+                          {{ r.referenceRateValue != null ? 'Correct' : 'Record rate' }}
+                        </button>
+                      }
+                    </td>
+                  }
                   <td class="mono right">
                     @if (r.amountPerUnit != null) {
                       {{ r.amountPerUnit | number:'1.2-8' }}
@@ -90,6 +110,8 @@ export class CouponScheduleComponent implements OnInit {
 
   private readonly bondService = inject(BondService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   rows: CouponScheduleEntry[] = [];
   loadError = false;
@@ -98,7 +120,54 @@ export class CouponScheduleComponent implements OnInit {
     return this.rows.reduce((max, r) => Math.max(max, r.scheduleVersion), 0);
   }
 
+  get floating(): boolean {
+    return this.rows.some((r) => !!r.fixingDate);
+  }
+
+  /** From the fixing date on, until the coupon is paid; the backend refuses once it has been raised. */
+  canFix(r: CouponScheduleEntry): boolean {
+    return r.couponStatus === 'SCHEDULED' && !!r.fixingDate && r.fixingDate <= new Date().toISOString().slice(0, 10);
+  }
+
+  recordRate(r: CouponScheduleEntry): void {
+    const entered = prompt(`Reference rate fixed on ${r.fixingDate}, in percent (for example 2.5):`);
+    if (entered === null || entered.trim() === '') return;
+    const percent = Number(entered.trim().replace(',', '.'));
+    if (!Number.isFinite(percent)) {
+      this.snackBar.open('Enter the rate as a number, for example 2.5.', 'Dismiss', { duration: 6000 });
+      return;
+    }
+    // Eight decimal places of the fraction: a binary float like 0.029999999999999999 would be refused.
+    const referenceRate = Math.round(percent * 1e6) / 1e8;
+    this.dialog.open(StepUpDialogComponent, {
+      data: {
+        requireDualControl: true,
+        reason: `Record ${percent} % as the reference rate of coupon ${r.periodNo}`,
+        action: 'COUPON_RATE_FIXING',
+        target: `POST /api/v1/assets/${this.assetId}/bond-terms/schedule/${r.id}/fixing`,
+        targetBody: { referenceRate },
+      },
+      width: '500px',
+      disableClose: true,
+    }).afterClosed().subscribe((result: StepUpDialogResult | undefined) => {
+      if (!result?.stepUpToken) return;
+      this.bondService.recordRateFixing(this.assetId, r.id, referenceRate, result.stepUpToken, result.dualControlToken)
+        .subscribe({
+          next: () => {
+            this.snackBar.open('Rate recorded.', 'Dismiss', { duration: 5000 });
+            this.load();
+          },
+          error: (err) => this.snackBar.open(err?.error?.message ?? 'Failed to record the rate.', 'Dismiss',
+            { duration: 8000 }),
+        });
+    });
+  }
+
   ngOnInit(): void {
+    this.load();
+  }
+
+  private load(): void {
     this.bondService.getCouponSchedule(this.assetId).subscribe({
       next: (rows) => { this.rows = rows; this.cdr.markForCheck(); },
       error: () => { this.loadError = true; this.cdr.markForCheck(); },

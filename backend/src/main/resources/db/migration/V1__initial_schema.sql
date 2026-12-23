@@ -1298,7 +1298,8 @@ CREATE TABLE asset_coupon_payment (
     announcement_date  DATE,
     day_count_fraction NUMERIC(38,18),
     schedule_version   INTEGER NOT NULL DEFAULT 1,
-    -- Floating-rate coupons: the reference rate recorded for this period and the date it fixed on.
+    -- Floating-rate coupons: the reference rate recorded for this period, which rate it was and the date it fixed on.
+    reference_rate_code  VARCHAR(32),
     reference_rate_value NUMERIC(12,8),
     rate_fixing_date     DATE
 );

@@ -50,6 +50,9 @@ public class AssetCouponPayment {
     private BigDecimal dayCountFraction;
 
     /** Incremented each time the schedule is (re)generated for the asset. */
+    @Column(name = "reference_rate_code", length = 32)
+    private String referenceRateCode;
+
     @Column(name = "reference_rate_value", precision = 12, scale = 8)
     private BigDecimal referenceRateValue;
 
@@ -133,6 +136,8 @@ public class AssetCouponPayment {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
+    public String getReferenceRateCode() { return referenceRateCode; }
+    public void setReferenceRateCode(String v) { this.referenceRateCode = v; }
     public BigDecimal getReferenceRateValue() { return referenceRateValue; }
     public void setReferenceRateValue(BigDecimal v) { this.referenceRateValue = v; }
     public LocalDate getRateFixingDate() { return rateFixingDate; }

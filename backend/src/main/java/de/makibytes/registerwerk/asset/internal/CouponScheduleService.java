@@ -46,8 +46,9 @@ import java.util.UUID;
  *
  * <p>{@code amountPerUnit = faceValue × couponRate × dayCountFraction}, unrounded (scale 18);
  * rounding happens only per holder entitlement. Floating-rate rows get a null amount until
- * {@link #recordRateFixing} sets it, and the job does not raise them before that. A row with a recorded fixing is kept
- * on regeneration; only a terms amendment replaces it.
+ * {@link #recordRateFixing} sets it, and the job does not raise them before that. A recorded rate stays with its period
+ * when the schedule is regenerated, as long as the same rate still fixes on the same day; the amount is then recomputed
+ * from the current terms.
  */
 @Service
 public class CouponScheduleService {
@@ -158,17 +159,10 @@ public class CouponScheduleService {
             throw new InvalidStateTransitionException("The rate of this period fixes on " + fixingDate
                     + "; it cannot be recorded before then.");
         }
-        BigDecimal spread = terms.getSpread() != null ? terms.getSpread() : BigDecimal.ZERO;
-        BigDecimal amount = terms.getFaceValue()
-                .multiply(referenceRate.add(spread).max(BigDecimal.ZERO))
-                .multiply(row.getDayCountFraction())
-                .setScale(DayCountFractions.SCALE, RoundingMode.HALF_EVEN);
-        row.setReferenceRateValue(referenceRate);
-        row.setRateFixingDate(fixingDate);
-        row.setAmountPerUnit(amount);
+        applyRate(terms, row, referenceRate, fixingDate);
         AssetCouponPayment saved = couponPaymentRepository.save(row);
         events.publishEvent(new CouponRateFixedEvent(assetId, saved.getId(), saved.getPeriodNo(),
-                terms.getReferenceRate(), referenceRate, fixingDate, amount, actorId, actorRole));
+                terms.getReferenceRate(), referenceRate, fixingDate, saved.getAmountPerUnit(), actorId, actorRole));
         return saved;
     }
 
@@ -193,7 +187,6 @@ public class CouponScheduleService {
             version = Math.max(version, row.getScheduleVersion());
             boolean replace = row.getCouponStatus() == CouponStatus.SCHEDULED
                     && !row.getScheduledDate().isBefore(today)
-                    && (row.getRateFixingDate() == null || TRIGGER_TERMS_AMENDMENT.equals(trigger))
                     && !actionLookup.hasCorporateAction(row.getId());
             if (replace) {
                 replaceable.add(row);
@@ -225,6 +218,7 @@ public class CouponScheduleService {
             row.setAnnouncementDate(p.announcementDate());
             row.setDayCountFraction(p.dayCountFraction());
             row.setAmountPerUnit(amountPerUnit(terms, p.dayCountFraction()));
+            carryRateFixing(terms, replaceable, row);
             row.setCouponStatus(CouponStatus.SCHEDULED);
             row.setScheduleVersion(nextVersion);
             created.add(row);
@@ -242,6 +236,32 @@ public class CouponScheduleService {
         log.info("Coupon schedule v{} for asset={} ({}): {} row(s) written, {} replaced",
                 nextVersion, assetId, trigger, created.size(), replaceable.size());
         return created.size();
+    }
+
+    private static void carryRateFixing(AssetBondTerms terms, List<AssetCouponPayment> replaced,
+                                        AssetCouponPayment row) {
+        LocalDate fixingDate = fixingDate(terms, row);
+        if (fixingDate == null) {
+            return;
+        }
+        replaced.stream()
+                .filter(old -> Objects.equals(old.getReferenceRateCode(), terms.getReferenceRate())
+                        && fixingDate.equals(old.getRateFixingDate())
+                        && Objects.equals(old.getPeriodStart(), row.getPeriodStart()))
+                .findFirst()
+                .ifPresent(old -> applyRate(terms, row, old.getReferenceRateValue(), fixingDate));
+    }
+
+    private static void applyRate(AssetBondTerms terms, AssetCouponPayment row, BigDecimal referenceRate,
+                                  LocalDate fixingDate) {
+        BigDecimal spread = terms.getSpread() != null ? terms.getSpread() : BigDecimal.ZERO;
+        row.setReferenceRateCode(terms.getReferenceRate());
+        row.setReferenceRateValue(referenceRate);
+        row.setRateFixingDate(fixingDate);
+        row.setAmountPerUnit(terms.getFaceValue()
+                .multiply(referenceRate.add(spread).max(BigDecimal.ZERO))
+                .multiply(row.getDayCountFraction())
+                .setScale(DayCountFractions.SCALE, RoundingMode.HALF_EVEN));
     }
 
     /**

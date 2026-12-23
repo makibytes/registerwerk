@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -131,5 +132,67 @@ class CouponRateFixingTest {
     @DisplayName("a rate that is not a fraction (5 instead of 0.05) is refused")
     void refusesAPercentage() {
         assertThatThrownBy(() -> fix("2026-12-30", "5")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("regenerating keeps a recorded rate with its period and does not drop an earlier, unfixed one")
+    void keepsTheRateOnRegeneration() {
+        List<AssetCouponPayment> rows = regenerated();
+
+        assertThat(rows).extracting(AssetCouponPayment::getPeriodStart)
+                .startsWith(LocalDate.parse("2027-01-04"), LocalDate.parse("2027-07-04"));
+        assertThat(rows.get(0).getAmountPerUnit()).isNull();
+        assertThat(rows.get(1).getReferenceRateValue()).isEqualByComparingTo("0.025");
+        assertThat(rows.get(1).getRateFixingDate()).isEqualTo(LocalDate.parse("2027-07-01"));
+    }
+
+    @Test
+    @DisplayName("a kept rate is applied to the current spread")
+    void recomputesTheAmountFromTheCurrentTerms() {
+        terms.setSpread(new BigDecimal("0.0200"));
+        AssetCouponPayment second = regenerated().get(1);
+
+        assertThat(second.getAmountPerUnit()).isEqualByComparingTo(new BigDecimal("1000")
+                .multiply(new BigDecimal("0.045")).multiply(second.getDayCountFraction()));
+    }
+
+    @Test
+    @DisplayName("a rate recorded for another index, or for another fixing day, is discarded")
+    void discardsAStaleRate() {
+        terms.setReferenceRate("EURIBOR_3M");
+        assertThat(regenerated()).allSatisfy(r -> assertThat(r.getAmountPerUnit()).isNull());
+
+        org.mockito.Mockito.clearInvocations(couponRepo);
+        terms.setReferenceRate("EURIBOR_6M");
+        terms.setFixingLagBusinessDays(0);
+        assertThat(regenerated()).allSatisfy(r -> assertThat(r.getReferenceRateValue()).isNull());
+    }
+
+    /** A two-period bond whose second period already has a recorded rate while the first has none. */
+    @SuppressWarnings("unchecked")
+    private List<AssetCouponPayment> regenerated() {
+        terms.setIssueDate(LocalDate.parse("2027-01-04"));
+        terms.setMaturityDate(LocalDate.parse("2028-01-04"));
+        AssetCouponPayment second = new AssetCouponPayment();
+        ReflectionTestUtils.setField(second, "id", UUID.randomUUID());
+        second.setAssetId(assetId);
+        second.setPeriodNo(2);
+        second.setPeriodStart(LocalDate.parse("2027-07-04"));
+        second.setPeriodEnd(LocalDate.parse("2028-01-04"));
+        second.setScheduledDate(LocalDate.parse("2028-01-04"));
+        second.setCouponStatus(CouponStatus.SCHEDULED);
+        second.setReferenceRateCode("EURIBOR_6M");
+        second.setReferenceRateValue(new BigDecimal("0.025"));
+        second.setRateFixingDate(LocalDate.parse("2027-07-01"));
+        second.setAmountPerUnit(new BigDecimal("17.5"));
+        row.setPeriodEnd(LocalDate.parse("2027-07-04"));
+        row.setScheduledDate(LocalDate.parse("2027-07-05"));
+        when(couponRepo.findByAssetIdOrderByPeriodNo(assetId)).thenReturn(List.of(row, second));
+
+        service("2027-07-01").regenerate(assetId, actor, "REGISTRY_ADMIN", CouponScheduleService.TRIGGER_TERMS_AMENDMENT);
+
+        ArgumentCaptor<Iterable<AssetCouponPayment>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(couponRepo).saveAll(saved.capture());
+        return (List<AssetCouponPayment>) saved.getValue();
     }
 }
