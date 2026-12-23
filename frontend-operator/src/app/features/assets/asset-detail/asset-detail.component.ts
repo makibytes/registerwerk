@@ -1707,35 +1707,33 @@ export class AssetDetailComponent implements OnInit {
   openRegisterInvestorDialog(): void {
     const depId = this.primaryDeploymentId;
     if (!depId) return;
-    this.dialog.open(RegisterInvestorDialogComponent, { width: '440px' })
+    const chainConfigId = this.deployments.find(d => d.id === depId)?.chainConfigId ?? '';
+    this.dialog.open(RegisterInvestorDialogComponent, { width: '440px', data: { chainConfigId } })
       .afterClosed()
-      .subscribe((data: RegisterInvestorData | undefined) => {
-        if (!data) return;
-        this.erc3643Service.registerInvestor(this.id, depId, {
-          walletAddress: data.walletAddress,
-          legalEntityId: data.legalEntityId,
-          chainConfigId: data.chainConfigId,
-          countryCode: data.countryCode,
-        }).subscribe({
-          next: () => {
-            this.loadIdentityRegistry(depId);
-            this.snackBar.open('Investor registered.', 'OK', { duration: 2000 });
-          },
-          error: (err) => this.showActionError('Failed to register investor.', err),
-        });
+      .subscribe((body: RegisterInvestorData | undefined) => {
+        if (!body) return;
+        this.withDualControl('IDENTITY_REGISTRATION', `Register ${body.walletAddress}`, (tokens) =>
+          this.erc3643Service.registerInvestor(this.id, depId, body, tokens).subscribe({
+            next: () => {
+              this.loadIdentityRegistry(depId);
+              this.snackBar.open('Investor registered.', 'OK', { duration: 2000 });
+            },
+            error: (err) => this.showActionError('Failed to register investor.', err),
+          }), `POST /api/v1/assets/${this.id}/erc3643/${depId}/identity-registry`, body);
       });
   }
 
   removeInvestor(entry: IdentityRegistryEntry): void {
     const depId = this.primaryDeploymentId;
-    if (!depId || !confirm(`Remove ${entry.walletAddress} from IdentityRegistry?`)) return;
-    this.erc3643Service.removeInvestor(this.id, depId, entry.id).subscribe({
-      next: () => {
-        this.loadIdentityRegistry(depId);
-        this.snackBar.open('Investor removed.', 'OK', { duration: 2000 });
-      },
-      error: (err) => this.showActionError('Failed to remove investor.', err),
-    });
+    if (!depId) return;
+    this.withDualControl('IDENTITY_REGISTRATION', `Remove ${entry.walletAddress} from the identity registry`, (tokens) =>
+      this.erc3643Service.removeInvestor(this.id, depId, entry.id, tokens).subscribe({
+        next: () => {
+          this.loadIdentityRegistry(depId);
+          this.snackBar.open('Investor removed.', 'OK', { duration: 2000 });
+        },
+        error: (err) => this.showActionError('Failed to remove investor.', err),
+      }), `DELETE /api/v1/assets/${this.id}/erc3643/${depId}/identity-registry/${entry.id}`);
   }
 
   openAddIssuerDialog(): void {

@@ -33,9 +33,12 @@ class IdentityRegistryRegistrationRevertCompensator implements ChainEffectCompen
     private static final Logger log = LoggerFactory.getLogger(IdentityRegistryRegistrationRevertCompensator.class);
 
     private final Erc3643IdentityRegistryRepository repository;
+    private final IdentityRegistrationRequestService registrationRequests;
 
-    IdentityRegistryRegistrationRevertCompensator(Erc3643IdentityRegistryRepository repository) {
+    IdentityRegistryRegistrationRevertCompensator(Erc3643IdentityRegistryRepository repository,
+                                                  IdentityRegistrationRequestService registrationRequests) {
         this.repository = repository;
+        this.registrationRequests = registrationRequests;
     }
 
     @Override
@@ -78,6 +81,7 @@ class IdentityRegistryRegistrationRevertCompensator implements ChainEffectCompen
         entry.setRegistrationBlockNumber(null);
         entry.setRegistrationBlockHash(null);
         repository.save(entry);
+        registrationRequests.reopenFor(entry);
 
         return new CompensationOutcome.Compensated("Soft-removed Erc3643IdentityRegistry " + id + " after retraction");
     }

@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body style="font-family: Arial, sans-serif; color: #111827;">
+  <p><span th:text="${company}">A company</span> asks to have a wallet entered in the identity registry of
+     <strong th:text="${asset}">an asset</strong>.</p>
+  <p>Wallet: <span th:text="${walletAddress}">0x...</span></p>
+  <p>Open <em>Wallet Registrations</em> in the operator portal to register the wallet (step-up and a second
+     approver are required) or to reject the request with a reason.</p>
+</body>
+</html>

@@ -111,6 +111,16 @@ The state of the project ahead of its first release. Registerwerk is a reference
 - The ERC-3525 whitelist routes granted transfer rights without step-up, a second approver or destination checks.
 - Portal tables that load their rows asynchronously showed every row at once, their pager read "0 of 0" and
   clicking a column header did nothing.
+- A request to have a wallet entered in an ERC-3643 identity registry reached nobody: it was only written to the
+  audit log, under the company's id as the acting user. Requests are now stored and validated, shown to the
+  operator under **Compliance, Wallet Registrations** (register or reject with a reason, with an e-mail to the
+  registry administrators), and the company sees the state on the investment page.
+- Registering and removing an identity-registry wallet in the operator portal always failed with 403, because the
+  portal sent no step-up or second-approver token.
+- The investment page asked for the whole identity registry, which investors may not read, so their identity
+  status never loaded. It now asks for the company's own wallets and requests only.
+- The company API did not return the registration country, so the customer page showed none and the
+  identity-registry dialog never prefilled it.
 
 ### Security
 

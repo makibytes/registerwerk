@@ -96,6 +96,21 @@ When an investor is onboarded, the backend deploys an ONCHAINID contract for the
 
 The identity is created with `createIdentityWithManagementKeys` on the chain's `IdFactory`, one per legal entity and chain, with the registry signer as its only management key. The factory links an identity to one wallet, so the backend links it to an anchor address derived from the entity id, which nobody holds a key for; the investor's own wallets are mapped to the identity in the Identity Registry. The factory's `createIdentity` calls are `onlyOwner`: **the chain's registry signer must own the `IdFactory`** (`transferOwnership` after deployment; the demo deployment does this). The address is configured as `ID_FACTORY_<CHAIN>_<NETWORK>`.
 
+### Wallet registration requests
+
+On the investment page, a company whose wallet is not in a token's identity registry can ask for it to be
+registered. It can ask while it holds the asset or while the asset can be subscribed (approved or issued), and may
+have at most 20 requests waiting. Registry administrators are told by e-mail.
+
+The request appears under **Compliance, Wallet Registrations** in the operator portal:
+
+- **Register** opens the registration dialog with the wallet, company and chain filled in. It is the same
+  four-eyes action as on the asset page and closes the request. If the registration transaction fails or is
+  reorganised away, the request returns to the queue.
+- **Reject** records a reason, which the company sees on the investment page.
+
+Filing a request changes nothing on chain.
+
 Every registration needs an ISO 3166-1 numeric country. The operator dialog prefills it from the
 legal entity's KYC registration country, and the API rejects a missing country or country `0`.
 When any country is blocked for a token, `EwpgComplianceModule` rejects transfers to a wallet
