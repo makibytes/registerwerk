@@ -296,13 +296,16 @@ export class WalletsListComponent implements OnInit {
   exportKeystore(wallet: OperatorWallet) {
     this.dialog.open(ExportDialogComponent, { width: '400px', data: { wallet } }).afterClosed().subscribe(r => {
       if (!r) return;
-      this.walletService.exportKeystore(wallet.id, r.password).subscribe({
-        next: blob => {
-          downloadBlob(blob, `wallet-${wallet.name}.json`);
-          this.snackBar.open('Keystore exported', 'OK', { duration: 2500 });
-        },
-        error: () => this.snackBar.open('Export failed', 'OK', { duration: 3000 }),
-      });
+      // No target body: it carries the password, so the backend leaves this body out of the approval.
+      this.withDualControl('WALLET_KEYSTORE_EXPORT', `Export the keystore of "${wallet.name}"`, tokens => {
+        this.walletService.exportKeystore(wallet.id, r.password, tokens).subscribe({
+          next: blob => {
+            downloadBlob(blob, `wallet-${wallet.name}.json`);
+            this.snackBar.open('Keystore exported', 'OK', { duration: 2500 });
+          },
+          error: () => this.snackBar.open('Export failed', 'OK', { duration: 3000 }),
+        });
+      }, `POST /api/v1/admin/wallets/${wallet.id}/export-keystore`);
     });
   }
 

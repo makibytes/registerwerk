@@ -90,8 +90,9 @@ export class WalletService {
       { headers: dualControlHeaders(tokens) });
   }
 
-  exportKeystore(walletId: string, password: string): Observable<Blob> {
-    return this.http.post(`${this.base}/${walletId}/export-keystore`, { password }, { responseType: 'blob' });
+  exportKeystore(walletId: string, password: string, tokens: DualControlTokens): Observable<Blob> {
+    return this.http.post(`${this.base}/${walletId}/export-keystore`, { password },
+      { headers: dualControlHeaders(tokens), responseType: 'blob' });
   }
 
   exportRaw(walletId: string): Observable<string> {
