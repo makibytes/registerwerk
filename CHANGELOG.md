@@ -47,6 +47,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- Redemption now burns ERC-3643 units through the token's T-REX suite, and the asset becomes `REDEEMED` only
+  once those burns are final, as for ERC-20, ERC-721 and ERC-1155. Before, the operator had to burn each holder by
+  hand.
 - The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
   only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
 - The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier
