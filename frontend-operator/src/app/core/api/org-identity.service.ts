@@ -9,12 +9,15 @@ export class OrgIdentityService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/org-identity`;
 
+  /** Single step-up ("Org registration"). */
   register(body: {
     legalEntityId: string;
     chainConfigId: string;
     countryCode?: number | null;
-  }): Observable<OrgRegistrationView> {
-    return this.http.post<OrgRegistrationView>(`${this.base}/orgs`, body);
+  }, stepUpToken: string): Observable<OrgRegistrationView> {
+    return this.http.post<OrgRegistrationView>(`${this.base}/orgs`, body, {
+      headers: new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` }),
+    });
   }
 
   list(params: { status?: string; page?: number; size?: number } = {}): Observable<PageResponse<OrgRegistrationView>> {

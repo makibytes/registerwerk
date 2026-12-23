@@ -19,6 +19,7 @@ import { FheClientService } from '../../../core/fhe/fhe-client.service';
 import { AddressComponent } from '../address.component';
 import { StepUpDialogComponent, StepUpDialogResult } from '../step-up/step-up-dialog.component';
 import { DualControlTokens } from '../../../core/api/dual-control-headers';
+import { withDualControl } from '../step-up/with-dual-control';
 
 /** Minimal ABI fragment for reading a confidential balance handle. */
 const CONFIDENTIAL_BALANCE_ABI = [
@@ -241,11 +242,22 @@ export class ConfidentialViewerPanelComponent {
     }
   }
 
+  /** A viewer can read balances, so granting one is 4-eyes (`CONFIDENTIAL_VIEWER_GRANT`). */
   addViewer(): void {
-    if (!this.viewerAddress) return;
+    const viewerAddress = this.viewerAddress;
+    if (!viewerAddress) return;
+    withDualControl(this.dialog, {
+      action: 'CONFIDENTIAL_VIEWER_GRANT',
+      reason: 'Add confidential viewer',
+      target: `POST /api/v1/assets/${this.assetId}/deployments/${this.deploymentId}/admin/confidential-add-viewer`,
+      targetBody: { viewerAddress },
+    }, tokens => this.submitAddViewer(viewerAddress, tokens));
+  }
+
+  private submitAddViewer(viewerAddress: string, tokens: DualControlTokens): void {
     this.viewerActionLoading = true;
     this.cdr.markForCheck();
-    this.confidentialService.addViewer(this.assetId, this.deploymentId, this.viewerAddress).subscribe({
+    this.confidentialService.addViewer(this.assetId, this.deploymentId, viewerAddress, tokens).subscribe({
       next: (r) => {
         this.txService.track(r.txId, 'Add confidential viewer');
         this.viewerAddress = '';

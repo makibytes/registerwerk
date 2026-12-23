@@ -782,6 +782,8 @@ export interface SubscriptionOrder {
   id: string;
   assetId: string;
   investorEntityId: string;
+  /** Filled in for the issuer's and operator's list. */
+  investorName?: string | null;
   walletAddress: string;
   requestedAmount: number;
   allocatedAmount: number | null;

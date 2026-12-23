@@ -85,6 +85,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- The operator portal sent no second-factor proof with keystore export, granting a confidential viewer, issuing
+  KYC and AML claims and registering an organization, so every attempt was refused. After a KYC approval the
+  claims are now asked for one at a time, each with its own approval.
+- The operator's list of subscription orders named investors by ID instead of company name.
 - With `ENTRA_ENABLED=true` nobody could sign in to the operator portal, which has no Entra sign-in, and step-up
   asked for Entra even for Registerwerk's own tokens. Operator accounts (built-in, no legal entity) now keep the
   password login and local TOTP step-up. The login answers every other account with 401, no longer with 404.
