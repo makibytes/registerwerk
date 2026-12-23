@@ -55,6 +55,8 @@ The deny-list for `ACT_ON_BEHALF` (`registerwerk.auth.impersonation-deny-pattern
 
 Only **active** legal entities can be impersonated, the session is recorded in `impersonation_session` (actor, entity, mode, reason, ticket, approver, expiry), and **the customer's company administrators can see every session on their entity** at `GET /api/v1/company/impersonation-sessions`.
 
+**The company is told.** When a session starts, its company administrators (or every user, if it has none) get an e-mail with the time it ends and whether it can only read. The reason is left out on purpose, because it may describe an investigation. There is no switch to open a session quietly.
+
 ---
 
 ## Using it

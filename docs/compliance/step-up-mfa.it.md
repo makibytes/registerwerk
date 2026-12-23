@@ -168,6 +168,8 @@ Entrambi i portali inoltrano e decidono le approvazioni tramite `/api/v1/approva
 
 Le richieste che nessuno decide, o che non vengono ritirate, scadono dopo 15 minuti (`registerwerk.auth.step-up.approval-queue.ttl`). La coda rifiuta le sessioni di modalità supporto. Eventi di audit: `APPROVAL_REQUEST_CREATED`, `_APPROVED`, `_REJECTED`, `_CANCELLED`, `_CLAIMED`, `_EXPIRED` (il corpo non compare mai nell'evento; il suo digest sì).
 
+La presentazione di una richiesta invia un'e-mail a tutti coloro che possono approvarla (non a chi la presenta). L'e-mail indica l'azione e chi l'ha presentata, mai il contenuto della richiesta; poiché la richiesta ha vita breve, viene inviata una sola volta senza ripetizioni.
+
 ---
 
 ## Registrazione TOTP, archiviazione e reimpostazione { #totp-enrolment-storage-reset }

@@ -193,6 +193,8 @@ Requests that nobody decides, or that are not claimed, expire after 15 minutes
 Audit events: `APPROVAL_REQUEST_CREATED`, `_APPROVED`, `_REJECTED`, `_CANCELLED`, `_CLAIMED`,
 `_EXPIRED` (the body is never in the event; its digest is).
 
+Filing a request e-mails everybody who may approve it (not the initiator). The e-mail names the action and the initiator, never the request body; because the request is short-lived it is sent once and not retried.
+
 ---
 
 ## TOTP enrolment, storage and reset

@@ -27,8 +27,7 @@ This page lists, in one place, what you should not assume. It has three parts: [
 | Travel Rule peers | Peer authentication is a per-peer HMAC credential. mTLS between Travel Rule peers is not implemented (the TRP adapter has its own mTLS material for the protocol endpoint) |
 | Data-subject requests | The export covers legal-entity master data. Aggregation for **natural persons** (beneficial owners, signatories, users) is not built; an erasure ends as `COMPLETED_PARTIAL` |
 | Retention | Nothing compliance-relevant is deleted at the end of its retention period; there are no sweeps for KYC, screening, register, audit or reporting records. Only technical artefacts are swept ([Retention matrix](../compliance/retention.md)) |
-| Impersonation | The customer is not notified when an operator views their data in a read-only support session (the customer can list sessions under `GET /api/v1/company/impersonation-sessions`, but nothing is pushed) |
-| Approvals | The approval queue does not notify approvers (no e-mail); a dialog does not re-attach to an open request after a page reload |
+| Approvals | A dialog does not re-attach to an open approval request after a page reload |
 | Languages | The operator and customer portals are English only. The documentation exists in German, French, Spanish and Italian for part of the pages; new pages fall back to English with a banner |
 | Reinstatement of customers | Reinstating a closed or dissolved customer has no Sperrvermerk check at completion (the party gates enforce blocks on each transaction), and a reinstated merge source keeps its merge record |
 | Held entitlements | A coupon or redemption entitlement held back for a blocked holder has no automated "pay later" path; an operator resolves it outside the system |

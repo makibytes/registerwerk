@@ -55,6 +55,8 @@ La lista di divieto di `ACT_ON_BEHALF` (`registerwerk.auth.impersonation-deny-pa
 
 Si possono impersonare solo soggetti giuridici **attivi**. La sessione è registrata in `impersonation_session` (attore, soggetto, modalità, motivo, ticket, approvatore, scadenza), e **gli amministratori dell'azienda del cliente vedono ogni sessione sul loro soggetto** in `GET /api/v1/company/impersonation-sessions`.
 
+**La società viene avvisata.** All'avvio di una sessione, i suoi amministratori aziendali (o tutti gli utenti, se non ce ne sono) ricevono un'e-mail con l'ora di fine e l'indicazione se la sessione è in sola lettura. Il motivo è omesso di proposito, perché può descrivere un'indagine. Non è possibile aprire una sessione senza questo avviso.
+
 ---
 
 ## Usarla
