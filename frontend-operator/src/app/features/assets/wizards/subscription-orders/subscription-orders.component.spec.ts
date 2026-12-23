@@ -51,6 +51,41 @@ describe('SubscriptionOrdersComponent settlement', () => {
     expect(text).toContain('entity-2');
   });
 
+  it('registers the investor first: prefilled, with a second approver, then the call', () => {
+    const open = vi.fn()
+      .mockReturnValueOnce({ afterClosed: () => of({
+        walletAddress: '0xinvestor', legalEntityId: 'entity-9', chainConfigId: 'chain-1', countryCode: 276 }) })
+      .mockReturnValueOnce({ afterClosed: () => of({ stepUpToken: 'mine', dualControlToken: 'theirs' }) });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialog, useValue: { open, closeAll: vi.fn() } },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
+        { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } },
+      ],
+    });
+    const component = TestBed.runInInjectionContext(() => new SubscriptionOrdersComponent());
+    component.assetId = 'asset-7';
+
+    component.registerInvestor({
+      ...order, walletAddress: '0xinvestor', investorEntityId: 'entity-9', investorName: 'Nirgendbank Invest AG',
+      identityRegistration: { deploymentId: 'dep-3', chainConfigId: 'chain-1' },
+    });
+
+    expect(open.mock.calls[0][1].data).toEqual({
+      walletAddress: '0xinvestor', legalEntityId: 'entity-9', chainConfigId: 'chain-1' });
+    expect(open.mock.calls[1][1].data).toMatchObject({
+      requireDualControl: true,
+      action: 'IDENTITY_REGISTRATION',
+      target: 'POST /api/v1/assets/asset-7/erc3643/dep-3/identity-registry',
+    });
+    const request = TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/assets/asset-7/erc3643/dep-3/identity-registry'));
+    expect(request.request.headers.get('X-Dual-Control-Token')).toBe('theirs');
+    expect(request.request.body.countryCode).toBe(276);
+  });
+
   it('asks for a second approver, bound to this order, because settling admits the wallet to the token', () => {
     const { component, open } = setup(undefined);
 

@@ -809,6 +809,8 @@ export interface SubscriptionOrder {
   releaseReason: string | null;
   /** Why the mint of a SETTLEMENT_FAILED order did not happen. */
   settlementFailureReason?: string | null;
+  /** Set on a paid ERC-3643 order whose investor is not yet in the token's identity registry. */
+  identityRegistration?: { deploymentId: string; chainConfigId: string } | null;
 }
 
 /** An entitlement held back at settlement and still unpaid; `stillBlockedBy` is empty when it can be paid. */

@@ -20,6 +20,7 @@ import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.deployment.api.RegisterUnits;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.deployment.api.schedule.Target2Calendar;
+import de.makibytes.registerwerk.erc3643.api.Erc3643InvestorPort;
 import de.makibytes.registerwerk.erc3643.api.Erc3643MintPort;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
 import de.makibytes.registerwerk.finality.api.FinalityLevel;
@@ -56,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -91,6 +93,7 @@ public class SubscriptionOrderService {
     private final FinalityGate finalityGate;
     private final TokenAdminPort tokenAdminPort;
     private final Erc3643MintPort erc3643MintPort;
+    private final Erc3643InvestorPort erc3643Investors;
     private final de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
 
     public SubscriptionOrderService(
@@ -110,7 +113,8 @@ public class SubscriptionOrderService {
             FinalityGate finalityGate,
             TokenAdminPort tokenAdminPort,
             Erc3643MintPort erc3643MintPort,
-            de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort) {
+            de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort,
+            Erc3643InvestorPort erc3643Investors) {
         this.vaultAdminPort = vaultAdminPort;
         this.repository = repository;
         this.assetRepository = assetRepository;
@@ -128,6 +132,7 @@ public class SubscriptionOrderService {
         this.finalityGate = finalityGate;
         this.tokenAdminPort = tokenAdminPort;
         this.erc3643MintPort = erc3643MintPort;
+        this.erc3643Investors = erc3643Investors;
     }
 
     /** Orders are only accepted while the asset is APPROVED (pre-issuance) or already ISSUED
@@ -176,6 +181,36 @@ public class SubscriptionOrderService {
     @Transactional(readOnly = true)
     public Page<SubscriptionOrder> listForAsset(UUID assetId, Pageable pageable) {
         return repository.findByAssetIdOrderBySubmittedAtDesc(assetId, pageable);
+    }
+
+    /** Where the investor of a paid ERC-3643 order still has to be registered before it can settle. */
+    public record PendingIdentityRegistration(UUID deploymentId, UUID chainConfigId) {
+    }
+
+    /** Orders of one asset that wait for that registration, keyed by order id; the others are absent. */
+    @Transactional(readOnly = true)
+    public Map<UUID, PendingIdentityRegistration> pendingIdentityRegistrations(
+            java.util.Collection<SubscriptionOrder> orders) {
+        Map<UUID, PendingIdentityRegistration> pending = new LinkedHashMap<>();
+        List<SubscriptionOrder> awaitingSettlement = orders.stream()
+                .filter(o -> o.getStatus() == SubscriptionOrder.Status.PAYMENT_CONFIRMED
+                        || o.getStatus() == SubscriptionOrder.Status.SETTLEMENT_FAILED)
+                .toList();
+        for (SubscriptionOrder order : awaitingSettlement) {
+            assetRepository.findById(order.getAssetId())
+                    .filter(asset -> asset.getTokenStandard() == TokenStandard.ERC3643)
+                    .flatMap(asset -> confirmedDeployment(asset.getId()))
+                    .filter(dep -> erc3643Investors.awaitsRegistration(dep.getId(), order.getWalletAddress()))
+                    .ifPresent(dep -> pending.put(order.getId(),
+                            new PendingIdentityRegistration(dep.getId(), dep.getChainConfigId())));
+        }
+        return pending;
+    }
+
+    private Optional<AssetDeployment> confirmedDeployment(UUID assetId) {
+        return deploymentRepository.findByAssetId(assetId).stream()
+                .filter(d -> d.getDeploymentStatus() == AssetDeployment.DeploymentStatus.CONFIRMED)
+                .findFirst();
     }
 
     /** Current legal names of the investors behind a page of orders, for the issuer's and operator's lists. */
@@ -404,7 +439,8 @@ public class SubscriptionOrderService {
      *
      * <p>An ERC-20 admits only whitelisted wallets, and a first-time subscriber is not on the list: the mint is one
      * {@code mintAndWhitelist} transaction. Because that grants transfer rights, settlement needs a second approver.
-     * (An ERC-3643 subscriber must already be in the token's identity registry.)
+     * (An ERC-3643 subscriber must already be in the token's identity registry: an unregistered one is refused here,
+     * and {@link #pendingIdentityRegistrations} tells the operator where to register it.)
      *
      * <p>Wave 0b C7: on an asset with a confirmed deployment the mint is only SUBMITTED here - through the durable
      * outbox, which persists the signed transaction in this database transaction and broadcasts only AFTER it
@@ -456,9 +492,7 @@ public class SubscriptionOrderService {
             }
         }
 
-        AssetDeployment deployment = deploymentRepository.findByAssetId(asset.getId()).stream()
-                .filter(d -> d.getDeploymentStatus() == AssetDeployment.DeploymentStatus.CONFIRMED)
-                .findFirst().orElse(null);
+        AssetDeployment deployment = confirmedDeployment(asset.getId()).orElse(null);
         UUID holderId;
         UUID txId = null;
         if (deployment != null) {
@@ -470,6 +504,11 @@ public class SubscriptionOrderService {
                 throw new InvalidStateTransitionException("No automated mint is wired for token standard "
                         + asset.getTokenStandard() + " — the units must be issued by an operator on the deployment "
                         + "(the order stays PAYMENT_CONFIRMED)");
+            }
+            if (asset.getTokenStandard() == TokenStandard.ERC3643
+                    && erc3643Investors.awaitsRegistration(deployment.getId(), order.getWalletAddress())) {
+                throw new InvalidStateTransitionException("Wallet " + order.getWalletAddress() + " is not in the "
+                        + "token's identity registry. Register the investor on the token first, then settle.");
             }
             holderId = holderService.ensureMappingRow(asset.getId(), investorId, order.getWalletAddress(),
                     actorId, actorRole, orderId).getId();

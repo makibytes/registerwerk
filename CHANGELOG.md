@@ -50,6 +50,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- A paid order on an ERC-3643 token whose investor is not yet in the identity registry offers "Register investor"
+  in the operator portal, and settlement refuses it with that reason instead of failing on chain.
 - Redemption now burns ERC-3643 units through the token's T-REX suite, and the asset becomes `REDEEMED` only
   once those burns are final, as for ERC-20, ERC-721 and ERC-1155. Before, the operator had to burn each holder by
   hand.
