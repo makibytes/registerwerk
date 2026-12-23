@@ -6,7 +6,7 @@
     English only. It lists every mapped REST route with the role expression of its `@PreAuthorize` and whether it demands step-up (**S**) or step-up plus a second approver (**S+4**; the reason is in the [step-up matrix](../compliance/step-up-matrix.md)).
     A route without a role expression is only protected by authentication (or is public, under `/api/v1/public/**`).
 
-682 routes in 119 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
+684 routes in 119 controllers. For request and response schemas use the OpenAPI document (`SWAGGER_ENABLED=true`, see [REST API overview](api.md)).
 
 
 ## accessreview
@@ -477,9 +477,11 @@
 | POST | `/api/v1/corporate-actions/{corporateActionId}/confirm-settlement` | REGISTRY_ADMIN | S |
 | GET | `/api/v1/corporate-actions/{corporateActionId}/confirmation` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/corporate-actions/{corporateActionId}/confirmation/iso20022` | REGISTRY_ADMIN, AUDIT |  |
+| POST | `/api/v1/corporate-actions/{corporateActionId}/held-entitlements/{entryId}/pay` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/mark-settled` | REGISTRY_ADMIN | S+4 |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/override-attestation` | REGISTRY_ADMIN | S |
 | POST | `/api/v1/corporate-actions/{corporateActionId}/reject-proposal` | REGISTRY_ADMIN | S |
+| GET | `/api/v1/corporate-actions/held-entitlements` | REGISTRY_ADMIN |  |
 | GET | `/api/v1/corporate-actions/proposals` | REGISTRY_ADMIN |  |
 
 ### IssuerCorporateActionController

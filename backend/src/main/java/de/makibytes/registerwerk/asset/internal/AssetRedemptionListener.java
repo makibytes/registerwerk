@@ -6,6 +6,7 @@ import de.makibytes.registerwerk.asset.api.AssetStatus;
 import de.makibytes.registerwerk.asset.api.RedemptionReadinessPort;
 import de.makibytes.registerwerk.asset.events.AssetRedeemedEvent;
 import de.makibytes.registerwerk.asset.events.AssetRedemptionIncompleteEvent;
+import de.makibytes.registerwerk.asset.events.HeldRedemptionPaidEvent;
 import de.makibytes.registerwerk.blockchain.api.TokenAdminPort;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
@@ -130,10 +131,7 @@ class AssetRedemptionListener {
             return;
         }
 
-        List<AssetDeployment> deployments = deploymentRepository.findByAssetId(event.assetId()).stream()
-                .filter(d -> d.getDeploymentStatus() != AssetDeployment.DeploymentStatus.FAILED)
-                .sorted(Comparator.comparing(AssetDeployment::getDeployedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
-                .toList();
+        List<AssetDeployment> deployments = liveDeployments(event.assetId());
         if (deployments.isEmpty()) {
             log.info("Asset {} redeemed with no on-chain deployment (OnchainLevel.NONE?) — nothing to burn.",
                     event.assetId());
@@ -198,26 +196,7 @@ class AssetRedemptionListener {
             if (paidWallets != null && atRecord != null && atRecord.compareTo(toBurn) < 0) {
                 toBurn = atRecord; // never burn units that were not paid for
             }
-            List<Planned> plans = plan(deployments, holder.getWalletAddress(), toBurn);
-            for (Planned plan : plans) {
-                if (asset.getTokenStandard() == TokenStandard.ERC3643 && !erc3643.canBurn(plan.deployment().getId())) {
-                    left.add(unburnt(holder, "NO_AUTOMATED_BURN: deployment " + plan.deployment().getId()
-                            + " has no T-REX suite"));
-                    continue;
-                }
-                String failure = dispatch(asset, plan, holder.getWalletAddress(), legalBasis, actorId, actorRole);
-                if (failure == null) {
-                    dispatched++;
-                } else {
-                    left.add(unburnt(holder, failure));
-                }
-            }
-            BigInteger planned = plans.stream().map(Planned::amount).reduce(BigInteger.ZERO, BigInteger::add);
-            BigInteger wanted = toBurn.setScale(0, RoundingMode.DOWN).toBigInteger();
-            if (planned.compareTo(wanted) < 0) {
-                left.add(unburnt(holder, "BALANCE_NOT_FOUND_ON_DEPLOYMENTS: " + wanted.subtract(planned)
-                        + " unit(s) of the paid nominal are not on any indexed deployment balance"));
-            }
+            dispatched += burn(asset, deployments, holder, toBurn, legalBasis, actorId, actorRole, left);
         }
         log.info("Asset {} redemption: dispatched {} burn(s) for {} holder(s) over {} deployment(s).",
                 event.assetId(), dispatched, holders.size(), deployments.size());
@@ -227,6 +206,87 @@ class AssetRedemptionListener {
         if (all.stream().allMatch(b -> b.getStatus() == AssetRedemptionBurn.Status.CONFIRMED)) {
             lifecycle.completeRedemption(event.assetId(), all.size());
         }
+    }
+
+    /**
+     * A holder paid after the redemption had run (their payment was held back at settlement): burns what that payment
+     * retires. Before the redemption runs there is nothing to do, it includes the holder.
+     */
+    @ApplicationModuleListener
+    void onHeldRedemptionPaid(HeldRedemptionPaidEvent event) {
+        Asset asset = assetRepository.findById(event.assetId()).orElse(null);
+        if (asset == null || (asset.getStatus() != AssetStatus.REDEMPTION_PENDING
+                && asset.getStatus() != AssetStatus.REDEEMED)) {
+            return;
+        }
+        String wallet = AddressNormalizer.normalize(event.walletAddress());
+        List<AssetDeployment> deployments = liveDeployments(event.assetId());
+        AssetHolder holder = holderRepository.findActiveByAssetId(event.assetId()).stream()
+                .filter(h -> h.getHolderKind() != HolderKind.NOMINEE_POOL)
+                .filter(h -> wallet.equals(AddressNormalizer.normalize(h.getWalletAddress())))
+                .filter(h -> h.getNominalAmount() != null && h.getNominalAmount().signum() > 0)
+                .findFirst().orElse(null);
+        if (holder == null || deployments.isEmpty()) {
+            return;
+        }
+        List<Map<String, Object>> left = new ArrayList<>();
+        if (!AUTOMATED_STANDARDS.contains(asset.getTokenStandard())) {
+            if (!asset.getTokenStandard().name().startsWith("DAML")) {
+                left.add(unburnt(holder, "NO_AUTOMATED_BURN"));
+            }
+        } else {
+            BigDecimal toBurn = event.nominalAtRecord() != null && event.nominalAtRecord().compareTo(holder.getNominalAmount()) < 0
+                    ? event.nominalAtRecord() : holder.getNominalAmount();
+            UUID actorId = event.actorId() != null ? event.actorId() : SYSTEM_ACTOR;
+            String actorRole = event.actorRole() != null ? event.actorRole() : "SYSTEM";
+            burn(asset, deployments, holder, toBurn,
+                    "eWpG §26 Einziehung — Redemption of " + asset.getAssetNumber() + " (paid after the block was lifted)",
+                    actorId, actorRole, left);
+        }
+        if (!left.isEmpty()) {
+            log.error("Late redemption payment of asset {}: tokens stay live on-chain — operator follow-up required: {}",
+                    event.assetId(), left);
+            eventPublisher.publishEvent(new AssetRedemptionIncompleteEvent(event.assetId(), Map.of("unburnt", left)));
+        }
+    }
+
+    /**
+     * Dispatches the burn of {@code toBurn} units of one holder over the asset's deployments and records in
+     * {@code left} what could not be burned.
+     *
+     * @return how many burns were dispatched or already tracked
+     */
+    private int burn(Asset asset, List<AssetDeployment> deployments, AssetHolder holder, BigDecimal toBurn,
+                     String legalBasis, UUID actorId, String actorRole, List<Map<String, Object>> left) {
+        int dispatched = 0;
+        List<Planned> plans = plan(deployments, holder.getWalletAddress(), toBurn);
+        for (Planned plan : plans) {
+            if (asset.getTokenStandard() == TokenStandard.ERC3643 && !erc3643.canBurn(plan.deployment().getId())) {
+                left.add(unburnt(holder, "NO_AUTOMATED_BURN: deployment " + plan.deployment().getId()
+                        + " has no T-REX suite"));
+                continue;
+            }
+            String failure = dispatch(asset, plan, holder.getWalletAddress(), legalBasis, actorId, actorRole);
+            if (failure == null) {
+                dispatched++;
+            } else {
+                left.add(unburnt(holder, failure));
+            }
+        }
+        BigInteger planned = plans.stream().map(Planned::amount).reduce(BigInteger.ZERO, BigInteger::add);
+        BigInteger wanted = toBurn.setScale(0, RoundingMode.DOWN).toBigInteger();
+        if (planned.compareTo(wanted) < 0) {
+            left.add(unburnt(holder, "BALANCE_NOT_FOUND_ON_DEPLOYMENTS: " + wanted.subtract(planned)
+                    + " unit(s) of the paid nominal are not on any indexed deployment balance"));
+        }
+        return dispatched;
+    }
+
+    private List<AssetDeployment> liveDeployments(UUID assetId) {
+        return deploymentRepository.findByAssetId(assetId).stream()
+                .filter(d -> d.getDeploymentStatus() != AssetDeployment.DeploymentStatus.FAILED)
+                .sorted(Comparator.comparing(AssetDeployment::getDeployedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
     }
 
     /** One burn: this wallet loses {@code amount} on this deployment. */

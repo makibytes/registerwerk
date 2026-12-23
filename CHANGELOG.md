@@ -23,6 +23,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- Held payouts on an asset's corporate actions: once a blocked holder passes the eligibility checks again, the
+  operator records the payment of the entitlement that settlement had held back (second approver). After a redemption
+  has run, that also burns the units it paid for.
 - MIT licence, with a GPL-3.0 exception for the ERC-3643-based contracts
   ([third-party notices](THIRD-PARTY-NOTICES.md)), a dependency-licence check, a security policy and a
   contribution guide.

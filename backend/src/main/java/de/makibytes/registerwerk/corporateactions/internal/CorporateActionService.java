@@ -621,6 +621,7 @@ public class CorporateActionService {
             return;
         }
         ca.setStatus(CorporateAction.Status.CLOSED);
+        ca.setHeldOutstanding(false);
         repository.save(ca);
         log.info("Corporate action closed: id={}", ca.getId());
     }
