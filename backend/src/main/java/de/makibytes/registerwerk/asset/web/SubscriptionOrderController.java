@@ -125,8 +125,13 @@ public class SubscriptionOrderController {
             @PathVariable UUID assetId, Pageable pageable) {
         Page<SubscriptionOrder> orders = service.listForAsset(assetId, pageable);
         var names = service.companyNames(orders.stream().map(SubscriptionOrder::getInvestorEntityId).distinct().toList());
-        Page<SubscriptionOrderResponse> page = orders
-                .map(o -> SubscriptionOrderResponse.from(o, names.get(o.getInvestorEntityId())));
+        var pending = service.pendingIdentityRegistrations(orders.getContent());
+        Page<SubscriptionOrderResponse> page = orders.map(o -> {
+            var response = SubscriptionOrderResponse.from(o, names.get(o.getInvestorEntityId()));
+            var registration = pending.get(o.getId());
+            return registration == null ? response : response.awaiting(new SubscriptionOrderResponse.IdentityRegistration(
+                    registration.deploymentId(), registration.chainConfigId()));
+        });
         return ResponseEntity.ok(PageResponse.of(page));
     }
 

@@ -47,6 +47,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Changed
 
+- A paid order on an ERC-3643 token whose investor is not yet in the identity registry offers "Register investor"
+  in the operator portal, and settlement refuses it with that reason instead of failing on chain.
 - The Helm chart's bundled database is one PostgreSQL 18 instance from the official image (development and tests
   only) instead of the Bitnami subchart; data is not carried over. The production overlay uses CloudNativePG.
 - The database migrations are one baseline again (`V1__initial_schema.sql`). A database created by an earlier

@@ -29,6 +29,7 @@ import de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
+import de.makibytes.registerwerk.erc3643.api.Erc3643InvestorPort;
 import de.makibytes.registerwerk.erc3643.api.Erc3643MintPort;
 import de.makibytes.registerwerk.finality.api.FinalityGate;
 import de.makibytes.registerwerk.kyc.api.PartyEligibilityGate;
@@ -74,6 +75,7 @@ class SubscriptionOrderServiceTest {
     @Mock private FinalityGate finalityGate;
     @Mock private TokenAdminPort tokenAdminPort;
     @Mock private Erc3643MintPort erc3643MintPort;
+    @Mock private Erc3643InvestorPort erc3643Investors;
     @Mock private de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
 
     private SubscriptionOrderService service;
@@ -89,7 +91,7 @@ class SubscriptionOrderServiceTest {
                 assetHolderRepository, investorLimitService, events,
                 new RegisterClock(Clock.fixed(Instant.parse("2026-03-02T10:00:00Z"), ZoneOffset.UTC), ZoneId.of("Europe/Berlin")),
                 deploymentRepository, bondTermsRepository, partyGate, memberWallets, finalityGate,
-                tokenAdminPort, erc3643MintPort, vaultAdminPort);
+                tokenAdminPort, erc3643MintPort, vaultAdminPort, erc3643Investors);
         org.mockito.Mockito.lenient().when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         OrgMemberWallet bound = new OrgMemberWallet();
         bound.setWalletAddress("0xabc");
@@ -942,6 +944,72 @@ class SubscriptionOrderServiceTest {
         assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
                 .isInstanceOf(de.makibytes.registerwerk.shared.RegisterUnitsException.class);
         verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
+    }
+
+    // ── ERC-3643: the subscriber has to be in the token's identity registry ─────
+
+    private AssetDeployment deployedErc3643() {
+        AssetDeployment dep = deployedErc20();
+        Asset asset = approvedAsset();
+        asset.setTokenStandard(TokenStandard.ERC3643);
+        stubAsset(asset);
+        dep.setChainConfigId(UUID.randomUUID());
+        return dep;
+    }
+
+    @Test
+    @DisplayName("ERC-3643: an unregistered subscriber wallet is refused before anything is written or sent")
+    void settle_refusesAnUnregisteredErc3643Wallet() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = paidOrder(orderId);
+        AssetDeployment dep = deployedErc3643();
+        when(erc3643Investors.awaitsRegistration(dep.getId(), order.getWalletAddress())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.settle(orderId, actorId, "REGISTRY_ADMIN"))
+                .isInstanceOf(InvalidStateTransitionException.class)
+                .hasMessageContaining("identity registry");
+
+        verify(erc3643MintPort, never()).mint(any(), any(), any(), any(), any());
+        verify(holderService, never()).ensureMappingRow(any(), any(), any(), any(), any(), any());
+        assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("ERC-3643: a registered subscriber is minted to")
+    void settle_mintsToARegisteredErc3643Wallet() {
+        UUID orderId = UUID.randomUUID();
+        SubscriptionOrder order = paidOrder(orderId);
+        AssetDeployment dep = deployedErc3643();
+        UUID txId = UUID.randomUUID();
+        when(erc3643MintPort.mint(eq(dep.getId()), eq(order.getWalletAddress()), any(), any(), any())).thenReturn(txId);
+
+        SubscriptionOrder settled = service.settle(orderId, actorId, "REGISTRY_ADMIN");
+
+        assertThat(settled.getStatus()).isEqualTo(SubscriptionOrder.Status.SETTLEMENT_PENDING);
+        assertThat(settled.getSettlementTxId()).isEqualTo(txId);
+    }
+
+    @Test
+    @DisplayName("ERC-3643: the order list says which paid orders still need their investor registered, and where")
+    void listsThePendingIdentityRegistrations() {
+        Asset asset = approvedAsset();
+        asset.setTokenStandard(TokenStandard.ERC3643);
+        stubAsset(asset);
+        AssetDeployment dep = deploymentWithDecimals(0);
+        dep.setChainConfigId(UUID.randomUUID());
+        when(deploymentRepository.findByAssetId(assetId)).thenReturn(List.of(dep));
+        SubscriptionOrder waiting = allocatedOrder();
+        waiting.setStatus(SubscriptionOrder.Status.PAYMENT_CONFIRMED);
+        setId(waiting, UUID.randomUUID());
+        SubscriptionOrder submitted = submittedOrder(new BigDecimal("10"));
+        setId(submitted, UUID.randomUUID());
+        when(erc3643Investors.awaitsRegistration(dep.getId(), waiting.getWalletAddress())).thenReturn(true);
+
+        var pending = service.pendingIdentityRegistrations(List.of(waiting, submitted));
+
+        assertThat(pending).containsOnlyKeys(waiting.getId());
+        assertThat(pending.get(waiting.getId()).deploymentId()).isEqualTo(dep.getId());
+        assertThat(pending.get(waiting.getId()).chainConfigId()).isEqualTo(dep.getChainConfigId());
     }
 
     // ── Wave 0b C7: SETTLEMENT_PENDING / outbox / retry ────────────────────────

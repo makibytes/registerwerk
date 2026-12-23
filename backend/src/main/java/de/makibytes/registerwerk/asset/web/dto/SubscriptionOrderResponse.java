@@ -39,8 +39,14 @@ public record SubscriptionOrderResponse(
         // Only the issuer's and operator's list fill this in (an investor's own orders leave it null).
         String investorName,
         // Only the investor's own list fills this in.
-        String assetName
+        String assetName,
+        // Only the issuer's and operator's list fills this in, for a paid ERC-3643 order.
+        IdentityRegistration identityRegistration
 ) {
+    /** The investor still has to be registered in this deployment's identity registry before settlement. */
+    public record IdentityRegistration(UUID deploymentId, UUID chainConfigId) {
+    }
+
     public static SubscriptionOrderResponse from(SubscriptionOrder o) {
         return from(o, null);
     }
@@ -58,6 +64,14 @@ public record SubscriptionOrderResponse(
                 o.getAcceptedAt(), o.getAllocationExpiresAt(), o.getAmountDue(), o.getPaymentCurrency(),
                 o.getPaidAmount(), o.getRefundDue(), o.getPaymentReference(), o.getPaymentValueDate(),
                 o.getPaymentConfirmedAt(), o.getSettledAt(), o.getSettlementTxId(), o.getLapsedAt(),
-                o.getReleaseReason(), o.getSettlementFailureReason(), investorName, assetName);
+                o.getReleaseReason(), o.getSettlementFailureReason(), investorName, assetName, null);
+    }
+
+    public SubscriptionOrderResponse awaiting(IdentityRegistration registration) {
+        return new SubscriptionOrderResponse(id, assetId, investorEntityId, walletAddress, requestedAmount,
+                allocatedAmount, status, submittedAt, allocatedAt, allocatedBy, confirmedAt, resultingHolderId,
+                rejectionReason, acceptedAt, allocationExpiresAt, amountDue, paymentCurrency, paidAmount, refundDue,
+                paymentReference, paymentValueDate, paymentConfirmedAt, settledAt, settlementTxId, lapsedAt,
+                releaseReason, settlementFailureReason, investorName, assetName, registration);
     }
 }

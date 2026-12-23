@@ -14,12 +14,7 @@ import {
   IdentityRequestStatus,
 } from '../../../core/api/identity-request.service';
 import { AuthService } from '../../../core/auth/auth.service';
-import {
-  RegisterInvestorData,
-  RegisterInvestorDialogComponent,
-  RegisterInvestorPrefill,
-} from '../../assets/asset-detail/register-investor-dialog.component';
-import { StepUpDialogComponent, StepUpDialogResult } from '../../../shared/components/step-up/step-up-dialog.component';
+import { registerInvestorWithApproval } from '../../assets/asset-detail/register-investor-flow';
 import { RejectIdentityRequestDialogComponent } from './reject-identity-request-dialog.component';
 
 /**
@@ -131,17 +126,21 @@ export class IdentityRequestsComponent implements OnInit {
   }
 
   register(request: IdentityRegistrationRequest): void {
-    this.dialog.open<RegisterInvestorDialogComponent, RegisterInvestorPrefill, RegisterInvestorData>(
-      RegisterInvestorDialogComponent, {
-        width: '440px',
-        data: {
-          walletAddress: request.walletAddress,
-          legalEntityId: request.entityId,
-          chainConfigId: request.chainConfigId ?? '',
-        },
-      }).afterClosed().subscribe((body) => {
-        if (body) this.confirmRegistration(request, body);
-      });
+    registerInvestorWithApproval(this.dialog, this.erc3643, {
+      assetId: request.assetId,
+      deploymentId: request.deploymentId,
+      investor: request.entityName ?? request.entityId,
+    }, {
+      walletAddress: request.walletAddress,
+      legalEntityId: request.entityId,
+      chainConfigId: request.chainConfigId ?? '',
+    }).subscribe({
+      next: () => {
+        this.snackBar.open('Wallet registered.', 'Dismiss', { duration: 4000 });
+        this.load();
+      },
+      error: (err) => this.fail('Failed to register the wallet.', err),
+    });
   }
 
   reject(request: IdentityRegistrationRequest): void {
@@ -156,31 +155,6 @@ export class IdentityRequestsComponent implements OnInit {
           this.load();
         },
         error: (err) => this.fail('Failed to reject the request.', err),
-      });
-    });
-  }
-
-  private confirmRegistration(request: IdentityRegistrationRequest, body: RegisterInvestorData): void {
-    const path = `/api/v1/assets/${request.assetId}/erc3643/${request.deploymentId}/identity-registry`;
-    this.dialog.open(StepUpDialogComponent, {
-      data: {
-        requireDualControl: true,
-        reason: `Register a wallet for ${request.entityName ?? request.entityId}`,
-        action: 'IDENTITY_REGISTRATION',
-        target: `POST ${path}`,
-        targetBody: body,
-      },
-      width: '500px',
-      disableClose: true,
-    }).afterClosed().subscribe((result: StepUpDialogResult | undefined) => {
-      if (!result?.stepUpToken || !result.dualControlToken) return;
-      const tokens = { stepUpToken: result.stepUpToken, dualControlToken: result.dualControlToken };
-      this.erc3643.registerInvestor(request.assetId, request.deploymentId, body, tokens).subscribe({
-        next: () => {
-          this.snackBar.open('Wallet registered.', 'Dismiss', { duration: 4000 });
-          this.load();
-        },
-        error: (err) => this.fail('Failed to register the wallet.', err),
       });
     });
   }
