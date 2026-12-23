@@ -120,8 +120,11 @@ public class OnChainIdService {
         String identityAddress = "0x-PENDING-ONCHAINID-" + UUID.randomUUID();
         String deployTxHash = null;
 
+        // Outside the try: a chain without a factory is the operator's configuration to complete, not a failed
+        // submission, and must reach them with its message.
+        String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig);
+
         try {
-            String idFactoryAddress = contractAddressConfig.requireIdFactory(chainConfig);
             EvmSigner signer = evmContractService.signer(chainConfigId, WalletRole.CLAIM_ISSUER);
 
             // IdFactory.createIdentityWithManagementKeys(address _wallet, string _salt, bytes32[] _managementKeys)

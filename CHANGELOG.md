@@ -93,6 +93,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
   confidential-balance reconciliation raised no mismatch alert, dead-lettered audit records opened no DORA
   incident, a Canton bond redemption was not applied to the register, and Solana forced moves raised no lending
   warning. A restart delivered them later.
+- Registering an organization or deploying an ONCHAINID on a chain without a configured factory answered 500
+  "An unexpected error occurred" instead of naming the missing setting.
 - With `ENTRA_ENABLED=true` nobody could sign in to the operator portal, which has no Entra sign-in, and step-up
   asked for Entra even for Registerwerk's own tokens. Operator accounts (built-in, no legal entity) now keep the
   password login and local TOTP step-up. The login answers every other account with 401, no longer with 404.
