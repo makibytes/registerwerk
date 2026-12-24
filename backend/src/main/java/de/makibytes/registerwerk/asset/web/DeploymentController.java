@@ -47,7 +47,7 @@ public class DeploymentController {
             Authentication auth) {
         UUID actorId = extractActorId(auth);
         AssetDeployment deployment = assetDeploymentService.deploy(
-            assetId, request.chain(), request.network(), actorId);
+            assetId, request.chain(), request.network(), request.underlyingAssetId(), actorId);
         return ResponseEntity.status(HttpStatus.CREATED).body(deploymentMapper.toResponse(deployment));
     }
 

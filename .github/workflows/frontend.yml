@@ -10,6 +10,8 @@ on:
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
       - scripts/check-stepup-callers*.mjs
+      - scripts/check-portal-types*.mjs
+      - backend/src/test/resources/api-schemas.json
       # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
       - docs/compliance/step-up-matrix.md
       - docs/platform/api-routes.md
@@ -24,6 +26,8 @@ on:
       - scripts/docker-build-retry.sh
       - scripts/docker-hub-mirror.sh
       - scripts/check-stepup-callers*.mjs
+      - scripts/check-portal-types*.mjs
+      - backend/src/test/resources/api-schemas.json
       # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
       - docs/compliance/step-up-matrix.md
       - docs/platform/api-routes.md
@@ -81,6 +85,29 @@ jobs:
         working-directory: frontend-operator
       - run: node --test scripts/check-stepup-callers.test.mjs
       - run: node scripts/check-stepup-callers.mjs
+
+  # The portals write their types by hand. A response field the API never sends shows as an empty column, and a request
+  # field it does not bind is an input that looks saved and is not. The API side of the comparison is
+  # api-schemas.json, which the backend's ApiSchemaContractIT keeps equal to the running application.
+  portal-types:
+    name: Portal types agree with the API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend-operator/package-lock.json
+            frontend-customer/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: frontend-operator
+      - run: npm ci --ignore-scripts
+        working-directory: frontend-customer
+      - run: node --test scripts/check-portal-types.test.mjs
+      - run: node scripts/check-portal-types.mjs
 
   frontend-operator:
     name: Operator Frontend

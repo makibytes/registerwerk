@@ -25,7 +25,7 @@ describe('InvestmentService', () => {
         const req = httpMock.expectOne(r => r.url === base);
         expect(req.request.method).toBe('GET');
         expect(req.request.params.keys().length).toBe(0);
-        req.flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
+        req.flush({ content: [], totalElements: 0, totalPages: 0, page: 0, size: 20 });
     });
 
     it('getMyInvestments() forwards page params, skipping undefined/null values', () => {
@@ -33,7 +33,7 @@ describe('InvestmentService', () => {
         const req = httpMock.expectOne(r => r.url === base);
         expect(req.request.params.get('page')).toBe('1');
         expect(req.request.params.get('size')).toBe('25');
-        req.flush({ content: [], totalElements: 0, totalPages: 0, number: 1, size: 25 });
+        req.flush({ content: [], totalElements: 0, totalPages: 0, page: 1, size: 25 });
     });
 
     it('getInvestment() GETs the holder-scoped URL', () => {

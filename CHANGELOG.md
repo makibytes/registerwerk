@@ -95,6 +95,15 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- ERC-4626 and ERC-7540 vaults could not be deployed: nothing recorded the asset a vault takes deposits in. The
+  deployment request now carries it (`underlyingAssetId`), and the vault wizard sends it instead of dropping it.
+- The vault and bond deployment wizards had no entry point, offered a token standard the backend does not read and
+  asked for values that were discarded. They now use the asset's standard and are opened from the Deployments tab.
+- The operator's asset edit screen could not save an asset without a currency, and offered six fields that were
+  ignored (token standard, on-chain level, status, total supply, decimals, issuer).
+- Screens read fields the API does not send: the audit log showed no event payload, the asset overview showed a total
+  supply of 0 for every asset, and the jurisdiction of a KYC document was never returned.
+- The customer portal offered to delete KYC documents, which only an administrator may do.
 - The operator portal sent no second-factor proof with keystore export, granting a confidential viewer, issuing
   KYC and AML claims and registering an organization, so every attempt was refused. After a KYC approval the
   claims are now asked for one at a time, each with its own approval.

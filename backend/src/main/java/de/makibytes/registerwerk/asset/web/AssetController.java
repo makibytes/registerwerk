@@ -268,7 +268,7 @@ public class AssetController {
             @RequestBody @Valid DeploymentCreateRequest request,
             Authentication auth) {
         UUID actorId = extractActorId(auth);
-        AssetDeployment deployment = assetDeploymentService.deploy(id, request.chain(), request.network(), actorId);
+        AssetDeployment deployment = assetDeploymentService.deploy(id, request.chain(), request.network(), request.underlyingAssetId(), actorId);
         return ResponseEntity.status(HttpStatus.CREATED).body(deploymentMapper.toResponse(deployment));
     }
 

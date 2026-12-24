@@ -149,6 +149,8 @@ With the local demo stack running, execute `cd docs && npm run test:frontends &&
 
 **Licence:** MIT, except the ERC-3643/ONCHAINID-derived contracts, which stay GPL-3.0 (`SPDX` headers and `THIRD-PARTY-NOTICES.md`; do not relicense them or copy their code into MIT files). `node scripts/check-dependency-licenses.mjs` checks the npm lockfiles.
 
+**Portal types:** `scripts/check-portal-types.mjs` compares the portals' request and response types, and the fields their table cells read, with `backend/src/test/resources/api-schemas.json` (CI: `frontend.yml`). `ApiSchemaContractIT` fails when that file is out of date; after changing a DTO regenerate it with `cd backend && ./mvnw verify -Dit.test=ApiSchemaContractIT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true -Dapi.schemas.write=true`.
+
 **Claims pins:** `docs/claims/registry.json` pins evidence files (e.g. `ERC3525.sol`, `EwpgERC3525Test.t.sol`, `validate-abi-parity.mjs`) by SHA-256, so editing one makes the `Claims registry pins` check fail. After the file is final run `node scripts/repin-claims.mjs --write --run` (runs the evidence command, then renews the pin) and mention the re-pin in the commit; CI notes: `docs/platform/continuous-integration.md`. GitHub Actions are referenced by full commit hash with the version in a comment (`scripts/check-action-pins.sh` fails the workflow lint otherwise).
 
 ```bash

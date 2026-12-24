@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.kyc.web.dto;
 
+import de.makibytes.registerwerk.customer.api.Jurisdiction;
 import de.makibytes.registerwerk.kyc.api.KycDocument;
 
 import java.time.Instant;
@@ -12,6 +13,8 @@ import java.util.UUID;
 public record KycDocumentResponse(
     UUID id,
     KycDocument.DocumentType documentType,
+    /** {@code null} for a universal document. */
+    Jurisdiction jurisdiction,
     String fileName,
     String mimeType,
     Long sizeBytes,
@@ -21,7 +24,8 @@ public record KycDocumentResponse(
     LocalDate issueDate
 ) {
     public static KycDocumentResponse from(KycDocument doc) {
-        return new KycDocumentResponse(doc.getId(), doc.getDocumentType(), doc.getFileName(), doc.getMimeType(),
+        return new KycDocumentResponse(doc.getId(), doc.getDocumentType(), doc.getJurisdiction(), doc.getFileName(),
+            doc.getMimeType(),
             doc.getSizeBytes(), doc.getContentHash(), doc.getUploadedAt(), doc.getExpiresAt(), doc.getIssueDate());
     }
 }

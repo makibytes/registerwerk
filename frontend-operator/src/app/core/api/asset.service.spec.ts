@@ -92,7 +92,7 @@ describe('AssetService', () => {
     });
 
     it('createAsset() POSTs the asset body to the collection URL', () => {
-        const body = { name: 'Bond A' };
+        const body = { name: 'Bond A', issuerId: 'e-1', tokenStandard: 'ERC20', onchainLevel: 'NONE' } as const;
         service.createAsset(body).subscribe();
         const req = httpMock.expectOne(base);
         expect(req.request.method).toBe('POST');
@@ -206,8 +206,8 @@ describe('AssetService', () => {
         req.flush({});
     });
 
-    it('deployAsset() POSTs chain/network/tokenStandard to the deploy sub-path', () => {
-        const body = { chain: 'ethereum', network: 'sepolia', tokenStandard: 'ERC3643' };
+    it('deployAsset() POSTs chain, network and a vault underlying to the deploy sub-path', () => {
+        const body = { chain: 'ETHEREUM', network: 'TESTNET', underlyingAssetId: 'a-2' };
         service.deployAsset('a-1', body).subscribe();
         const req = httpMock.expectOne(`${base}/a-1/deploy`);
         expect(req.request.method).toBe('POST');

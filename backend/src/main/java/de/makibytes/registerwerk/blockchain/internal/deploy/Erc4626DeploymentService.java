@@ -72,7 +72,7 @@ public class Erc4626DeploymentService {
             AssetVaultState vaultState = vaultStateRepository.findById(assetId)
                     .orElseThrow(() -> new IllegalStateException(
                             "AssetVaultState not found for assetId=" + assetId +
-                            ". Set the underlying asset via POST /api/v1/assets/{id}/bond-terms before deploying."));
+                            ". Deploy it with an underlyingAssetId."));
 
             String underlyingAddress = resolveUnderlyingAddress(vaultState, chain);
 
@@ -93,7 +93,7 @@ public class Erc4626DeploymentService {
 
     private String resolveUnderlyingAddress(AssetVaultState vaultState, ChainDescriptor chain) {
         if (vaultState.getUnderlyingAssetId() == null) {
-            throw new IllegalStateException("underlyingAssetId not set on AssetVaultState — configure it via the vault-setup wizard before deploying.");
+            throw new IllegalStateException("underlyingAssetId not set on AssetVaultState — deploy the vault with an underlyingAssetId.");
         }
         return assetDeploymentRepository.findByAssetId(vaultState.getUnderlyingAssetId()).stream()
                 .filter(d -> d.getChain() == chain.chain() && d.getNetwork() == chain.network())

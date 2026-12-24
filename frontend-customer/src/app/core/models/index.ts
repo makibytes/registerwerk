@@ -336,31 +336,25 @@ export interface AssetDeployment {
   contractAddress: string | null;
   deploymentStatus: DeploymentStatus;
   deployedAt: string | null;
-  createdAt: string;
 }
 
 export interface AssetHolder {
   id: string;
   assetId: string;
-  assetName?: string;
-  investorEntityId: string;
   walletAddress: string;
   nominalAmount: number;
   whitelisted: boolean;
-  whitelistedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
   externalId: string | null;
 }
 
 export interface KycDocument {
   id: string;
-  entityId: string;
   documentType: string;
+  /** Null for a document that counts in every jurisdiction. */
+  jurisdiction?: Jurisdiction | null;
   fileName: string;
-  fileSize: number;
+  sizeBytes: number;
   uploadedAt: string;
-  status: KycStatus;
 }
 
 /** Customer support ticket — `support.web.MeSupportTicketController`. */
@@ -393,10 +387,8 @@ export interface PageResponse<T> {
   content: T[];
   totalElements: number;
   totalPages: number;
-  number: number;
+  page: number;
   size: number;
-  first: boolean;
-  last: boolean;
 }
 
 /** Mirrors the backend's `shared.api.PageResponse` exactly — a different shape from the
@@ -1282,3 +1274,13 @@ export interface ConnectionSides {
   canRequest: boolean;
   canAnswer: boolean;
 }
+
+/** `PUT /assets/{id}`: only what the backend binds; a field left out keeps its value. */
+export type AssetUpdateRequest = Partial<Pick<Asset,
+  'name' | 'isin' | 'jurisdiction' | 'chain' | 'network' | 'currency' | 'issueSize' | 'denomination' | 'issueDate'
+  | 'maturityDate'>>;
+
+/** The settings as they are saved: the backend replaces the wallet defaults and gives them new ids. */
+export type CompanyTraderSettingsUpdate = Omit<CompanyTraderSettings, 'walletDefaults'> & {
+  walletDefaults: Omit<CompanyTraderWalletDefault, 'id'>[];
+};

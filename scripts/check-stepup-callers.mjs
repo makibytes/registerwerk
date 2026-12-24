@@ -312,6 +312,7 @@ export function check({ ts, sources, routes }) {
   }
 
   const problems = [];
+  const sites = []; // every resolved call, for checks that look at more than the headers
   let calls = 0;
   let protectedCalls = 0;
 
@@ -339,8 +340,9 @@ export function check({ ts, sources, routes }) {
       let needsSecond = false;
       let route;
 
-      for (const value of values(node.arguments[0])) {
-        const url = value.split('?')[0];
+      const urls = values(node.arguments[0]).map((value) => value.split('?')[0]);
+      sites.push({ path, start: node.getStart(), method, urls: urls.filter((url) => url.startsWith(API)) });
+      for (const url of urls) {
         if (!url.startsWith(API)) {
           if (url.startsWith(ANY)) report(`cannot tell which route ${method} ${node.arguments[0].getText()} calls`);
           continue; // a static file or another service
@@ -367,10 +369,10 @@ export function check({ ts, sources, routes }) {
     };
     visit(file);
   }
-  return { problems, calls, protectedCalls };
+  return { problems, calls, protectedCalls, sites };
 }
 
-function sourcesUnder(root, directories) {
+export function sourcesUnder(root, directories) {
   const sources = new Map();
   const walk = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

@@ -71,7 +71,7 @@ public class Erc7540DeploymentService {
             AssetVaultState vaultState = vaultStateRepository.findById(assetId)
                     .orElseThrow(() -> new IllegalStateException(
                             "AssetVaultState not found for assetId=" + assetId +
-                            ". Configure vault parameters via POST /api/v1/assets/{id}/vault-state before deploying."));
+                            ". Deploy it with an underlyingAssetId."));
 
             String underlyingAddress = resolveUnderlyingAddress(vaultState, chain);
 

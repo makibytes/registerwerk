@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  CompanyTraderSettingsUpdate,
   CompanyTraderSettings,
   CatalogPaymentRail,
   TradeConfig,
@@ -44,7 +45,7 @@ export class TradingService {
     return this.http.get<CompanyTraderSettings>(`${this.base}/settings`);
   }
 
-  saveSettings(body: CompanyTraderSettings): Observable<CompanyTraderSettings> {
+  saveSettings(body: CompanyTraderSettingsUpdate): Observable<CompanyTraderSettings> {
     return this.http.put<CompanyTraderSettings>(`${this.base}/settings`, body);
   }
 

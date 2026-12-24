@@ -7,7 +7,7 @@ path-filtered (a backend-only change does not build the frontends) and run for p
 | Workflow | What it guards |
 |---|---|
 | Backend CI | Unit and integration tests with the JaCoCo coverage gate, Canton-profile tests, a Trivy scan of the production image, OWASP Dependency-Check in its own job (NVD data from the project's mirror, see below), destructive-migration check |
-| Frontend CI | Operator and customer portal lint, tests, production build and image scan; lint of the shared UI library; every portal call to a step-up route sends its proof (`scripts/check-stepup-callers.mjs`) |
+| Frontend CI | Operator and customer portal lint, tests, production build and image scan; lint of the shared UI library; every portal call to a step-up route sends its proof (`scripts/check-stepup-callers.mjs`); the portals' request and response types agree with the API (`scripts/check-portal-types.mjs`) |
 | Contracts CI | `forge test`, formatting, contract-size gate, coverage report, Slither |
 | Indexers CI | EVM subgraph: ABI parity with the Forge artifacts, manifest rendering, codegen, build, npm audit |
 | Cairo Contracts CI / Daml (Canton) CI | Starknet and Canton contract builds and tests |

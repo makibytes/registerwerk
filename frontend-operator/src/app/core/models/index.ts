@@ -230,8 +230,6 @@ export interface RegisterTransfer {
   previousAssetStatus?: string | null;
   onchainHandovers?: RegisterTransferDeploymentHandover[];
   onchainTxHash: string | null;
-  operatorAttestation?: string | null;
-  beneficiaryConsentRef?: string | null;
   initiatedBy: string | null;
   initiatedAt: string;
   exportedAt: string | null;
@@ -326,7 +324,6 @@ export interface LegalEntity {
   registrationCountry?: string;
   kycStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
   createdAt: string;
-  updatedAt?: string;
   clientCategory?: ClientCategory | null;
   clientCategoryClassifiedAt?: string | null;
   assignedRelationshipManagerId?: string | null;
@@ -532,15 +529,12 @@ export interface Asset {
   id: string;
   assetNumber: string;
   issuerId: string;
-  issuerName?: string;
   name: string;
   isin?: string;
   tokenStandard: TokenStandard;
   onchainLevel: 'NONE' | 'SIMPLE' | 'CONTROL';
   status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'ISSUED' | 'SUSPENDED' | 'REDEMPTION_PENDING' | 'REDEEMED' | 'TRANSFER_PENDING' | 'TRANSFERRED_OUT';
   jurisdiction?: Jurisdiction;
-  totalSupply?: number;
-  decimals?: number;
   createdAt: string;
   updatedAt?: string;
   hasTermSheet: boolean;
@@ -598,7 +592,6 @@ export interface AssetDeployment {
   contractAddress?: string;
   deploymentStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';
   deployedAt?: string;
-  txHash?: string;
   /** The configured chain the token lives on. */
   chainConfigId?: string;
 }
@@ -686,13 +679,13 @@ export interface IndexerStateResponse {
 
 export interface KycDocument {
   id: string;
-  entityId: string;
+  /** Null for a document that counts in every jurisdiction. */
+  jurisdiction?: Jurisdiction | null;
   documentType: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
   uploadedAt: string;
-  uploadedBy?: string;
   issueDate?: string;
   /** Mandatory on upload for passport / identity / register-extract documents. */
   expiresAt?: string;
@@ -705,7 +698,7 @@ export interface AuditEvent {
   subjectId: string;
   actorId?: string;
   actorRole?: string;
-  metadata?: Record<string, unknown>;
+  payload?: Record<string, unknown>;
   occurredAt: string;
 }
 
@@ -1865,3 +1858,24 @@ export interface Connection {
   requestedAt: string;
   decidedAt: string | null;
 }
+
+// Request bodies: only what the backend binds. A response type as the body would offer fields that are dropped.
+
+/** `PUT /assets/{id}`: a field left out keeps its value. */
+export type AssetUpdateRequest = Partial<Pick<Asset,
+  'name' | 'isin' | 'jurisdiction' | 'currency' | 'issueSize' | 'denomination' | 'issueDate' | 'maturityDate'
+  | 'minInvestmentAmount' | 'maxHoldingAmount'>>;
+
+export type AssetCreateRequest = Pick<Asset, 'name' | 'issuerId' | 'tokenStandard' | 'onchainLevel'>
+  & Omit<AssetUpdateRequest, 'name' | 'minInvestmentAmount' | 'maxHoldingAmount'>;
+
+export interface EntityCreateRequest {
+  type: LegalEntity['type'];
+  currentName: string;
+  leiCode?: string;
+  registrationNumber?: string;
+  registrationCountry?: string;
+  incorporationDate?: string;
+}
+
+export type EntityUpdateRequest = Partial<Omit<EntityCreateRequest, 'type'>>;

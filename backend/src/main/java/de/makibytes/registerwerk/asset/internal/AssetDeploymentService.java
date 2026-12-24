@@ -33,6 +33,8 @@ import de.makibytes.registerwerk.chain.api.Chain;
 import de.makibytes.registerwerk.chain.api.Network;
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.deployment.api.AssetDeploymentRepository;
+import de.makibytes.registerwerk.deployment.api.AssetVaultState;
+import de.makibytes.registerwerk.deployment.api.AssetVaultStateRepository;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -63,6 +65,8 @@ import java.util.concurrent.CompletableFuture;
 @Transactional
 public class AssetDeploymentService {
 
+    private static final EnumSet<TokenStandard> VAULT_STANDARDS =
+            EnumSet.of(TokenStandard.ERC4626, TokenStandard.ERC7540);
     private static final Logger log = LoggerFactory.getLogger(AssetDeploymentService.class);
     /**
      * The chains Zama has deployed its fhEVM host contracts to ({@code ZamaConfig}: Ethereum and Polygon, with
@@ -87,6 +91,7 @@ public class AssetDeploymentService {
     private final WalletSigner walletSigner;
     private final SolanaFinalityReader solanaFinalityReader;
     private final boolean allowNonCompliantStarknetErc3525;
+    private final AssetVaultStateRepository vaultStateRepository;
     private final de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
 
     public AssetDeploymentService(
@@ -106,9 +111,11 @@ public class AssetDeploymentService {
             WalletSigner walletSigner,
             SolanaFinalityReader solanaFinalityReader,
             de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort,
+            AssetVaultStateRepository vaultStateRepository,
             @Value("${registerwerk.starknet.erc3525.allow-non-compliant:false}")
             boolean allowNonCompliantStarknetErc3525) {
         this.vaultAdminPort = vaultAdminPort;
+        this.vaultStateRepository = vaultStateRepository;
         this.assetDeploymentRepository = assetDeploymentRepository;
         this.assetRepository = assetRepository;
         this.eventPublisher = eventPublisher;
@@ -127,11 +134,19 @@ public class AssetDeploymentService {
         this.allowNonCompliantStarknetErc3525 = allowNonCompliantStarknetErc3525;
     }
 
+    /** A deployment of anything but a vault: see {@link #deploy(UUID, Chain, Network, UUID, UUID)}. */
+    public AssetDeployment deploy(UUID assetId, Chain chain, Network network, UUID actorId) {
+        return deploy(assetId, chain, network, null, actorId);
+    }
+
     /**
      * Creates a PENDING deployment record and delegates contract deployment to the
      * appropriate token-standard-specific service.
+     *
+     * @param underlyingAssetId the asset a vault takes deposits in; {@code null} for every other standard, and on a
+     *                          retry of a vault whose underlying is already recorded
      */
-    public AssetDeployment deploy(UUID assetId, Chain chain, Network network, UUID actorId) {
+    public AssetDeployment deploy(UUID assetId, Chain chain, Network network, UUID underlyingAssetId, UUID actorId) {
         Asset asset = assetRepository.findById(assetId)
             .orElseThrow(() -> new EntityNotFoundException("Asset", assetId));
         TokenStandard standard = asset.getTokenStandard();
@@ -152,6 +167,12 @@ public class AssetDeploymentService {
         if (ownerAddress == null || ownerAddress.isBlank()) {
             throw new IllegalStateException(
                     "Default wallet has no chain address for " + chainConfig.getIdentifier());
+        }
+
+        if (VAULT_STANDARDS.contains(standard)) {
+            recordVaultUnderlying(assetId, underlyingAssetId, chain, network);
+        } else if (underlyingAssetId != null) {
+            throw new IllegalArgumentException("Only ERC-4626 and ERC-7540 vaults have an underlying asset");
         }
 
         AssetDeployment deployment = new AssetDeployment();
@@ -177,6 +198,39 @@ public class AssetDeploymentService {
 
         eventPublisher.publishEvent(new AssetDeploymentInitiatedEvent(saved.getId(), actorId, null, chain.name() + "/" + network.name()));
         return saved;
+    }
+
+    /**
+     * The vault's constructor takes the underlying token's address, so it is checked and recorded before anything is
+     * sent: the deployer reads it back from the vault state after this transaction has committed.
+     */
+    private void recordVaultUnderlying(UUID vaultAssetId, UUID requested, Chain chain, Network network) {
+        AssetVaultState state = vaultStateRepository.findById(vaultAssetId).orElseGet(() -> {
+            AssetVaultState created = new AssetVaultState();
+            created.setAssetId(vaultAssetId);
+            return created;
+        });
+        UUID underlyingId = requested != null ? requested : state.getUnderlyingAssetId();
+        if (underlyingId == null) {
+            throw new IllegalArgumentException(
+                    "A vault needs the ERC-20 asset it takes deposits in (underlyingAssetId)");
+        }
+        Asset underlying = assetRepository.findById(underlyingId)
+                .orElseThrow(() -> new EntityNotFoundException("Asset", underlyingId));
+        if (underlying.getTokenStandard() != TokenStandard.ERC20) {
+            throw new IllegalArgumentException("The underlying of a vault must be an ERC-20 asset; "
+                    + underlying.getName() + " is " + underlying.getTokenStandard());
+        }
+        boolean deployed = assetDeploymentRepository.findByAssetId(underlyingId).stream()
+                .anyMatch(d -> d.getChain() == chain && d.getNetwork() == network
+                        && d.getDeploymentStatus() == AssetDeployment.DeploymentStatus.CONFIRMED
+                        && d.getContractAddress() != null && !d.getContractAddress().isBlank());
+        if (!deployed) {
+            throw new InvalidStateTransitionException(underlying.getName() + " has no confirmed deployment on "
+                    + chain + "/" + network + "; deploy the underlying asset there first");
+        }
+        state.setUnderlyingAssetId(underlyingId);
+        vaultStateRepository.save(state);
     }
 
     private void startDeployment(

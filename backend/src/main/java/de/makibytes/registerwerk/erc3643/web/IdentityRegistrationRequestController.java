@@ -9,9 +9,9 @@ import de.makibytes.registerwerk.erc3643.web.dto.FileIdentityRegistrationRequest
 import de.makibytes.registerwerk.erc3643.web.dto.IdentityRegistrationRequestResponse;
 import de.makibytes.registerwerk.erc3643.web.dto.OwnIdentityStatusResponse;
 import de.makibytes.registerwerk.erc3643.web.dto.RejectIdentityRegistrationRequest;
+import de.makibytes.registerwerk.shared.api.PageResponse;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
@@ -86,10 +86,10 @@ public class IdentityRegistrationRequestController {
 
     @GetMapping("/identity-registration-requests")
     @PreAuthorize("hasAnyRole('REGISTRY_ADMIN','COMPLIANCE_OFFICER','AUDIT')")
-    public Page<IdentityRegistrationRequestResponse> queue(
+    public PageResponse<IdentityRegistrationRequestResponse> queue(
             @RequestParam(defaultValue = "OPEN") IdentityRegistrationRequest.Status status,
             @PageableDefault(size = 20, sort = "requestedAt") Pageable pageable) {
-        return service.byStatus(status, pageable).map(this::toResponse);
+        return PageResponse.of(service.byStatus(status, pageable).map(this::toResponse));
     }
 
     @PostMapping("/identity-registration-requests/{id}/reject")

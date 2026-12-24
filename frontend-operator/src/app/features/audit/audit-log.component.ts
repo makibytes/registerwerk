@@ -327,8 +327,8 @@ type ReportMode = 'all' | 'kyc-overrides';
           <ng-container matColumnDef="metadata">
             <th mat-header-cell *matHeaderCellDef>Metadata</th>
             <td mat-cell *matCellDef="let row">
-              <span class="metadata-cell" [title]="row.metadata ? (row.metadata | json) : ''">
-                {{ row.metadata ? (row.metadata | json) : '—' }}
+              <span class="metadata-cell" [title]="row.payload ? (row.payload | json) : ''">
+                {{ row.payload ? (row.payload | json) : '—' }}
               </span>
             </td>
           </ng-container>

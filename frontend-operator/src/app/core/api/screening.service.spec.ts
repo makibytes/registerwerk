@@ -78,7 +78,7 @@ describe('ScreeningService', () => {
     });
 
     it('acceptHit() attaches both step-up and dual-control headers when a dual-control token is given', () => {
-        service.acceptHit('hit-1', { reason: 'false positive', approverActorId: 'u-2' }, 'step-up-jwt', 'dual-control-jwt').subscribe();
+        service.acceptHit('hit-1', { reason: 'false positive' }, 'step-up-jwt', 'dual-control-jwt').subscribe();
 
         const req = httpMock.expectOne(`${base}/hits/hit-1/accept`);
         expect(req.request.headers.get('Authorization')).toBe('Bearer step-up-jwt');

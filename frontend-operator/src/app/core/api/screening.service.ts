@@ -61,7 +61,7 @@ export class ScreeningService {
 
   acceptHit(
     hitId: string,
-    body: { reason: string; approverActorId?: string },
+    body: { reason: string },
     stepUpToken: string,
     dualControlToken?: string,
   ): Observable<ScreeningHit> {

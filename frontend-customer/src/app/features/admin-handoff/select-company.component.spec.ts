@@ -21,7 +21,7 @@ describe('SelectCompanyComponent', () => {
         kycStatus: 'APPROVED',
     };
 
-    const page: EntityPage = { content: [entity], totalElements: 1, totalPages: 1, number: 0, size: 50 };
+    const page: EntityPage = { content: [entity], totalElements: 1, totalPages: 1, page: 0, size: 50 };
 
     function createComponent() {
         const fixture = TestBed.createComponent(SelectCompanyComponent);
