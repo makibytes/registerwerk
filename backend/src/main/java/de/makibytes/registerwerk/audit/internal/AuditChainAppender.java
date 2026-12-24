@@ -48,6 +48,7 @@ class AuditChainAppender {
                 "SELECT entry_hash FROM audit_chain_tip WHERE id = TRUE FOR UPDATE", byte[].class);
         Long seq = jdbc.queryForObject("SELECT nextval('audit_event_seq')", Long.class);
         ae.setSequenceNo(seq);
+        ae.setPayload(canonicalJson.storable(ae.getPayload()));
         String canonical = canonicalJson.canonicalize(ae);
         byte[] entryHash = AuditChainVerificationService.chainHash(ae.getCanonVersion(), prevHash, canonical, seq);
 

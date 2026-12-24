@@ -22,6 +22,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,6 +83,35 @@ class AuditChainIntegrityIT {
 
     @Test
     @Order(2)
+    @DisplayName("A payload with decimals and records verifies, and keeps every digit")
+    void decimalPayloadVerifies(Scenario scenario) {
+        UUID subjectId = UUID.randomUUID();
+        var event = new KycApprovedEvent(subjectId, UUID.randomUUID(), "REGISTRY_ADMIN", Map.of(
+                "registerAmount", new BigDecimal("1500.000000000000000000"),
+                "rows", List.of(new Row(new BigDecimal("12345678901234567.890000000000000001"), "0xabc")),
+                "units", new BigInteger("115792089237316195423570985008687907853269984665640564039457584007913129639935")));
+
+        scenario.publish(event)
+                .andWaitForStateChange(() -> jdbc.queryForObject(
+                        "SELECT count(*) FROM audit_event WHERE subject_id = ?", Integer.class, subjectId),
+                        count -> count > 0)
+                .andVerify(count -> assertThat(count).isEqualTo(1));
+
+        verificationService.verify();
+        assertThat(verificationService.health().getStatus().getCode()).isEqualTo("UP");
+        assertThat(jdbc.queryForObject("SELECT payload->>'registerAmount' FROM audit_event WHERE subject_id = ?",
+                String.class, subjectId)).isEqualTo("1500.000000000000000000");
+        assertThat(jdbc.queryForObject("SELECT payload->'rows'->0->>'amount' FROM audit_event WHERE subject_id = ?",
+                String.class, subjectId)).isEqualTo("12345678901234567.890000000000000001");
+        assertThat(jdbc.queryForObject("SELECT payload->>'units' FROM audit_event WHERE subject_id = ?",
+                String.class, subjectId))
+                .isEqualTo("115792089237316195423570985008687907853269984665640564039457584007913129639935");
+    }
+
+    record Row(BigDecimal amount, String walletAddress) {}
+
+    @Test
+    @Order(3)
     @DisplayName("Audit events inserted directly are persisted and WORM-protected")
     void auditEventsArePersistedAndImmutable() {
         long before = jdbc.queryForObject("SELECT count(*) FROM audit_event", Long.class);
@@ -107,7 +139,7 @@ class AuditChainIntegrityIT {
     }
 
     @Test
-    @Order(3)
+    @Order(4)
     @DisplayName("on-demand chain verification via AuditApi runs a fresh scan and updates the cached status ")
     void verifyChainNowUpdatesStatus() {
         // The prior test intentionally raw-inserts a row with no entry_hash, breaking the chain
