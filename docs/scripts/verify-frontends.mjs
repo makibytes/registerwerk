@@ -29,7 +29,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'key-migration' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'key-migration' | 'audit-chain' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1649,6 +1649,18 @@ async function verifyAssetScreens() {
   }
 }
 
+/** Runs after the other journeys: by then the stack has written audit records of most kinds. */
+async function verifyAuditChain() {
+  const session = await apiSession(supportEmail);
+  try {
+    const result = await session.send('POST', '/api/v1/audit/chain/verify');
+    assert.equal(result.status, 'VALID',
+      `The audit chain must verify: broken at record ${result.firstBrokenSequenceNo} (${result.reason})`);
+  } finally {
+    await session.close();
+  }
+}
+
 try {
   if (!only || only === 'customer') await verifyCustomer();
   if (!only || only === 'issuer') await verifyIssuer();
@@ -1666,7 +1678,8 @@ try {
   if (!only || only === 'rate-fixing') await verifyRateFixing();
   if (!only || only === 'asset-screens') await verifyAssetScreens();
   if (!only || only === 'key-migration') await verifyKeyMigration();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, key-migration'}). Screenshots: ${screenshotDir}`);
+  if (!only || only === 'audit-chain') await verifyAuditChain();
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, key-migration, audit-chain'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }
