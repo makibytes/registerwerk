@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.audit.internal;
 
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -7,6 +9,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -29,6 +32,39 @@ class AuditCanonicalJson {
 
     AuditCanonicalJson(ObjectMapper mapper) {
         this.mapper = mapper;
+    }
+
+    /**
+     * The payload in the form it reads back from the {@code jsonb} column; the write path hashes and stores this one.
+     * Hibernate stores a JSON round trip of the map, in which a decimal becomes a floating-point number
+     * ({@code 1500.000000000000000000} becomes {@code 1500.0}, long amounts are rounded) and a record becomes a map.
+     * A hash over the event's own objects would then never verify. So records and other objects become maps and
+     * strings here, and decimals become strings, which keep every digit through any parser.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> storable(Map<String, Object> payload) {
+        if (payload == null) {
+            return null;
+        }
+        try {
+            Object readBack = mapper.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .forType(Object.class).readValue(mapper.writeValueAsString(payload));
+            return (Map<String, Object>) decimalsAsStrings(readBack);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Failed to prepare audit event payload for storage", e);
+        }
+    }
+
+    private static Object decimalsAsStrings(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, entry) -> copy.put(String.valueOf(key), decimalsAsStrings(entry)));
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(AuditCanonicalJson::decimalsAsStrings).toList();
+        }
+        return value instanceof BigDecimal decimal ? decimal.toPlainString() : value;
     }
 
     /** Canonical JSON string for {@code eventType/subjectType/subjectId/payload}. */

@@ -95,6 +95,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- An audit record with a decimal in its payload never verified again: it was hashed as `1500.000000000000000000` and
+  stored as `1500.0`, so the chain check reported tampering and `/actuator/health` went `DOWN` (the demo did within
+  minutes, through the confidential balance reconciliation). Large amounts were also stored rounded. Decimals are now
+  stored as strings. Records written before this stay unverifiable; recreate a demo database.
 - ERC-4626 and ERC-7540 vaults could not be deployed: nothing recorded the asset a vault takes deposits in. The
   deployment request now carries it (`underlyingAssetId`), and the vault wizard sends it instead of dropping it.
 - The vault and bond deployment wizards had no entry point, offered a token standard the backend does not read and
