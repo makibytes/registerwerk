@@ -103,6 +103,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
   deployment request now carries it (`underlyingAssetId`), and the vault wizard sends it instead of dropping it.
 - The vault and bond deployment wizards had no entry point, offered a token standard the backend does not read and
   asked for values that were discarded. They now use the asset's standard and are opened from the Deployments tab.
+- The operator's Transactions tab of an ERC-3643 asset said "No transactions yet" until Refresh was pressed, and a
+  removed trusted issuer, mint rule or term sheet stayed on screen.
 - The operator's asset edit screen could not save an asset without a currency, and offered six fields that were
   ignored (token standard, on-chain level, status, total supply, decimals, issuer).
 - Screens read fields the API does not send: the audit log showed no event payload, the asset overview showed a total
