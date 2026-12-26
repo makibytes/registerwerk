@@ -70,24 +70,33 @@ Poi scegli il wallet di ricezione e un'opzione di pagamento accettata dal vendit
 
 Leggi questo anche se salti tutto il resto della pagina.
 
-Un'esecuzione parte come **`PENDING`**. Significa che l'operazione è concordata, il denaro non è confermato e **gli strumenti non si sono mossi.**
+Un'esecuzione parte come **`PENDING`**. Significa che l'operazione è concordata, il denaro non è confermato e **gli strumenti non si sono mossi.** Che cosa succede dopo dipende da come si paga.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> PENDING: matched
-    PENDING --> SETTLED: buyer supplies payment reference
+    PENDING --> AWAITING_SELLER_CONFIRMATION: buyer supplies payment reference
+    AWAITING_SELLER_CONFIRMATION --> SETTLED: seller confirms receipt
+    AWAITING_SELLER_CONFIRMATION --> PAYMENT_UNRESOLVED: disputed or not confirmed in time
+    PENDING --> PAYMENT_LOCKED: buyer pays in on chain
+    PAYMENT_LOCKED --> SETTLED: seller delivers on chain
+    PAYMENT_LOCKED --> CANCELLED: payment returned
     PENDING --> CANCELLED: withdrawn
     PENDING --> FAILED: rejected or timed out
+    PAYMENT_UNRESOLVED --> SETTLED: operator settles (4-eyes)
+    PAYMENT_UNRESOLVED --> FAILED: operator releases (4-eyes)
     SETTLED --> REFUNDED: operator reverses (4-eyes)
 ```
 
-Per regolare, l'acquirente fornisce una **payment reference** (riferimento di pagamento) — un hash di transazione di uno stablecoin, un riferimento SEPA, qualunque cosa attesti il pagamento sul canale scelto. Solo allora il registro muove le unità.
+**Pagato fuori catena.** L'acquirente fornisce una **payment reference** (riferimento di pagamento) — un hash di transazione di uno stablecoin, un riferimento SEPA, qualunque cosa attesti il pagamento sul canale scelto. Poi l'operazione attende il venditore: solo quando questi conferma che il denaro è arrivato il registro muove le unità.
 
 !!! warning "Che cosa dimostra un riferimento di pagamento e che cosa no"
-    Registra che l'acquirente ha affermato di aver pagato e dà alla riconciliazione qualcosa di concreto da verificare. **Non** è la piattaforma che conferma l'arrivo del denaro.
+    Registra che l'acquirente ha affermato di aver pagato e dà al venditore e alla riconciliazione qualcosa di concreto da verificare. **Non** è la piattaforma che conferma l'arrivo del denaro.
 
-    Se stai vendendo, accertati tu stesso che il pagamento sia reale prima di fare affidamento sul regolamento. Se vuoi che le due gambe siano davvero condizionate l'una all'altra, negozia su un canale [consegna contro pagamento](../lifecycle/primary-issuance.md#dove-va-il-denaro) con entrambe le gambe sullo stesso ledger.
+    Se stai vendendo, conferma solo dopo aver visto il denaro.
+
+**Regolato sulla catena.** Per uno strumento ERC-20 o ERC-3643 deployato e pagato in uno stablecoin, l'acquirente versa il pagamento nel contratto di regolamento e il venditore consegna. Unità e pagamento passano di mano in un'unica transazione, oppure niente. Vedi [il regolamento sulla catena](../lifecycle/secondary-market.md#regolamento-sulla-catena-consegna-contro-pagamento).
 
 Le operazioni rimaste `PENDING` scadono automaticamente. Un'operazione regolata può essere stornata dall'operatore, ma solo con il [principio dei quattro occhi](../../compliance/step-up-mfa.md).
 

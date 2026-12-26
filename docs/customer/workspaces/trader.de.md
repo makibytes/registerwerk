@@ -70,24 +70,33 @@ Danach wählen Sie Ihre Empfangs-Wallet und eine Zahlungsoption, die der Verkäu
 
 Lesen Sie das, selbst wenn Sie alles andere auf dieser Seite überspringen.
 
-Eine Ausführung beginnt als **`PENDING`**. Das heißt: Das Geschäft ist vereinbart, das Geld ist nicht bestätigt, und **die Wertpapiere haben sich nicht bewegt.**
+Eine Ausführung beginnt als **`PENDING`**. Das heißt: Das Geschäft ist vereinbart, das Geld ist nicht bestätigt, und **die Wertpapiere haben sich nicht bewegt.** Wie es weitergeht, hängt davon ab, wie bezahlt wird.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> PENDING: matched
-    PENDING --> SETTLED: buyer supplies payment reference
+    PENDING --> AWAITING_SELLER_CONFIRMATION: buyer supplies payment reference
+    AWAITING_SELLER_CONFIRMATION --> SETTLED: seller confirms receipt
+    AWAITING_SELLER_CONFIRMATION --> PAYMENT_UNRESOLVED: disputed or not confirmed in time
+    PENDING --> PAYMENT_LOCKED: buyer pays in on chain
+    PAYMENT_LOCKED --> SETTLED: seller delivers on chain
+    PAYMENT_LOCKED --> CANCELLED: payment returned
     PENDING --> CANCELLED: withdrawn
     PENDING --> FAILED: rejected or timed out
+    PAYMENT_UNRESOLVED --> SETTLED: operator settles (4-eyes)
+    PAYMENT_UNRESOLVED --> FAILED: operator releases (4-eyes)
     SETTLED --> REFUNDED: operator reverses (4-eyes)
 ```
 
-Zur Abwicklung liefert der Käufer eine **payment reference** (Zahlungsreferenz) — einen Stablecoin-Transaktions-Hash, eine SEPA-Referenz, was auch immer die Zahlung auf dem gewählten Weg belegt. Erst dann bewegt das Register die Einheiten.
+**Außerhalb der Kette bezahlt.** Der Käufer liefert eine **payment reference** (Zahlungsreferenz) — einen Stablecoin-Transaktions-Hash, eine SEPA-Referenz, was auch immer die Zahlung auf dem gewählten Weg belegt. Danach wartet das Geschäft auf den Verkäufer: Erst wenn dieser den Geldeingang bestätigt, bewegt das Register die Einheiten.
 
 !!! warning "Was eine Zahlungsreferenz belegt — und was nicht"
-    Sie hält fest, dass der Käufer eine Zahlung behauptet hat, und gibt der Abstimmung etwas Konkretes zum Prüfen. Sie ist **keine** Bestätigung der Plattform, dass Geld angekommen ist.
+    Sie hält fest, dass der Käufer eine Zahlung behauptet hat, und gibt dem Verkäufer und der Abstimmung etwas Konkretes zum Prüfen. Sie ist **keine** Bestätigung der Plattform, dass Geld angekommen ist.
 
-    Wenn Sie verkaufen, überzeugen Sie sich selbst, dass die Zahlung echt ist, bevor Sie sich auf die Abwicklung verlassen. Sollen beide Seiten wirklich voneinander abhängen, handeln Sie über einen [LgZ-Weg](../lifecycle/primary-issuance.md#wo-das-geld-bleibt) mit beiden Seiten auf einem Ledger.
+    Wenn Sie verkaufen, bestätigen Sie erst, wenn Sie das Geld selbst gesehen haben.
+
+**On chain abgewickelt.** Bei einem deployten ERC-20- oder ERC-3643-Wertpapier, das in einem Stablecoin bezahlt wird, zahlt der Käufer in den Abwicklungsvertrag ein und der Verkäufer liefert. Einheiten und Zahlung wechseln in einer Transaktion die Seite — oder gar nicht. Siehe [Abwicklung on chain](../lifecycle/secondary-market.md#abwicklung-on-chain-lieferung-gegen-zahlung).
 
 Liegengebliebene `PENDING`-Geschäfte laufen automatisch ab. Ein abgewickeltes Geschäft kann der Betreiber rückabwickeln, aber nur im [Vier-Augen-Prinzip](../../compliance/step-up-mfa.md).
 

@@ -71,24 +71,33 @@ Then choose your receiving wallet and a payment option the seller accepts.
 
 Read this even if you skip everything else on the page.
 
-An execution starts **`PENDING`**. That means the trade is agreed, the money is not confirmed, and **the securities have not moved.**
+An execution starts **`PENDING`**. That means the trade is agreed, the money is not confirmed, and **the securities have not moved.** What happens next depends on how the trade is paid.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> PENDING: matched
-    PENDING --> SETTLED: buyer supplies payment reference
+    PENDING --> AWAITING_SELLER_CONFIRMATION: buyer supplies payment reference
+    AWAITING_SELLER_CONFIRMATION --> SETTLED: seller confirms receipt
+    AWAITING_SELLER_CONFIRMATION --> PAYMENT_UNRESOLVED: disputed or not confirmed in time
+    PENDING --> PAYMENT_LOCKED: buyer pays in on chain
+    PAYMENT_LOCKED --> SETTLED: seller delivers on chain
+    PAYMENT_LOCKED --> CANCELLED: payment returned
     PENDING --> CANCELLED: withdrawn
     PENDING --> FAILED: rejected or timed out
+    PAYMENT_UNRESOLVED --> SETTLED: operator settles (4-eyes)
+    PAYMENT_UNRESOLVED --> FAILED: operator releases (4-eyes)
     SETTLED --> REFUNDED: operator reverses (4-eyes)
 ```
 
-To settle, the buyer provides a **payment reference** — a stablecoin transaction hash, a SEPA reference, whatever evidences payment on the chosen rail. Only then does the register move the units.
+**Paid off chain.** The buyer provides a **payment reference** — a stablecoin transaction hash, a SEPA reference, whatever evidences payment on the chosen rail. The trade then waits for the seller: only when the seller confirms that the money arrived does the register move the units.
 
 !!! warning "What a payment reference does and does not prove"
-    It records that the buyer asserted a payment and gives reconciliation something concrete to check. It is **not** the platform confirming money arrived.
+    It records that the buyer asserted a payment and gives the seller and reconciliation something concrete to check. It is **not** the platform confirming money arrived.
 
-    If you are selling, satisfy yourself the payment is real before you rely on the settlement. If you want the two legs genuinely conditional on each other, trade on a [DvP rail](../lifecycle/primary-issuance.md#where-the-money-goes) with both legs on one ledger.
+    If you are selling, confirm only once you have seen the money yourself.
+
+**Settled on chain.** For a deployed ERC-20 or ERC-3643 asset paid in a stablecoin, the buyer pays into the settlement contract and the seller delivers. Units and payment change hands in one transaction, or not at all. See [settlement on chain](../lifecycle/secondary-market.md#settlement-on-chain-delivery-versus-payment).
 
 Stale `PENDING` trades time out automatically. A settled trade can be reversed by the operator, but only under [four eyes](../../compliance/step-up-mfa.md).
 
