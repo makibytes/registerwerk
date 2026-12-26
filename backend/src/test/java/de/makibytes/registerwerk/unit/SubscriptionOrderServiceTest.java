@@ -77,6 +77,7 @@ class SubscriptionOrderServiceTest {
     @Mock private Erc3643MintPort erc3643MintPort;
     @Mock private Erc3643InvestorPort erc3643Investors;
     @Mock private de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
+    @Mock private de.makibytes.registerwerk.asset.api.RedemptionReadinessPort redemptionReadiness;
 
     private SubscriptionOrderService service;
 
@@ -91,7 +92,7 @@ class SubscriptionOrderServiceTest {
                 assetHolderRepository, investorLimitService, events,
                 new RegisterClock(Clock.fixed(Instant.parse("2026-03-02T10:00:00Z"), ZoneOffset.UTC), ZoneId.of("Europe/Berlin")),
                 deploymentRepository, bondTermsRepository, partyGate, memberWallets, finalityGate,
-                tokenAdminPort, erc3643MintPort, vaultAdminPort, erc3643Investors);
+                tokenAdminPort, erc3643MintPort, vaultAdminPort, erc3643Investors, redemptionReadiness);
         org.mockito.Mockito.lenient().when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         OrgMemberWallet bound = new OrgMemberWallet();
         bound.setWalletAddress("0xabc");
@@ -144,6 +145,17 @@ class SubscriptionOrderServiceTest {
 
         assertThat(order.getStatus()).isEqualTo(SubscriptionOrder.Status.SUBMITTED);
         assertThat(order.getRequestedAmount()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    @DisplayName("submit() takes no order while a partial redemption is unsettled")
+    void submit_refusedWhilePartialRedemptionPending() {
+        when(assetRepository.findById(assetId)).thenReturn(Optional.of(approvedAsset()));
+        when(redemptionReadiness.partialRedemptionPending(assetId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.submit(assetId, investorId, "0xabc", new BigDecimal("1000"), actorId, "INVESTOR"))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("partial redemption");
     }
 
     @Test

@@ -83,15 +83,26 @@ Solo un subconjunto puede crearse hoy realmente — el resto está modelado (tie
 | `DIVIDEND` | Propuesta del emisor, revisada por el operador. |
 | `SPLIT` | Propuesta del emisor, revisada por el operador. Se liquida mediante la constatación manual del operador — ningún estándar de token compatible dispone de una primitiva de desdoblamiento on-chain. |
 | `CALL` | Propuesta del emisor, revisada por el operador. Amortización anticipada por el emisor, cuando las condiciones lo permiten. |
+| `PARTIAL_REDEMPTION` | Propuesta del operador, aprobada por un segundo administrador del registro. Devuelve parte del nominal ([amortización parcial](#partial-redemption)). |
 
 **Modelado, aún no compatible**
 
 | | |
 |---|---|
-| `PARTIAL_REDEMPTION` | Devolución parcial del principal. |
 | `REVERSE_SPLIT` | Reducir el número de títulos sin cambiar el valor total. |
 | `CONVERSION` | Transformar el instrumento en otro. |
 | `CAPITAL_CALL` | Requerir desembolsos adicionales a los titulares. |
+
+### Amortización parcial { #partial-redemption }
+
+El emisor devuelve parte del principal y el resto sigue vivo. El registro la propone en las operaciones societarias del activo, con una fecha de pago y un importe por unidad, y un segundo administrador del registro la aprueba. A partir de ahí sigue los mismos pasos que cualquier pago: record date, derechos calculados, certificación del emisor y confirmación del operador.
+
+Una vez liquidada, el nominal de cada unidad es menor. No se queman unidades y el bono sigue activo. El cupón que se paga ese día todavía se calcula sobre el nominal anterior; los cupones posteriores, la amortización al vencimiento, una amortización anticipada y el extracto del registro usan el nominal que aún se debe por unidad.
+
+- La fecha de pago es una fecha de cupón anterior al vencimiento, para no partir ningún periodo de interés. Un bono sin cupones no puede amortizarse parcialmente.
+- El importe es inferior al nominal que aún se debe por unidad, y no puede haber otra amortización abierta.
+- Se rechaza mientras haya órdenes de suscripción abiertas. Hasta que se liquide no se admiten órdenes nuevas, y los cupones posteriores y la amortización al vencimiento esperan.
+- Los bonos de Canton quedan excluidos: su instrumento en el ledger fija el valor nominal.
 
 ---
 

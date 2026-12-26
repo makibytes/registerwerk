@@ -20,10 +20,13 @@ final class UnitNominal {
     private UnitNominal() {
     }
 
-    /** Nominal value of one unit: {@code faceValue} if the bond terms carry one, else {@code denomination}. */
+    /**
+     * Nominal value of one unit: what the bond still owes on it (its {@code faceValue} less partial redemptions)
+     * if the bond terms carry one, else {@code denomination}.
+     */
     static Optional<BigDecimal> of(Asset asset, AssetBondTerms terms) {
         if (terms != null && terms.getFaceValue() != null && terms.getFaceValue().signum() > 0) {
-            return Optional.of(terms.getFaceValue());
+            return Optional.of(terms.getOutstandingNominal());
         }
         BigDecimal denomination = asset.getDenomination();
         return denomination != null && denomination.signum() > 0 ? Optional.of(denomination) : Optional.empty();

@@ -86,6 +86,11 @@ public class TermsAmendmentService {
             throw new IllegalArgumentException("Asset has no bond terms to amend");
         }
         refuseLedgerFixedTerms(asset, terms, request);
+        if (terms != null && !terms.getRepayments().isEmpty() && request.faceValue() != null
+                && request.faceValue().compareTo(terms.getFaceValue()) != 0) {
+            throw new InvalidStateTransitionException("Part of this bond has been redeemed, so the face value it was "
+                    + "issued at can no longer be changed");
+        }
 
         Map<String, String> before = new LinkedHashMap<>();
         Map<String, String> after = new LinkedHashMap<>();

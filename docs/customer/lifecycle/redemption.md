@@ -83,15 +83,26 @@ Only a subset can actually be created today — the rest are modelled (they have
 | `DIVIDEND` | Issuer proposal, operator-reviewed. |
 | `SPLIT` | Issuer proposal, operator-reviewed. Settles by the operator's manual assertion — no supported token standard has an on-chain split primitive. |
 | `CALL` | Issuer proposal, operator-reviewed. The issuer repaying early, where terms allow. |
+| `PARTIAL_REDEMPTION` | Operator proposal, approved by a second registry administrator. Repays part of the nominal ([partial redemption](#partial-redemption)). |
 
 **Modelled, not yet supported**
 
 | | |
 |---|---|
-| `PARTIAL_REDEMPTION` | Repaying part of the principal. |
 | `REVERSE_SPLIT` | Reducing the number of units without changing total value. |
 | `CONVERSION` | Turning the instrument into another one. |
 | `CAPITAL_CALL` | Requiring holders to contribute more. |
+
+### Partial redemption { #partial-redemption }
+
+The issuer repays part of the principal and the rest stays outstanding. The registry proposes it on the asset's corporate actions with a payment date and an amount per unit, and a second registry administrator approves. From there it takes the same steps as any payment: record date, computed entitlements, the issuer's attestation, the operator's confirmation.
+
+Once it is settled, the nominal of a unit is lower. No units are burned and the bond stays active. The coupon paid on that date is still calculated on the old nominal; every later coupon, the redemption at maturity, a call and the register statement use what a unit is still owed.
+
+- The payment date is a coupon date before maturity, so no interest period is split. A bond without coupons cannot be partially redeemed.
+- The amount is less than what a unit is still owed, and no other redemption or call may be open.
+- It is refused while subscription orders are open. While it is not settled, no new orders are taken, and later coupons and the redemption at maturity wait.
+- Canton bonds are excluded: their ledger instrument fixes the face value.
 
 ---
 

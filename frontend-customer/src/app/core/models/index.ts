@@ -32,10 +32,20 @@ export interface CallEntry {
   callPrice: number;
 }
 
+export interface BondRepayment {
+  paymentDate: string;
+  amountPerUnit: string;
+  corporateActionId: string;
+}
+
 /** Bond economic terms — `asset.web.BondTermsController`. Present only for bond-type assets. */
 export interface AssetBondTerms {
   assetId: string;
+  /** Nominal of one unit as issued. */
   faceValue: number;
+  /** What a unit is still owed: the face value less partial redemptions. */
+  outstandingNominal?: number;
+  repayments?: BondRepayment[];
   currencyIso: string;
   issueDate: string;
   maturityDate: string;

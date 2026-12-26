@@ -276,6 +276,9 @@ import { ExternalIdEditorComponent } from '../../../shared/components/external-i
             <mat-card-content>
               <div class="bond-terms-grid">
                 <div><span class="bt-label">Face value</span><span class="bt-value">{{ bondTerms.faceValue | number }} {{ bondTerms.currencyIso }}</span></div>
+                @if (bondTerms.repayments?.length) {
+                  <div><span class="bt-label">Still owed per unit</span><span class="bt-value">{{ bondTerms.outstandingNominal | number }} {{ bondTerms.currencyIso }}</span></div>
+                }
                 <div><span class="bt-label">Issue date</span><span class="bt-value">{{ bondTerms.issueDate }}</span></div>
                 <div><span class="bt-label">Maturity date</span><span class="bt-value">{{ bondTerms.maturityDate }}</span></div>
                 @if (bondTerms.couponRate !== null) {

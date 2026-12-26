@@ -38,6 +38,7 @@ class CorporateActionSettlementWriterTest {
     @Mock private AssetCouponPaymentRepository couponPaymentRepository;
     @Mock private de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository bondTermsRepository;
     @Mock private ApplicationEventPublisher events;
+    @Mock private de.makibytes.registerwerk.asset.api.BondRepayments bondRepayments;
 
     private CorporateActionSettlementWriter writer;
 
@@ -45,7 +46,7 @@ class CorporateActionSettlementWriterTest {
     void setUp() {
         writer = new CorporateActionSettlementWriter(
                 corporateActionRepository, entryRepository, couponPaymentRepository, bondTermsRepository,
-                CorporateActionTestSupport.systemRegisterClock(), events);
+                CorporateActionTestSupport.systemRegisterClock(), events, bondRepayments);
         lenient().when(entryRepository.findByCorporateActionId(any())).thenReturn(List.of());
     }
 
@@ -184,5 +185,23 @@ class CorporateActionSettlementWriterTest {
         writer.markSettled(id, "tx");
 
         assertThat(payment.getCouponStatus()).isEqualTo(de.makibytes.registerwerk.deployment.api.CouponStatus.PAID);
+    }
+
+    @Test
+    @DisplayName("a settled partial redemption lowers the nominal and leaves the bond's status alone")
+    void partialRedemption_repaysPartOfTheNominal() {
+        UUID id = UUID.randomUUID();
+        CorporateAction ca = actionAwaitingSettlement(id);
+        ca.setActionType(CorporateAction.ActionType.PARTIAL_REDEMPTION);
+        ca.setAssetId(UUID.randomUUID());
+        ca.setPaymentDate(java.time.LocalDate.of(2026, 6, 30));
+        ca.setAmountPerUnit(new java.math.BigDecimal("250"));
+        UUID operator = UUID.randomUUID();
+
+        writer.markSettled(id, "wire-1", operator, "REGISTRY_ADMIN");
+
+        verify(bondRepayments).repay(ca.getAssetId(), ca.getPaymentDate(), ca.getAmountPerUnit(), id, operator,
+                "REGISTRY_ADMIN");
+        org.mockito.Mockito.verifyNoInteractions(bondTermsRepository);
     }
 }

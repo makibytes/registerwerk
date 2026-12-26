@@ -22,6 +22,14 @@ public interface CorporateActionRepository extends JpaRepository<CorporateAction
     /** T3-02: SETTLED actions kept open because nominee-pool entitlements are unresolved. */
     long countByHeldOutstandingTrue();
 
+    /**
+     * Approved partial redemptions not yet settled or cancelled. Until then nobody knows on what nominal later
+     * payments are due.
+     */
+    @Query("SELECT ca FROM CorporateAction ca WHERE ca.assetId = :assetId AND ca.actionType = 'PARTIAL_REDEMPTION' "
+            + "AND ca.status NOT IN ('PROPOSED','REJECTED','SETTLED','CLOSED','CANCELLED')")
+    List<CorporateAction> findPendingPartialRedemptions(@Param("assetId") UUID assetId);
+
     /** T3-05: has a CALL for this asset settled (so the bond is retired, not redeemed at maturity)? */
     @Query("SELECT CASE WHEN COUNT(ca) > 0 THEN true ELSE false END FROM CorporateAction ca "
             + "WHERE ca.assetId = :assetId AND ca.actionType = 'CALL' AND ca.status IN ('SETTLED','CLOSED')")

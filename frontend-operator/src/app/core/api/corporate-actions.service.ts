@@ -53,6 +53,13 @@ export class CorporateActionsService {
     return this.http.get<CorporateActionProposal[]>(`${this.base}/proposals`);
   }
 
+  /** The registry proposes to repay part of a bond's nominal; a second registry admin approves the proposal. */
+  proposePartialRedemption(body: { assetId: string; paymentDate: string; amountPerUnit: number; notes?: string },
+                           stepUpToken: string): Observable<CorporateAction> {
+    const headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
+    return this.http.post<CorporateAction>(`${this.base}/partial-redemptions`, body, { headers });
+  }
+
   approveProposal(corporateActionId: string, stepUpToken: string): Observable<CorporateAction> {
     const headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
     return this.http.post<CorporateAction>(`${this.base}/${corporateActionId}/approve-proposal`, {}, { headers });

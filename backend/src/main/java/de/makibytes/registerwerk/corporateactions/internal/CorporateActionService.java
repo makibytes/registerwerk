@@ -31,6 +31,7 @@ import de.makibytes.registerwerk.finality.api.FinalityLevel;
 import de.makibytes.registerwerk.finality.api.GatedOperation;
 import de.makibytes.registerwerk.customer.api.EntityTaskPort;
 import de.makibytes.registerwerk.kyc.api.PartyEligibilityGate;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.shared.IsolatedTransactionExecutor;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import de.makibytes.registerwerk.shared.Money;
@@ -150,7 +151,18 @@ public class CorporateActionService {
      */
     public CorporateAction propose(UUID assetId, ProposeCorporateActionRequest request, UUID actorId, String actorRole) {
         registerFreshnessGate.requireRegisterOpen(assetId, "Corporate action proposal");
-        CorporateAction action = proposalValidator.validateAndBuild(assetId, request);
+        return saveProposal(proposalValidator.validateAndBuild(assetId, request), actorId, actorRole);
+    }
+
+    /** The registry's own proposal; a second registry admin approves it, never the one who proposed (four eyes). */
+    public CorporateAction proposePartialRedemption(UUID assetId, LocalDate paymentDate, BigDecimal amountPerUnit,
+                                                    String notes, UUID actorId, String actorRole) {
+        registerFreshnessGate.requireRegisterOpen(assetId, "Corporate action proposal");
+        return saveProposal(proposalValidator.buildPartialRedemption(assetId, paymentDate, amountPerUnit, notes),
+                actorId, actorRole);
+    }
+
+    private CorporateAction saveProposal(CorporateAction action, UUID actorId, String actorRole) {
         action.setInitiatedBy(actorId);
         action.setStatus(CorporateAction.Status.PROPOSED);
         CorporateAction saved = repository.save(action);
@@ -177,7 +189,13 @@ public class CorporateActionService {
         // T3-06: the record date must still be ahead at approval; the snapshot is fixed as of its end.
         String recordDateRefusal = CorporateActionProposalValidator.recordDateRefusal(ca.getRecordDate(), registerClock.today());
         if (recordDateRefusal != null) {
-            throw new IllegalStateException(recordDateRefusal + " Reject this proposal so the issuer can re-propose it.");
+            throw new IllegalStateException(recordDateRefusal + " Reject this proposal so it can be proposed again.");
+        }
+        if (ca.getActionType() == CorporateAction.ActionType.PARTIAL_REDEMPTION) {
+            String refusal = proposalValidator.partialRedemptionRefusal(ca);
+            if (refusal != null) {
+                throw new InvalidStateTransitionException(refusal);
+            }
         }
         ca.setStatus(CorporateAction.Status.ANNOUNCED);
         CorporateAction saved = repository.save(ca);
@@ -208,6 +226,10 @@ public class CorporateActionService {
     public CorporateAction withdrawProposal(UUID assetId, UUID corporateActionId, UUID actorId) {
         CorporateAction ca = requireProposed(corporateActionId);
         requireBelongsToAsset(ca, assetId);
+        if (ca.getActionType() == CorporateAction.ActionType.PARTIAL_REDEMPTION) {
+            throw new AccessDeniedException("The registry proposed this partial redemption; ask the operator to "
+                    + "reject it.");
+        }
         ca.setStatus(CorporateAction.Status.CANCELLED);
         ca.setNotes((ca.getNotes() != null ? ca.getNotes() + " | " : "") + "withdrawn by proposer");
         CorporateAction saved = repository.save(ca);

@@ -20,7 +20,7 @@ export class BondService {
   }
 
   /** Allowed until the asset is issued (step-up, reason BOND_TERMS_UPSERT); afterwards 409 → amend instead. */
-  saveBondTerms(assetId: string, terms: Partial<Omit<AssetBondTerms, 'assetId' | 'bondStatus'>>, stepUpToken: string): Observable<AssetBondTerms> {
+  saveBondTerms(assetId: string, terms: Partial<Omit<AssetBondTerms, 'assetId' | 'bondStatus' | 'outstandingNominal' | 'repayments'>>, stepUpToken: string): Observable<AssetBondTerms> {
     const headers = new HttpHeaders({ Authorization: `Bearer ${stepUpToken}` });
     return this.http.post<AssetBondTerms>(`${this.base}/assets/${assetId}/bond-terms`, terms, { headers });
   }

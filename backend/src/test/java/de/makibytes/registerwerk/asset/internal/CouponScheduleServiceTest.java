@@ -94,4 +94,28 @@ class CouponScheduleServiceTest {
         List<Integer> numbers = captor.getValue().stream().map(AssetCouponPayment::getPeriodNo).toList();
         assertThat(numbers).isNotEmpty().doesNotContain(2).allMatch(n -> n > 2).doesNotHaveDuplicates();
     }
+
+    @Test
+    @DisplayName("after a partial redemption the coupons that follow use the lower nominal; that day's does not")
+    void recalculatesLaterCouponsOnTheLowerNominal() {
+        AssetBondTerms terms = terms("2025-06-30", "2029-06-30", "0.04");
+        AssetCouponPayment onTheDay = row(1, LocalDate.parse("2026-06-30"), LocalDate.parse("2026-06-30"), CouponStatus.SCHEDULED);
+        AssetCouponPayment later = row(2, LocalDate.parse("2027-06-30"), LocalDate.parse("2027-06-30"), CouponStatus.SCHEDULED);
+        AssetCouponPayment raised = row(3, LocalDate.parse("2028-06-30"), LocalDate.parse("2028-06-30"), CouponStatus.SCHEDULED);
+        org.springframework.test.util.ReflectionTestUtils.setField(raised, "id", UUID.randomUUID());
+        for (AssetCouponPayment r : List.of(onTheDay, later, raised)) {
+            r.setDayCountFraction(BigDecimal.ONE);
+            r.setAmountPerUnit(new BigDecimal("40.000000000000000000"));
+        }
+        when(couponRepo.findByAssetIdOrderByPeriodNo(assetId)).thenReturn(List.of(onTheDay, later, raised));
+        when(actions.hasCorporateAction(raised.getId())).thenReturn(true);
+        terms.addRepayment(LocalDate.parse("2026-06-30"), new BigDecimal("250"), UUID.randomUUID());
+
+        int changed = service(Instant.parse("2026-07-01T10:00:00Z")).recalculate(terms);
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(onTheDay.getAmountPerUnit()).isEqualByComparingTo("40");
+        assertThat(later.getAmountPerUnit()).isEqualByComparingTo("30");
+        assertThat(raised.getAmountPerUnit()).isEqualByComparingTo("40");
+    }
 }

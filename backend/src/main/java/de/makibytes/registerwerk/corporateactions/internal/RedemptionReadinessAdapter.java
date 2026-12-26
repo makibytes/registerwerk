@@ -48,6 +48,12 @@ class RedemptionReadinessAdapter implements RedemptionReadinessPort {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean partialRedemptionPending(UUID assetId) {
+        return !actionRepository.findPendingPartialRedemptions(assetId).isEmpty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<SettledRetirement> settledRetirementAction(UUID assetId) {
         List<CorporateAction> candidates = actionRepository.findByAssetId(assetId).stream()
                 .filter(ca -> RETIREMENT_TYPES.contains(ca.getActionType()))

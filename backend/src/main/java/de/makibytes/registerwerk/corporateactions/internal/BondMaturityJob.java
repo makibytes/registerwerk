@@ -211,13 +211,18 @@ class BondMaturityJob {
                     + "operator — not auto-raising a redemption action here.", terms.getAssetId());
             return;
         }
+        if (!corporateActionRepository.findPendingPartialRedemptions(terms.getAssetId()).isEmpty()) {
+            log.warn("Bond assetId={} is due for redemption, but a partial redemption is not settled yet - the amount "
+                    + "to repay is open until it is.", terms.getAssetId());
+            return;
+        }
         CorporateAction action = new CorporateAction();
         action.setAssetId(terms.getAssetId());
         action.setActionType(CorporateAction.ActionType.REDEMPTION);
         action.setAnnouncementDate(today);
         action.setRecordDate(dates.recordDate());
         action.setPaymentDate(dates.paymentDate());
-        action.setAmountPerUnit(terms.getFaceValue());
+        action.setAmountPerUnit(terms.getOutstandingNominal());
         action.setCurrency(terms.getCurrencyIso());
         action.setInitiatedBy(SYSTEM_ACTOR);
         action.setNotes("Auto-created for bond maturity " + terms.getMaturityDate() + " (assetId=" + terms.getAssetId() + ")");

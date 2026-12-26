@@ -198,4 +198,23 @@ class CouponPaymentJobTest {
         order.verify(manager).getTransaction(any());
         order.verify(manager).commit(any());
     }
+
+    @Test
+    @DisplayName("a coupon after an unsettled partial redemption waits; the one paid on its date does not")
+    void couponAfterPendingPartialRedemption_isHeld() {
+        AssetCouponPayment payment = duePayment();
+        when(couponPaymentRepository.findAnnounceable(
+                eq(CouponStatus.SCHEDULED), any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(payment));
+        CorporateAction redemption = new CorporateAction();
+        redemption.setPaymentDate(payment.getScheduledDate().minusDays(1));
+        when(corporateActionRepository.findPendingPartialRedemptions(payment.getAssetId()))
+                .thenReturn(List.of(redemption));
+
+        job.processDuePayments();
+        verify(corporateActionService, org.mockito.Mockito.never()).announce(any(CorporateAction.class));
+
+        redemption.setPaymentDate(payment.getScheduledDate());
+        job.processDuePayments();
+        verify(corporateActionService).announce(any(CorporateAction.class));
+    }
 }

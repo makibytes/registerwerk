@@ -23,6 +23,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- Partial redemption of bonds: the registry proposes repaying part of the nominal on a coupon date, a second registry
+  administrator approves, and on settlement the nominal of a unit drops while the units stay. Later coupons, the redemption at
+  maturity and the register statement use what is still owed. Recreate a demo database: `asset_bond_terms` has a new
+  column.
 - Secondary trades of ERC-20 and ERC-3643 assets settle delivery versus payment on chain when paid in stablecoin:
   the buyer pays into the settlement contract, the seller delivers and is paid in one transaction, and the register
   follows what the chain shows. A deployed asset can now be sold with the default settings. Recreate a demo database:
@@ -104,6 +108,7 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- The register statement printed the nominal of one unit as "issuance volume".
 - Screens no longer ask for data the signed-in role is refused: My Positions for users without the Investor role,
   the KYC documents for users other than the company administrator, the operator's customer and asset pages for
   auditors, and the indexer list for compliance officers and auditors, which now names each chain itself.

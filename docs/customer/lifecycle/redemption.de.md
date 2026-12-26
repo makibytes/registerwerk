@@ -83,15 +83,26 @@ Nur eine Teilmenge lässt sich heute tatsächlich anlegen — der Rest ist model
 | `DIVIDEND` | Emittentenvorschlag, vom Betreiber geprüft. |
 | `SPLIT` | Emittentenvorschlag, vom Betreiber geprüft. Wird per manueller Bestätigung des Betreibers abgewickelt — kein unterstützter Token-Standard verfügt über eine Onchain-Split-Primitive. |
 | `CALL` | Emittentenvorschlag, vom Betreiber geprüft. Vorzeitige Rückzahlung durch den Emittenten, wo die Bedingungen es zulassen. |
+| `PARTIAL_REDEMPTION` | Vorschlag des Betreibers, von einem zweiten Registeradministrator freigegeben. Zahlt einen Teil des Nennwerts zurück ([Teilrückzahlung](#partial-redemption)). |
 
 **Modelliert, noch nicht unterstützt**
 
 | | |
 |---|---|
-| `PARTIAL_REDEMPTION` | Teilweise Rückzahlung des Kapitals. |
 | `REVERSE_SPLIT` | Verringerung der Stückzahl ohne Änderung des Gesamtwerts. |
 | `CONVERSION` | Umwandlung in ein anderes Instrument. |
 | `CAPITAL_CALL` | Aufforderung an die Inhaber, weiter einzuzahlen. |
+
+### Teilrückzahlung { #partial-redemption }
+
+Der Emittent zahlt einen Teil des Kapitals zurück, der Rest bleibt ausstehend. Die Registerstelle schlägt die Teilrückzahlung bei den Kapitalmaßnahmen des Vermögenswerts mit Zahltag und Betrag je Einheit vor, und ein zweiter Registeradministrator gibt sie frei. Danach folgen dieselben Schritte wie bei jeder Zahlung: Record Date, berechnete Ansprüche, Bestätigung des Emittenten, Bestätigung des Betreibers.
+
+Nach der Abwicklung ist der Nennwert einer Einheit niedriger. Es werden keine Einheiten verbrannt, und die Anleihe bleibt aktiv. Der an diesem Tag gezahlte Kupon wird noch auf den alten Nennwert berechnet; alle späteren Kupons, die Rückzahlung bei Fälligkeit, eine Kündigung und der Registerauszug verwenden den noch offenen Nennwert je Einheit.
+
+- Der Zahltag ist ein Kupontermin vor der Fälligkeit, damit keine Zinsperiode geteilt wird. Eine Anleihe ohne Kupons kann nicht teilweise zurückgezahlt werden.
+- Der Betrag ist kleiner als der noch offene Nennwert je Einheit, und es darf keine andere Rückzahlung oder Kündigung offen sein.
+- Solange Zeichnungsaufträge offen sind, wird sie abgelehnt. Bis zur Abwicklung werden keine neuen Aufträge angenommen, und spätere Kupons sowie die Rückzahlung bei Fälligkeit warten.
+- Canton-Anleihen sind ausgenommen: Ihr Ledger-Instrument legt den Nennwert fest.
 
 ---
 

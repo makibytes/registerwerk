@@ -505,7 +505,7 @@ public class RegisterStatementService {
                 nvl(holder.getDisposalRestrictions()),
                 nvl(holder.getLegalCapacityNote()),
                 ctx.bondTerms() != null && ctx.bondTerms().getFaceValue() != null
-                        ? ctx.bondTerms().getFaceValue().toPlainString() + nvl(ctx.bondTerms().getCurrencyIso()) : "",
+                        ? ctx.bondTerms().getOutstandingNominal().toPlainString() + nvl(ctx.bondTerms().getCurrencyIso()) : "",
                 ctx.termSheet() != null ? nvl(ctx.termSheet().getContentHash()) : ""));
         for (HolderBlock b : ctx.blocks()) {
             key.append("|BLOCK:").append(b.getBlockType()).append(':')

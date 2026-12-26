@@ -1,5 +1,6 @@
 package de.makibytes.registerwerk.corporateactions.internal;
 
+import de.makibytes.registerwerk.asset.api.BondRepayments;
 import de.makibytes.registerwerk.corporateactions.api.CorporateAction;
 import de.makibytes.registerwerk.corporateactions.api.CorporateActionEntry;
 import de.makibytes.registerwerk.corporateactions.api.CorporateActionEntryRepository;
@@ -44,6 +45,7 @@ class CorporateActionSettlementWriter {
     private final AssetBondTermsRepository bondTermsRepository;
     private final RegisterClock registerClock;
     private final ApplicationEventPublisher events;
+    private final BondRepayments bondRepayments;
 
     /** Bond states a settled REDEMPTION clears (T3-05) — an OVERDUE or even DEFAULTED bond that is
      *  paid after all is REDEEMED, not left flagged. CALLED/REDEEMED are final and untouched. */
@@ -55,13 +57,15 @@ class CorporateActionSettlementWriter {
                                      AssetCouponPaymentRepository couponPaymentRepository,
                                      AssetBondTermsRepository bondTermsRepository,
                                      RegisterClock registerClock,
-                                     ApplicationEventPublisher events) {
+                                     ApplicationEventPublisher events,
+                                     BondRepayments bondRepayments) {
         this.corporateActionRepository = corporateActionRepository;
         this.entryRepository = entryRepository;
         this.couponPaymentRepository = couponPaymentRepository;
         this.bondTermsRepository = bondTermsRepository;
         this.registerClock = registerClock;
         this.events = events;
+        this.bondRepayments = bondRepayments;
     }
 
     /** Automated (Canton) settlement path — no operator actor, system-attributed. */
@@ -110,6 +114,10 @@ class CorporateActionSettlementWriter {
             }
 
             updateBondStatus(ca);
+            if (ca.getActionType() == CorporateAction.ActionType.PARTIAL_REDEMPTION) {
+                bondRepayments.repay(ca.getAssetId(), ca.getPaymentDate(), ca.getAmountPerUnit(), ca.getId(),
+                        actorId, actorRole);
+            }
 
             events.publishEvent(new CorporateActionSettledEvent(corporateActionId, actorId, actorRole, txHash));
         }, () -> log.warn("CorporateAction disappeared before settlement could be recorded: id={}", corporateActionId));

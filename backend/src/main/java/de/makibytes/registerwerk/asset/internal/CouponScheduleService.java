@@ -44,7 +44,7 @@ import java.util.UUID;
  * raised for are immutable history. New rows are only written for future payment dates, so
  * entering terms late (or the backfill) never creates retroactive coupons.
  *
- * <p>{@code amountPerUnit = faceValue × couponRate × dayCountFraction}, unrounded (scale 18);
+ * <p>{@code amountPerUnit = nominal × couponRate × dayCountFraction}, unrounded (scale 18);
  * rounding happens only per holder entitlement. Floating-rate rows get a null amount until
  * {@link #recordRateFixing} sets it, and the job does not raise them before that. A recorded rate stays with its period
  * when the schedule is regenerated, as long as the same rate still fixes on the same day; the amount is then recomputed
@@ -107,12 +107,15 @@ public class CouponScheduleService {
                 terms.getRecordDateOffsetBd(), terms.getAnnouncementLeadBd()));
     }
 
-    /** Fixed coupons: faceValue × rate × dcf (unrounded). Floating coupons: null until fixed. */
-    static BigDecimal amountPerUnit(AssetBondTerms terms, BigDecimal dayCountFraction) {
+    /**
+     * Fixed coupons: nominal × rate × dcf (unrounded), on the nominal a unit carries when the coupon is paid.
+     * Floating coupons: null until fixed.
+     */
+    static BigDecimal amountPerUnit(AssetBondTerms terms, LocalDate paymentDate, BigDecimal dayCountFraction) {
         if (terms.getReferenceRate() != null || terms.getCouponRate() == null) {
             return null;
         }
-        return terms.getFaceValue().multiply(terms.getCouponRate()).multiply(dayCountFraction)
+        return terms.nominalOn(paymentDate).multiply(terms.getCouponRate()).multiply(dayCountFraction)
                 .setScale(DayCountFractions.SCALE, RoundingMode.HALF_EVEN);
     }
 
@@ -129,7 +132,7 @@ public class CouponScheduleService {
 
     /**
      * Records the reference rate of one floating-rate period, which fixes its amount:
-     * {@code faceValue × max(0, rate + spread) × dayCountFraction}. It may be corrected until the coupon has been
+     * {@code nominal × max(0, rate + spread) × dayCountFraction}. It may be corrected until the coupon has been
      * raised as a corporate action.
      *
      * @param referenceRate the fixing as a fraction (0.025 = 2.5 %)
@@ -217,7 +220,7 @@ public class CouponScheduleService {
             row.setRecordDate(p.recordDate());
             row.setAnnouncementDate(p.announcementDate());
             row.setDayCountFraction(p.dayCountFraction());
-            row.setAmountPerUnit(amountPerUnit(terms, p.dayCountFraction()));
+            row.setAmountPerUnit(amountPerUnit(terms, p.paymentDate(), p.dayCountFraction()));
             carryRateFixing(terms, replaceable, row);
             row.setCouponStatus(CouponStatus.SCHEDULED);
             row.setScheduleVersion(nextVersion);
@@ -258,7 +261,7 @@ public class CouponScheduleService {
         row.setReferenceRateCode(terms.getReferenceRate());
         row.setReferenceRateValue(referenceRate);
         row.setRateFixingDate(fixingDate);
-        row.setAmountPerUnit(terms.getFaceValue()
+        row.setAmountPerUnit(terms.nominalOn(row.getScheduledDate())
                 .multiply(referenceRate.add(spread).max(BigDecimal.ZERO))
                 .multiply(row.getDayCountFraction())
                 .setScale(DayCountFractions.SCALE, RoundingMode.HALF_EVEN));
@@ -285,6 +288,34 @@ public class CouponScheduleService {
         for (AssetCouponPayment row : created) {
             row.setPeriodNo(next++);
         }
+    }
+
+    /**
+     * Recomputes every coupon that has not yet been raised as a corporate action, after the nominal changed. A
+     * floating coupon without a fixing has no amount yet and keeps none.
+     *
+     * @return how many amounts changed
+     */
+    int recalculate(AssetBondTerms terms) {
+        int changed = 0;
+        for (AssetCouponPayment row : couponPaymentRepository.findByAssetIdOrderByPeriodNo(terms.getAssetId())) {
+            if (row.getCouponStatus() != CouponStatus.SCHEDULED || row.getDayCountFraction() == null
+                    || actionLookup.hasCorporateAction(row.getId())) {
+                continue;
+            }
+            BigDecimal before = row.getAmountPerUnit();
+            if (row.getReferenceRateValue() != null) {
+                applyRate(terms, row, row.getReferenceRateValue(), row.getRateFixingDate());
+            } else if (terms.getReferenceRate() == null) {
+                row.setAmountPerUnit(amountPerUnit(terms, row.getScheduledDate(), row.getDayCountFraction()));
+            }
+            BigDecimal after = row.getAmountPerUnit();
+            if (before != null && after != null && before.compareTo(after) != 0) {
+                couponPaymentRepository.save(row);
+                changed++;
+            }
+        }
+        return changed;
     }
 
     @Transactional(readOnly = true)

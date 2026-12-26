@@ -132,6 +132,13 @@ public class CouponPaymentJob {
                     payment.getId(), payment.getAssetId());
             return;
         }
+        // A coupon after a partial redemption is paid on the reduced nominal - if that redemption happens.
+        if (corporateActionRepository.findPendingPartialRedemptions(payment.getAssetId()).stream()
+                .anyMatch(redemption -> payment.getScheduledDate().isAfter(redemption.getPaymentDate()))) {
+            log.warn("Coupon payment id={} of assetId={} waits: a partial redemption due before it is not settled yet.",
+                    payment.getId(), payment.getAssetId());
+            return;
+        }
         CorporateAction action = new CorporateAction();
         action.setAssetId(payment.getAssetId());
         action.setActionType(CorporateAction.ActionType.COUPON);

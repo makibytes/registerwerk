@@ -1,6 +1,15 @@
 package de.makibytes.registerwerk.corporateactions.internal;
 
+import de.makibytes.registerwerk.asset.api.Asset;
+import de.makibytes.registerwerk.asset.api.AssetRepository;
+import de.makibytes.registerwerk.asset.api.AssetStatus;
+import de.makibytes.registerwerk.asset.api.OpenSubscriptionOrdersPort;
 import de.makibytes.registerwerk.corporateactions.api.CorporateAction;
+import de.makibytes.registerwerk.corporateactions.api.CorporateActionRepository;
+import de.makibytes.registerwerk.deployment.api.AssetCouponPayment;
+import de.makibytes.registerwerk.deployment.api.AssetCouponPaymentRepository;
+import de.makibytes.registerwerk.deployment.api.CouponStatus;
+import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.corporateactions.web.dto.ProposeCorporateActionRequest;
 import de.makibytes.registerwerk.deployment.api.AssetBondTerms;
 import de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository;
@@ -32,6 +41,10 @@ import static org.mockito.Mockito.when;
 class CorporateActionProposalValidatorTest {
 
     @Mock private AssetBondTermsRepository bondTermsRepository;
+    @Mock private AssetRepository assetRepository;
+    @Mock private AssetCouponPaymentRepository couponRepository;
+    @Mock private CorporateActionRepository actionRepository;
+    @Mock private OpenSubscriptionOrdersPort subscriptionOrders;
 
     private CorporateActionProposalValidator validator;
 
@@ -42,7 +55,8 @@ class CorporateActionProposalValidatorTest {
     private CorporateActionProposalValidatorTest init() {
         // Pinned to Wed 15 Jan 2025 so the fixed call dates below are still ahead (T3-06 rule).
         validator = new CorporateActionProposalValidator(bondTermsRepository,
-                CorporateActionTestSupport.registerClockAt(TODAY));
+                CorporateActionTestSupport.registerClockAt(TODAY), assetRepository, couponRepository,
+                actionRepository, subscriptionOrders);
         return this;
     }
 
@@ -270,5 +284,112 @@ class CorporateActionProposalValidatorTest {
         assertThat(validator.validateAndBuild(assetId,
                 dividendRequest(BigDecimal.ONE, "EUR", TODAY.plusDays(1), TODAY.plusDays(5))).getRecordDate())
                 .isEqualTo(TODAY.plusDays(1));
+    }
+
+    // ── partial redemption ───────────────────────────────────────────────────
+
+    private static final LocalDate COUPON_DATE = LocalDate.of(2026, 6, 30);
+    private static final LocalDate LATER_COUPON_DATE = LocalDate.of(2027, 6, 30);
+
+    private AssetBondTerms repayableBond(TokenStandard standard) {
+        init();
+        Asset asset = new Asset();
+        asset.setId(assetId);
+        asset.setStatus(AssetStatus.ISSUED);
+        asset.setTokenStandard(standard);
+        org.mockito.Mockito.lenient().when(assetRepository.findById(assetId)).thenReturn(Optional.of(asset));
+        AssetBondTerms terms = callableBondTerms(LocalDate.of(2025, 6, 30), LocalDate.of(2028, 6, 30));
+        terms.setFaceValue(new BigDecimal("1000"));
+        when(bondTermsRepository.findById(assetId)).thenReturn(Optional.of(terms));
+        List<AssetCouponPayment> coupons = List.of(coupon(COUPON_DATE), coupon(LATER_COUPON_DATE),
+                coupon(LocalDate.of(2028, 6, 30)));
+        org.mockito.Mockito.lenient().when(couponRepository.findByAssetIdOrderByPeriodNo(assetId)).thenReturn(coupons);
+        return terms;
+    }
+
+    private AssetCouponPayment coupon(LocalDate date) {
+        AssetCouponPayment row = new AssetCouponPayment();
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "id", UUID.randomUUID());
+        row.setAssetId(assetId);
+        row.setScheduledDate(date);
+        row.setPeriodEnd(date);
+        row.setCouponStatus(CouponStatus.SCHEDULED);
+        return row;
+    }
+
+    private CorporateAction propose(LocalDate paymentDate, String amount) {
+        return validator.buildPartialRedemption(assetId, paymentDate, new BigDecimal(amount), null);
+    }
+
+    @Test
+    @DisplayName("part of the nominal is repaid on a coupon date, recorded a business day before")
+    void partialRedemptionOnACouponDate() {
+        repayableBond(TokenStandard.ERC20);
+
+        CorporateAction action = propose(COUPON_DATE, "250.00");
+
+        assertThat(action.getActionType()).isEqualTo(CorporateAction.ActionType.PARTIAL_REDEMPTION);
+        assertThat(action.getPaymentDate()).isEqualTo(COUPON_DATE);
+        assertThat(action.getRecordDate()).isEqualTo(LocalDate.of(2026, 6, 29));
+        assertThat(action.getAmountPerUnit()).isEqualByComparingTo("250");
+        assertThat(action.getCurrency()).isEqualTo("EUR");
+    }
+
+    @Test
+    @DisplayName("not between coupon dates, at maturity, for all that is left, or in fractions of a cent")
+    void partialRedemptionRefusals() {
+        AssetBondTerms terms = repayableBond(TokenStandard.ERC20);
+
+        assertThatThrownBy(() -> propose(COUPON_DATE.plusDays(1), "250"))
+                .hasMessageContaining("coupon date before maturity");
+        assertThatThrownBy(() -> propose(LocalDate.of(2028, 6, 30), "250"))
+                .hasMessageContaining("coupon date before maturity");
+        assertThatThrownBy(() -> propose(COUPON_DATE, "1000")).hasMessageContaining("less than the 1000 EUR");
+        assertThatThrownBy(() -> propose(COUPON_DATE, "1.005")).hasMessageContaining("decimal places");
+        terms.addRepayment(LocalDate.of(2026, 1, 1), new BigDecimal("900"), UUID.randomUUID());
+        assertThatThrownBy(() -> propose(COUPON_DATE, "100")).hasMessageContaining("less than the 100 EUR");
+    }
+
+    @Test
+    @DisplayName("not for a Canton bond, whose ledger instrument fixes the face value")
+    void partialRedemptionNotForCanton() {
+        repayableBond(TokenStandard.DAML_BOND_FIXED);
+
+        assertThatThrownBy(() -> propose(COUPON_DATE, "250")).hasMessageContaining("Canton");
+    }
+
+    @Test
+    @DisplayName("not while another repayment, a subscription or an already raised later coupon stands in the way")
+    void partialRedemptionWaitsForWhatIsOpen() {
+        repayableBond(TokenStandard.ERC20);
+
+        CorporateAction redemption = new CorporateAction();
+        redemption.setActionType(CorporateAction.ActionType.REDEMPTION);
+        redemption.setStatus(CorporateAction.Status.ANNOUNCED);
+        when(actionRepository.findByAssetId(assetId)).thenReturn(List.of(redemption));
+        assertThatThrownBy(() -> propose(COUPON_DATE, "250")).hasMessageContaining("still open");
+
+        redemption.setStatus(CorporateAction.Status.CANCELLED);
+        when(subscriptionOrders.openOrders(assetId)).thenReturn(List.of(new OpenSubscriptionOrdersPort.OpenOrder(
+                UUID.randomUUID(), UUID.randomUUID(), "0xabc", BigDecimal.TEN, null, "SUBMITTED")));
+        assertThatThrownBy(() -> propose(COUPON_DATE, "250")).hasMessageContaining("Subscription orders");
+
+        when(actionRepository.existsByCouponPaymentId(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        assertThatThrownBy(() -> propose(COUPON_DATE, "250")).hasMessageContaining("already been raised");
+    }
+
+    @Test
+    @DisplayName("a scheduled call price applies in proportion once part of the bond is repaid")
+    void scheduledCallPriceAfterRepayment() {
+        init();
+        AssetBondTerms terms = callableBondTerms(LocalDate.of(2024, 6, 30), LocalDate.of(2030, 6, 30));
+        terms.setFaceValue(new BigDecimal("1000"));
+        terms.setCallSchedule(List.of(Map.of("callDate", "2027-06-30", "callPrice", "1010")));
+        terms.addRepayment(LocalDate.of(2025, 1, 2), new BigDecimal("400"), UUID.randomUUID());
+        when(bondTermsRepository.findById(assetId)).thenReturn(Optional.of(terms));
+
+        CorporateAction action = validator.validateAndBuild(assetId, callRequestByIndex(0));
+
+        assertThat(action.getAmountPerUnit()).isEqualByComparingTo("606.00");
     }
 }

@@ -83,15 +83,26 @@ Seul un sous-ensemble peut réellement être créé aujourd'hui — le reste est
 | `DIVIDEND` | Proposition de l'émetteur, examinée par l'opérateur. |
 | `SPLIT` | Proposition de l'émetteur, examinée par l'opérateur. Réglé par constat manuel de l'opérateur — aucun standard de jeton pris en charge ne dispose d'une primitive de fractionnement on-chain. |
 | `CALL` | Proposition de l'émetteur, examinée par l'opérateur. Remboursement anticipé par l'émetteur, lorsque les conditions le permettent. |
+| `PARTIAL_REDEMPTION` | Proposition de l'opérateur, approuvée par un second administrateur du registre. Rembourse une partie du nominal ([remboursement partiel](#partial-redemption)). |
 
 **Modélisé, pas encore pris en charge**
 
 | | |
 |---|---|
-| `PARTIAL_REDEMPTION` | Remboursement partiel du principal. |
 | `REVERSE_SPLIT` | Réduire le nombre de titres sans modifier la valeur totale. |
 | `CONVERSION` | Transformer l'instrument en un autre. |
 | `CAPITAL_CALL` | Appeler des versements complémentaires auprès des titulaires. |
+
+### Remboursement partiel { #partial-redemption }
+
+L'émetteur rembourse une partie du principal et le reste demeure en circulation. Le registre le propose dans les opérations sur titres de l'actif, avec une date de paiement et un montant par unité, et un second administrateur du registre l'approuve. Il suit ensuite les mêmes étapes que tout paiement : date d'arrêté, droits calculés, attestation de l'émetteur, confirmation de l'opérateur.
+
+Une fois réglé, le nominal d'une unité est plus faible. Aucune unité n'est détruite et l'obligation reste active. Le coupon versé ce jour-là est encore calculé sur l'ancien nominal ; les coupons suivants, le remboursement à l'échéance, un remboursement anticipé et l'extrait de registre utilisent le nominal encore dû par unité.
+
+- La date de paiement est une date de coupon antérieure à l'échéance, afin de ne couper aucune période d'intérêt. Une obligation sans coupons ne peut pas être remboursée partiellement.
+- Le montant est inférieur au nominal encore dû par unité, et aucun autre remboursement ne doit être en cours.
+- Il est refusé tant que des ordres de souscription sont ouverts. Tant qu'il n'est pas réglé, aucun nouvel ordre n'est accepté, et les coupons suivants ainsi que le remboursement à l'échéance attendent.
+- Les obligations Canton sont exclues : leur instrument sur le registre distribué fixe la valeur nominale.
 
 ---
 

@@ -134,7 +134,7 @@ final class RegisterStatementPdfRenderer {
             y -= 13;
             write(c, MARGIN, y, fontRegular, 10, "Netzwerk-Adresse / Wallet: " + safe(holder.getWalletAddress()));
             y -= 13;
-            write(c, MARGIN, y, fontRegular, 10, "Emissionsvolumen / Issuance volume: " + volumeLabel(bondTerms));
+            write(c, MARGIN, y, fontRegular, 10, "Nennwert je Einheit / Nominal per unit: " + unitNominalLabel(bondTerms));
             y -= 13;
             write(c, MARGIN, y, fontRegular, 10,
                     "Emissionsbedingungen / Terms of issue (§16 eWpG): " + termSheetLabel(termSheet));
@@ -255,10 +255,13 @@ final class RegisterStatementPdfRenderer {
         return safe(issuer.getCurrentName()) + " (" + safe(issuer.getEntityNumber()) + ")";
     }
 
-    private static String volumeLabel(AssetBondTerms bondTerms) {
+    /** What a unit is still owed; after a partial redemption, also what it was issued at. */
+    static String unitNominalLabel(AssetBondTerms bondTerms) {
         if (bondTerms == null || bondTerms.getFaceValue() == null) return "—";
         String currency = bondTerms.getCurrencyIso() != null ? bondTerms.getCurrencyIso() : "";
-        return bondTerms.getFaceValue().toPlainString() + " " + currency;
+        String label = bondTerms.getOutstandingNominal().stripTrailingZeros().toPlainString() + " " + currency;
+        return bondTerms.getRepayments().isEmpty() ? label : label + " (ursprünglich / originally "
+                + bondTerms.getFaceValue().stripTrailingZeros().toPlainString() + " " + currency + ")";
     }
 
     private static String termSheetLabel(AssetDocument termSheet) {
