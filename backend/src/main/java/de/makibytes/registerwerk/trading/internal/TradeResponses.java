@@ -55,6 +55,7 @@ final class TradeResponses {
                 execution.getPriceRoundingScale(),
                 execution.getPriceRoundingMode(),
                 execution.isRelatedParty(),
-                execution.getRelatedPartyReasons());
+                execution.getRelatedPartyReasons(),
+                execution.isOnChainSettlement());
     }
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
-import { PAYMENT_DISPUTED_TOAST, failedExplanation } from './trading-desk.labels';
+import { PAYMENT_DISPUTED_TOAST, failedExplanation, onChainExplanation } from './trading-desk.labels';
+import { TradeDvpDialogComponent } from './trade-dvp-dialog.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, of } from 'rxjs';
@@ -84,8 +85,9 @@ interface BuyForm {
               <strong>Demonstration secondary-market workflow, not an authorised trading venue</strong>
               <p>
                 This desk records bilateral trades between two customers and is not a regulated
-                market, MTF or OTF. Payment is arranged and confirmed by the parties themselves;
-                Registerwerk does not hold or verify funds.
+                market, MTF or OTF. Registerwerk never holds funds. Payment is arranged and confirmed by
+                the parties themselves, unless a trade settles on chain: then a smart contract holds the
+                payment until the seller delivers.
               </p>
             </div>
           </div>
@@ -279,7 +281,12 @@ interface BuyForm {
                     <mat-card-subtitle>{{ selectedOffer.venueDisplayName }} · {{ selectedOffer.pricePerUnit | number:'1.2-4' }} {{ selectedOffer.currency ?? '(currency not recorded)' }} per unit</mat-card-subtitle>
                   </mat-card-header>
                   <mat-card-content>
-                    @if (config) {
+                    @if (buysOnChain) {
+                      <p class="hint" role="note">
+                        This trade settles on chain: buying reserves the units, then you pay into the settlement
+                        contract from the wallet below, and the units arrive there when the seller delivers.
+                      </p>
+                    } @else if (config) {
                       <p class="hint" role="note">
                         Buying reserves the units for up to {{ config.pendingTimeoutHours }} h while you pay and the
                         seller confirms. You can hold at most {{ config.maxOpenReservationsPerBuyer }} open reservations
@@ -387,7 +394,7 @@ interface BuyForm {
                         @for (holding of sellableHoldings; track holding.holderId) {
                           @if (holding.listable) {
                             <mat-option [value]="holding.holderId">
-                              {{ holding.assetName }} · {{ holding.availableQuantity | number:'1.0-4' }} available{{ holding.simulatedOffchainSettlement ? ' (simulated settlement)' : '' }}
+                              {{ holding.assetName }} · {{ holding.availableQuantity | number:'1.0-4' }} available{{ holding.simulatedOffchainSettlement ? ' (simulated settlement)' : '' }}{{ holding.onChainSettlementOnly ? ' (settles on chain)' : '' }}
                             </mat-option>
                           }
                         }
@@ -445,11 +452,18 @@ interface BuyForm {
                     </p>
                   }
 
-                  <mat-slide-toggle [(ngModel)]="sellForm.useCompanyDefaultPaymentOption">
-                    Use company default payment option
-                  </mat-slide-toggle>
+                  @if (sellSettlesOnChainOnly) {
+                    <p class="hint" role="note">
+                      This asset is deployed on chain, so it is sold for a stablecoin and settles there: the buyer pays
+                      into the settlement contract, then you deliver from your wallet and are paid at once.
+                    </p>
+                  } @else {
+                    <mat-slide-toggle [(ngModel)]="sellForm.useCompanyDefaultPaymentOption">
+                      Use company default payment option
+                    </mat-slide-toggle>
+                  }
 
-                  @if (!sellForm.useCompanyDefaultPaymentOption) {
+                  @if (!sellForm.useCompanyDefaultPaymentOption && !sellSettlesOnChainOnly) {
                     <mat-form-field appearance="outline" class="full-width">
                       <mat-label>Accepted payment options</mat-label>
                       <mat-select [(ngModel)]="sellForm.allowedPaymentOptions" multiple>
@@ -590,7 +604,10 @@ interface BuyForm {
                             </td>
                             <td class="mono">{{ trade.walletAddress }}</td>
                             <td class="actions-cell">
-                              @if (trade.side === 'BUY' && trade.settlementStatus === 'PENDING') {
+                              @if (trade.onChainSettlement && trade.settlementStatus !== 'SETTLED') {
+                                <button type="button" mat-flat-button color="primary" (click)="openSettlementDialog(trade)">{{ settlementAction(trade) }}</button>
+                              }
+                              @if (trade.side === 'BUY' && trade.settlementStatus === 'PENDING' && !trade.onChainSettlement) {
                                 <button type="button" mat-flat-button color="primary" (click)="openDeclarePaymentDialog(trade)">Declare payment</button>
                               }
                               @if (trade.side === 'BUY' && trade.settlementStatus === 'PENDING') {
@@ -843,7 +860,7 @@ interface BuyForm {
     .note { border: 1px solid var(--rw-border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
     .status-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600;
       border: 1px solid var(--rw-border); color: var(--rw-text-secondary); cursor: help; }
-    .status-payment_unresolved { border-color: var(--rw-accent); color: var(--rw-accent); }
+    .status-payment_unresolved, .status-payment_locked { border-color: var(--rw-accent); color: var(--rw-accent); }
     .status-settled { color: var(--rw-text-primary); }
     .hint { margin: 0 0 12px; font-size: 13px; color: var(--rw-text-secondary); }
     .page-container { max-width: 1320px; margin: 0 auto; padding: 32px 24px; }
@@ -935,9 +952,20 @@ export class TradingDeskComponent implements OnInit {
 
   /** Stablecoin payment is offered on the listing being composed (explicitly or via the company default). */
   get sellUsesStablecoin(): boolean {
+    if (this.sellSettlesOnChainOnly) return true;
     return this.sellForm.useCompanyDefaultPaymentOption
       ? this.settings.defaultPaymentOption === 'STABLECOIN'
       : this.sellForm.allowedPaymentOptions.includes('STABLECOIN');
+  }
+
+  /** The holding chosen for sale is deployed on chain and can only be delivered against payment there. */
+  get sellSettlesOnChainOnly(): boolean {
+    return this.sellableHoldings.some((h) => h.holderId === this.sellForm.holderId && h.onChainSettlementOnly);
+  }
+
+  /** The purchase being composed settles delivery versus payment. */
+  get buysOnChain(): boolean {
+    return !!this.selectedOffer?.onChainSettlement && this.buyForm.paymentOption === 'STABLECOIN';
   }
 
   get hasNonListableHoldings(): boolean {
@@ -1083,7 +1111,10 @@ export class TradingDeskComponent implements OnInit {
       this.snackBar.open('Select a holding, quantity, and price.', 'OK', { duration: 3000 });
       return;
     }
-    if (!this.sellForm.useCompanyDefaultPaymentOption && this.sellForm.allowedPaymentOptions.length === 0) {
+    const onChainOnly = this.sellSettlesOnChainOnly;
+    const useDefault = !onChainOnly && this.sellForm.useCompanyDefaultPaymentOption;
+    const options: PaymentOption[] = onChainOnly ? ['STABLECOIN'] : this.sellForm.allowedPaymentOptions;
+    if (!useDefault && options.length === 0) {
       this.snackBar.open('Select at least one accepted payment option.', 'OK', { duration: 3000 });
       return;
     }
@@ -1103,8 +1134,8 @@ export class TradingDeskComponent implements OnInit {
       holderId: this.sellForm.holderId,
       quantity,
       pricePerUnit,
-      useCompanyDefaultPaymentOption: this.sellForm.useCompanyDefaultPaymentOption,
-      allowedPaymentOptions: this.sellForm.allowedPaymentOptions,
+      useCompanyDefaultPaymentOption: useDefault,
+      allowedPaymentOptions: options,
       allowInstantSettlement: !!this.config?.demoInstantSettlementAvailable && this.sellForm.allowInstantSettlement,
       currency: rail ? null : (currency || null),
       paymentRailCode: rail,
@@ -1161,7 +1192,9 @@ export class TradingDeskComponent implements OnInit {
       next: (trade) => {
         this.mutating = false;
         this.snackBar.open(
-          trade.settlementStatus === 'SETTLED' ? 'Buy order executed and settled.' : 'Buy order executed with pending settlement.',
+          trade.settlementStatus === 'SETTLED' ? 'Buy order executed and settled.'
+            : trade.onChainSettlement ? 'Order placed. Pay in from your wallet under History.'
+              : 'Buy order executed with pending settlement.',
           'OK',
           { duration: 3500 }
         );
@@ -1361,6 +1394,7 @@ export class TradingDeskComponent implements OnInit {
   statusLabel(status: string): string {
     switch (status) {
       case 'PENDING': return 'Awaiting buyer payment';
+      case 'PAYMENT_LOCKED': return 'Paid in, awaiting delivery';
       case 'AWAITING_SELLER_CONFIRMATION': return 'Awaiting seller confirmation';
       case 'PAYMENT_UNRESOLVED': return 'Payment unresolved';
       case 'SETTLED': return 'Settled';
@@ -1371,7 +1405,23 @@ export class TradingDeskComponent implements OnInit {
     }
   }
 
+  openSettlementDialog(trade: TradeExecution): void {
+    this.dialog.open(TradeDvpDialogComponent, { data: { trade }, width: '620px', maxWidth: '95vw' })
+      .afterClosed()
+      .subscribe(() => this.reload());
+  }
+
+  settlementAction(trade: TradeExecution): string {
+    if (trade.side === 'BUY' && trade.settlementStatus === 'PENDING') return 'Pay in';
+    if (trade.side === 'SELL' && trade.settlementStatus === 'PAYMENT_LOCKED') return 'Deliver';
+    return 'Settlement details';
+  }
+
   statusExplanation(trade: TradeExecution): string {
+    if (trade.onChainSettlement) {
+      const explanation = onChainExplanation(trade);
+      if (explanation) return explanation;
+    }
     switch (trade.settlementStatus) {
       case 'PENDING':
         return `The units are reserved. The buyer has ${this.config?.pendingTimeoutHours ?? 'a limited number of'} h to pay and declare the payment.`;

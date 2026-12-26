@@ -17,7 +17,8 @@ import java.util.UUID;
 class TradingOffboardingObligationSource implements OffboardingObligationSource {
 
     private static final List<SettlementStatus> CASH_MAY_HAVE_MOVED =
-            List.of(SettlementStatus.AWAITING_SELLER_CONFIRMATION, SettlementStatus.PAYMENT_UNRESOLVED);
+            List.of(SettlementStatus.AWAITING_SELLER_CONFIRMATION, SettlementStatus.PAYMENT_UNRESOLVED,
+                    SettlementStatus.PAYMENT_LOCKED);
 
     private final TradeExecutionRepository executions;
 

@@ -599,6 +599,7 @@ services:
       REGISTERWERK_TRADING_OFFCHAIN_SETTLEMENT_ON_DEPLOYED_ASSETS: ${REGISTERWERK_TRADING_OFFCHAIN_SETTLEMENT_ON_DEPLOYED_ASSETS:-true}
       # Demo stack only: sellers may offer the no-cash-leg instant path (5A-01). Never set in production.
       REGISTERWERK_TRADING_DEMO_INSTANT_SETTLEMENT: ${REGISTERWERK_TRADING_DEMO_INSTANT_SETTLEMENT:-true}
+      REGISTERWERK_TRADING_DVP_EXPIRY: ${REGISTERWERK_TRADING_DVP_EXPIRY:-PT72H}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       # Repo/lending ships fail-closed in application.yml; the dev stack opts in so the
       # feature is exercisable locally. Both flags are required (LendingProductionReadinessCheck

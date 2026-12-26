@@ -165,6 +165,52 @@ public class SecondSourceConfirmer {
         return Verdict.HOLD_PENDING;
     }
 
+    /**
+     * The same rule for reading contract state at one final block, where there is no transaction of ours to
+     * confirm: every healthy node must return the same bytes. Outside production a single node is enough.
+     *
+     * @return the result of the call, or empty while it must not be acted on (ask again later)
+     */
+    public Optional<String> confirmCall(String identifier, String to, String data, BigInteger block) {
+        List<BlockchainClientRegistry.EvmNodeClient> healthy = registry.evmNodeClients(identifier).stream()
+                .filter(BlockchainClientRegistry.EvmNodeClient::healthy).toList();
+        if (healthy.size() < 2) {
+            if (productionMode.enabled()) {
+                meters.counter("registerwerk.confirmation.single_source_held", "chain", identifier).increment();
+                return Optional.empty();
+            }
+            meters.counter("registerwerk.confirmation.single_source", "chain", identifier).increment();
+            return call(registry.getEvmClientByIdentifier(identifier), to, data, block);
+        }
+        String agreed = null;
+        int answers = 0;
+        for (BlockchainClientRegistry.EvmNodeClient node : healthy) {
+            Optional<String> answer = call(node.client(), to, data, block);
+            if (answer.isEmpty()) continue;   // lagging or unreachable: no answer, not a conflict
+            if (agreed != null && !same(agreed, answer.get())) {
+                meters.counter("registerwerk.confirmation.second_source_mismatch", "chain", identifier).increment();
+                log.error("Second-source MISMATCH reading {} at block {} on {}: node {} disagrees. Not acting on it.",
+                        to, block, identifier, node.nodeId());
+                return Optional.empty();
+            }
+            agreed = answer.get();
+            answers++;
+        }
+        return answers >= 2 ? Optional.of(agreed) : Optional.empty();
+    }
+
+    private static Optional<String> call(org.web3j.protocol.Web3j web3j, String to, String data, BigInteger block) {
+        try {
+            var response = web3j.ethCall(
+                    org.web3j.protocol.core.methods.request.Transaction.createEthCallTransaction(null, to, data),
+                    org.web3j.protocol.core.DefaultBlockParameter.valueOf(block)).send();
+            return response.hasError() ? Optional.empty() : Optional.ofNullable(response.getValue());
+        } catch (Exception e) {
+            log.debug("read of {} at block {} failed: {}", to, block, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     private void release(String txHash) {
         heldSince.remove(txHash);
         overdueReported.remove(txHash);

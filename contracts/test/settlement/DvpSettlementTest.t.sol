@@ -79,6 +79,34 @@ contract DvpSettlementTest is Test {
 
     // ── asset-leg lock ────────────────────────────────────────────────────────
 
+    /// @dev The backend computes these itself (DvpTermsTest pins the same values): a change here breaks it.
+    function test_termsAndIdEncoding_matchTheBackendVectors() public {
+        vm.chainId(11155111);
+        address contractAddress = 0x5FbDB2315678afecb367f032d93F642f64180aa3;
+        address bondSeller = 0x90F79bf6EB2c4f870365E785982E1f101E93b906;
+        address bondBuyer = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
+        deployCodeTo("DvpSettlement.sol:DvpSettlement", abi.encode(operator), contractAddress);
+        DvpSettlement pinned = DvpSettlement(contractAddress);
+        bytes32 clientRef = 0x0aab94b422acc9510566495153a7bfd9485d933f483a5b78db3c2b355dea6626;
+
+        assertEq(
+            pinned.tradeIdFor(bondBuyer, clientRef), 0x411aa2aa2f2cae748381911faf9655d0c8c23a951dabfc2384e22b4c1ed0982b
+        );
+        assertEq(
+            pinned.hashTerms(
+                bondSeller,
+                bondBuyer,
+                IERC20(0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512),
+                50,
+                IERC20(0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0),
+                5_000_000_000,
+                DvpSettlement.LockedLeg.Payment,
+                1_798_329_600
+            ),
+            0x3914ef7a8d2bc0ee7b96f4d64170207dca67c7f34dbf1ab271543806b898935b
+        );
+    }
+
     function test_lockAsset_escrowsAssetLeg() public {
         _lockAsset();
         assertEq(asset.balanceOf(address(dvp)), ASSET_AMOUNT);

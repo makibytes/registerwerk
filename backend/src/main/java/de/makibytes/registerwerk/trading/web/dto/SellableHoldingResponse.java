@@ -26,5 +26,7 @@ public record SellableHoldingResponse(
         boolean listable,
         // T3-09: true when listing is allowed only because the simulated off-chain settlement flag
         // is on for a chain-deployed asset (demo) — the trading desk shows a notice.
-        boolean simulatedOffchainSettlement) {
+        boolean simulatedOffchainSettlement,
+        // Listable only for delivery versus payment: Stablecoin is then the one payment option.
+        boolean onChainSettlementOnly) {
 }

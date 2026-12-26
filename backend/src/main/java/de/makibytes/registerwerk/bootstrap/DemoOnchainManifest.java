@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 @Component
 public class DemoOnchainManifest {
     private static final Pattern PUBLIC_KEY = Pattern.compile(
-            "^(CHAIN_ID|.*_WALLET|.*_TOKEN|.*_VAULT|.*_MARKET|.*_FACTORY|.*_REGISTRY|.*_ORACLE|ECOSYSTEM_TIR)$");
+            "^(CHAIN_ID|.*_WALLET|.*_TOKEN|.*_VAULT|.*_MARKET|.*_FACTORY|.*_REGISTRY|.*_ORACLE|ECOSYSTEM_TIR|DVP_SETTLEMENT)$");
 
     private final String path;
 

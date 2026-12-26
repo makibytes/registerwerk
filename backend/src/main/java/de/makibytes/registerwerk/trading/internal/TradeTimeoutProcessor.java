@@ -37,8 +37,9 @@ public class TradeTimeoutProcessor {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean timeoutPending(UUID executionId, Instant cutoff) {
         TradeExecution execution = executionRepository.findByIdForUpdate(executionId).orElse(null);
+        // A trade settling on chain has its own deadline, and only the chain knows whether it was paid in.
         if (execution == null || execution.getSettlementStatus() != SettlementStatus.PENDING
-                || !execution.getCreatedAt().isBefore(cutoff)) {
+                || execution.isOnChainSettlement() || !execution.getCreatedAt().isBefore(cutoff)) {
             return false;
         }
         transitions.failPendingTimedOut(execution);

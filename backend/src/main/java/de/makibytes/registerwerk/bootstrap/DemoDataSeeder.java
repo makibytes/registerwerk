@@ -723,6 +723,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 bd("2000"), bd("2000"), bd("1050.00"),
                 ListingStatus.OPEN,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.STABLECOIN));
+        priceInDemoStablecoin(listGBNirgendbank);
 
         // Elbmuster selling Equity Token — PARTIALLY_FILLED (3000 of 5000 sold)
         TradeListing listEQElbmuster = listing(
@@ -745,7 +746,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.CBMT));
 
         // Wunschland selling Infra Note — OPEN (active settlement showcase)
-        listing(
+        TradeListing listINWunschland = listing(
                 infraNote.getId(), "DEMO-NOTE-AF-001",
                 "Abendmuster Infrastructure Note 2025-I", "DE000A3H9PM8",
                 TradingAssetType.NOTE, TokenStandard.ERC20, Chain.ETHEREUM,
@@ -753,6 +754,7 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 bd("5000"), bd("5000"), bd("502.50"),
                 ListingStatus.OPEN,
                 Set.of(PaymentOption.OFFCHAIN_SEPA, PaymentOption.STABLECOIN, PaymentOption.CBMT));
+        priceInDemoStablecoin(listINWunschland);
 
         // ── Trade executions (historical) ────────────────────────────────────
 
@@ -1543,6 +1545,13 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
         l.setAllowInstantSettlement(demoInstantSettlement
                 && (status == ListingStatus.OPEN || status == ListingStatus.PARTIALLY_FILLED));
         return listings.save(l);
+    }
+
+    /** Paid in the demo stablecoin, a purchase of a deployed asset settles on the demo chain. */
+    private void priceInDemoStablecoin(TradeListing listing) {
+        listing.setCurrency("EUR");
+        listing.setPaymentRailCode("aueur");
+        listings.save(listing);
     }
 
     private void execution(java.util.UUID listingId,

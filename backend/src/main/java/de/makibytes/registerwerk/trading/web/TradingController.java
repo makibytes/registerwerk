@@ -2,10 +2,15 @@ package de.makibytes.registerwerk.trading.web;
 
 import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.trading.api.PaymentOption;
+import de.makibytes.registerwerk.trading.api.TradeExecution;
 import de.makibytes.registerwerk.trading.api.TradingAssetType;
 import de.makibytes.registerwerk.trading.api.TradingVenueCode;
 import de.makibytes.registerwerk.trading.web.dto.*;
+import de.makibytes.registerwerk.shared.ComplianceGateException;
+import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.shared.SecurityUtils;
+import de.makibytes.registerwerk.trading.internal.TradeDvpService;
 import de.makibytes.registerwerk.trading.internal.TradeQueueService;
 import de.makibytes.registerwerk.trading.internal.TradingService;
 import jakarta.validation.Valid;
@@ -27,10 +32,32 @@ public class TradingController {
 
     private final TradingService tradingService;
     private final TradeQueueService queueService;
+    private final TradeDvpService dvpService;
 
-    public TradingController(TradingService tradingService, TradeQueueService queueService) {
+    public TradingController(TradingService tradingService, TradeQueueService queueService,
+                             TradeDvpService dvpService) {
         this.tradingService = tradingService;
         this.queueService = queueService;
+        this.dvpService = dvpService;
+    }
+
+    /**
+     * What the caller's company needs to sign its side of a trade that settles on chain. The portal asks right before
+     * each signature, so the compliance gates run then; the settlement contract itself refuses frozen wallets.
+     */
+    @PostMapping("/history/{executionId}/dvp")
+    public ResponseEntity<TradeDvpResponse> deliveryVersusPayment(@PathVariable UUID executionId,
+                                                                  Authentication authentication) {
+        UUID entityId = extractEntityId(authentication);
+        TradeExecution execution = tradingService.requireDvpTrade(entityId, executionId);
+        String refusal = null;
+        try {
+            tradingService.requireSignable(entityId, executionId);
+        } catch (ComplianceGateException | InvalidStateTransitionException | EntityNotFoundException
+                 | IllegalArgumentException e) {
+            refusal = e.getMessage();
+        }
+        return ResponseEntity.ok(dvpService.describe(execution, entityId, refusal));
     }
 
     /** Which trading behaviours are switched on (e.g. the demo instant-settlement option a seller may offer). */

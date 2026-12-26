@@ -70,24 +70,33 @@ Después elija su monedero de recepción y una opción de pago que el vendedor a
 
 Lea esto aunque se salte todo lo demás de la página.
 
-Una ejecución nace en **`PENDING`**. Eso significa que la operación está acordada, el dinero no está confirmado y **los valores no se han movido.**
+Una ejecución nace en **`PENDING`**. Eso significa que la operación está acordada, el dinero no está confirmado y **los valores no se han movido.** Lo que ocurre después depende de cómo se pague.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> PENDING: matched
-    PENDING --> SETTLED: buyer supplies payment reference
+    PENDING --> AWAITING_SELLER_CONFIRMATION: buyer supplies payment reference
+    AWAITING_SELLER_CONFIRMATION --> SETTLED: seller confirms receipt
+    AWAITING_SELLER_CONFIRMATION --> PAYMENT_UNRESOLVED: disputed or not confirmed in time
+    PENDING --> PAYMENT_LOCKED: buyer pays in on chain
+    PAYMENT_LOCKED --> SETTLED: seller delivers on chain
+    PAYMENT_LOCKED --> CANCELLED: payment returned
     PENDING --> CANCELLED: withdrawn
     PENDING --> FAILED: rejected or timed out
+    PAYMENT_UNRESOLVED --> SETTLED: operator settles (4-eyes)
+    PAYMENT_UNRESOLVED --> FAILED: operator releases (4-eyes)
     SETTLED --> REFUNDED: operator reverses (4-eyes)
 ```
 
-Para liquidar, el comprador aporta una **payment reference** (referencia de pago) — un hash de transacción de una stablecoin, una referencia SEPA, lo que acredite el pago en la vía elegida. Solo entonces mueve el registro las unidades.
+**Pagado fuera de la cadena.** El comprador aporta una **payment reference** (referencia de pago) — un hash de transacción de una stablecoin, una referencia SEPA, lo que acredite el pago en la vía elegida. Después la operación espera al vendedor: solo cuando este confirma que el dinero ha llegado mueve el registro las unidades.
 
 !!! warning "Qué prueba y qué no prueba una referencia de pago"
-    Deja constancia de que el comprador afirmó haber pagado y da a la conciliación algo concreto que comprobar. **No** es la plataforma confirmando que el dinero llegó.
+    Deja constancia de que el comprador afirmó haber pagado y da al vendedor y a la conciliación algo concreto que comprobar. **No** es la plataforma confirmando que el dinero llegó.
 
-    Si vende, convénzase usted mismo de que el pago es real antes de fiarse de la liquidación. Si quiere que las dos patas dependan de verdad una de la otra, negocie en una [vía de entrega contra pago](../lifecycle/primary-issuance.md#adonde-va-el-dinero) con ambas patas en la misma cadena.
+    Si vende, confirme solo cuando haya visto el dinero.
+
+**Liquidado en la cadena.** Para un valor ERC-20 o ERC-3643 desplegado que se paga en una stablecoin, el comprador ingresa el pago en el contrato de liquidación y el vendedor entrega. Las unidades y el pago cambian de manos en una sola transacción, o no lo hacen. Véase [liquidación en la cadena](../lifecycle/secondary-market.md#liquidacion-en-la-cadena-entrega-contra-pago).
 
 Las operaciones que se quedan en `PENDING` caducan automáticamente. Una operación liquidada puede revertirla el operador, pero solo bajo [doble control](../../compliance/step-up-mfa.md).
 

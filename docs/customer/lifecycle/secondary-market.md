@@ -126,9 +126,25 @@ If the seller's register entry is removed or handed over, the asset is suspended
 
     Before this field existed, settling required nothing beyond the buyer clicking a button — pure self-attestation with nothing to audit. The reference is a meaningful improvement over that, and still weaker than true delivery-versus-payment.
 
-    If you want the security and the cash to be genuinely conditional on each other, use a [DvP rail](primary-issuance.md#where-the-money-goes) and put both legs on the same ledger.
+    If you want the security and the cash to be genuinely conditional on each other, pay in stablecoin where the asset is deployed on chain: the trade then [settles delivery versus payment](#settlement-on-chain-delivery-versus-payment).
 
 A settled trade can be reversed by the operator, but only as a **[four-eyes](../../compliance/step-up-mfa.md)** action — two different people — because unwinding a completed settlement is exactly the kind of power that should never rest with one person.
+
+---
+
+## Settlement on chain: delivery versus payment
+
+When the asset is deployed as an ERC-20 or ERC-3643 token and the buyer chooses **Stablecoin**, both sides are exchanged on chain in one transaction. Nobody declares a payment, and nobody has to trust that it arrived.
+
+1. **Buy.** The units are reserved and the trade is `PENDING`. The agreed terms are stored: both wallets, both amounts, the stablecoin and a deadline (72 hours by default).
+2. **The buyer pays in.** From the trade history, the buyer sends the payment from the receiving wallet to the operator's settlement contract. Once that is final on chain the trade is `PAYMENT_LOCKED`.
+3. **The seller delivers.** The seller signs once: the units go to the buyer's wallet and the payment to the seller's, or neither moves. The trade is `SETTLED`.
+4. **After the deadline** the buyer takes the payment back from the same place; the seller may return it at any time before. The trade is `CANCELLED` and the units are free again.
+
+The register does not believe the browser: it reads the trade from the contract, waits for finality and compares the terms with what was agreed. The balances in the register follow the token at the next synchronisation with the chain (every 15 minutes by default). Under the default settings a deployed asset can be offered for sale only this way. The asset needs exactly one confirmed deployment.
+
+!!! warning "What the checks cover"
+    Before each signature the portal runs the same compliance checks as for any settlement and does not offer the step if one fails. The settlement contract itself only refuses wallets the token has frozen. A party who calls the contract directly can still complete a trade the portal would have refused: for ERC-3643 the token's own compliance rules apply to every transfer, for a plain ERC-20 nothing on chain enforces them. The register records what happened on chain.
 
 ---
 

@@ -21,6 +21,7 @@ import "../src/tokens/EwpgERC7540.sol";
 import "../src/lending/EwpgRepoMarket.sol";
 import "../src/lending/EwpgRepoMarketFactory.sol";
 import "../src/lending/oracle/RegisterwerkNavOracle.sol";
+import "../src/settlement/DvpSettlement.sol";
 import "../test/ecosystem/mocks/MockClaimIssuer.sol";
 import "../test/ecosystem/mocks/MockOnchainId.sol";
 
@@ -55,6 +56,7 @@ contract DeployLocalLendingDemo is Script {
     address private erc3525Token;
     address private erc4626Vault;
     address private erc7540Vault;
+    DvpSettlement private dvpSettlement;
 
     function run() external {
         uint256 deployerKey = vm.envOr(
@@ -91,6 +93,8 @@ contract DeployLocalLendingDemo is Script {
         );
         _registerStandardProducts();
         factory = new EwpgRepoMarketFactory(permissionOracle);
+        // Delivery versus payment for trades: the buyer pays in, the seller delivers and is paid at once.
+        dvpSettlement = new DvpSettlement(deployer);
 
         address operatorOrg = _registerMember(deployer);
         navOracle = new RegisterwerkNavOracle(permissionOracle, operatorOrg, address(loanToken), 2000, 1 days, 0);
@@ -243,6 +247,7 @@ contract DeployLocalLendingDemo is Script {
         output = string.concat(output, "DEMO_ERC4626_VAULT=", vm.toString(erc4626Vault), "\n");
         output = string.concat(output, "DEMO_ERC7540_VAULT=", vm.toString(erc7540Vault), "\n");
         output = string.concat(output, "REPO_MARKET_FACTORY=", vm.toString(address(factory)), "\n");
+        output = string.concat(output, "DVP_SETTLEMENT=", vm.toString(address(dvpSettlement)), "\n");
         output = string.concat(output, "LOAN_TOKEN=", vm.toString(address(loanToken)), "\n");
         output = string.concat(output, "NAV_ORACLE=", vm.toString(address(navOracle)), "\n");
         output = string.concat(output, "GREEN_BOND_TOKEN=", vm.toString(address(greenBond)), "\n");
@@ -268,6 +273,7 @@ contract DeployLocalLendingDemo is Script {
         vm.serializeAddress(object, "erc3525", erc3525Token);
         vm.serializeAddress(object, "erc4626", erc4626Vault);
         vm.serializeAddress(object, "erc7540", erc7540Vault);
+        vm.serializeAddress(object, "dvpSettlement", address(dvpSettlement));
         vm.serializeAddress(object, "loanToken", address(loanToken));
         vm.serializeAddress(object, "greenBondMarket", greenMarket);
         string memory json = vm.serializeAddress(object, "infraNoteMarket", infraMarket);

@@ -108,6 +108,7 @@ After a Foundry deployment, each contract address is configured per chain throug
 | `REGISTERWERK_TRADING_MAX_OPEN_RESERVATIONS_PER_BUYER` | `3` | Open reservations per buyer | Review (T5-04) |
 | `REGISTERWERK_TRADING_RESERVATION_COOLDOWN_HOURS` | `24` | Cool-down after a reservation ends | Review (T5-04) |
 | `REGISTERWERK_TRADING_UNRESOLVED_ALERT_HOURS` | `24` | `PAYMENT_UNRESOLVED` trades older than this raise the aged-unresolved gauge and an hourly alert log | Keep |
+| `REGISTERWERK_TRADING_DVP_EXPIRY` | `PT72H` | Delivery versus payment: how long the seller has to deliver before the buyer may take the payment back from the settlement contract | Keep |
 | `REGISTERWERK_TRADING_ALLOW_RELATED_PARTY_TRADES` | `false` | Related parties (shared UBO, member or wallet) may not trade unless `true` | Keep `false` |
 | `REGISTERWERK_TRADING_MAX_PRICE_DEVIATION_BPS` | `0` | Price collar against the last unrelated trade, in basis points; `0` is off | Review |
 | `REGISTERWERK_TRADING_FIAT_CURRENCIES` | `EUR` | ISO 4217 currencies accepted for SEPA, cross-border and Pontes listings | Review |

@@ -102,6 +102,8 @@ class TradeInvalidationService {
         int cancelledTrades = 0;
         int unresolved = 0;
         for (TradeExecution execution : locked) {
+            // PAYMENT_LOCKED is left alone: the money is in the contract. The gates refuse the delivery, and the
+            // seller returns the payment or the buyer takes it back after the deadline.
             if (execution.getSettlementStatus() == SettlementStatus.PENDING) {
                 transitions.cancelPending(execution, reason, SYSTEM_ACTOR, SYSTEM, false);
                 cancelledTrades++;

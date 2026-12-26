@@ -28,6 +28,7 @@ import de.makibytes.registerwerk.orgidentity.events.OrgSuspendedEvent;
 import de.makibytes.registerwerk.repo.events.RepoPartyNoticeEvent;
 import de.makibytes.registerwerk.trading.api.TradeExecution;
 import de.makibytes.registerwerk.trading.api.TradeExecutionRepository;
+import de.makibytes.registerwerk.trading.events.TradeDvpPaymentLockedEvent;
 import de.makibytes.registerwerk.trading.events.TradeExecutedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentDisputedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentUnresolvedEvent;
@@ -226,6 +227,17 @@ class EmailTemplatesTest {
                 .contains("Example Bond 2030", "not received");
         assertThat(body(() -> listener.on(new TradePaymentUnresolvedEvent(
                 executionId, null, "SYSTEM", "TIMEOUT", null, entityId, null)))).contains("Example Bond 2030");
+
+        // Settling on chain: the buyer pays in from a wallet, and is not told to declare a payment.
+        when(execution.isOnChainSettlement()).thenReturn(true);
+        assertThat(body(() -> listener.on(new TradeExecutedEvent(executionId, null, "INVESTOR", UUID.randomUUID(),
+                assetId, BigDecimal.TEN, BigDecimal.ONE, BigDecimal.TEN, entityId, null))))
+                .contains("Pay in from your wallet").doesNotContain("declare your payment");
+        assertThat(body(() -> listener.on(new TradeExecutedEvent(executionId, null, "INVESTOR", UUID.randomUUID(),
+                assetId, BigDecimal.TEN, BigDecimal.ONE, BigDecimal.TEN, null, entityId))))
+                .contains("you deliver from your wallet");
+        assertThat(body(() -> listener.on(new TradeDvpPaymentLockedEvent(executionId, "0x01", null, entityId))))
+                .contains("Example Bond 2030", "buyer has paid in");
     }
 
     @Test

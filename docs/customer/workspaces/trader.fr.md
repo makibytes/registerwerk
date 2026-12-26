@@ -70,24 +70,33 @@ Choisissez ensuite votre portefeuille de réception et un moyen de paiement acce
 
 Lisez ceci même si vous sautez tout le reste de la page.
 
-Une exécution démarre en **`PENDING`**. Cela signifie que la transaction est convenue, que l'argent n'est pas confirmé, et que **les titres n'ont pas bougé.**
+Une exécution démarre en **`PENDING`**. Cela signifie que la transaction est convenue, que l'argent n'est pas confirmé, et que **les titres n'ont pas bougé.** La suite dépend du mode de paiement.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> PENDING: matched
-    PENDING --> SETTLED: buyer supplies payment reference
+    PENDING --> AWAITING_SELLER_CONFIRMATION: buyer supplies payment reference
+    AWAITING_SELLER_CONFIRMATION --> SETTLED: seller confirms receipt
+    AWAITING_SELLER_CONFIRMATION --> PAYMENT_UNRESOLVED: disputed or not confirmed in time
+    PENDING --> PAYMENT_LOCKED: buyer pays in on chain
+    PAYMENT_LOCKED --> SETTLED: seller delivers on chain
+    PAYMENT_LOCKED --> CANCELLED: payment returned
     PENDING --> CANCELLED: withdrawn
     PENDING --> FAILED: rejected or timed out
+    PAYMENT_UNRESOLVED --> SETTLED: operator settles (4-eyes)
+    PAYMENT_UNRESOLVED --> FAILED: operator releases (4-eyes)
     SETTLED --> REFUNDED: operator reverses (4-eyes)
 ```
 
-Pour régler, l'acheteur fournit une **payment reference** (référence de paiement) — un hachage de transaction stablecoin, une référence SEPA, ce qui atteste le paiement sur le moyen retenu. C'est seulement alors que le registre déplace les unités.
+**Payé hors chaîne.** L'acheteur fournit une **payment reference** (référence de paiement) — un hachage de transaction stablecoin, une référence SEPA, ce qui atteste le paiement sur le moyen retenu. La transaction attend ensuite le vendeur : c'est seulement lorsque celui-ci confirme l'arrivée des fonds que le registre déplace les unités.
 
 !!! warning "Ce qu'une référence de paiement prouve, et ce qu'elle ne prouve pas"
-    Elle consigne le fait que l'acheteur a affirmé avoir payé et donne au rapprochement quelque chose de concret à vérifier. Ce n'est **pas** la plateforme qui confirme l'arrivée des fonds.
+    Elle consigne le fait que l'acheteur a affirmé avoir payé et donne au vendeur et au rapprochement quelque chose de concret à vérifier. Ce n'est **pas** la plateforme qui confirme l'arrivée des fonds.
 
-    Si vous vendez, assurez-vous vous-même que le paiement est réel avant de vous fier au règlement. Si vous voulez que les deux jambes soient véritablement conditionnées l'une à l'autre, négociez sur un [dispositif LCP](../lifecycle/primary-issuance.md#ou-va-largent) avec les deux jambes sur un même registre.
+    Si vous vendez, ne confirmez qu'après avoir vu les fonds vous-même.
+
+**Réglé sur la chaîne.** Pour un titre ERC-20 ou ERC-3643 déployé et payé en stablecoin, l'acheteur verse le paiement au contrat de règlement et le vendeur livre. Les unités et le paiement changent de main en une seule transaction, ou pas du tout. Voir [le règlement sur la chaîne](../lifecycle/secondary-market.md#reglement-sur-la-chaine-livraison-contre-paiement).
 
 Les transactions restées `PENDING` expirent automatiquement. Une transaction réglée peut être annulée par l'opérateur, mais uniquement en [double validation](../../compliance/step-up-mfa.md).
 

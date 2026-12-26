@@ -45,6 +45,8 @@ class RegistryMutatingMethodsCoverageTest {
             "isNomineePool", "isOrgActive", "isRoleRestricted", "isValidSignature", "keyHasPurpose", "name",
             "orgGranted", "orgOf", "owner", "positions", "predictAddress", "price", "roleGranted", "surplusOf",
             "trexFactory",
+            // delivery versus payment: what the settlement contract holds for a trade
+            "termsHashOf", "trades",
             // the registry smart account and its claim issuer
             "getSigners", "isExecutionNonceUsed", "statusOf", "threshold", "recovery", "proposedRecovery",
             // T1-07 forward pricing: the vault's dealing cut-off views

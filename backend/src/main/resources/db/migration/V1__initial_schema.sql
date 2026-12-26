@@ -2065,6 +2065,8 @@ CREATE TABLE trade_execution (
     related_party_reasons  VARCHAR(300),
     created_by_actor_id    UUID,
     venue_classification   VARCHAR(20),
+    -- Settles through the DvP contract; the agreed terms are in trade_dvp.
+    on_chain_settlement    BOOLEAN NOT NULL DEFAULT false,
     CONSTRAINT chk_trade_execution_venue CHECK (
         venue_code IN ('SIMULATED','ASSETERA','ARCHAX','TALOS')
     ),
@@ -2106,7 +2108,7 @@ CREATE TABLE trade_execution (
     CONSTRAINT chk_trade_execution_price CHECK (unit_price > 0 AND total_price > 0),
     CONSTRAINT chk_trade_execution_settlement_status CHECK (
         settlement_status IN ('PENDING','AWAITING_SELLER_CONFIRMATION','PAYMENT_UNRESOLVED',
-                              'SETTLED','FAILED','CANCELLED','REFUNDED')
+                              'PAYMENT_LOCKED','SETTLED','FAILED','CANCELLED','REFUNDED')
     )
 );
 CREATE INDEX idx_trade_execution_buyer          ON trade_execution (buyer_entity_id, created_at DESC);
@@ -2134,6 +2136,33 @@ CREATE INDEX idx_trade_execution_buyer_cooldown
 -- Reference price: latest settled trade between unrelated parties.
 CREATE INDEX idx_trade_execution_reference_price ON trade_execution (asset_id, settled_at DESC)
     WHERE settlement_status = 'SETTLED' AND NOT related_party;
+
+-- ── Delivery versus payment ──────────────────────────────────────────────────
+-- The terms a trade must show on chain (DvpSettlement). The backend acts only on what the contract
+-- says at a final block; chain_closed marks a trade the chain can no longer change.
+CREATE TABLE trade_dvp (
+    execution_id        UUID PRIMARY KEY REFERENCES trade_execution(id),
+    chain_config_id     UUID           NOT NULL REFERENCES chain_config(id),
+    chain_id            BIGINT         NOT NULL,
+    settlement_contract VARCHAR(42)    NOT NULL,
+    client_ref          VARCHAR(66)    NOT NULL,
+    trade_id            VARCHAR(66)    NOT NULL,
+    seller_wallet       VARCHAR(42)    NOT NULL,
+    buyer_wallet        VARCHAR(42)    NOT NULL,
+    asset_token         VARCHAR(42)    NOT NULL,
+    asset_amount        NUMERIC(78,0)  NOT NULL,
+    payment_token       VARCHAR(42)    NOT NULL,
+    payment_amount      NUMERIC(78,0)  NOT NULL,
+    payment_decimals    INTEGER        NOT NULL,
+    expires_at          TIMESTAMPTZ    NOT NULL,
+    terms_hash          VARCHAR(66)    NOT NULL,
+    chain_closed        BOOLEAN        NOT NULL DEFAULT false,
+    problem             VARCHAR(500),
+    CONSTRAINT chk_trade_dvp_amounts CHECK (asset_amount > 0 AND payment_amount > 0)
+);
+CREATE UNIQUE INDEX idx_trade_dvp_trade ON trade_dvp (chain_config_id, settlement_contract, trade_id);
+CREATE INDEX idx_trade_dvp_open ON trade_dvp (execution_id) WHERE NOT chain_closed;
+CREATE INDEX idx_trade_dvp_buyer_wallet ON trade_dvp (buyer_wallet);
 
 -- Both parties (and the operator) may add evidence notes to a disputed / unresolved trade.
 -- Text only in the interim (no files, parked decision T5-02).

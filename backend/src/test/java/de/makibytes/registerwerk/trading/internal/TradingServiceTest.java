@@ -79,6 +79,8 @@ class TradingServiceTest {
     @Mock private de.makibytes.registerwerk.payment.api.PaymentRailRepository paymentRailRepository;
     @Mock private RelatedPartyCheck relatedPartyCheck;
     @Mock private RelatedPartyAlerts relatedPartyAlerts;
+    @Mock private TradeDvpPlanner dvpPlanner;
+    @Mock private TradeDvpService dvpService;
 
     private TradingProperties tradingProperties;
     private TradingAssetTypeResolver tradingAssetTypeResolver;
@@ -104,7 +106,8 @@ class TradingServiceTest {
                 legalEntityRepository, suitabilityAssessmentRepository, investorLimitGate, partyEligibilityGate,
                 finalityGate, encumbrance, transitions, orgMemberWalletRepository,
                 new TradeCurrencyPolicy(paymentRailRepository, tradingProperties), relatedPartyCheck, relatedPartyAlerts,
-                new de.makibytes.registerwerk.shared.RegisterClock(java.time.Clock.systemDefaultZone(), java.time.ZoneId.systemDefault()));
+                new de.makibytes.registerwerk.shared.RegisterClock(java.time.Clock.systemDefaultZone(), java.time.ZoneId.systemDefault()),
+                dvpPlanner, dvpService);
         lenient().when(tradeListingRepository.save(any(TradeListing.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(tradeExecutionRepository.save(any(TradeExecution.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(assetHolderRepository.save(any(AssetHolder.class))).thenAnswer(inv -> {
@@ -2113,5 +2116,103 @@ class TradingServiceTest {
         assertThat(config.demoInstantSettlementAvailable()).isTrue();
         assertThat(config.maxOpenReservationsPerBuyer()).isEqualTo(3);
         assertThat(config.reservationCooldownHours()).isEqualTo(24);
+    }
+
+    // ── Delivery versus payment ───────────────────────────────────────────────
+
+    private static final TradeDvpPlanner.Venue VENUE = new TradeDvpPlanner.Venue(UUID.randomUUID(), 11155111L,
+            "0x" + "11".repeat(20), "0x" + "22".repeat(20), "0x" + "33".repeat(20), 6, "aueur");
+
+    private BuyTradingOfferRequest stablecoinBuy() {
+        return new BuyTradingOfferRequest(BigDecimal.valueOf(5), OrderType.MARKET, null, PaymentOption.STABLECOIN,
+                WalletPreferenceMode.CUSTOM_ADDRESS, null, "0x" + "ff".repeat(20));
+    }
+
+    private UUID stablecoinListingOfADeployedAsset() {
+        var deployment = confirmedDeployment(0);
+        lenient().when(assetDeploymentRepository.findByAssetId(ASSET_ID)).thenReturn(List.of(deployment));
+        UUID listingId = UUID.randomUUID();
+        TradeListing listing = openListing(BigDecimal.TEN, BigDecimal.valueOf(100), Set.of(PaymentOption.STABLECOIN));
+        listing.setCurrency("EUR");
+        listing.setPaymentRailCode("aueur");
+        when(tradeListingRepository.findByIdForUpdate(listingId)).thenReturn(Optional.of(listing));
+        lenient().when(assetHolderRepository.findById(HOLDER_ID))
+                .thenReturn(Optional.of(sellerHolder(BigDecimal.TEN)));
+        return listingId;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("DvP: a stablecoin purchase of a deployed asset stores the terms and moves nothing in the register")
+    void buy_settlesOnChain() {
+        UUID listingId = stablecoinListingOfADeployedAsset();
+        when(dvpPlanner.venueFor(any(), eq("EUR"), eq("aueur"))).thenReturn(Optional.of(VENUE));
+
+        var response = service.buy(BUYER, UUID.randomUUID(), listingId, stablecoinBuy());
+
+        assertThat(response.settlementStatus()).isEqualTo(SettlementStatus.PENDING);
+        assertThat(response.onChainSettlement()).isTrue();
+        verify(dvpService).open(any(TradeExecution.class), eq(VENUE), eq("0x" + "aa".repeat(20)));
+        verify(assetHolderRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("DvP: without a settlement venue a deployed asset is still refused")
+    void buy_deployedAssetWithoutVenueIsRefused() {
+        UUID listingId = stablecoinListingOfADeployedAsset();
+
+        assertThatThrownBy(() -> service.buy(BUYER, UUID.randomUUID(), listingId, stablecoinBuy()))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("On-chain settlement required");
+        verify(dvpService, never()).open(any(), any(), any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("DvP: the buyer of an on-chain trade cannot declare a payment")
+    void settlePendingTrade_refusedForOnChainTrade() {
+        TradeExecution execution = new TradeExecution();
+        execution.setBuyerEntityId(BUYER);
+        execution.setOnChainSettlement(true);
+        execution.setSettlementStatus(SettlementStatus.PENDING);
+        UUID id = UUID.randomUUID();
+        when(tradeExecutionRepository.findByIdForUpdate(id)).thenReturn(Optional.of(execution));
+
+        assertThatThrownBy(() -> service.settlePendingTrade(BUYER, UUID.randomUUID(), id, "0xhash"))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("settles on chain");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("DvP: a deployed asset is listable for stablecoin alone, and for nothing else")
+    void createListing_deployedAsset() {
+        givenConfirmedDeployment();
+        AssetHolder holder = sellerHolder(BigDecimal.TEN);
+        when(assetHolderRepository.findActiveByIdForUpdate(HOLDER_ID)).thenReturn(Optional.of(holder));
+        when(assetRepository.findById(ASSET_ID)).thenReturn(Optional.of(asset()));
+        when(tradeListingRepository.sumQuantityAvailableBySellerHolderIdAndStatusIn(any(), any()))
+                .thenReturn(BigDecimal.ZERO);
+        when(tradeExecutionRepository.sumExecutedQuantityBySellerHolderIdAndSettlementStatusIn(any(), any()))
+                .thenReturn(BigDecimal.ZERO);
+        CreateTradeListingRequest sepa = new CreateTradeListingRequest(
+                HOLDER_ID, BigDecimal.valueOf(5), BigDecimal.TEN, false, List.of(PaymentOption.OFFCHAIN_SEPA));
+
+        assertThatThrownBy(() -> service.createListing(SELLER, UUID.randomUUID(), sepa))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("Stablecoin payment option alone");
+        verify(tradeListingRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("DvP: the buyer cannot receive into a wallet registered to another holder")
+    void buy_refusesAnotherHoldersWallet() {
+        UUID listingId = stablecoinListingOfADeployedAsset();
+        when(dvpPlanner.venueFor(any(), eq("EUR"), eq("aueur"))).thenReturn(Optional.of(VENUE));
+        AssetHolder someoneElse = sellerHolder(BigDecimal.ONE);
+        when(assetHolderRepository.findActiveByAssetIdAndWalletAddress(ASSET_ID, "0x" + "ff".repeat(20)))
+                .thenReturn(Optional.of(someoneElse));
+
+        assertThatThrownBy(() -> service.buy(BUYER, UUID.randomUUID(), listingId, stablecoinBuy()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("another holder");
+        verify(dvpService, never()).open(any(), any(), any());
     }
 }

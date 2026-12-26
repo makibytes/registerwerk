@@ -8,6 +8,7 @@ import de.makibytes.registerwerk.customer.api.LegalEntityRepository;
 import de.makibytes.registerwerk.notification.api.EmailPort;
 import de.makibytes.registerwerk.trading.api.TradeExecution;
 import de.makibytes.registerwerk.trading.api.TradeExecutionRepository;
+import de.makibytes.registerwerk.trading.events.TradeDvpPaymentLockedEvent;
 import de.makibytes.registerwerk.trading.events.TradeExecutedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentDisputedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentUnresolvedEvent;
@@ -48,12 +49,25 @@ class TradingNotificationListener {
     void on(TradeExecutedEvent event) {
         Asset asset = assetRepository.findById(event.assetId()).orElse(null);
         String assetName = asset != null ? asset.getName() : "the asset";
+        boolean onChain = tradeExecutionRepository.findById(event.executionId())
+                .map(TradeExecution::isOnChainSettlement)
+                .orElse(false);
         notifyCompanyAdmins(event.buyerEntityId(), "Registerwerk: trade executed", "email/trade-executed", Map.of(
-                "assetName", assetName, "side", "BUY",
+                "assetName", assetName, "side", "BUY", "onChain", onChain,
                 "quantity", event.quantity(), "unitPrice", event.unitPrice(), "totalPrice", event.totalPrice()));
         notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: trade executed", "email/trade-executed", Map.of(
-                "assetName", assetName, "side", "SELL",
+                "assetName", assetName, "side", "SELL", "onChain", onChain,
                 "quantity", event.quantity(), "unitPrice", event.unitPrice(), "totalPrice", event.totalPrice()));
+    }
+
+    /** The seller's turn: the buyer's payment is in the settlement contract. */
+    @ApplicationModuleListener
+    void on(TradeDvpPaymentLockedEvent event) {
+        TradeExecution execution = tradeExecutionRepository.findById(event.executionId()).orElse(null);
+        if (execution == null) return;
+        Asset asset = assetRepository.findById(execution.getAssetId()).orElse(null);
+        notifyCompanyAdmins(event.sellerEntityId(), "Registerwerk: deliver your sold units",
+                "email/trade-payment-locked", Map.of("assetName", asset != null ? asset.getName() : "the asset"));
     }
 
     @ApplicationModuleListener

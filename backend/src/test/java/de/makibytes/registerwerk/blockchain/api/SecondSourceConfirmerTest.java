@@ -360,4 +360,60 @@ class SecondSourceConfirmerTest {
         assertThat(meters.counter("registerwerk.confirmation.second_source_hold_overdue", "chain", "ETH_MAINNET").count())
                 .isEqualTo(1.0);
     }
+
+    // ── Reading contract state (a trade in escrow has no transaction of ours to confirm) ──
+
+    private BlockchainClientRegistry.EvmNodeClient stateNode(String answer) throws Exception {
+        Web3j web3j = mock(Web3j.class, RETURNS_DEEP_STUBS);
+        org.web3j.protocol.core.methods.response.EthCall call = new org.web3j.protocol.core.methods.response.EthCall();
+        if (answer == null) {
+            call.setError(new org.web3j.protocol.core.Response.Error(-32000, "header not found"));
+        } else {
+            call.setResult(answer);
+        }
+        when(web3j.ethCall(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()).send())
+                .thenReturn(call);
+        return new BlockchainClientRegistry.EvmNodeClient(UUID.randomUUID(), web3j, true);
+    }
+
+    private Optional<String> read(SecondSourceConfirmer reader) {
+        return reader.confirmCall("ETH_MAINNET", CONTRACT, "0x1234", java.math.BigInteger.TEN);
+    }
+
+    @Test
+    @DisplayName("state: two nodes that agree are accepted")
+    void stateAgreed() throws Exception {
+        nodes(stateNode("0x01"), stateNode("0x01"));
+
+        assertThat(read(confirmer)).contains("0x01");
+    }
+
+    @Test
+    @DisplayName("state: nodes that disagree are not acted on")
+    void stateMismatch() throws Exception {
+        nodes(stateNode("0x01"), stateNode("0x02"));
+
+        assertThat(read(confirmer)).isEmpty();
+        assertThat(meters.counter("registerwerk.confirmation.second_source_mismatch", "chain", "ETH_MAINNET").count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("state: with two healthy nodes, one answer is not enough")
+    void stateSecondNodeSilent() throws Exception {
+        nodes(stateNode("0x01"), stateNode(null));
+
+        assertThat(read(confirmer)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("state: a single node is accepted outside production only")
+    void stateSingleNode() throws Exception {
+        BlockchainClientRegistry.EvmNodeClient only = stateNode("0x01");
+        nodes(only);
+        when(registry.getEvmClientByIdentifier("ETH_MAINNET")).thenReturn(only.client());
+
+        assertThat(read(confirmer)).contains("0x01");
+        assertThat(read(new SecondSourceConfirmer(registry, meters, ProductionMode.of(true)))).isEmpty();
+    }
 }

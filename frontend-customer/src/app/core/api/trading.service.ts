@@ -7,6 +7,7 @@ import {
   CompanyTraderSettings,
   CatalogPaymentRail,
   TradeConfig,
+  TradeDvp,
   TradeExecution,
   TradeNote,
   TradeListing,
@@ -115,6 +116,11 @@ export class TradingService {
 
   cancelTrade(executionId: string, reason: string): Observable<TradeExecution> {
     return this.http.post<TradeExecution>(`${this.base}/history/${executionId}/cancel`, { reason });
+  }
+
+  /** What the company needs to sign its side of a trade on chain; asked right before each signature. */
+  settlementDetails(executionId: string): Observable<TradeDvp> {
+    return this.http.post<TradeDvp>(`${this.base}/history/${executionId}/dvp`, {});
   }
 
   downloadConfirmation(executionId: string): Observable<Blob> {
