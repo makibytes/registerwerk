@@ -263,6 +263,11 @@ public class DemoDataSeeder implements ApplicationRunner, Ordered, de.makibytes.
                 EntityType.INVESTOR, "529900HBC3QRQHZ6QF57", "HRB 55555 S",
                 LocalDate.of(2005, 9, 12));
 
+        // A relationship manager with one client, so that the "My Clients" screen shows something.
+        nirgendbank.setAssignedRelationshipManagerId(operatorUser("relationship.manager@registerwerk-demo.internal",
+                "Relationship Manager (Demo)", AppUserRole.RELATIONSHIP_MANAGER).getId());
+        entities.save(nirgendbank);
+
         // ── KYC baseline (documents + jurisdiction approval) per company ─────
         // Every entity above is created with kycStatus=APPROVED but — until now — zero
         // supporting KycDocuments, which made the KYC checklist / Registerauszug eligibility

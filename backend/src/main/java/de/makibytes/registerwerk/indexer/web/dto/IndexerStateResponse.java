@@ -8,6 +8,8 @@ import java.util.UUID;
 public record IndexerStateResponse(
         UUID id,
         UUID chainConfigId,
+        /** The chain's display name. The chain endpoints are the administrator's; this list is not. */
+        String chainName,
         String indexerType,
         String status,
         Long lastSyncedBlock,
@@ -17,9 +19,9 @@ public record IndexerStateResponse(
         int consecutiveErrors,
         String lastError
 ) {
-    public static IndexerStateResponse from(IndexerState s) {
+    public static IndexerStateResponse from(IndexerState s, String chainName) {
         return new IndexerStateResponse(
-                s.getId(), s.getChainConfigId(), s.getIndexerType().name(), s.getStatus().name(),
+                s.getId(), s.getChainConfigId(), chainName, s.getIndexerType().name(), s.getStatus().name(),
                 s.getLastSyncedBlock(), s.getLastFinalBlock(), s.getLastSyncedSignature(),
                 s.getLastSyncedAt(), s.getConsecutiveErrors(), s.getLastError()
         );

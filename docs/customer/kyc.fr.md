@@ -42,6 +42,9 @@ Cela varie selon la juridiction, le type d'entité et la politique propre de l'o
 
     Si votre actionnariat passe par des holdings, des trusts ou plusieurs juridictions, reconstituez la chaîne *avant* de commencer — jusqu'aux personnes physiques au bout. « On fournira ça plus tard » est l'endroit où la plupart des dossiers KYC s'enlisent, parfois pendant des semaines.
 
+!!! note "Qui voit les documents"
+    Seul l’administrateur de votre société peut consulter, téléverser et supprimer les documents. Les autres personnes de votre société voient la décision pour chaque juridiction et la liste de contrôle.
+
 !!! note "Un mauvais fichier"
     L’administrateur de votre société peut supprimer un document que votre société a téléversé elle-même, tant qu’aucune décision KYC ni aucune fiche de bénéficiaire effectif ne s’est appuyée dessus. Ensuite, il fait partie du dossier de conformité : téléversez-en un plus récent. Les documents ajoutés par le registre ne peuvent être retirés que par lui.
 

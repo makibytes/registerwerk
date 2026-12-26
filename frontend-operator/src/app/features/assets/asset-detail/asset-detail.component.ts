@@ -505,7 +505,7 @@ import { withDualControl } from './tabs/tab-shared';
         }
 
         <!-- Gas Sponsorship (any deployed asset — backs the on-chain EwpgPaymaster) -->
-        @if (deployments.length > 0) {
+        @if (canMutate && deployments.length > 0) {
           <mat-tab label="Gas Sponsorship">
             <app-gas-sponsorship-tab [assetId]="id" [deploymentId]="primaryDeploymentId!" [canMutate]="canMutate" />
           </mat-tab>

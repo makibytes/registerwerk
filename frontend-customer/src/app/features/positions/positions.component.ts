@@ -72,88 +72,99 @@ interface PositionRow {
   template: `
     <div class="page-container">
       <app-page-header title="My Positions" subtitle="Every holding across trading, investment, and collateral in one place.">
-        <button type="button" mat-stroked-button [disabled]="downloadingStatement" (click)="downloadStatement()">
-          <mat-icon>picture_as_pdf</mat-icon>
-          @if (downloadingStatement) { Preparing… } @else { Download Depotauszug }
-        </button>
+        @if (canReadHoldings) {
+          <button type="button" mat-stroked-button [disabled]="downloadingStatement" (click)="downloadStatement()">
+            <mat-icon>picture_as_pdf</mat-icon>
+            @if (downloadingStatement) { Preparing… } @else { Download Depotauszug }
+          </button>
+        }
         @if (canMigrateKey) {
           <a mat-stroked-button routerLink="/key-migration">
             <mat-icon>sync_lock</mat-icon> Move to a new wallet
           </a>
         }
-        <mat-select class="tax-year-select" [(ngModel)]="taxCertificateYear" [disabled]="downloadingTaxCertificate">
-          @for (y of taxCertificateYears; track y) {
-            <mat-option [value]="y">{{ y }}</mat-option>
-          }
-        </mat-select>
-        <button type="button" mat-stroked-button [disabled]="downloadingTaxCertificate" (click)="downloadTaxCertificate()"
-                matTooltip="Annual statement of settled coupon, interest and dividend income per currency. This document is not a tax certificate; Registerwerk does not withhold or compute taxes. Principal repayments are excluded.">
-          <mat-icon>receipt_long</mat-icon>
-          @if (downloadingTaxCertificate) { Preparing… } @else { Download income statement }
-        </button>
-      </app-page-header>
-      <p class="income-notice">
-        The income statement (Ertragsübersicht) is informational. This document is not a tax certificate; Registerwerk does not withhold or compute taxes.
-      </p>
-
-      @if (state === 'ready') {
-      <div class="summary-row">
-        <mat-card class="summary-card">
-          <mat-card-content>
-            @for (t of nominalTotals; track t.currency) {
-              <div class="summary-value">
-                {{ t.total | number:'1.0-2' }}
-                @if (t.currency) { <span class="summary-currency">{{ t.currency }}</span> }
-              </div>
-            } @empty {
-              <div class="summary-value">0</div>
+        @if (canReadHoldings) {
+          <mat-select class="tax-year-select" [(ngModel)]="taxCertificateYear" [disabled]="downloadingTaxCertificate">
+            @for (y of taxCertificateYears; track y) {
+              <mat-option [value]="y">{{ y }}</mat-option>
             }
-            <div class="summary-label">
-              Nominal total@if (partialHoldings) { (partial) }@if (unpricedHoldings > 0) { · {{ unpricedHoldings }} without a unit value }
-              <mat-icon
-                class="info-icon"
-                matTooltip="Units held times the value of one unit (the denomination), per currency; currencies are never added together. Holdings whose unit has no value are not included. Market prices are shown per holding as an indicative mark and are not part of this total.">
-                info_outline
-              </mat-icon>
-            </div>
-          </mat-card-content>
-        </mat-card>
-        <mat-card class="summary-card">
-          <mat-card-content>
-            <div class="summary-value">{{ rows.length }}</div>
-            <div class="summary-label">Holdings</div>
-          </mat-card-content>
-        </mat-card>
-        <mat-card class="summary-card">
-          <mat-card-content>
-            <div class="summary-value">{{ pledgeableCount }}</div>
-            <div class="summary-label">Pledgeable for liquidity</div>
-          </mat-card-content>
-        </mat-card>
-      </div>
-      @if (partialHoldings) {
+          </mat-select>
+          <button type="button" mat-stroked-button [disabled]="downloadingTaxCertificate" (click)="downloadTaxCertificate()"
+                  matTooltip="Annual statement of settled coupon, interest and dividend income per currency. This document is not a tax certificate; Registerwerk does not withhold or compute taxes. Principal repayments are excluded.">
+            <mat-icon>receipt_long</mat-icon>
+            @if (downloadingTaxCertificate) { Preparing… } @else { Download income statement }
+          </button>
+        }
+      </app-page-header>
+      @if (!canReadHoldings) {
         <p class="partial-warning" role="status">
           <mat-icon>info_outline</mat-icon>
-          Showing {{ rows.length }} of {{ serverTotal }} holdings; totals cover only the loaded holdings.
+          Holdings are shown to users with the Investor role. Your company administrator can give it to you.
         </p>
-      }
-      @if (partialDataWarning) {
-        <p class="partial-warning" role="status">
-          <mat-icon>info_outline</mat-icon>
-          Some trading, lending, or register-document details are temporarily unavailable.
+      } @else {
+        <p class="income-notice">
+          The income statement (Ertragsübersicht) is informational. This document is not a tax certificate; Registerwerk does not withhold or compute taxes.
         </p>
-      }
-      }
 
-      <rw-data-table
-        [columns]="columns"
-        [rows]="rows"
-        [state]="state"
-        filterPlaceholder="Filter positions…"
-        emptyMessage="No holdings yet."
-        [actionsTemplate]="actions"
-        (retry)="load()">
-      </rw-data-table>
+        @if (state === 'ready') {
+        <div class="summary-row">
+          <mat-card class="summary-card">
+            <mat-card-content>
+              @for (t of nominalTotals; track t.currency) {
+                <div class="summary-value">
+                  {{ t.total | number:'1.0-2' }}
+                  @if (t.currency) { <span class="summary-currency">{{ t.currency }}</span> }
+                </div>
+              } @empty {
+                <div class="summary-value">0</div>
+              }
+              <div class="summary-label">
+                Nominal total@if (partialHoldings) { (partial) }@if (unpricedHoldings > 0) { · {{ unpricedHoldings }} without a unit value }
+                <mat-icon
+                  class="info-icon"
+                  matTooltip="Units held times the value of one unit (the denomination), per currency; currencies are never added together. Holdings whose unit has no value are not included. Market prices are shown per holding as an indicative mark and are not part of this total.">
+                  info_outline
+                </mat-icon>
+              </div>
+            </mat-card-content>
+          </mat-card>
+          <mat-card class="summary-card">
+            <mat-card-content>
+              <div class="summary-value">{{ rows.length }}</div>
+              <div class="summary-label">Holdings</div>
+            </mat-card-content>
+          </mat-card>
+          <mat-card class="summary-card">
+            <mat-card-content>
+              <div class="summary-value">{{ pledgeableCount }}</div>
+              <div class="summary-label">Pledgeable for liquidity</div>
+            </mat-card-content>
+          </mat-card>
+        </div>
+        @if (partialHoldings) {
+          <p class="partial-warning" role="status">
+            <mat-icon>info_outline</mat-icon>
+            Showing {{ rows.length }} of {{ serverTotal }} holdings; totals cover only the loaded holdings.
+          </p>
+        }
+        @if (partialDataWarning) {
+          <p class="partial-warning" role="status">
+            <mat-icon>info_outline</mat-icon>
+            Some trading, lending, or register-document details are temporarily unavailable.
+          </p>
+        }
+        }
+
+        <rw-data-table
+          [columns]="columns"
+          [rows]="rows"
+          [state]="state"
+          filterPlaceholder="Filter positions…"
+          emptyMessage="No holdings yet."
+          [actionsTemplate]="actions"
+          (retry)="load()">
+        </rw-data-table>
+      }
 
       <ng-template #actions let-row>
         <a mat-stroked-button [routerLink]="['/investments', row.holderId]">
@@ -255,6 +266,9 @@ export class PositionsComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
+  /** The API gives holdings to investors and sellable holdings to traders. */
+  readonly canReadHoldings = this.auth.hasRole('INVESTOR') || this.auth.hasRole('REGISTRY_ADMIN');
+  private readonly canReadSellable = this.auth.hasRole('TRADER') || this.auth.hasRole('REGISTRY_ADMIN');
   /** Only a holder can file a key migration. */
   readonly canMigrateKey = this.auth.hasRole('COMPANY_ADMIN') || this.auth.hasRole('INVESTOR');
 
@@ -313,7 +327,7 @@ export class PositionsComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.load();
+    if (this.canReadHoldings) this.load();
   }
 
   load(): void {
@@ -323,9 +337,11 @@ export class PositionsComponent implements OnInit {
     forkJoin({
       investments: fetchAllPages((page, size) =>
         this.investmentService.getMyInvestments({ page, size, sort: 'acquisitionDate,desc' })),
-      sellable: this.tradingService.listSellableHoldings().pipe(
-        catchError(() => { this.partialDataWarning = true; return of<SellableHolding[]>([]); }),
-      ),
+      sellable: this.canReadSellable
+        ? this.tradingService.listSellableHoldings().pipe(
+            catchError(() => { this.partialDataWarning = true; return of<SellableHolding[]>([]); })
+          )
+        : of<SellableHolding[]>([]),
       markets: this.lendingEnabled
         ? this.lendingService.listMarkets('ACTIVE').pipe(
             catchError(() => { this.partialDataWarning = true; return of<LendingMarket[]>([]); })

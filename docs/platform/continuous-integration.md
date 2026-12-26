@@ -151,6 +151,18 @@ failures of the workflow). Two rules now apply:
   retry prints a `::warning::` naming the failed request, so a flap is visible without failing the run. The policy
   has unit tests (`npm --prefix docs run test:unit`) that run in the workflow before the image is built.
 
+## The browser suites
+
+`.github/workflows/browser.yml` starts the demo stack from `.env.example.test` (without the Chaincache profile,
+whose images need the private sibling repository) and runs `docs/scripts/verify-frontends.mjs` and
+`verify-browser.mjs` against the built containers. It runs nightly, on demand, and on pull requests that change the
+portals, the backend, the gateway, the Compose file or the suites. A failure keeps the screenshots and the container
+logs as the `browser-suite-failure` artifact.
+
+The `all-screens` journey opens every screen of both portals for each role that may see it
+(`docs/scripts/screens.mjs`). `scripts/check-screen-coverage.mjs`, part of the Frontend CI, fails when a portal
+declares a route that has no entry there.
+
 ## Where toolchain versions are pinned
 
 A version that several files must agree on is kept in one place where the platform allows it, and
@@ -187,6 +199,7 @@ node scripts/verify-claims.test.mjs && node scripts/repin-claims.test.mjs && nod
 bash scripts/test-docker-build-retry.sh
 bash scripts/check-action-pins.sh                                     # actions referenced by commit hash
 node scripts/verify-docs-parity.mjs && node scripts/gen-stepup-matrix.mjs --check
+node --test scripts/check-screen-coverage.test.mjs && node scripts/check-screen-coverage.mjs
 docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12      # every workflow
 npm --prefix docs run test:unit                                       # retry policy of the docs browser check
 ```

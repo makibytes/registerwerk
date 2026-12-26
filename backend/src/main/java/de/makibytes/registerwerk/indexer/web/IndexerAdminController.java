@@ -1,5 +1,7 @@
 package de.makibytes.registerwerk.indexer.web;
 
+import de.makibytes.registerwerk.chain.api.ChainConfig;
+import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.indexer.api.IndexerState;
 import de.makibytes.registerwerk.indexer.api.IndexerStateRepository;
 import de.makibytes.registerwerk.indexer.internal.IndexerAdminService;
@@ -16,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Operator visibility and recovery surface for {@code indexer_state} — previously an indexer
@@ -30,16 +34,21 @@ public class IndexerAdminController {
 
     private final IndexerStateRepository repository;
     private final IndexerAdminService adminService;
+    private final ChainConfigRepository chainConfigs;
 
-    public IndexerAdminController(IndexerStateRepository repository, IndexerAdminService adminService) {
+    public IndexerAdminController(IndexerStateRepository repository, IndexerAdminService adminService,
+            ChainConfigRepository chainConfigs) {
         this.repository = repository;
         this.adminService = adminService;
+        this.chainConfigs = chainConfigs;
     }
 
     @GetMapping
     public ResponseEntity<List<IndexerStateResponse>> list() {
+        Map<UUID, String> names = chainConfigs.findAll().stream()
+                .collect(Collectors.toMap(ChainConfig::getId, ChainConfig::getDisplayName));
         List<IndexerStateResponse> body = repository.findAll().stream()
-                .map(IndexerStateResponse::from)
+                .map(state -> IndexerStateResponse.from(state, names.get(state.getChainConfigId())))
                 .toList();
         return ResponseEntity.ok(body);
     }
@@ -57,6 +66,7 @@ public class IndexerAdminController {
             Authentication auth) {
         IndexerState reset = adminService.reset(
                 id, SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"), fullResync);
-        return ResponseEntity.ok(IndexerStateResponse.from(reset));
+        String chainName = chainConfigs.findById(reset.getChainConfigId()).map(ChainConfig::getDisplayName).orElse(null);
+        return ResponseEntity.ok(IndexerStateResponse.from(reset, chainName));
     }
 }

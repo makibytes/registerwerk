@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { screens } from './screens.mjs';
 
 // Use the documented browser origins: the backend's local CORS allowlist intentionally names
 // localhost, while 127.0.0.1 is a different origin and should not silently bypass that policy.
@@ -29,7 +30,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'key-migration' | 'audit-chain' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'all-screens' | 'key-migration' | 'audit-chain' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1666,6 +1667,175 @@ async function verifyAssetScreens() {
 }
 
 /** Runs after the other journeys: by then the stack has written audit records of most kinds. */
+// ── all-screens: every screen of both portals, for every role that may open it (screens.mjs) ───────────────────
+
+/** The demo accounts that screens.mjs names in `as`; `visitor` is not signed in. */
+const screenAccounts = {
+  admin: [operatorEmail, operatorPassword],
+  compliance: [approverEmail, supportPassword],
+  audit: ['audit@registerwerk-demo.internal', supportPassword],
+  relationship: ['relationship.manager@registerwerk-demo.internal', supportPassword],
+  issuer: [issuerEmail, issuerPassword],
+  trader: ['anna.schreiber@musterhafen-capital.example', supportPassword],
+  investor: [customerEmail, customerPassword],
+  companyAdmin: ['stefan.koch@nirgendbank-invest.example', supportPassword],
+  publisher: ['dapps@musterhafen-capital.example', supportPassword],
+  operator: [supportEmail, supportPassword],
+};
+
+/** The record each screen with a parameter is opened with: a named demo record, or else the first one there is,
+ *  created if the demo has none. */
+async function screenRecords() {
+  const sessions = new Map();
+  const as = async (account) => {
+    if (!sessions.has(account)) sessions.set(account, await apiSession(screenAccounts[account][0]));
+    return sessions.get(account);
+  };
+  const list = async (account, path) => {
+    const body = await (await as(account)).send('GET', path);
+    return body.content ?? body;
+  };
+  const first = async (account, path, pick = () => true) => {
+    const items = await list(account, path);
+    const item = items.find(pick) ?? items[0];
+    assert.ok(item, `all-screens needs a record at ${path} (as ${account})`);
+    return item;
+  };
+  /** The first record at `path`, after `create` if there is none yet. */
+  const ensure = async (account, path, create) => {
+    if (!(await list(account, path)).length) await create(await as(account));
+    return first(account, path);
+  };
+  try {
+    // The dual-control administrator: the operator account that may read and create all of these.
+    const entity = await first('operator', '/api/v1/entities', (e) => e.entityNumber === 'DEMO-MC-001');
+    // The listing order is not fixed, so sorted: a run must open the same pages as the one before it.
+    const assets = (await list('operator', '/api/v1/assets?size=200'))
+      .sort((a, b) => a.assetNumber.localeCompare(b.assetNumber));
+    const assetOf = (standard) => (assets.find((a) => standard.test(a.tokenStandard)) ?? assets[0]).id;
+    const screeningRuns = `/api/v1/compliance/screening/entities/${entity.id}/runs`;
+    return {
+      entity: entity.id,
+      // A deployed asset with issuer control: its page has the most to show.
+      asset: assetOf(/^ERC3643$/),
+      bondAsset: assetOf(/3525|BOND/),
+      vaultAsset: assetOf(/4626|7540/),
+      screeningRun: (await ensure('operator', screeningRuns, (session) =>
+        session.send('POST', `/api/v1/compliance/screening/entities/${entity.id}/screen`))).id,
+      accessReview: (await ensure('operator', '/api/v1/access-reviews', (session) =>
+        session.send('POST', '/api/v1/access-reviews', { name: 'Browser suite review' }))).id,
+      organization: (await first('operator', '/api/v1/org-identity/orgs')).id,
+      permission: (await first('operator', '/api/v1/permissions')).id,
+      dappVersion: (await first('operator', '/api/v1/marketplace/admin/listings', (l) => l.currentVersionId)).currentVersionId,
+      wallet: (await first('operator', '/api/v1/admin/wallets')).id,
+      myTicket: (await ensure('companyAdmin', '/api/v1/me/support-tickets', (session) =>
+        session.send('POST', '/api/v1/me/support-tickets',
+          { subject: 'Browser suite question', description: 'Raised so that the ticket screens have one.', category: 'OTHER' }))).id,
+      supportTicket: (await first('operator', '/api/v1/admin/support-tickets')).id,
+      holding: (await first('investor', '/api/v1/investments')).id,
+      issuance: (await first('issuer', '/api/v1/assets', (a) => a.assetNumber === 'DEMO-BOND-MC-001')).id,
+      dapp: (await first('investor', '/api/v1/marketplace/catalog')).slug,
+      listing: (await first('publisher', '/api/v1/marketplace/my-listings')).id,
+      badToken: 'not-a-real-token',
+    };
+  } finally {
+    for (const session of sessions.values()) await session.close();
+  }
+}
+
+async function signIn(page, portal, account) {
+  const [email, password] = screenAccounts[account];
+  const operator = portal === 'operator';
+  await page.goto(new URL('/login', operator ? operatorUrl : customerUrl).href, { waitUntil: 'domcontentloaded' });
+  await page.locator(operator ? 'input[formcontrolname="email"]' : '#email').fill(email);
+  await page.locator(operator ? 'input[formcontrolname="password"]' : '#password').fill(password);
+  await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', account);
+  await page.waitForFunction(() => location.pathname !== '/login', undefined, { timeout: 30_000 });
+  await settle(page);
+}
+
+// The gateway in front of the customer portal allows a number of requests per minute and says how many are left.
+const gateway = { remaining: Infinity, resetAt: 0 };
+function watchGatewayQuota(page) {
+  page.on('response', (response) => {
+    const remaining = response.headers()['ratelimit-remaining'];
+    if (remaining === undefined) return;
+    gateway.remaining = Number(remaining);
+    gateway.resetAt = Date.now() + Number(response.headers()['ratelimit-reset']) * 1000;
+  });
+}
+async function waitForGatewayQuota() {
+  if (gateway.remaining > 60) return;
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, gateway.resetAt - Date.now()) + 1000));
+  gateway.remaining = Infinity;
+}
+
+/** Opens one screen and returns what is wrong with it, if anything. */
+async function checkScreen(page, baseUrl, screen, path, failures, signedIn) {
+  failures.length = 0;
+  const problems = [];
+  try {
+    await page.goto(new URL(path, baseUrl).href, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const landed = new URL(page.url()).pathname;
+    if (landed !== path) problems.push(`opened ${landed} instead`);
+    // The screen's own area, so that a menu entry with the same words does not count.
+    const main = page.locator('#main-content');
+    const area = (await main.count()) ? main : page.locator('app-root');
+    await area.getByText(screen.shows, { exact: false }).filter({ visible: true }).first()
+      .waitFor({ state: 'visible', timeout: 10_000 })
+      .catch(() => problems.push(`does not show "${screen.shows}"`));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`is ${overflow}px wider than the window`);
+  } catch (error) {
+    problems.push(error.message.split('\n')[0]);
+  }
+  // Without a session the portal's question who is signed in is answered with 401.
+  const expected = signedIn ? screen.status ?? [] : [401, ...screen.status ?? []];
+  return [...problems, ...failures.filter((f) =>
+    !expected.some((status) => f.startsWith(`HTTP ${status}:`) || f.includes(`status of ${status}`)))];
+}
+
+async function verifyAllScreens() {
+  const records = await screenRecords();
+  const problems = [];
+  let visits = 0;
+  for (const [portal, baseUrl] of [['operator', operatorUrl], ['customer', customerUrl]]) {
+    const wanted = screens[portal].filter((screen) => !screen.skip);
+    const photographed = new Set();
+    for (const account of new Set(wanted.flatMap((screen) => screen.as))) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+      const page = await context.newPage();
+      const failures = [];
+      try {
+        watchGatewayQuota(page);
+        const signedIn = account !== 'visitor';
+        if (signedIn) await signIn(page, portal, account);
+        // From here on: before signing in the portal asks who is signed in, and is told nobody.
+        monitor(page, new URL(baseUrl).origin, failures);
+        for (const screen of wanted.filter((s) => s.as.includes(account))) {
+          const path = screen.record ? screen.route.replace(/:\w+/, records[screen.record]) : screen.route;
+          await waitForGatewayQuota();
+          const found = await checkScreen(page, baseUrl, screen, path, failures, signedIn);
+          visits++;
+          const picture = `${screenshotDir}/screen-${portal}${screen.route.replaceAll(/[/:]+/g, '-')}`;
+          if (found.length) {
+            problems.push(`${portal} ${screen.route} as ${account}: ${[...new Set(found)].join('; ')}`);
+            await page.screenshot({ path: `${picture}-${account}-FAILED.png`, fullPage: true });
+          } else if (!photographed.has(screen.route)) {
+            photographed.add(screen.route);
+            await page.screenshot({ path: `${picture}.png`, fullPage: true });
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  assert.deepEqual(problems, [], `screens with problems (${problems.length}):\n${problems.join('\n')}`);
+  console.log(`all-screens: ${visits} visits, no problems`);
+}
+
 async function verifyAuditChain() {
   const session = await apiSession(supportEmail);
   try {
@@ -1693,9 +1863,10 @@ try {
   if (!only || only === 'step-up-actions') await verifyStepUpActions();
   if (!only || only === 'rate-fixing') await verifyRateFixing();
   if (!only || only === 'asset-screens') await verifyAssetScreens();
+  if (!only || only === 'all-screens') await verifyAllScreens();
   if (!only || only === 'key-migration') await verifyKeyMigration();
   if (!only || only === 'audit-chain') await verifyAuditChain();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, key-migration, audit-chain'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, all-screens, key-migration, audit-chain'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

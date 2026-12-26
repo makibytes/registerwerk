@@ -42,6 +42,9 @@ Varia per giurisdizione, tipo di soggetto e politica dell'operatore. Di norma:
 
     Se la proprietà passa per holding, trust o più giurisdizioni, ricostruisci la catena *prima* di cominciare — fino alle persone fisiche in fondo. «Quello lo mandiamo dopo» è il punto in cui la maggior parte delle pratiche KYC si arena, a volte per settimane.
 
+!!! note "Chi vede i documenti"
+    Solo l’amministratore della tua società può vedere, caricare ed eliminare i documenti. Le altre persone della tua società vedono la decisione per ogni giurisdizione e la lista di controllo.
+
 !!! note "Un file sbagliato"
     L’amministratore della tua società può eliminare un documento caricato dalla tua società, finché nessuna decisione KYC e nessuna scheda di titolare effettivo si è basata su di esso. Dopo fa parte del fascicolo di conformità: caricane uno più recente. I documenti aggiunti dal registro possono essere rimossi solo dal registro.
 
