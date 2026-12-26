@@ -965,7 +965,7 @@
 "kyc.web.dto.KycApprovalRequest": {"expiryDate":"string","jurisdiction":"string","overrideNote":"string"},
 "kyc.web.dto.KycComplianceResponse": {"documents":["#shared.web.DocumentStatusResponse"],"entityId":"string","expiredCount":"integer","fullyCompliant":"boolean","jurisdiction":"string","jurisdictionDisplayName":"string","missingCount":"integer","tooOldCount":"integer"},
 "kyc.web.dto.KycDecisionResponse": {"approvedBy":"string","checklistCompliant":"boolean","createdAt":"string","expiryDate":"string","id":"string","identifiedPct":"number","jurisdiction":"string","overrideNote":"string","secondApproverId":"string","smoFallback":"boolean"},
-"kyc.web.dto.KycDocumentResponse": {"contentHash":"string","documentType":"string","expiresAt":"string","fileName":"string","id":"string","issueDate":"string","jurisdiction":"string","mimeType":"string","sizeBytes":"integer","uploadedAt":"string"},
+"kyc.web.dto.KycDocumentResponse": {"contentHash":"string","deletableByCustomer":"boolean","documentType":"string","expiresAt":"string","fileName":"string","id":"string","issueDate":"string","jurisdiction":"string","mimeType":"string","sizeBytes":"integer","uploadedAt":"string"},
 "kyc.web.dto.KycJurisdictionApprovalResponse": {"approvedAt":"string","approvedBy":"string","entityId":"string","expiresAt":"string","id":"string","jurisdiction":"string","jurisdictionDisplayName":"string","overrideNote":"string","rejectionReason":"string","status":"string"},
 "kyc.web.dto.KycQueueItemResponse": {"entityId":"string","entityName":"string","homeJurisdiction":"string","kycExpiryDate":"string","kycStatus":"string","reasons":["string"]},
 "kyc.web.dto.KycRejectionRequest": {"customerReasonCode":"string","reason":"string"},

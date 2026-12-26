@@ -325,8 +325,14 @@ public class BeneficialOwnerService {
     }
 
     private KycDocument requireEntityDocument(UUID entityId, UUID documentId) {
-        return kycDocumentRepository.findByIdAndLegalEntityIdAndDeletedAtIsNull(documentId, entityId)
+        KycDocument document = kycDocumentRepository.findByIdAndLegalEntityIdAndDeletedAtIsNull(documentId, entityId)
                 .orElseThrow(() -> new EntityNotFoundException("KycDocument", documentId));
+        // Cited as evidence from here on, so the company can no longer delete it.
+        if (document.getReviewedAt() == null) {
+            document.setReviewedAt(Instant.now());
+            kycDocumentRepository.save(document);
+        }
+        return document;
     }
 
     private void requestReviewIfApproved(LegalEntity entity, String ref, String detail, UUID actorId) {

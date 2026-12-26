@@ -179,6 +179,9 @@ CREATE TABLE kyc_document (
     -- kyc_approval_record: evidence snapshot of every entity-level KYC approval (checklist outcome, override note,
     --   BO coverage, expiry, second approver) - the audit event carries the same payload, this row is queryable.
     issue_date DATE,
+    -- The company may delete what its own users uploaded until a decision has relied on it (reviewed_at).
+    uploaded_by_customer BOOLEAN NOT NULL DEFAULT FALSE,
+    reviewed_at TIMESTAMPTZ,
     CONSTRAINT chk_mime CHECK (
         mime_type IN (
             'application/pdf','image/jpeg','image/png',

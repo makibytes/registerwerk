@@ -815,7 +815,7 @@
 | GET | `/api/v1/entities/{entityId}/kyc/compliance/{jurisdiction}` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/entities/{entityId}/kyc/documents` |  |  |
 | POST | `/api/v1/entities/{entityId}/kyc/documents` | REGISTRY_ADMIN, COMPANY_ADMIN |  |
-| DELETE | `/api/v1/entities/{entityId}/kyc/documents/{docId}` | REGISTRY_ADMIN |  |
+| DELETE | `/api/v1/entities/{entityId}/kyc/documents/{docId}` | REGISTRY_ADMIN, COMPANY_ADMIN |  |
 | GET | `/api/v1/entities/{entityId}/kyc/documents/{docId}` |  |  |
 | GET | `/api/v1/entities/{entityId}/kyc/jurisdictions` | REGISTRY_ADMIN, AUDIT |  |
 | GET | `/api/v1/entities/{entityId}/kyc/jurisdictions/{jurisdiction}` | REGISTRY_ADMIN, AUDIT |  |

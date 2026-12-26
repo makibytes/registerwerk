@@ -23,6 +23,8 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- A company administrator can delete a KYC document their own company uploaded, until a KYC decision or a
+  beneficial-owner record has relied on it. Recreate a demo database: `kyc_document` has two new columns.
 - Held payouts on an asset's corporate actions: once a blocked holder passes the eligibility checks again, the
   operator records the payment of the entitlement that settlement had held back (second approver). After a redemption
   has run, that also burns the units it paid for.
@@ -95,6 +97,12 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- A node with pruned history answered the chain identity check with its oldest block, which was saved as the chain's
+  genesis; nodes that keep more history were then quarantined. The check now reads block 0 and saves nothing when a
+  node cannot serve it. If a public chain has such a saved value, reset the genesis pin once.
+- The customer's KYC upload offered file types that the server refuses.
+- The live holder view reads a token's history from its creation block, so a pruned node can no longer answer with
+  only part of it.
 - An audit record with a decimal in its payload never verified again: it was hashed as `1500.000000000000000000` and
   stored as `1500.0`, so the chain check reported tampering and `/actuator/health` went `DOWN` (the demo did within
   minutes, through the confidential balance reconciliation). Large amounts were also stored rounded. Decimals are now

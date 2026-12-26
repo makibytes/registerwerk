@@ -1,5 +1,8 @@
 package de.makibytes.registerwerk.integration;
 
+import de.makibytes.registerwerk.TestJwt;
+import de.makibytes.registerwerk.auth.api.AppUser;
+import de.makibytes.registerwerk.auth.api.AppUserRepository;
 import de.makibytes.registerwerk.auth.api.JwtMintingService;
 
 import de.makibytes.registerwerk.customer.api.EntityType;
@@ -35,6 +38,7 @@ import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -66,6 +70,9 @@ class KycDocumentApiIT {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private AppUserRepository appUsers;
 
     @LocalServerPort
     private int port;
@@ -238,5 +245,64 @@ class KycDocumentApiIT {
         );
 
         assertThat(deleteResp.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    @DisplayName("a company administrator deletes their own upload, and no longer once a decision relied on it")
+    void companyAdminDeletesOwnUploadUntilReviewed() {
+        UUID entityId = createEntityAndGetId("Own Upload GmbH");
+        HttpHeaders company = new HttpHeaders();
+        company.setBearerAuth(TestJwt.mint(TEST_JWT_SECRET, UUID.randomUUID(), false, null, entityId, "COMPANY_ADMIN"));
+
+        UUID wrong = uploadAs(company, entityId, "wrong.pdf").getBody().id();
+        assertThat(delete(company, entityId, wrong)).isEqualTo(HttpStatus.NO_CONTENT);
+
+        ResponseEntity<KycDocumentResponse> kept = uploadAs(company, entityId, "kept.pdf");
+        assertThat(kept.getBody().deletableByCustomer()).isTrue();
+        ResponseEntity<String> rejected = reject(entityId);
+        assertThat(rejected.getStatusCode().is2xxSuccessful()).as(rejected.getBody()).isTrue();
+
+        assertThat(delete(company, entityId, kept.getBody().id())).isEqualTo(HttpStatus.CONFLICT);
+        // A document the registry added is not the company's to remove either.
+        UUID registry = uploadDocument(entityId, "registry.pdf", "x".getBytes()).getBody().id();
+        assertThat(delete(company, entityId, registry)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private HttpStatus delete(HttpHeaders headers, UUID entityId, UUID docId) {
+        return (HttpStatus) restTemplate.exchange(url("/api/v1/entities/{entityId}/kyc/documents/{docId}"),
+                HttpMethod.DELETE, new HttpEntity<>(headers), String.class, entityId, docId).getStatusCode();
+    }
+
+    private ResponseEntity<KycDocumentResponse> uploadAs(HttpHeaders auth, UUID entityId, String fileName) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.putAll(auth);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(fileName.getBytes()) {
+            @Override
+            public String getFilename() { return fileName; }
+        });
+        body.add("documentType", "OTHER");
+        ResponseEntity<KycDocumentResponse> response = restTemplate.exchange(
+                url("/api/v1/entities/{entityId}/kyc/documents"), HttpMethod.POST,
+                new HttpEntity<>(body, headers), KycDocumentResponse.class, entityId);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return response;
+    }
+
+    /** A rejection leaves no approval record; it needs step-up and a second administrator. */
+    private ResponseEntity<String> reject(UUID entityId) {
+        Map<String, String> body = Map.of("reason", "illegible", "customerReasonCode", "DOCUMENTS_UNREADABLE");
+        AppUser approver = new AppUser();
+        approver.setEmail("approver-" + UUID.randomUUID() + "@test.local");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(TestJwt.mint(TEST_JWT_SECRET,
+                UUID.fromString("00000000-0000-0000-0000-000000000001"), true, null, null, "REGISTRY_ADMIN"));
+        headers.set("X-Dual-Control-Token", TestJwt.dualControlWithBody(TEST_JWT_SECRET,
+                appUsers.save(approver).getId(), "KYC_REJECT", "POST", "/api/v1/entities/" + entityId + "/kyc/reject",
+                tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(body), "REGISTRY_ADMIN"));
+        return restTemplate.exchange(url("/api/v1/entities/{entityId}/kyc/reject"), HttpMethod.POST,
+                new HttpEntity<>(body, headers), String.class, entityId);
     }
 }

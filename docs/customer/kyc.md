@@ -42,6 +42,9 @@ It varies by jurisdiction, entity type and the operator's own policy. Typically:
 
     If your ownership runs through holding companies, trusts, or several jurisdictions, assemble the chain *before* you start — up to the natural persons at the end of it. "We'll get that later" is where most KYC applications stall, sometimes for weeks.
 
+!!! note "A wrong upload"
+    Your company administrator can delete a document that was uploaded by your own company, as long as no KYC decision and no beneficial-owner record has relied on it. After that it is part of the compliance record: upload a newer one instead. Documents the registry added can only be removed by the registry.
+
 ---
 
 ## The states

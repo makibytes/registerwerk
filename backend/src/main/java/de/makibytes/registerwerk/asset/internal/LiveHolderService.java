@@ -25,7 +25,9 @@ import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.crypto.Hash;
 import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameter;
 import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.DefaultBlockParameterNumber;
 import org.web3j.protocol.core.methods.request.EthFilter;
 import org.web3j.protocol.core.methods.response.EthLog;
 import org.web3j.protocol.core.methods.response.Log;
@@ -161,8 +163,12 @@ public class LiveHolderService {
     /** The token's transfer events, oldest first. */
     private List<Log> tokenEvents(AssetDeployment dep) {
         Web3j evmClient = clientRegistry.getEvmClient(new ChainDescriptor(dep.getChain(), dep.getNetwork()));
-        EthFilter filter = new EthFilter(DefaultBlockParameterName.EARLIEST, DefaultBlockParameterName.LATEST,
-                dep.getContractAddress());
+        // From the creation block where it is known: a node with pruned history reads "earliest" as its oldest
+        // block and would return part of the history without saying so, which adds up to wrong balances.
+        DefaultBlockParameter from = dep.getBlockNumber() != null
+                ? new DefaultBlockParameterNumber(dep.getBlockNumber())
+                : DefaultBlockParameterName.EARLIEST;
+        EthFilter filter = new EthFilter(from, DefaultBlockParameterName.LATEST, dep.getContractAddress());
         filter.addOptionalTopics(TRANSFER_TOPIC, TRANSFER_SINGLE_TOPIC, TRANSFER_BATCH_TOPIC, TRANSFER_VALUE_TOPIC);
         EthLog response;
         try {

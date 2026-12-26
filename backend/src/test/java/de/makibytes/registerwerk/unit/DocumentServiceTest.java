@@ -8,6 +8,10 @@ import de.makibytes.registerwerk.kyc.api.KycDocumentRepository;
 import de.makibytes.registerwerk.kyc.api.S3DocumentStorageAdapter;
 import de.makibytes.registerwerk.kyc.events.DocumentDeletedEvent;
 import de.makibytes.registerwerk.kyc.events.DocumentUploadedEvent;
+import de.makibytes.registerwerk.kyc.events.KycJurisdictionRejectedEvent;
+import de.makibytes.registerwerk.kyc.events.KycRejectedEvent;
+import de.makibytes.registerwerk.customer.api.Jurisdiction;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +27,9 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -106,7 +113,7 @@ class DocumentServiceTest {
 
         KycDocument result = documentService.storeDocument(
             entityId, content, "report.pdf", "application/pdf",
-            KycDocument.DocumentType.ANNUAL_REPORT, uploadedBy, "REGISTRY_ADMIN", null, null, null);
+            KycDocument.DocumentType.ANNUAL_REPORT, uploadedBy, "REGISTRY_ADMIN", null, null, null, false);
 
         assertThat(result.getStorageRef()).isEqualTo("inline");
         verify(kycDocumentContentRepository).save(any(KycDocumentContent.class));
@@ -130,7 +137,7 @@ class DocumentServiceTest {
         KycDocument result = documentService.storeDocument(
             entityId, content, "large.pdf", "application/pdf",
             KycDocument.DocumentType.COMMERCIAL_REGISTER, uploadedBy, "REGISTRY_ADMIN",
-            null, null, java.time.LocalDate.now().plusYears(1));
+            null, null, java.time.LocalDate.now().plusYears(1), false);
 
         assertThat(result.getStorageRef()).isNotEqualTo("inline").contains("kyc/");
         verify(s3DocumentStorageAdapter).upload(any(), eq(content), eq("application/pdf"));
@@ -153,7 +160,7 @@ class DocumentServiceTest {
 
         KycDocument result = documentService.storeDocument(
             entityId, content, "small.bin", "application/octet-stream",
-            KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null);
+            KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null, false);
 
         assertThat(result.getContentHash()).isEqualTo(expectedHash);
     }
@@ -168,7 +175,7 @@ class DocumentServiceTest {
 
         KycDocument result = documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "../secret\r\n.pdf", "application/pdf",
-                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null);
+                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null, false);
 
         assertThat(result.getFileName()).isEqualTo("secret.pdf");
     }
@@ -177,9 +184,9 @@ class DocumentServiceTest {
     void storeDocument_rejectsMimeTypesForbiddenBySchema() {
         assertThatThrownBy(() -> documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "payload.html", "text/html",
-                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null))
+                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "REGISTRY_ADMIN", null, null, null, false))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Unsupported KYC document MIME type");
+                .hasMessageContaining("Unsupported KYC document MIME type", false);
     }
 
     // ── retrieveContent ───────────────────────────────────────────────────────
@@ -247,7 +254,7 @@ class DocumentServiceTest {
                 .thenReturn(Optional.of(doc));
         when(kycDocumentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        documentService.softDeleteDocument(doc.getLegalEntityId(), docId, UUID.randomUUID(), "REGISTRY_ADMIN");
+        documentService.softDeleteDocument(doc.getLegalEntityId(), docId, UUID.randomUUID(), "REGISTRY_ADMIN", true);
 
         assertThat(doc.getDeletedAt()).isNotNull();
         assertThat(doc.isDeleted()).isTrue();
@@ -269,7 +276,7 @@ class DocumentServiceTest {
         when(kycDocumentContentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         documentService.storeDocument(entityId, "hi".getBytes(StandardCharsets.UTF_8), "a.bin", "application/octet-stream",
-                KycDocument.DocumentType.OTHER, uploadedBy, "COMPANY_ADMIN", null, null, null);
+                KycDocument.DocumentType.OTHER, uploadedBy, "COMPANY_ADMIN", null, null, null, false);
 
         ArgumentCaptor<DocumentUploadedEvent> captor = ArgumentCaptor.forClass(DocumentUploadedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -282,7 +289,7 @@ class DocumentServiceTest {
     void storeDocument_passportRequiresExpiry() {
         assertThatThrownBy(() -> documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "p.pdf", "application/pdf",
-                KycDocument.DocumentType.PASSPORT, UUID.randomUUID(), "COMPANY_ADMIN", null, null, null))
+                KycDocument.DocumentType.PASSPORT, UUID.randomUUID(), "COMPANY_ADMIN", null, null, null, false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("expiresAt is required");
     }
@@ -293,16 +300,16 @@ class DocumentServiceTest {
         java.time.LocalDate today = java.time.LocalDate.now();
         assertThatThrownBy(() -> documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "p.pdf", "application/pdf",
-                KycDocument.DocumentType.PASSPORT, UUID.randomUUID(), "COMPANY_ADMIN", null, null, today.minusDays(1)))
+                KycDocument.DocumentType.PASSPORT, UUID.randomUUID(), "COMPANY_ADMIN", null, null, today.minusDays(1), false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("in the past");
         assertThatThrownBy(() -> documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "p.pdf", "application/pdf",
-                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "COMPANY_ADMIN", null, today.plusDays(1), null))
+                KycDocument.DocumentType.OTHER, UUID.randomUUID(), "COMPANY_ADMIN", null, today.plusDays(1), null, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("issueDate");
         assertThatThrownBy(() -> documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "p.pdf", "application/pdf",
                 KycDocument.DocumentType.OTHER, UUID.randomUUID(), "COMPANY_ADMIN", null,
-                today.minusDays(1), today.minusDays(2)))
+                today.minusDays(1), today.minusDays(2), false))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -320,7 +327,7 @@ class DocumentServiceTest {
         KycDocument saved = documentService.storeDocument(
                 UUID.randomUUID(), new byte[] {1}, "p.pdf", "application/pdf",
                 KycDocument.DocumentType.PASSPORT, UUID.randomUUID(), "COMPANY_ADMIN",
-                de.makibytes.registerwerk.customer.api.Jurisdiction.LU_CSSF, today.minusYears(1), today.plusYears(2));
+                de.makibytes.registerwerk.customer.api.Jurisdiction.LU_CSSF, today.minusYears(1), today.plusYears(2), false);
 
         assertThat(saved.getIssueDate()).isEqualTo(today.minusYears(1));
         assertThat(saved.getExpiresAt()).isEqualTo(today.plusYears(2));
@@ -340,11 +347,86 @@ class DocumentServiceTest {
                 .thenReturn(Optional.of(doc));
         when(kycDocumentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        documentService.softDeleteDocument(doc.getLegalEntityId(), docId, actorId, "REGISTRY_ADMIN");
+        documentService.softDeleteDocument(doc.getLegalEntityId(), docId, actorId, "REGISTRY_ADMIN", true);
 
         ArgumentCaptor<DocumentDeletedEvent> captor = ArgumentCaptor.forClass(DocumentDeletedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().documentId()).isEqualTo(docId);
         assertThat(captor.getValue().actorId()).isEqualTo(actorId);
+    }
+
+    // ── deletion by the company itself ───────────────────────────────────────
+
+    private KycDocument companyUpload() {
+        KycDocument doc = savedDocWith(UUID.randomUUID(), "inline");
+        doc.setUploadedByCustomer(true);
+        return doc;
+    }
+
+    private void given(KycDocument doc) {
+        when(kycDocumentRepository.findByIdAndLegalEntityIdAndDeletedAtIsNull(doc.getId(), doc.getLegalEntityId()))
+                .thenReturn(Optional.of(doc));
+    }
+
+    private void deleteAsCompany(KycDocument doc) {
+        documentService.softDeleteDocument(doc.getLegalEntityId(), doc.getId(), UUID.randomUUID(), "COMPANY_ADMIN", false);
+    }
+
+    @Test
+    @DisplayName("a company may delete its own upload while no decision has relied on it")
+    void companyDeletesUnreviewedUpload() {
+        KycDocument doc = companyUpload();
+        given(doc);
+
+        deleteAsCompany(doc);
+
+        assertThat(doc.isDeleted()).isTrue();
+        verify(kycDocumentRepository).save(doc);
+    }
+
+    @Test
+    @DisplayName("a company cannot delete a document a decision has relied on")
+    void companyCannotDeleteReviewedDocument() {
+        KycDocument doc = companyUpload();
+        doc.setReviewedAt(Instant.now());
+        given(doc);
+
+        assertThatThrownBy(() -> deleteAsCompany(doc)).isInstanceOf(InvalidStateTransitionException.class);
+        assertThat(doc.isDeleted()).isFalse();
+        verify(kycDocumentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a company cannot delete a document the registry added for it")
+    void companyCannotDeleteRegistryDocument() {
+        KycDocument doc = savedDocWith(UUID.randomUUID(), "inline");
+        given(doc);
+
+        assertThatThrownBy(() -> deleteAsCompany(doc)).isInstanceOf(InvalidStateTransitionException.class);
+        assertThat(doc.isDeleted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("every KYC decision, a rejection too, marks the documents it was taken on as reviewed")
+    void decisionsMarkDocumentsReviewed() {
+        UUID entityId = UUID.randomUUID();
+        KycDocument universal = companyUpload();
+        KycDocument german = companyUpload();
+        german.setJurisdiction(Jurisdiction.DE_EWPG);
+        KycDocument other = companyUpload();
+        other.setJurisdiction(Jurisdiction.values()[1]);
+        when(kycDocumentRepository.findByLegalEntityIdAndDeletedAtIsNull(entityId))
+                .thenReturn(List.of(universal, german, other));
+
+        documentService.onKycJurisdictionRejected(new KycJurisdictionRejectedEvent(entityId, UUID.randomUUID(), null,
+                Map.of("jurisdiction", Jurisdiction.DE_EWPG.name())));
+
+        assertThat(universal.getReviewedAt()).isNotNull();
+        assertThat(german.getReviewedAt()).isNotNull();
+        assertThat(other.getReviewedAt()).isNull();
+
+        documentService.onKycRejected(new KycRejectedEvent(entityId, UUID.randomUUID(), null, Map.of()));
+
+        assertThat(other.getReviewedAt()).isNotNull();
     }
 }

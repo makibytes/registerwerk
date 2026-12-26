@@ -71,6 +71,14 @@ public class KycDocument {
     @Column(name = "size_bytes", nullable = false)
     private Long sizeBytes;
 
+    /** Uploaded by a user of the company itself, not by the registry. */
+    @Column(name = "uploaded_by_customer", nullable = false, updatable = false)
+    private boolean uploadedByCustomer;
+
+    /** When a KYC decision or a beneficial-owner record first relied on this document. */
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+
     @Column(name = "uploaded_at", nullable = false, updatable = false)
     private Instant uploadedAt = Instant.now();
 
@@ -135,4 +143,13 @@ public class KycDocument {
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
 
     public boolean isDeleted() { return deletedAt != null; }
+
+    public boolean isUploadedByCustomer() { return uploadedByCustomer; }
+    public void setUploadedByCustomer(boolean uploadedByCustomer) { this.uploadedByCustomer = uploadedByCustomer; }
+
+    public Instant getReviewedAt() { return reviewedAt; }
+    public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
+
+    /** Whether the company itself may still delete it: its own upload that nothing has relied on yet. */
+    public boolean isDeletableByCustomer() { return uploadedByCustomer && reviewedAt == null; }
 }
