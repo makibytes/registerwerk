@@ -23,6 +23,9 @@ public interface RedemptionReadinessPort {
      */
     Optional<SettledRetirement> settledRetirementAction(UUID assetId);
 
+    /** True while an approved partial redemption is unsettled: what one unit is owed is then open. */
+    boolean partialRedemptionPending(UUID assetId);
+
     /**
      * True while any corporate action on the asset is still in flight (ANNOUNCED,
      * SNAPSHOT_BLOCKED, RECORD_DATE_SET, COMPUTED or AWAITING_SETTLEMENT).

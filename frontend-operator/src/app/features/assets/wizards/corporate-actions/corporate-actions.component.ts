@@ -9,7 +9,11 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { CorporateActionsService } from '../../../../core/api/corporate-actions.service';
-import { CorporateAction, HeldEntitlement } from '../../../../core/models';
+import { BondService } from '../../../../core/api/bond.service';
+import { AssetBondTerms, CorporateAction, HeldEntitlement } from '../../../../core/models';
+import {
+  PartialRedemptionDialogComponent, PartialRedemptionDialogData, PartialRedemptionProposal,
+} from './partial-redemption-dialog.component';
 import { StepUpDialogComponent } from '../../../../shared/components/step-up/step-up-dialog.component';
 
 /**
@@ -34,9 +38,18 @@ import { StepUpDialogComponent } from '../../../../shared/components/step-up/ste
     <div class="ca-shell">
       <div class="ca-header">
         <h3 class="ca-title">Corporate actions</h3>
-        <button type="button" mat-stroked-button (click)="load()">
-          <mat-icon>refresh</mat-icon> Refresh
-        </button>
+        <div class="row-actions">
+          @if (paymentDates.length > 0) {
+            <button type="button" mat-stroked-button color="primary" [disabled]="busy.has(assetId)"
+                    matTooltip="Repay part of the nominal of every unit on a coupon date"
+                    (click)="proposePartialRedemption()">
+              <mat-icon>call_split</mat-icon> Partial redemption
+            </button>
+          }
+          <button type="button" mat-stroked-button (click)="load()">
+            <mat-icon>refresh</mat-icon> Refresh
+          </button>
+        </div>
       </div>
 
       @if (loading) {
@@ -88,7 +101,7 @@ import { StepUpDialogComponent } from '../../../../shared/components/step-up/ste
                     <mat-icon>check_circle</mat-icon> Approve
                   </button>
                   <button type="button" mat-stroked-button color="warn" [disabled]="busy.has(a.id)"
-                          matTooltip="Reject — terminal, the issuer must submit a fresh proposal"
+                          matTooltip="Reject — terminal, a fresh proposal is needed"
                           (click)="rejectProposal(a)">
                     <mat-icon>cancel</mat-icon> Reject
                   </button>
@@ -243,6 +256,7 @@ export class CorporateActionsComponent implements OnInit {
   @Input() assetId!: string;
 
   private readonly corporateActionsService = inject(CorporateActionsService);
+  private readonly bondService = inject(BondService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -251,6 +265,9 @@ export class CorporateActionsComponent implements OnInit {
   held: HeldEntitlement[] = [];
   loading = false;
   busy = new Set<string>();
+  /** The coupon dates a partial redemption can be paid on; empty when the asset is no active bond. */
+  paymentDates: string[] = [];
+  private terms: AssetBondTerms | null = null;
 
   ngOnInit(): void {
     this.load();
@@ -258,6 +275,7 @@ export class CorporateActionsComponent implements OnInit {
 
   load(): void {
     this.loading = true;
+    this.loadRepaymentDates();
     this.corporateActionsService.listHeldEntitlements(this.assetId).subscribe({
       next: (held) => { this.held = held; this.cdr.markForCheck(); },
       // The global error handler reports it; the actions above stay usable.
@@ -276,6 +294,55 @@ export class CorporateActionsComponent implements OnInit {
     });
   }
 
+  private loadRepaymentDates(): void {
+    this.bondService.getBondTerms(this.assetId).subscribe({
+      next: (terms) => {
+        this.terms = terms;
+        if (terms?.bondStatus !== 'ACTIVE') {
+          this.paymentDates = [];
+          this.cdr.markForCheck();
+          return;
+        }
+        this.bondService.getCouponSchedule(this.assetId).subscribe({
+          next: (rows) => {
+            this.paymentDates = rows
+              .filter((r) => r.couponStatus === 'SCHEDULED' && (!r.periodEnd || r.periodEnd < terms.maturityDate))
+              .map((r) => r.paymentDate);
+            this.cdr.markForCheck();
+          },
+          error: () => { this.paymentDates = []; this.cdr.markForCheck(); },
+        });
+      },
+      error: () => { this.paymentDates = []; this.cdr.markForCheck(); },
+    });
+  }
+
+  proposePartialRedemption(): void {
+    const terms = this.terms;
+    if (!terms) return;
+    const data: PartialRedemptionDialogData = {
+      outstandingNominal: terms.outstandingNominal ?? terms.faceValue,
+      currency: terms.currencyIso,
+      paymentDates: this.paymentDates,
+    };
+    this.dialog.open(PartialRedemptionDialogComponent, { data, width: '480px', maxWidth: '95vw' })
+      .afterClosed().subscribe((proposal?: PartialRedemptionProposal) => {
+        if (!proposal) return;
+        this.withStepUp('Propose a partial redemption', 'CORPORATE_ACTION_PARTIAL_REDEMPTION', (token) => {
+          this.busy.add(this.assetId);
+          this.corporateActionsService.proposePartialRedemption({ assetId: this.assetId, ...proposal }, token).subscribe({
+            next: () => {
+              this.snackBar.open('Partial redemption proposed. A second registry admin has to approve it.', 'Dismiss',
+                { duration: 6000 });
+              this.busy.delete(this.assetId);
+              this.load();
+            },
+            error: (err) => this.onActionError(this.assetId, err, 'Failed to propose the partial redemption.'),
+          });
+        });
+      });
+  }
+
   /** Non-terminal, past the proposal stage — where the two-party settlement control applies. */
   isPreSettlement(a: CorporateAction): boolean {
     return a.status === 'ANNOUNCED' || a.status === 'SNAPSHOT_BLOCKED'
@@ -285,7 +352,7 @@ export class CorporateActionsComponent implements OnInit {
   progressLabel(a: CorporateAction): string {
     switch (a.status) {
       case 'PROPOSED': return 'Awaiting operator review';
-      case 'REJECTED': return 'Rejected — issuer must resubmit';
+      case 'REJECTED': return 'Rejected — propose again';
       case 'CANCELLED': return 'Cancelled';
       case 'SNAPSHOT_BLOCKED':
         return 'Snapshot refused — register not reconciled (retried daily)';

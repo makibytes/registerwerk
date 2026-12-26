@@ -272,4 +272,61 @@ class CorporateActionProposalFlowTest {
                 .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class);
         verifyNoInteractions(settlementWriter);
     }
+
+    @Test
+    @DisplayName("the registry's partial redemption is saved as a proposal in the proposer's name")
+    void proposePartialRedemption_savesAProposal() {
+        init();
+        UUID assetId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        LocalDate paymentDate = LocalDate.of(2027, 6, 30);
+        java.math.BigDecimal amount = new java.math.BigDecimal("250");
+        CorporateAction built = new CorporateAction();
+        built.setAssetId(assetId);
+        built.setActionType(CorporateAction.ActionType.PARTIAL_REDEMPTION);
+        when(proposalValidator.buildPartialRedemption(assetId, paymentDate, amount, "note")).thenReturn(built);
+        when(repository.save(any(CorporateAction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CorporateAction result = service.proposePartialRedemption(assetId, paymentDate, amount, "note", actorId,
+                "REGISTRY_ADMIN");
+
+        assertThat(result.getStatus()).isEqualTo(CorporateAction.Status.PROPOSED);
+        assertThat(result.getInitiatedBy()).isEqualTo(actorId);
+        verify(events).publishEvent(any(CorporateActionProposedEvent.class));
+    }
+
+    @Test
+    @DisplayName("a partial redemption is checked again on approval: the bond may have moved on")
+    void approveRechecksAPartialRedemption() {
+        init();
+        UUID actionId = UUID.randomUUID();
+        CorporateAction proposed = actionWithId(actionId, UUID.randomUUID(), CorporateAction.Status.PROPOSED);
+        proposed.setActionType(CorporateAction.ActionType.PARTIAL_REDEMPTION);
+        proposed.setInitiatedBy(UUID.randomUUID());
+        when(repository.findById(actionId)).thenReturn(Optional.of(proposed));
+        when(proposalValidator.partialRedemptionRefusal(proposed)).thenReturn("Subscription orders are still open");
+
+        assertThatThrownBy(() -> service.approveProposal(actionId, UUID.randomUUID(), "REGISTRY_ADMIN"))
+                .isInstanceOf(de.makibytes.registerwerk.shared.InvalidStateTransitionException.class)
+                .hasMessageContaining("Subscription orders");
+
+        assertThat(proposed.getStatus()).isEqualTo(CorporateAction.Status.PROPOSED);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("the issuer cannot withdraw the registry's partial redemption")
+    void issuerCannotWithdrawAPartialRedemption() {
+        init();
+        UUID actionId = UUID.randomUUID();
+        UUID assetId = UUID.randomUUID();
+        CorporateAction proposed = actionWithId(actionId, assetId, CorporateAction.Status.PROPOSED);
+        proposed.setActionType(CorporateAction.ActionType.PARTIAL_REDEMPTION);
+        when(repository.findById(actionId)).thenReturn(Optional.of(proposed));
+
+        assertThatThrownBy(() -> service.withdrawProposal(assetId, actionId, UUID.randomUUID()))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        verify(repository, never()).save(any());
+    }
 }

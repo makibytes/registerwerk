@@ -10,12 +10,14 @@ import de.makibytes.registerwerk.corporateactions.web.dto.CorporateActionView;
 import de.makibytes.registerwerk.corporateactions.web.dto.HeldEntitlementView;
 import de.makibytes.registerwerk.corporateactions.web.dto.MarkSettledRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.OverrideAttestationRequest;
+import de.makibytes.registerwerk.corporateactions.web.dto.ProposePartialRedemptionRequest;
 import de.makibytes.registerwerk.corporateactions.web.dto.RejectProposalRequest;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.stepup.api.RequiresStepUp;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -93,6 +95,15 @@ public class CorporateActionAdminController {
         heldEntitlements.recordPayment(corporateActionId, entryId, request.reference(),
                 SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN"));
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/partial-redemptions")
+    @RequiresStepUp(requireSecondApprover = false, reason = "CORPORATE_ACTION_PARTIAL_REDEMPTION")
+    public ResponseEntity<CorporateAction> proposePartialRedemption(
+            @Valid @RequestBody ProposePartialRedemptionRequest request, Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(corporateActionService.proposePartialRedemption(
+                request.assetId(), request.paymentDate(), request.amountPerUnit(), request.notes(),
+                SecurityUtils.extractUserId(auth), SecurityUtils.primaryRole(auth, "REGISTRY_ADMIN")));
     }
 
     @PostMapping("/{corporateActionId}/approve-proposal")

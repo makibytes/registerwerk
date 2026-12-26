@@ -83,15 +83,26 @@ Solo un sottoinsieme può essere effettivamente creato oggi — il resto è mode
 | `DIVIDEND` | Proposta dell'emittente, esaminata dall'operatore. |
 | `SPLIT` | Proposta dell'emittente, esaminata dall'operatore. Si regola tramite constatazione manuale dell'operatore — nessuno standard di token supportato dispone di una primitiva di frazionamento on-chain. |
 | `CALL` | Proposta dell'emittente, esaminata dall'operatore. Rimborso anticipato da parte dell'emittente, ove le condizioni lo consentano. |
+| `PARTIAL_REDEMPTION` | Proposta dell'operatore, approvata da un secondo amministratore del registro. Rimborsa una parte del nominale ([rimborso parziale](#partial-redemption)). |
 
 **Modellati, non ancora supportati**
 
 | | |
 |---|---|
-| `PARTIAL_REDEMPTION` | Rimborso parziale del capitale. |
 | `REVERSE_SPLIT` | Ridurre il numero di titoli senza cambiare il valore complessivo. |
 | `CONVERSION` | Trasformare lo strumento in un altro. |
 | `CAPITAL_CALL` | Richiamare versamenti aggiuntivi ai titolari. |
+
+### Rimborso parziale { #partial-redemption }
+
+L'emittente rimborsa una parte del capitale e il resto rimane in essere. Il registro lo propone tra le operazioni societarie dell'attività, con una data di pagamento e un importo per unità, e un secondo amministratore del registro lo approva. Da lì segue gli stessi passi di ogni pagamento: record date, diritti calcolati, attestazione dell'emittente, conferma dell'operatore.
+
+Una volta regolato, il nominale di un'unità è più basso. Nessuna unità viene distrutta e l'obbligazione resta attiva. La cedola pagata in quel giorno è ancora calcolata sul vecchio nominale; le cedole successive, il rimborso a scadenza, un rimborso anticipato e l'estratto del registro usano il nominale ancora dovuto per unità.
+
+- La data di pagamento è una data cedola anteriore alla scadenza, così nessun periodo di interesse viene spezzato. Un'obbligazione senza cedole non può essere rimborsata parzialmente.
+- L'importo è inferiore al nominale ancora dovuto per unità, e non deve esserci un altro rimborso aperto.
+- Viene rifiutato finché ci sono ordini di sottoscrizione aperti. Fino al regolamento non si accettano nuovi ordini, e le cedole successive e il rimborso a scadenza attendono.
+- Le obbligazioni Canton sono escluse: il loro strumento sul ledger fissa il valore nominale.
 
 ---
 

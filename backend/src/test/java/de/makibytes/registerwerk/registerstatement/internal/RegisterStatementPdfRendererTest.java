@@ -240,4 +240,21 @@ class RegisterStatementPdfRendererTest {
 
         assertThat(textOf(pdf)).contains("Register reconciled with the chain as of 2026-09-01 10:15 UTC");
     }
+
+    @Test
+    @DisplayName("the statement says what a unit is still owed, and what it was issued at once part is repaid")
+    void unitNominalAfterPartialRedemption() {
+        de.makibytes.registerwerk.deployment.api.AssetBondTerms terms =
+                new de.makibytes.registerwerk.deployment.api.AssetBondTerms();
+        terms.setFaceValue(new java.math.BigDecimal("1000.000000000000000000"));
+        terms.setCurrencyIso("EUR");
+        org.assertj.core.api.Assertions.assertThat(RegisterStatementPdfRenderer.unitNominalLabel(terms))
+                .isEqualTo("1000 EUR");
+
+        terms.addRepayment(java.time.LocalDate.of(2026, 6, 30), new java.math.BigDecimal("250"),
+                java.util.UUID.randomUUID());
+
+        org.assertj.core.api.Assertions.assertThat(RegisterStatementPdfRenderer.unitNominalLabel(terms))
+                .isEqualTo("750 EUR (ursprünglich / originally 1000 EUR)");
+    }
 }

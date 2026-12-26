@@ -95,6 +95,7 @@ public class SubscriptionOrderService {
     private final Erc3643MintPort erc3643MintPort;
     private final Erc3643InvestorPort erc3643Investors;
     private final de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort;
+    private final de.makibytes.registerwerk.asset.api.RedemptionReadinessPort redemptionReadiness;
 
     public SubscriptionOrderService(
             SubscriptionOrderRepository repository,
@@ -114,7 +115,9 @@ public class SubscriptionOrderService {
             TokenAdminPort tokenAdminPort,
             Erc3643MintPort erc3643MintPort,
             de.makibytes.registerwerk.blockchain.api.Erc7540AdminPort vaultAdminPort,
-            Erc3643InvestorPort erc3643Investors) {
+            Erc3643InvestorPort erc3643Investors,
+            de.makibytes.registerwerk.asset.api.RedemptionReadinessPort redemptionReadiness) {
+        this.redemptionReadiness = redemptionReadiness;
         this.vaultAdminPort = vaultAdminPort;
         this.repository = repository;
         this.assetRepository = assetRepository;
@@ -150,6 +153,10 @@ public class SubscriptionOrderService {
         }
         if (requestedAmount == null || requestedAmount.signum() <= 0) {
             throw new IllegalArgumentException("requestedAmount must be positive");
+        }
+        if (redemptionReadiness.partialRedemptionPending(assetId)) {
+            throw new InvalidStateTransitionException("A partial redemption of this bond is under way, so it takes "
+                    + "no new orders until that is settled");
         }
         // T1-07: in production a vault without a dealing cut-off (forward pricing) takes no new subscriptions.
         vaultAdminPort.requireDealingCutoffConfigured(assetId, "subscription");

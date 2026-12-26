@@ -63,3 +63,54 @@ describe('CorporateActionsComponent held payouts', () => {
     expect(request.request.headers.get('X-Dual-Control-Token')).toBe('theirs');
   });
 });
+
+describe('CorporateActionsComponent partial redemption', () => {
+  const terms = {
+    assetId: 'a1', faceValue: 1000, outstandingNominal: 750, currencyIso: 'EUR', bondStatus: 'ACTIVE',
+    maturityDate: '2028-06-30',
+  };
+  const row = (paymentDate: string, couponStatus = 'SCHEDULED') => ({ paymentDate, periodEnd: paymentDate, couponStatus });
+
+  function render(bondTerms: unknown, open = vi.fn()) {
+    TestBed.configureTestingModule({
+      imports: [CorporateActionsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    TestBed.overrideProvider(MatDialog, { useValue: { open } });
+    const fixture = TestBed.createComponent(CorporateActionsComponent);
+    fixture.componentInstance.assetId = 'a1';
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/corporate-actions/held-entitlements')).flush([]);
+    http.expectOne((r) => r.url.endsWith('/corporate-actions')).flush([]);
+    http.expectOne((r) => r.url.endsWith('/assets/a1/bond-terms')).flush(bondTerms as object | null);
+    const button = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Partial redemption'));
+    return { fixture, http, button };
+  }
+
+  it('is not offered for an asset without bond terms', () => {
+    const { fixture, button } = render(null);
+    fixture.detectChanges();
+    expect(button()).toBeUndefined();
+  });
+
+  it('offers the coupon dates before maturity and files the proposal with the step-up token', () => {
+    const open = vi.fn()
+      .mockReturnValueOnce({ afterClosed: () => of({ paymentDate: '2027-06-30', amountPerUnit: 250 }) })
+      .mockReturnValueOnce({ afterClosed: () => of({ stepUpToken: 'mine' }) });
+    const { fixture, http, button } = render(terms, open);
+    http.expectOne((r) => r.url.endsWith('/assets/a1/bond-terms/schedule')).flush([
+      row('2026-06-30', 'PAID'), row('2027-06-30'), row('2028-06-30'),
+    ]);
+    fixture.detectChanges();
+
+    button()!.click();
+
+    expect(open.mock.calls[0][1].data).toEqual({ outstandingNominal: 750, currency: 'EUR', paymentDates: ['2027-06-30'] });
+    expect(open.mock.calls[1][1].data).toMatchObject({ action: 'CORPORATE_ACTION_PARTIAL_REDEMPTION' });
+    const request = http.expectOne((r) => r.url.endsWith('/corporate-actions/partial-redemptions'));
+    expect(request.request.body).toEqual({ assetId: 'a1', paymentDate: '2027-06-30', amountPerUnit: 250 });
+    expect(request.request.headers.get('Authorization')).toBe('Bearer mine');
+  });
+});

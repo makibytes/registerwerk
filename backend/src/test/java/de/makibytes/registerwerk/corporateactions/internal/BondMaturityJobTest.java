@@ -401,4 +401,21 @@ class BondMaturityJobTest {
         order.verify(manager).getTransaction(any());
         order.verify(manager).commit(any());
     }
+
+    @Test
+    @DisplayName("after a partial redemption only what is still owed is redeemed, and not while one is open")
+    void redemptionRepaysTheOutstandingNominal() {
+        AssetBondTerms t = terms(BondStatus.ACTIVE);
+        t.addRepayment(LocalDate.of(2024, 6, 30), new BigDecimal("250"), UUID.randomUUID());
+        when(corporateActionRepository.findPendingPartialRedemptions(t.getAssetId()))
+                .thenReturn(List.of(new CorporateAction()), List.of());
+
+        jobOn(LocalDate.of(2025, 6, 20)).processMaturitiesAndDefaults();
+        verify(corporateActionService, never()).announce(any());
+
+        jobOn(LocalDate.of(2025, 6, 20)).processMaturitiesAndDefaults();
+        ArgumentCaptor<CorporateAction> captor = ArgumentCaptor.forClass(CorporateAction.class);
+        verify(corporateActionService).announce(captor.capture());
+        assertThat(captor.getValue().getAmountPerUnit()).isEqualByComparingTo("750");
+    }
 }

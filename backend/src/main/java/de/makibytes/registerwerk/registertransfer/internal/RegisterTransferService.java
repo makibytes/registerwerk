@@ -674,6 +674,8 @@ public class RegisterTransferService {
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("faceValue", t.getFaceValue());
+        m.put("outstandingNominal", t.getOutstandingNominal());
+        m.put("repayments", t.getRepayments());
         m.put("currencyIso", t.getCurrencyIso());
         m.put("issueDate", t.getIssueDate());
         m.put("maturityDate", t.getMaturityDate());

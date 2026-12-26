@@ -10,6 +10,8 @@ import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +26,14 @@ public class AssetBondTerms {
 
     @Column(name = "face_value", nullable = false, precision = 38, scale = 18)
     private BigDecimal faceValue;
+
+    /**
+     * Partial redemptions settled so far, oldest first: {@code paymentDate}, {@code amountPerUnit} and
+     * {@code corporateActionId}, all as text. {@link #faceValue} stays what one unit was issued at.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "repayments", columnDefinition = "jsonb")
+    private List<Map<String, String>> repayments;
 
     @Column(name = "currency_iso", nullable = false, length = 3)
     private String currencyIso;
@@ -116,6 +126,45 @@ public class AssetBondTerms {
 
     public BigDecimal getFaceValue() { return faceValue; }
     public void setFaceValue(BigDecimal faceValue) { this.faceValue = faceValue; }
+
+    public List<Map<String, String>> getRepayments() {
+        return repayments == null ? List.of() : List.copyOf(repayments);
+    }
+
+    /** What one unit is still owed: the face value less every repayment settled so far. */
+    public BigDecimal getOutstandingNominal() {
+        return nominalOn(LocalDate.MAX);
+    }
+
+    /**
+     * The nominal one unit carries for a payment falling due on {@code paymentDate}. A repayment made on that very
+     * day does not count: the coupon paid then accrued on the nominal as it was before.
+     */
+    public BigDecimal nominalOn(LocalDate paymentDate) {
+        if (faceValue == null) {
+            return null;
+        }
+        BigDecimal nominal = faceValue;
+        for (Map<String, String> repayment : getRepayments()) {
+            if (LocalDate.parse(repayment.get("paymentDate")).isBefore(paymentDate)) {
+                nominal = nominal.subtract(new BigDecimal(repayment.get("amountPerUnit")));
+            }
+        }
+        return nominal;
+    }
+
+    /** Writes down one settled partial redemption. Saying it again for the same corporate action changes nothing. */
+    public void addRepayment(LocalDate paymentDate, BigDecimal amountPerUnit, UUID corporateActionId) {
+        String id = corporateActionId.toString();
+        if (getRepayments().stream().anyMatch(r -> id.equals(r.get("corporateActionId")))) {
+            return;
+        }
+        List<Map<String, String>> next = new ArrayList<>(getRepayments());
+        next.add(Map.of("paymentDate", paymentDate.toString(),
+                "amountPerUnit", amountPerUnit.toPlainString(), "corporateActionId", id));
+        next.sort(Comparator.comparing(r -> r.get("paymentDate")));
+        repayments = next;   // a new list, so that the change is noticed and written
+    }
 
     public String getCurrencyIso() { return currencyIso; }
     public void setCurrencyIso(String currencyIso) { this.currencyIso = currencyIso; }

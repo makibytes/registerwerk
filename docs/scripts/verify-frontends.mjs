@@ -30,7 +30,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'all-screens' | 'key-migration' | 'dvp-trade' | 'audit-chain' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'partial-redemption' | 'asset-screens' | 'all-screens' | 'key-migration' | 'dvp-trade' | 'audit-chain' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -1547,6 +1547,108 @@ async function verifyRateFixing() {
   }
 }
 
+/**
+ * A partial redemption in both portals: the registry files it on an issued bond's corporate actions, the issuer sees
+ * it and cannot withdraw it, and the registry rejects it again. Approval needs a second registry admin, which the
+ * demo does not enrol; it and what settlement does to the nominal are covered by the backend tests.
+ */
+async function verifyPartialRedemption() {
+  const failures = [];
+  const day = (offsetDays) => new Date(Date.now() + offsetDays * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const issuerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const api = await apiSession(supportEmail);
+  try {
+    // A bond of its own: the demo's bonds are issued without terms, and terms are set before issuance.
+    const assets = (await api.send('GET', '/api/v1/assets?size=200')).content;
+    const demoBond = assets.find((a) => a.assetNumber === 'DEMO-BOND-MC-001');
+    assert.ok(demoBond, 'The demo data needs its deployed ERC-20 bond');
+    const asset = await api.send('POST', '/api/v1/assets', {
+      issuerId: demoBond.issuerId, name: `Browser Redemption Bond ${Date.now()}`, tokenStandard: 'ERC20',
+      chain: 'ETHEREUM', network: 'TESTNET', onchainLevel: 'SIMPLE', jurisdiction: 'DE_EWPG', currency: 'EUR',
+      issueSize: 100000, denomination: 1000, issueDate: day(-180), maturityDate: day(1645),
+    });
+    await api.send('POST', `/api/v1/assets/${asset.id}/bond-terms`, {
+      faceValue: 1000, currencyIso: 'EUR', issueDate: day(-180), maturityDate: day(1645), couponRate: 0.04,
+      paymentFrequency: 'ANNUAL', dayCount: 'ACT_ACT_ICMA', callable: false,
+    }, { Authorization: `Bearer ${await api.stepUp()}` });
+    await api.send('POST', `/api/v1/assets/${asset.id}/submit`, {});
+    await api.send('POST', `/api/v1/assets/${asset.id}/approve`, {});
+    let deployment = await api.send('POST', `/api/v1/assets/${asset.id}/deploy`, { chain: 'ETHEREUM', network: 'TESTNET' });
+    for (let wait = 0; wait < 40 && deployment.deploymentStatus === 'PENDING'; wait++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      deployment = await api.send('GET', `/api/v1/assets/${asset.id}/deployments/${deployment.id}`);
+    }
+    assert.equal(deployment.deploymentStatus, 'CONFIRMED', 'The token must deploy on the demo chain');
+    await api.send('POST', `/api/v1/assets/${asset.id}/issue`, {});
+
+    await page.goto(new URL('/login', operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('input[formcontrolname="email"]').fill(supportEmail);
+    await page.locator('input[formcontrolname="password"]').fill(supportPassword);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Operator');
+    await waitForDashboard(page, 'Operator', failures);
+    await settle(page);
+    monitor(page, new URL(operatorUrl).origin, failures);
+    await page.goto(new URL(`/assets/${asset.id}`, operatorUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Corporate Actions' }).click();
+    await page.getByRole('button', { name: 'Partial redemption' }).click();
+    const form = page.locator('app-partial-redemption-dialog');
+    await form.locator('mat-form-field').first().click();
+    await page.getByRole('option').first().click();
+    await form.getByLabel('Amount per unit (EUR)').fill('250');
+    await page.waitForTimeout(600);
+    await assertVisualFoundation(page, 'operator partial redemption dialog');
+    await page.screenshot({ path: `${screenshotDir}/operator-partial-redemption.png` });
+    await form.getByRole('button', { name: 'Propose' }).click();
+    const stepUp = page.locator('app-step-up-dialog');
+    await stepUp.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    const answered = page.waitForResponse((r) => r.url().endsWith('/corporate-actions/partial-redemptions')
+      && r.request().method() === 'POST');
+    await stepUp.getByRole('button', { name: /Verify & Confirm/ }).click();
+    const answer = await answered;
+    assert.equal(answer.status(), 201, `Proposing answered HTTP ${answer.status()}: ${await answer.text()}`);
+    const proposed = page.locator('.ca-row', { hasText: 'PARTIAL REDEMPTION' });
+    await proposed.getByRole('button', { name: 'Approve' }).waitFor({ state: 'visible' });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${screenshotDir}/operator-partial-redemption-proposed.png`, fullPage: true });
+
+    const issuer = await issuerContext.newPage();
+    await issuer.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await issuer.locator('#email').fill(issuerEmail);
+    await issuer.locator('#password').fill(issuerPassword);
+    await submitLogin(issuer, issuer.locator('button[type="submit"]'), '/api/v1/public/auth/login', 'Issuer');
+    await waitForDashboard(issuer, 'Issuer', failures);
+    await settle(issuer);
+    monitor(issuer, new URL(customerUrl).origin, failures);
+    await visit(issuer, customerUrl, `/issuances/${asset.id}`, 'Bond Terms');
+    const row = issuer.locator('tr', { hasText: /partial redemption/i }).first();
+    await row.waitFor({ state: 'visible' });
+    assert.equal(await row.getByRole('button', { name: 'Withdraw' }).count(), 0,
+      'The issuer cannot withdraw the registry’s proposal');
+    await row.scrollIntoViewIfNeeded();
+    await issuer.waitForTimeout(600);
+    await issuer.screenshot({ path: `${screenshotDir}/customer-partial-redemption.png`, fullPage: true });
+
+    page.once('dialog', (prompt) => prompt.accept('Browser check'));
+    await proposed.getByRole('button', { name: 'Reject' }).click();
+    await stepUp.getByLabel('Your TOTP code (6 digits)').fill(await unusedTotp(supportEmail, supportTotpSecret));
+    const rejected = page.waitForResponse((r) => r.url().endsWith('/reject-proposal'));
+    await stepUp.getByRole('button', { name: /Verify & Confirm/ }).click();
+    assert.equal((await rejected).status(), 200, 'Rejecting the proposal must succeed');
+    await proposed.getByText('Rejected — propose again').waitFor({ state: 'visible' });
+    assert.deepEqual(failures, [], `Partial redemption: ${failures.join('; ')}`);
+  } catch (error) {
+    await page.screenshot({ path: `${screenshotDir}/partial-redemption-failure.png`, fullPage: true });
+    console.error(failures.join('\n'));
+    throw error;
+  } finally {
+    await api.close();
+    await context.close();
+    await issuerContext.close();
+  }
+}
+
 /** Asset screens whose fields must match the API: the edit form, the vault wizard and the audit log. */
 async function verifyAssetScreens() {
   const failures = [];
@@ -2019,6 +2121,7 @@ try {
   if (!only || only === 'statements') await verifyStatements();
   if (!only || only === 'step-up-actions') await verifyStepUpActions();
   if (!only || only === 'rate-fixing') await verifyRateFixing();
+  if (!only || only === 'partial-redemption') await verifyPartialRedemption();
   if (!only || only === 'asset-screens') await verifyAssetScreens();
   if (!only || only === 'all-screens') await verifyAllScreens();
   if (!only || only === 'key-migration') await verifyKeyMigration();

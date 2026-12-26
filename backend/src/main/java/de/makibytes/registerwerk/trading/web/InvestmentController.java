@@ -7,6 +7,8 @@ import de.makibytes.registerwerk.deployment.api.AssetHolder;
 import de.makibytes.registerwerk.customer.api.ExternalReferenceSubjectType;
 import de.makibytes.registerwerk.deployment.api.AssetHolderRepository;
 import de.makibytes.registerwerk.asset.api.AssetRepository;
+import de.makibytes.registerwerk.deployment.api.AssetBondTerms;
+import de.makibytes.registerwerk.deployment.api.AssetBondTermsRepository;
 import de.makibytes.registerwerk.trading.web.dto.InvestmentResponse;
 import de.makibytes.registerwerk.shared.SecurityUtils;
 import de.makibytes.registerwerk.shared.api.PageResponse;
@@ -18,6 +20,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,14 +39,17 @@ public class InvestmentController {
     private final AssetHolderRepository assetHolderRepository;
     private final AssetRepository assetRepository;
     private final ExternalRefApi companyExternalReferenceService;
+    private final AssetBondTermsRepository bondTermsRepository;
 
     public InvestmentController(
             AssetHolderRepository assetHolderRepository,
             AssetRepository assetRepository,
-            ExternalRefApi companyExternalReferenceService) {
+            ExternalRefApi companyExternalReferenceService,
+            AssetBondTermsRepository bondTermsRepository) {
         this.assetHolderRepository = assetHolderRepository;
         this.assetRepository = assetRepository;
         this.companyExternalReferenceService = companyExternalReferenceService;
+        this.bondTermsRepository = bondTermsRepository;
     }
 
     /**
@@ -60,7 +66,10 @@ public class InvestmentController {
         // A removed holder no longer holds the position and must not appear in the customer's list.
         Page<AssetHolder> page = assetHolderRepository.findActiveByInvestorId(investorId, pageable);
         Map<UUID, Asset> assetCache = loadAssetCache(page.getContent());
-        return ResponseEntity.ok(PageResponse.of(page.map(h -> toResponse(auth, h, assetCache.get(h.getAssetId())))));
+        Map<UUID, AssetBondTerms> terms = bondTermsRepository.findAllById(assetCache.keySet()).stream()
+                .collect(Collectors.toMap(AssetBondTerms::getAssetId, t -> t));
+        return ResponseEntity.ok(PageResponse.of(page.map(h ->
+                toResponse(auth, h, assetCache.get(h.getAssetId()), terms.get(h.getAssetId())))));
     }
 
     /**
@@ -74,12 +83,13 @@ public class InvestmentController {
         AssetHolder holder = assetHolderRepository.findById(holderId)
                 .orElseThrow(() -> new EntityNotFoundException("AssetHolder", holderId));
         Asset asset = assetRepository.findById(holder.getAssetId()).orElse(null);
-        return ResponseEntity.ok(toResponse(auth, holder, asset));
+        AssetBondTerms terms = bondTermsRepository.findById(holder.getAssetId()).orElse(null);
+        return ResponseEntity.ok(toResponse(auth, holder, asset, terms));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private InvestmentResponse toResponse(Authentication authentication, AssetHolder h, Asset a) {
+    private InvestmentResponse toResponse(Authentication authentication, AssetHolder h, Asset a, AssetBondTerms terms) {
         return new InvestmentResponse(
                 h.getId(),
                 h.getAssetId(),
@@ -101,8 +111,16 @@ public class InvestmentController {
                         .orElse(null),
                 a != null ? a.getChain() : null,
                 a != null ? a.getCurrency() : null,
-                a != null ? a.getDenomination() : null
+                unitNominal(a, terms)
         );
+    }
+
+    /** What one unit is worth: the asset's denomination, or after partial redemptions what a unit is still owed. */
+    private static BigDecimal unitNominal(Asset asset, AssetBondTerms terms) {
+        if (terms != null && !terms.getRepayments().isEmpty()) {
+            return terms.getOutstandingNominal();
+        }
+        return asset != null ? asset.getDenomination() : null;
     }
 
     private Map<UUID, Asset> loadAssetCache(List<AssetHolder> holders) {

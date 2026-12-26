@@ -279,6 +279,9 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
             <mat-card-content>
               <div class="bond-terms-grid">
                 <div><span class="bt-label">Face value</span><span class="bt-value">{{ bondTerms.faceValue | number }} {{ bondTerms.currencyIso }}</span></div>
+                @if (bondTerms.repayments?.length) {
+                  <div><span class="bt-label">Still owed per unit</span><span class="bt-value">{{ bondTerms.outstandingNominal | number }} {{ bondTerms.currencyIso }}</span></div>
+                }
                 <div><span class="bt-label">Issue date</span><span class="bt-value">{{ bondTerms.issueDate }}</span></div>
                 <div><span class="bt-label">Maturity date</span><span class="bt-value">{{ bondTerms.maturityDate }}</span></div>
                 @if (bondTerms.couponRate !== null) {
@@ -347,7 +350,8 @@ import type { LiveHolder, MintAction, BurnAction, ForceTransferAction, ForceAppr
                   <ng-container matColumnDef="actions">
                     <th mat-header-cell *matHeaderCellDef></th>
                     <td mat-cell *matCellDef="let a">
-                      @if (a.status === 'PROPOSED') {
+                      <!-- A partial redemption is the registry's own proposal; the issuer cannot withdraw it. -->
+                      @if (a.status === 'PROPOSED' && a.actionType !== 'PARTIAL_REDEMPTION') {
                         <button mat-button type="button" (click)="withdrawProposal(a)">Withdraw</button>
                       }
                       @if (isPreSettlement(a) && !a.issuerAttestedAt && a.status !== 'COMPUTED') {
@@ -1133,9 +1137,9 @@ export class IssuanceDetailComponent implements OnInit, OnDestroy {
   tokenActionInProgress = false;
 
   readonly deploymentColumns = ['chain', 'network', 'contract', 'status', 'deployedAt'];
-  /** Value of one unit: the bond's face value, else the asset's denomination (null when neither is set). */
+  /** Value of one unit: what the bond still owes on it, else the asset's denomination (null when neither is set). */
   get unitValue(): number | null {
-    return this.bondTerms?.faceValue ?? this.asset?.denomination ?? null;
+    return this.bondTerms?.outstandingNominal ?? this.bondTerms?.faceValue ?? this.asset?.denomination ?? null;
   }
 
   get unitCurrency(): string | null {

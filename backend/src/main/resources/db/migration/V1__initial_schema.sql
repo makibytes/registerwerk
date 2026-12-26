@@ -1112,6 +1112,9 @@ CREATE TABLE asset_bond_terms (
     principal_grace_days    INTEGER     NOT NULL DEFAULT 7,
     stub_rule               VARCHAR(16) NOT NULL DEFAULT 'SHORT_FIRST',
     fixing_lag_business_days INTEGER    NOT NULL DEFAULT 2 CHECK (fixing_lag_business_days BETWEEN 0 AND 10),
+    -- Partial redemptions settled so far (payment date, amount per unit, corporate action). face_value
+    -- stays what one unit was issued at; what is still owed follows from these.
+    repayments              JSONB,
     CONSTRAINT ck_bond_terms_schedule_offsets CHECK (
         record_date_offset_bd >= 0 AND announcement_lead_bd >= 0
         AND interest_grace_days >= 0 AND principal_grace_days >= 0)
