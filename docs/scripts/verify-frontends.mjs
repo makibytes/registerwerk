@@ -1643,7 +1643,8 @@ async function verifyAssetScreens() {
       const own = `browser-own-upload-${Date.now()}.pdf`;
       await portal.getByRole('tab', { name: /Germany/ }).click();
       const form = portal.locator('#upload-DE_EWPG');
-      await form.locator('mat-select').click();
+      // The floating label covers an empty select, so the field is clicked, as a person would.
+      await form.locator('mat-form-field').filter({ hasText: 'Document Type' }).locator('.mat-mdc-text-field-wrapper').click();
       await portal.getByRole('option', { name: 'Other', exact: true }).click();
       await form.locator('input[type="file"]').setInputFiles(
         { name: own, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
