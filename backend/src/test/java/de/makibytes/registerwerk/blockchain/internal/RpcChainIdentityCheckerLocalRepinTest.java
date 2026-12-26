@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.Request;
 import org.web3j.protocol.core.methods.response.EthBlock;
 
 import java.math.BigInteger;
@@ -21,7 +21,9 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,10 +70,13 @@ class RpcChainIdentityCheckerLocalRepinTest {
         when(w.ethChainId().sendAsync()).thenReturn(CompletableFuture.completedFuture(idResp));
         EthBlock.Block block = new EthBlock.Block();
         block.setHash(genesisHash);
+        block.setNumber("0x0");
         var blockResp = mock(EthBlock.class);
         when(blockResp.getBlock()).thenReturn(block);
-        when(w.ethGetBlockByNumber(DefaultBlockParameterName.EARLIEST, false).sendAsync())
-                .thenReturn(CompletableFuture.completedFuture(blockResp));
+        @SuppressWarnings("unchecked")
+        Request<?, EthBlock> atZero = mock(Request.class);
+        when(atZero.sendAsync()).thenReturn(CompletableFuture.completedFuture(blockResp));
+        doReturn(atZero).when(w).ethGetBlockByNumber(any(), eq(false));
         return w;
     }
 

@@ -13,6 +13,8 @@ import de.makibytes.registerwerk.deployment.api.TokenStandard;
 import de.makibytes.registerwerk.shared.TransientChainException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.web3j.protocol.core.methods.request.EthFilter;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.web3j.abi.FunctionEncoder;
@@ -39,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -206,5 +210,18 @@ class LiveHolderServiceTest {
         assertThatThrownBy(() -> service.refreshLiveHolders(deploymentId))
                 .isInstanceOf(TransientChainException.class)
                 .hasMessageContaining("more than 10000 results");
+    }
+
+    @Test
+    @DisplayName("the history is read from the deployment's creation block, not from the node's oldest block")
+    void readsFromTheCreationBlock() throws IOException {
+        givenDeployment(TokenStandard.ERC20, Chain.ETHEREUM);
+        deployments.findById(deploymentId).orElseThrow().setBlockNumber(4321L);
+
+        holders();
+
+        ArgumentCaptor<EthFilter> filter = ArgumentCaptor.forClass(EthFilter.class);
+        verify(web3j, atLeastOnce()).ethGetLogs(filter.capture());
+        assertThat(filter.getValue().getFromBlock().getValue()).isEqualTo("0x10e1");
     }
 }

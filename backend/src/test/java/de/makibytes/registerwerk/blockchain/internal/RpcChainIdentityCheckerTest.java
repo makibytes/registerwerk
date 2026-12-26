@@ -8,7 +8,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.DefaultBlockParameter;
+import org.web3j.protocol.core.Request;
 import org.web3j.protocol.core.methods.response.EthBlock;
 
 import java.math.BigInteger;
@@ -18,7 +19,9 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,16 +51,37 @@ class RpcChainIdentityCheckerTest {
     }
 
     private static Web3j node(long chainId, String genesisHash) throws Exception {
+        return node(chainId, genesisHash, "0x0");
+    }
+
+    /** A node whose answer for block 0 is a block with this hash and number; a null hash means it has no such block. */
+    private static Web3j node(long chainId, String hash, String number) throws Exception {
         Web3j w = mock(Web3j.class, RETURNS_DEEP_STUBS);
         var idResp = mock(org.web3j.protocol.core.methods.response.EthChainId.class);
         when(idResp.getChainId()).thenReturn(BigInteger.valueOf(chainId));
         when(w.ethChainId().sendAsync()).thenReturn(CompletableFuture.completedFuture(idResp));
-        EthBlock.Block block = new EthBlock.Block();
-        block.setHash(genesisHash);
+        EthBlock.Block block = null;
+        if (hash != null) {
+            block = new EthBlock.Block();
+            block.setHash(hash);
+            block.setNumber(number);
+        }
         var blockResp = mock(EthBlock.class);
         when(blockResp.getBlock()).thenReturn(block);
-        when(w.ethGetBlockByNumber(DefaultBlockParameterName.EARLIEST, false).sendAsync())
-                .thenReturn(CompletableFuture.completedFuture(blockResp));
+        // What a node with pruned history calls "earliest" is a recent block; only block 0 is the genesis.
+        var recent = new EthBlock.Block();
+        recent.setHash("0xpruningboundary");
+        recent.setNumber("0x3c14dc0");
+        var recentResp = mock(EthBlock.class);
+        when(recentResp.getBlock()).thenReturn(recent);
+        @SuppressWarnings("unchecked")
+        Request<?, EthBlock> atZero = mock(Request.class);
+        when(atZero.sendAsync()).thenReturn(CompletableFuture.completedFuture(blockResp));
+        @SuppressWarnings("unchecked")
+        Request<?, EthBlock> elsewhere = mock(Request.class);
+        when(elsewhere.sendAsync()).thenReturn(CompletableFuture.completedFuture(recentResp));
+        doAnswer(call -> "0x0".equals(call.<DefaultBlockParameter>getArgument(0).getValue()) ? atZero : elsewhere)
+                .when(w).ethGetBlockByNumber(any(), eq(false));
         return w;
     }
 
@@ -85,6 +109,21 @@ class RpcChainIdentityCheckerTest {
     void unpinnedChainIdUnverifiable() throws Exception {
         chain.setChainId(null);
         assertThat(checker.checkEvm(chain, node(1, "0xg")).outcome()).isEqualTo(Outcome.UNVERIFIABLE);
+        verify(repo, never()).pinGenesisHashIfAbsent(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("a node that cannot serve block 0 is unverifiable and pins nothing")
+    void prunedNodeWithoutBlockZero() throws Exception {
+        assertThat(checker.checkEvm(chain, node(1, null, null)).outcome()).isEqualTo(Outcome.UNVERIFIABLE);
+        verify(repo, never()).pinGenesisHashIfAbsent(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("an answer for block 0 that carries another block number is not taken as the genesis")
+    void otherBlockInPlaceOfZero() throws Exception {
+        assertThat(checker.checkEvm(chain, node(1, "0xlater", "0x3c14dc0")).outcome())
+                .isEqualTo(Outcome.UNVERIFIABLE);
         verify(repo, never()).pinGenesisHashIfAbsent(any(), anyString());
     }
 }

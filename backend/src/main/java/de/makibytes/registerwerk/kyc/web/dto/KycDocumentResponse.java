@@ -21,11 +21,14 @@ public record KycDocumentResponse(
     String contentHash,
     Instant uploadedAt,
     LocalDate expiresAt,
-    LocalDate issueDate
+    LocalDate issueDate,
+    /** The company itself may still delete it (its own upload that no decision has relied on). */
+    boolean deletableByCustomer
 ) {
     public static KycDocumentResponse from(KycDocument doc) {
         return new KycDocumentResponse(doc.getId(), doc.getDocumentType(), doc.getJurisdiction(), doc.getFileName(),
             doc.getMimeType(),
-            doc.getSizeBytes(), doc.getContentHash(), doc.getUploadedAt(), doc.getExpiresAt(), doc.getIssueDate());
+            doc.getSizeBytes(), doc.getContentHash(), doc.getUploadedAt(), doc.getExpiresAt(), doc.getIssueDate(),
+            doc.isDeletableByCustomer());
     }
 }

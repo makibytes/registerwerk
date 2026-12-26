@@ -16,9 +16,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Component;
 import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.DefaultBlockParameterName;
+import org.web3j.protocol.core.DefaultBlockParameterNumber;
 import org.web3j.protocol.core.methods.response.EthBlock;
 
+import java.math.BigInteger;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -83,10 +84,14 @@ class RpcChainIdentityChecker implements RpcNodeChainVerifier {
             if (reported != pinnedChainId) {
                 return mismatch(chain, "eth_chainId " + reported + " differs from the pinned chain id " + pinnedChainId);
             }
-            EthBlock.Block genesis = client.ethGetBlockByNumber(DefaultBlockParameterName.EARLIEST, false)
+            // Block 0 by number: a node with pruned history answers "earliest" with its oldest block, which would be
+            // pinned as the chain's identity and then quarantine every node that keeps more.
+            EthBlock.Block genesis = client
+                    .ethGetBlockByNumber(new DefaultBlockParameterNumber(BigInteger.ZERO), false)
                     .sendAsync().get(timeoutSeconds, TimeUnit.SECONDS).getBlock();
-            if (genesis == null || genesis.getHash() == null) {
-                return Verdict.unverifiable("genesis block not available");
+            if (genesis == null || genesis.getHash() == null || genesis.getNumberRaw() == null
+                    || genesis.getNumber().signum() != 0) {
+                return Verdict.unverifiable("genesis block (block 0) not available");
             }
             return compareGenesis(chain, genesis.getHash());
         } catch (InterruptedException e) {

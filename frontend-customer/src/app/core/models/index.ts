@@ -355,6 +355,8 @@ export interface KycDocument {
   fileName: string;
   sizeBytes: number;
   uploadedAt: string;
+  /** The company's own upload that no KYC decision has relied on yet. */
+  deletableByCustomer: boolean;
 }
 
 /** Customer support ticket — `support.web.MeSupportTicketController`. */

@@ -4,7 +4,12 @@ import de.makibytes.registerwerk.crypto.api.Hashes;
 import de.makibytes.registerwerk.customer.api.Jurisdiction;
 import de.makibytes.registerwerk.kyc.events.DocumentDeletedEvent;
 import de.makibytes.registerwerk.kyc.events.DocumentUploadedEvent;
+import de.makibytes.registerwerk.kyc.events.KycApprovedEvent;
+import de.makibytes.registerwerk.kyc.events.KycJurisdictionApprovedEvent;
+import de.makibytes.registerwerk.kyc.events.KycJurisdictionRejectedEvent;
+import de.makibytes.registerwerk.kyc.events.KycRejectedEvent;
 import de.makibytes.registerwerk.shared.EntityNotFoundException;
+import de.makibytes.registerwerk.shared.InvalidStateTransitionException;
 import de.makibytes.registerwerk.shared.RegisterClock;
 import de.makibytes.registerwerk.kyc.api.KycDocument;
 import de.makibytes.registerwerk.kyc.api.KycDocumentContent;
@@ -14,6 +19,7 @@ import de.makibytes.registerwerk.kyc.api.S3DocumentStorageAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -82,6 +89,7 @@ public class DocumentService {
      * @param jurisdiction optional jurisdiction scope (null = universal)
      * @param issueDate  optional issue date of the document (not in the future)
      * @param expiresAt  expiry date; mandatory for {@link #EXPIRY_REQUIRED} types, must not be in the past
+     * @param byCustomer whether a user of the company itself uploads (only those documents it may delete)
      * @return saved {@link KycDocument} metadata record
      */
     public KycDocument storeDocument(
@@ -94,7 +102,8 @@ public class DocumentService {
             String actorRole,
             Jurisdiction jurisdiction,
             LocalDate issueDate,
-            LocalDate expiresAt) {
+            LocalDate expiresAt,
+            boolean byCustomer) {
 
         LocalDate today = registerClock.today();
         if (docType != null && EXPIRY_REQUIRED.contains(docType) && expiresAt == null) {
@@ -128,6 +137,7 @@ public class DocumentService {
         doc.setContentHash(contentHash);
         doc.setSizeBytes((long) content.length);
         doc.setUploadedBy(uploadedBy);
+        doc.setUploadedByCustomer(byCustomer);
         doc.setJurisdiction(jurisdiction);
         doc.setIssueDate(issueDate);
         doc.setExpiresAt(expiresAt);
@@ -183,18 +193,65 @@ public class DocumentService {
     /**
      * Soft-deletes a document by setting its deletedAt timestamp.
      *
-     * @param docId     document to delete
-     * @param actorId   ID of the actor performing deletion
-     * @param actorRole role of the actor performing deletion (for audit)
+     * @param docId      document to delete
+     * @param actorId    ID of the actor performing deletion
+     * @param actorRole  role of the actor performing deletion (for audit)
+     * @param byOperator whether the registry deletes; the company itself may only delete its own upload that no
+     *                   decision has relied on
      */
-    public void softDeleteDocument(UUID entityId, UUID docId, UUID actorId, String actorRole) {
+    public void softDeleteDocument(UUID entityId, UUID docId, UUID actorId, String actorRole, boolean byOperator) {
         KycDocument doc = kycDocumentRepository.findByIdAndLegalEntityIdAndDeletedAtIsNull(docId, entityId)
             .orElseThrow(() -> new EntityNotFoundException("KycDocument", docId));
+        if (!byOperator && !doc.isDeletableByCustomer()) {
+            throw new InvalidStateTransitionException(doc.getReviewedAt() != null
+                    ? "This document has been reviewed and is part of the compliance record. Upload a newer one instead."
+                    : "This document was added by the registry and can only be removed by it.");
+        }
         doc.setDeletedAt(Instant.now());
         kycDocumentRepository.save(doc);
         log.info("Soft-deleted document: id={}, by={}", docId, actorId);
         eventPublisher.publishEvent(new DocumentDeletedEvent(docId, actorId, actorRole,
                 Map.of("entityId", doc.getLegalEntityId().toString())));
+    }
+
+    // ── Review marking ────────────────────────────────────────────────────────
+    // Synchronous listeners: the mark commits or rolls back with the decision. A rejection leaves no record of its
+    // own, so "reviewed" is stored on the document instead of being derived from the decisions.
+
+    @EventListener
+    public void onKycApproved(KycApprovedEvent event) {
+        markReviewed(event.entityId(), null);
+    }
+
+    @EventListener
+    public void onKycRejected(KycRejectedEvent event) {
+        markReviewed(event.entityId(), null);
+    }
+
+    @EventListener
+    public void onKycJurisdictionApproved(KycJurisdictionApprovedEvent event) {
+        markReviewed(event.entityId(), jurisdictionOf(event.payload()));
+    }
+
+    @EventListener
+    public void onKycJurisdictionRejected(KycJurisdictionRejectedEvent event) {
+        markReviewed(event.entityId(), jurisdictionOf(event.payload()));
+    }
+
+    private static Jurisdiction jurisdictionOf(Map<String, Object> payload) {
+        return Jurisdiction.valueOf(String.valueOf(payload.get("jurisdiction")));
+    }
+
+    /** A decision for one jurisdiction rests on that jurisdiction's documents and the universal ones. */
+    private void markReviewed(UUID entityId, Jurisdiction jurisdiction) {
+        Instant now = Instant.now();
+        List<KycDocument> relied = kycDocumentRepository.findByLegalEntityIdAndDeletedAtIsNull(entityId).stream()
+                .filter(doc -> doc.getReviewedAt() == null)
+                .filter(doc -> jurisdiction == null || doc.getJurisdiction() == null
+                        || doc.getJurisdiction() == jurisdiction)
+                .toList();
+        relied.forEach(doc -> doc.setReviewedAt(now));
+        kycDocumentRepository.saveAll(relied);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

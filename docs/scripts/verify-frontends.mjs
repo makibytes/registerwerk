@@ -1610,7 +1610,7 @@ async function verifyAssetScreens() {
     await assertVisualFoundation(page, 'operator audit log');
     await page.screenshot({ path: `${screenshotDir}/operator-audit-log.png`, fullPage: true });
 
-    // A KYC document keeps its jurisdiction on both sides; only an administrator can delete one.
+    // A KYC document keeps its jurisdiction on both sides. A company deletes its own uploads, not the registry's.
     const customerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     try {
       const portal = await customerContext.newPage();
@@ -1635,10 +1635,25 @@ async function verifyAssetScreens() {
       await portal.getByRole('tab', { name: 'All Documents' }).click();
       const row = portal.getByRole('row').filter({ hasText: fileName });
       await row.getByText('DE_EWPG').waitFor({ state: 'visible' });
-      assert.equal(await row.getByRole('button').count(), 1, 'Download is the only action a customer has');
+      assert.equal(await row.getByRole('button').count(), 1, 'A document the registry added can only be downloaded');
       await portal.waitForTimeout(600); // the tab slides in
       await assertVisualFoundation(portal, 'customer KYC documents');
       await portal.screenshot({ path: `${screenshotDir}/customer-kyc-documents.png`, fullPage: true });
+
+      const own = `browser-own-upload-${Date.now()}.pdf`;
+      await portal.getByRole('tab', { name: /Germany/ }).click();
+      const form = portal.locator('#upload-DE_EWPG');
+      await form.locator('mat-select').click();
+      await portal.getByRole('option', { name: 'Other', exact: true }).click();
+      await form.locator('input[type="file"]').setInputFiles(
+        { name: own, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+      await form.getByRole('button', { name: /Upload/ }).click();
+      await portal.getByText('Document uploaded. Awaiting review.').waitFor({ state: 'visible' });
+      await portal.getByRole('tab', { name: 'All Documents' }).click();
+      await portal.getByRole('button', { name: `Delete ${own}` }).click();
+      await portal.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+      await portal.getByText('Document deleted.').waitFor({ state: 'visible' });
+      await portal.getByRole('row').filter({ hasText: own }).waitFor({ state: 'detached' });
     } finally {
       await customerContext.close();
     }

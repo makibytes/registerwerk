@@ -42,6 +42,9 @@ Varía según la jurisdicción, el tipo de entidad y la política del propio ope
 
     Si su propiedad discurre por sociedades holding, fideicomisos o varias jurisdicciones, reúna la cadena *antes* de empezar — hasta las personas físicas del final. «Eso lo mandamos después» es donde se atasca la mayoría de los expedientes KYC, a veces durante semanas.
 
+!!! note "Un archivo equivocado"
+    El administrador de su empresa puede eliminar un documento que su propia empresa haya subido, mientras ninguna decisión KYC ni ningún registro de titular real se haya apoyado en él. Después forma parte del expediente de cumplimiento: suba uno más reciente. Los documentos añadidos por el registro solo puede retirarlos el registro.
+
 ---
 
 ## Los estados

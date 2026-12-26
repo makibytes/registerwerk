@@ -111,7 +111,8 @@ public class KycController {
             primaryRole(auth),
             jurisdiction,
             issueDate,
-            expiresAt
+            expiresAt,
+            !isRegistryAdmin(auth)
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(KycDocumentResponse.from(doc));
     }
@@ -147,15 +148,18 @@ public class KycController {
     }
 
     /**
-     * Soft-deletes a KYC document.
+     * Soft-deletes a KYC document. The company's administrators may delete their own uploads until a KYC decision
+     * or a beneficial-owner record has relied on them.
      */
     @DeleteMapping("/documents/{docId}")
-    @PreAuthorize("hasRole('REGISTRY_ADMIN')")
+    @PreAuthorize("hasRole('REGISTRY_ADMIN') or " +
+            "(hasRole('COMPANY_ADMIN') and @entityOwnershipChecker.isOwner(#entityId, authentication))")
     public ResponseEntity<Void> softDeleteDocument(
             @PathVariable UUID entityId,
             @PathVariable UUID docId,
             Authentication auth) {
-        documentService.softDeleteDocument(entityId, docId, extractActorId(auth), primaryRole(auth));
+        documentService.softDeleteDocument(entityId, docId, extractActorId(auth), primaryRole(auth),
+                isRegistryAdmin(auth));
         return ResponseEntity.noContent().build();
     }
 
