@@ -42,6 +42,9 @@ Das hängt von Jurisdiktion, Rechtsform und der Politik des Betreibers ab. Typis
 
     Verläuft Ihre Eigentümerstruktur über Holdinggesellschaften, Trusts oder mehrere Jurisdiktionen, stellen Sie die Kette *vorher* zusammen — bis zu den natürlichen Personen am Ende. „Das reichen wir nach" ist die Stelle, an der die meisten KYC-Anträge hängen bleiben, mitunter wochenlang.
 
+!!! note "Wer die Dokumente sieht"
+    Nur die Administratorin oder der Administrator Ihres Unternehmens kann Dokumente ansehen, hochladen und löschen. Alle anderen in Ihrem Unternehmen sehen die Entscheidung je Rechtsordnung und die Checkliste.
+
 !!! note "Falsch hochgeladen"
     Ihre Unternehmensadministration kann ein Dokument löschen, das Ihr Unternehmen selbst hochgeladen hat, solange sich keine KYC-Entscheidung und kein Eintrag zu wirtschaftlich Berechtigten darauf stützt. Danach gehört es zur Compliance-Akte: Laden Sie stattdessen ein neueres hoch. Von der Registerstelle hinzugefügte Dokumente kann nur diese entfernen.
 

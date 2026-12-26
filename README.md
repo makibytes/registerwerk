@@ -88,12 +88,14 @@ docker compose up -d --build --wait
 | Operator | `admin@local` | `changeme` (`DEFAULT_ADMIN_PASSWORD`) | built-in administrator, no authenticator yet |
 | Operator | `dual-control.admin@registerwerk-demo.internal` | `demo1234!` | administrator with an authenticator, for step-up |
 | Operator | `compliance.officer@registerwerk-demo.internal` | `demo1234!` | compliance officer with an authenticator, the second approver |
+| Operator | `audit@registerwerk-demo.internal` | `demo1234!` | auditor, read-only |
+| Operator | `relationship.manager@registerwerk-demo.internal` | `demo1234!` | relationship manager of Nirgendbank Invest, read-only |
 | Customer | `heinz.weber@musterhafen-capital.example` | `demo1234!` | issuer (Musterhafen Capital) |
 | Customer | `maria.braun@nirgendbank-invest.example` | `demo1234!` | investor and trader (Nirgendbank Invest) |
 | Customer | `sandra.richter@fantasia-fonds.example` | `demo1234!` | investor and trader (Fantasia Digital Fonds) |
 
-For step-up, add the demo secret `JBSWY3DPEHPK3PXP` to any authenticator app (TOTP); both accounts with an
-authenticator use it. A code works once per account, so wait for the next one before a second action. The demo
+For step-up, add the demo secret `JBSWY3DPEHPK3PXP` to any authenticator app (TOTP); every seeded account with an
+authenticator uses it. A code works once per account, so wait for the next one before a second action. The demo
 runs a local Ethereum development chain (Anvil) under Sepolia's chain id, so nothing touches a public network.
 That chain has no Graph Node, so the [RPC fallback indexer](docs/operator/indexers/evm-rpc.md) credits the
 register from it.

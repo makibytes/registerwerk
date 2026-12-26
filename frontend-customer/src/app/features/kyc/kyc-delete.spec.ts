@@ -17,7 +17,7 @@ const document = (id: string, deletableByCustomer: boolean) => ({
 });
 
 describe('KYC documents: deleting an own upload', () => {
-  function setup() {
+  function setup(roles = ['COMPANY_ADMIN']) {
     const kyc = {
       listDocuments: vi.fn(() => of([document('mine', true), document('reviewed', false)])),
       getKycStatus: vi.fn(() => of({ kycStatus: 'IN_PROGRESS' })),
@@ -28,7 +28,7 @@ describe('KYC documents: deleting an own upload', () => {
       imports: [KycStatusComponent],
       providers: [
         { provide: KycService, useValue: kyc },
-        { provide: AuthService, useValue: { getEntityId: () => 'entity-1' } },
+        { provide: AuthService, useValue: { getEntityId: () => 'entity-1', hasRole: (role: string) => roles.includes(role) } },
       ],
     });
     TestBed.overrideProvider(MatDialog, { useValue: { open: () => ({ afterClosed: () => of(true) }) } });
@@ -57,5 +57,16 @@ describe('KYC documents: deleting an own upload', () => {
 
     expect(kyc.deleteDocument).toHaveBeenCalledWith('entity-1', 'mine');
     expect(fixture.componentInstance.documents.map((d) => d.id)).toEqual(['reviewed']);
+  });
+
+  it('asks for no documents on behalf of a user who may not read them, and says why', () => {
+    const { fixture, kyc } = setup(['TRADER']);
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(kyc.listDocuments).not.toHaveBeenCalled();
+    expect(kyc.getKycStatus).toHaveBeenCalled();
+    expect(page.textContent).toContain('company administrator');
+    expect(page.textContent).not.toContain('All Documents');
+    expect(page.querySelector('input[type="file"]')).toBeNull();
   });
 });

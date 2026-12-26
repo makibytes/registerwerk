@@ -253,10 +253,13 @@ export class RegisterEntriesComponent implements OnInit {
       next: (page) => { this.entries = page.content; this.loading = false; this.cdr.markForCheck(); },
       error: () => { this.loading = false; this.cdr.markForCheck(); },
     });
-    this.service.listRequests(this.assetId).subscribe({
-      next: (r) => { this.requests = r; this.cdr.markForCheck(); },
-      error: () => { /* requests are optional context */ },
-    });
+    // Issuer requests are the administrator's work list; the API gives them to nobody else.
+    if (this.canMutate) {
+      this.service.listRequests(this.assetId).subscribe({
+        next: (r) => { this.requests = r; this.cdr.markForCheck(); },
+        error: () => { /* requests are optional context */ },
+      });
+    }
   }
 
   instructionLabel(party: InstructingParty): string {

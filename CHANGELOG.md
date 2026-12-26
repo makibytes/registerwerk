@@ -23,6 +23,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- The browser suite opens every screen of both portals for each role that may see it, and a new workflow runs both
+  suites against the built containers, nightly and on pull requests. The demo has a relationship manager
+  (`relationship.manager@registerwerk-demo.internal`).
 - A company administrator can delete a KYC document their own company uploaded, until a KYC decision or a
   beneficial-owner record has relied on it. Recreate a demo database: `kyc_document` has two new columns.
 - Held payouts on an asset's corporate actions: once a blocked holder passes the eligibility checks again, the
@@ -97,6 +100,9 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Fixed
 
+- Screens no longer ask for data the signed-in role is refused: My Positions for users without the Investor role,
+  the KYC documents for users other than the company administrator, the operator's customer and asset pages for
+  auditors, and the indexer list for compliance officers and auditors, which now names each chain itself.
 - A node with pruned history answered the chain identity check with its oldest block, which was saved as the chain's
   genesis; nodes that keep more history were then quarantined. The check now reads block 0 and saves nothing when a
   node cannot serve it. If a public chain has such a saved value, reset the genesis pin once.

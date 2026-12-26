@@ -17,7 +17,6 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { DataTableComponent, TableColumn, PageHeaderComponent } from '@registerwerk/ui';
 import { IndexerAdminService } from '../../core/api/indexer-admin.service';
-import { ChainService } from '../../core/api/chain.service';
 import { IndexerStateResponse } from '../../core/models';
 import { AsyncSectionStatus } from '../../core/async/async-section';
 import { AuthService } from '../../core/auth/auth.service';
@@ -100,7 +99,7 @@ import { AuthService } from '../../core/auth/auth.service';
       <mat-dialog-content style="display:flex;flex-direction:column;gap:12px;padding-top:8px;min-width:440px">
         @if (selected; as row) {
           <p style="margin:0;font-size:13px;color:var(--rw-text-secondary)">
-            <strong>{{ chainName(row.chainConfigId) }}</strong> / {{ row.indexerType }}
+            <strong>{{ row.chainName ?? row.chainConfigId }}</strong> / {{ row.indexerType }}
             — currently <strong>{{ row.status }}</strong>
             @if (row.consecutiveErrors > 0) { ({{ row.consecutiveErrors }} consecutive errors) }
           </p>
@@ -138,7 +137,6 @@ export class IndexersListComponent implements OnInit {
   @ViewChild('resetDialog') resetDialogTpl!: TemplateRef<unknown>;
 
   private readonly indexerAdminService = inject(IndexerAdminService);
-  private readonly chainService = inject(ChainService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -152,10 +150,8 @@ export class IndexersListComponent implements OnInit {
   fullResync = false;
   resetting = false;
 
-  private chainNamesById = new Map<string, string>();
-
   readonly columns: TableColumn[] = [
-    { key: 'chain', header: 'Chain', cell: (r: IndexerStateResponse) => this.chainName(r.chainConfigId) },
+    { key: 'chain', header: 'Chain', cell: (r: IndexerStateResponse) => r.chainName ?? r.chainConfigId },
     { key: 'indexerType', header: 'Indexer Type', cell: (r: IndexerStateResponse) => r.indexerType },
     { key: 'status', header: 'Status', cell: (r: IndexerStateResponse) => r.status, type: 'badge' },
     { key: 'lastSyncedBlock', header: 'Last Synced Block', cell: (r: IndexerStateResponse) => r.lastSyncedBlock != null ? `${r.lastSyncedBlock}` : (r.lastSyncedSignature ?? '—'), type: 'mono' },
@@ -166,16 +162,7 @@ export class IndexersListComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    // Chain names are needed to render the "Chain" column, so load them before the indexer
-    // rows — a chainConfigId with no resolved name yet would render as a bare UUID.
-    this.chainService.getHealth().subscribe({
-      next: (chains) => {
-        this.chainNamesById = new Map(chains.map((c) => [c.id, c.displayName]));
-        this.cdr.markForCheck();
-        this.load();
-      },
-      error: () => this.load(),
-    });
+    this.load();
   }
 
   load(): void {
@@ -193,10 +180,6 @@ export class IndexersListComponent implements OnInit {
         this.cdr.markForCheck();
       },
     });
-  }
-
-  chainName(chainConfigId: string): string {
-    return this.chainNamesById.get(chainConfigId) ?? chainConfigId;
   }
 
   openResetDialog(row: IndexerStateResponse): void {

@@ -618,73 +618,71 @@ interface OnchainIdentityView {
         }
 
         <!-- Identities Tab (ONCHAINID) -->
-        <mat-tab label="Identities">
-          <div class="tab-content">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-              <strong>On-Chain Identities (ONCHAINID)</strong>
-              @if (canMutate) {
-              <button type="button" mat-raised-button color="primary" (click)="deployIdentity()">
-                <mat-icon>add</mat-icon> Deploy ONCHAINID
-              </button>
+        @if (canMutate) {
+          <mat-tab label="Identities">
+            <div class="tab-content">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+                <strong>On-Chain Identities (ONCHAINID)</strong>
+                <button type="button" mat-raised-button color="primary" (click)="deployIdentity()">
+                  <mat-icon>add</mat-icon> Deploy ONCHAINID
+                </button>
+              </div>
+              @if (identitiesLoading) {
+                <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
+              } @else {
+                @for (identity of identities; track identity.id) {
+                  <mat-card style="margin-bottom:16px">
+                      <mat-card-header>
+                       <mat-card-title style="font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                         <span>
+                           <mat-icon style="vertical-align:middle;margin-right:4px">account_balance_wallet</mat-icon>
+                           {{ identity.chainIdentifier }}
+                         </span>
+                         <app-data-state-pill [status]="asyncStatus(identity.syncStatus)" />
+                       </mat-card-title>
+                       <mat-card-subtitle><app-address [address]="identity.identityAddress" /></mat-card-subtitle>
+                     </mat-card-header>
+                     <mat-card-content style="padding-top:12px">
+                       <div style="margin-bottom:8px;font-size:13px;color:var(--rw-text-secondary)">
+                         Deployed: {{ identity.deployedAt | date:'mediumDate' }}
+                       </div>
+                       @if (identity.syncStatus !== 'READY') {
+                         <div style="margin-bottom:12px;font-size:12px;color:var(--rw-text-secondary)">
+                           {{ identity.syncStatus === 'PENDING' ? 'Deployment submitted and awaiting chain confirmation.' : 'Identity data is refreshing from the chain.' }}
+                         </div>
+                       }
+                       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+                         @for (claim of identity.activeClaims; track claim.topic) {
+                           <span [style.background]="claim.isRevoked ? 'var(--rw-rejected-bg)' : 'var(--rw-approved-bg)'"
+                                [style.color]="claim.isRevoked ? 'var(--rw-rejected-fg)' : 'var(--rw-approved-fg)'"
+                                style="padding:3px 10px;border-radius:12px;font-size:12px;font-weight:500">
+                            {{ claim.topicLabel || ('Topic '+claim.topic) }}
+                            {{ claim.isRevoked ? '✗' : '✓' }}
+                            @if (claim.expiresAt) { (until {{ claim.expiresAt | date:'shortDate' }}) }
+                          </span>
+                        } @empty {
+                          <span style="font-size:12px;color:var(--rw-text-secondary)">No claims issued</span>
+                        }
+                       </div>
+                       <div style="display:flex;gap:8px">
+                         <button type="button" mat-stroked-button color="primary" (click)="issueKycClaim(identity)" [disabled]="identity.syncStatus !== 'READY'">
+                           <mat-icon>verified</mat-icon> Issue KYC Claim
+                         </button>
+                         <button type="button" mat-stroked-button (click)="issueAmlClaim(identity)" [disabled]="identity.syncStatus !== 'READY'">
+                           Issue AML Claim
+                         </button>
+                       </div>
+                     </mat-card-content>
+                  </mat-card>
+                } @empty {
+                  <p style="text-align:center;padding:24px;color:var(--rw-text-secondary)">
+                    No ONCHAINID deployed yet. Click "Deploy ONCHAINID" to create one on a supported chain.
+                  </p>
+                }
               }
             </div>
-            @if (identitiesLoading) {
-              <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
-            } @else {
-              @for (identity of identities; track identity.id) {
-                <mat-card style="margin-bottom:16px">
-                    <mat-card-header>
-                     <mat-card-title style="font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                       <span>
-                         <mat-icon style="vertical-align:middle;margin-right:4px">account_balance_wallet</mat-icon>
-                         {{ identity.chainIdentifier }}
-                       </span>
-                       <app-data-state-pill [status]="asyncStatus(identity.syncStatus)" />
-                     </mat-card-title>
-                     <mat-card-subtitle><app-address [address]="identity.identityAddress" /></mat-card-subtitle>
-                   </mat-card-header>
-                   <mat-card-content style="padding-top:12px">
-                     <div style="margin-bottom:8px;font-size:13px;color:var(--rw-text-secondary)">
-                       Deployed: {{ identity.deployedAt | date:'mediumDate' }}
-                     </div>
-                     @if (identity.syncStatus !== 'READY') {
-                       <div style="margin-bottom:12px;font-size:12px;color:var(--rw-text-secondary)">
-                         {{ identity.syncStatus === 'PENDING' ? 'Deployment submitted and awaiting chain confirmation.' : 'Identity data is refreshing from the chain.' }}
-                       </div>
-                     }
-                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-                       @for (claim of identity.activeClaims; track claim.topic) {
-                         <span [style.background]="claim.isRevoked ? 'var(--rw-rejected-bg)' : 'var(--rw-approved-bg)'"
-                              [style.color]="claim.isRevoked ? 'var(--rw-rejected-fg)' : 'var(--rw-approved-fg)'"
-                              style="padding:3px 10px;border-radius:12px;font-size:12px;font-weight:500">
-                          {{ claim.topicLabel || ('Topic '+claim.topic) }}
-                          {{ claim.isRevoked ? '✗' : '✓' }}
-                          @if (claim.expiresAt) { (until {{ claim.expiresAt | date:'shortDate' }}) }
-                        </span>
-                      } @empty {
-                        <span style="font-size:12px;color:var(--rw-text-secondary)">No claims issued</span>
-                      }
-                     </div>
-                     @if (canMutate) {
-                     <div style="display:flex;gap:8px">
-                       <button type="button" mat-stroked-button color="primary" (click)="issueKycClaim(identity)" [disabled]="identity.syncStatus !== 'READY'">
-                         <mat-icon>verified</mat-icon> Issue KYC Claim
-                       </button>
-                       <button type="button" mat-stroked-button (click)="issueAmlClaim(identity)" [disabled]="identity.syncStatus !== 'READY'">
-                         Issue AML Claim
-                       </button>
-                     </div>
-                     }
-                   </mat-card-content>
-                </mat-card>
-              } @empty {
-                <p style="text-align:center;padding:24px;color:var(--rw-text-secondary)">
-                  {{ canMutate ? 'No ONCHAINID deployed yet. Click "Deploy ONCHAINID" to create one on a supported chain.' : 'No ONCHAINID identities are deployed.' }}
-                </p>
-              }
-            }
-          </div>
-        </mat-tab>
+          </mat-tab>
+        }
 
         <!-- History Tab -->
         <mat-tab label="History">
@@ -772,62 +770,64 @@ interface OnchainIdentityView {
         </mat-tab>
 
         <!-- Holder Blocks Tab -->
-        <mat-tab label="Holder Blocks">
-          <div class="tab-content">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-              <div>
-                <strong style="font-size:14px">Sperrvermerk (§16 eWpG)</strong>
-                <div style="font-size:12px;color:var(--rw-text-secondary);margin-top:2px">
-                  Active legal blocks on this entity's wallets
+        @if (canReadCompliance) {
+          <mat-tab label="Holder Blocks">
+            <div class="tab-content">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+                <div>
+                  <strong style="font-size:14px">Sperrvermerk (§16 eWpG)</strong>
+                  <div style="font-size:12px;color:var(--rw-text-secondary);margin-top:2px">
+                    Active legal blocks on this entity's wallets
+                  </div>
                 </div>
+                @if (canMutate) {
+                  <button type="button" mat-stroked-button color="warn"
+                          [routerLink]="'/compliance/holder-blocks'">
+                    <mat-icon>gavel</mat-icon>
+                    Manage Blocks
+                  </button>
+                }
               </div>
-              @if (canMutate) {
-                <button type="button" mat-stroked-button color="warn"
-                        [routerLink]="'/compliance/holder-blocks'">
-                  <mat-icon>gavel</mat-icon>
-                  Manage Blocks
-                </button>
+
+              @if (blocksLoading) {
+                <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
+              } @else {
+                <table mat-table [dataSource]="holderBlocks" style="width:100%">
+                  <ng-container matColumnDef="blockType">
+                    <th mat-header-cell *matHeaderCellDef>Type</th>
+                    <td mat-cell *matCellDef="let b">{{ b.blockType.replace('_',' ') }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="walletAddress">
+                    <th mat-header-cell *matHeaderCellDef>Wallet</th>
+                    <td mat-cell *matCellDef="let b" style="font-family:monospace;font-size:12px">{{ b.walletAddress }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="legalBasis">
+                    <th mat-header-cell *matHeaderCellDef>Legal Basis</th>
+                    <td mat-cell *matCellDef="let b">{{ b.legalBasis }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="startsAt">
+                    <th mat-header-cell *matHeaderCellDef>Active Since</th>
+                    <td mat-cell *matCellDef="let b">{{ b.startsAt | date:'mediumDate' }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="expiresAt">
+                    <th mat-header-cell *matHeaderCellDef>Expires</th>
+                    <td mat-cell *matCellDef="let b">{{ b.expiresAt ? (b.expiresAt | date:'mediumDate') : '—' }}</td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="holderBlockColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: holderBlockColumns;"></tr>
+                </table>
+                @if (holderBlocks.length === 0) {
+                  <p style="text-align:center;padding:24px;color:var(--rw-text-secondary);font-size:13px">
+                    No active holder blocks for this entity.
+                  </p>
+                }
               }
             </div>
-
-            @if (blocksLoading) {
-              <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
-            } @else {
-              <table mat-table [dataSource]="holderBlocks" style="width:100%">
-                <ng-container matColumnDef="blockType">
-                  <th mat-header-cell *matHeaderCellDef>Type</th>
-                  <td mat-cell *matCellDef="let b">{{ b.blockType.replace('_',' ') }}</td>
-                </ng-container>
-                <ng-container matColumnDef="walletAddress">
-                  <th mat-header-cell *matHeaderCellDef>Wallet</th>
-                  <td mat-cell *matCellDef="let b" style="font-family:monospace;font-size:12px">{{ b.walletAddress }}</td>
-                </ng-container>
-                <ng-container matColumnDef="legalBasis">
-                  <th mat-header-cell *matHeaderCellDef>Legal Basis</th>
-                  <td mat-cell *matCellDef="let b">{{ b.legalBasis }}</td>
-                </ng-container>
-                <ng-container matColumnDef="startsAt">
-                  <th mat-header-cell *matHeaderCellDef>Active Since</th>
-                  <td mat-cell *matCellDef="let b">{{ b.startsAt | date:'mediumDate' }}</td>
-                </ng-container>
-                <ng-container matColumnDef="expiresAt">
-                  <th mat-header-cell *matHeaderCellDef>Expires</th>
-                  <td mat-cell *matCellDef="let b">{{ b.expiresAt ? (b.expiresAt | date:'mediumDate') : '—' }}</td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="holderBlockColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: holderBlockColumns;"></tr>
-              </table>
-              @if (holderBlocks.length === 0) {
-                <p style="text-align:center;padding:24px;color:var(--rw-text-secondary);font-size:13px">
-                  No active holder blocks for this entity.
-                </p>
-              }
-            }
-          </div>
-        </mat-tab>
+          </mat-tab>
+        }
 
         <!-- Gas Sponsorship Default (issuers only) -->
-        @if (entity.type === 'ISSUER') {
+        @if (canMutate && entity.type === 'ISSUER') {
           <mat-tab label="Gas Sponsorship">
             <div class="tab-content">
               <p style="font-size:13px;color:var(--rw-text-secondary);margin:0 0 16px;max-width:640px">
@@ -947,75 +947,77 @@ interface OnchainIdentityView {
         </mat-tab>
 
         <!-- Screening Tab -->
-        <mat-tab label="Screening">
-          <div class="tab-content">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-              <div>
-                <strong style="font-size:14px">Sanctions &amp; PEP Screening History</strong>
-                <div style="font-size:12px;color:var(--rw-text-secondary);margin-top:2px">
-                  GwG §10 ongoing monitoring — last {{ screeningRuns.length }} run(s)
+        @if (canReadCompliance) {
+          <mat-tab label="Screening">
+            <div class="tab-content">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+                <div>
+                  <strong style="font-size:14px">Sanctions &amp; PEP Screening History</strong>
+                  <div style="font-size:12px;color:var(--rw-text-secondary);margin-top:2px">
+                    GwG §10 ongoing monitoring — last {{ screeningRuns.length }} run(s)
+                  </div>
                 </div>
+                @if (canMutate) {
+                  <button type="button" mat-stroked-button color="primary"
+                          (click)="reScreenEntity()"
+                          [disabled]="screeningLoading">
+                    <mat-icon>search</mat-icon>
+                    Re-screen Now
+                  </button>
+                }
               </div>
-              @if (canMutate) {
-                <button type="button" mat-stroked-button color="primary"
-                        (click)="reScreenEntity()"
-                        [disabled]="screeningLoading">
-                  <mat-icon>search</mat-icon>
-                  Re-screen Now
-                </button>
+
+              @if (screeningLoading) {
+                <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
+              } @else {
+                <table mat-table [dataSource]="screeningRuns" style="width:100%">
+                  <ng-container matColumnDef="status">
+                    <th mat-header-cell *matHeaderCellDef>Status</th>
+                    <td mat-cell *matCellDef="let run">
+                      <app-status-badge [status]="run.status" />
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="trigger">
+                    <th mat-header-cell *matHeaderCellDef>Trigger</th>
+                    <td mat-cell *matCellDef="let run">{{ run.triggerType?.replace('_', ' ') }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="provider">
+                    <th mat-header-cell *matHeaderCellDef>Provider</th>
+                    <td mat-cell *matCellDef="let run">{{ run.provider }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="startedAt">
+                    <th mat-header-cell *matHeaderCellDef>Started</th>
+                    <td mat-cell *matCellDef="let run">{{ run.startedAt | date:'mediumDate' }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="actions">
+                    <th mat-header-cell *matHeaderCellDef></th>
+                    <td mat-cell *matCellDef="let run">
+                      @if (run.status === 'HIT') {
+                        <button type="button" mat-stroked-button color="warn" style="font-size:12px"
+                                (click)="viewScreeningRun(run)">
+                          <mat-icon style="font-size:16px;width:16px;height:16px">warning</mat-icon>
+                          Review Hits
+                        </button>
+                      } @else {
+                        <button type="button" mat-icon-button (click)="viewScreeningRun(run)"
+                                matTooltip="View run details">
+                          <mat-icon>open_in_new</mat-icon>
+                        </button>
+                      }
+                    </td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="screeningRunColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: screeningRunColumns;"></tr>
+                </table>
+                @if (screeningRuns.length === 0) {
+                  <p style="text-align:center;padding:24px;color:var(--rw-text-secondary);font-size:13px">
+                    No screening runs found. Click "Re-screen Now" to run the first check.
+                  </p>
+                }
               }
             </div>
-
-            @if (screeningLoading) {
-              <div class="spinner-wrap"><mat-spinner diameter="32" /></div>
-            } @else {
-              <table mat-table [dataSource]="screeningRuns" style="width:100%">
-                <ng-container matColumnDef="status">
-                  <th mat-header-cell *matHeaderCellDef>Status</th>
-                  <td mat-cell *matCellDef="let run">
-                    <app-status-badge [status]="run.status" />
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="trigger">
-                  <th mat-header-cell *matHeaderCellDef>Trigger</th>
-                  <td mat-cell *matCellDef="let run">{{ run.triggerType?.replace('_', ' ') }}</td>
-                </ng-container>
-                <ng-container matColumnDef="provider">
-                  <th mat-header-cell *matHeaderCellDef>Provider</th>
-                  <td mat-cell *matCellDef="let run">{{ run.provider }}</td>
-                </ng-container>
-                <ng-container matColumnDef="startedAt">
-                  <th mat-header-cell *matHeaderCellDef>Started</th>
-                  <td mat-cell *matCellDef="let run">{{ run.startedAt | date:'mediumDate' }}</td>
-                </ng-container>
-                <ng-container matColumnDef="actions">
-                  <th mat-header-cell *matHeaderCellDef></th>
-                  <td mat-cell *matCellDef="let run">
-                    @if (run.status === 'HIT') {
-                      <button type="button" mat-stroked-button color="warn" style="font-size:12px"
-                              (click)="viewScreeningRun(run)">
-                        <mat-icon style="font-size:16px;width:16px;height:16px">warning</mat-icon>
-                        Review Hits
-                      </button>
-                    } @else {
-                      <button type="button" mat-icon-button (click)="viewScreeningRun(run)"
-                              matTooltip="View run details">
-                        <mat-icon>open_in_new</mat-icon>
-                      </button>
-                    }
-                  </td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="screeningRunColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: screeningRunColumns;"></tr>
-              </table>
-              @if (screeningRuns.length === 0) {
-                <p style="text-align:center;padding:24px;color:var(--rw-text-secondary);font-size:13px">
-                  No screening runs found. Click "Re-screen Now" to run the first check.
-                </p>
-              }
-            }
-          </div>
-        </mat-tab>
+          </mat-tab>
+        }
       </mat-tab-group>
     } @else {
       <p class="text-muted">Entity not found.</p>
@@ -1041,6 +1043,8 @@ export class CustomerDetailComponent implements OnInit {
   private readonly auth = inject(AuthService);
 
   readonly canMutate = this.auth.hasRole('REGISTRY_ADMIN');
+  /** The API gives screening results and holder blocks to the administrator and the compliance officer only. */
+  readonly canReadCompliance = this.canMutate || this.auth.hasRole('COMPLIANCE_OFFICER');
 
   loading = true;
   loadError = false;
@@ -1113,13 +1117,18 @@ export class CustomerDetailComponent implements OnInit {
         this.cdr.markForCheck();
         this.loadDocuments();
         this.loadHistory();
-        this.loadIdentities();
         this.loadJurisdictionApprovals();
-        this.loadScreeningRuns();
-        this.loadHolderBlocks();
         this.loadBeneficialOwners();
-        if (entity.type === 'ISSUER') {
-          this.loadGasPolicies();
+        if (this.canReadCompliance) {
+          this.loadScreeningRuns();
+          this.loadHolderBlocks();
+        }
+        // On-chain identities and gas sponsorship are the administrator's alone.
+        if (this.canMutate) {
+          this.loadIdentities();
+          if (entity.type === 'ISSUER') {
+            this.loadGasPolicies();
+          }
         }
       },
       error: () => {

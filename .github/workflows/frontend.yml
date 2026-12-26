@@ -11,6 +11,8 @@ on:
       - scripts/docker-hub-mirror.sh
       - scripts/check-stepup-callers*.mjs
       - scripts/check-portal-types*.mjs
+      - scripts/check-screen-coverage*.mjs
+      - docs/scripts/screens.mjs
       - backend/src/test/resources/api-schemas.json
       # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
       - docs/compliance/step-up-matrix.md
@@ -27,6 +29,8 @@ on:
       - scripts/docker-hub-mirror.sh
       - scripts/check-stepup-callers*.mjs
       - scripts/check-portal-types*.mjs
+      - scripts/check-screen-coverage*.mjs
+      - docs/scripts/screens.mjs
       - backend/src/test/resources/api-schemas.json
       # Generated from the backend; a route that newly demands step-up can break a portal that did not change.
       - docs/compliance/step-up-matrix.md
@@ -85,6 +89,9 @@ jobs:
         working-directory: frontend-operator
       - run: node --test scripts/check-stepup-callers.test.mjs
       - run: node scripts/check-stepup-callers.mjs
+      # A screen that the browser suite's all-screens journey does not open is a screen nothing checks.
+      - run: node --test scripts/check-screen-coverage.test.mjs
+      - run: node scripts/check-screen-coverage.mjs
 
   # The portals write their types by hand. A response field the API never sends shows as an empty column, and a request
   # field it does not bind is an input that looks saved and is not. The API side of the comparison is

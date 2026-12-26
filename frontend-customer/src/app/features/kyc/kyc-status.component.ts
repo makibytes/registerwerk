@@ -65,8 +65,13 @@ const ALL_DOC_TYPES = [
         }
       </div>
       <p class="page-sub">
-        Upload the required documents for each regulatory jurisdiction. Documents marked
-        as universal (no jurisdiction selected) count towards any jurisdiction's requirements.
+        @if (canManageDocuments) {
+          Upload the required documents for each regulatory jurisdiction. Documents marked
+          as universal (no jurisdiction selected) count towards any jurisdiction's requirements.
+        } @else {
+          Your company administrator uploads and manages the documents. This page shows what has been decided and
+          what is still missing.
+        }
       </p>
 
       <!-- Jurisdiction tabs -->
@@ -173,7 +178,7 @@ const ALL_DOC_TYPES = [
                           } @else if (!doc.present) {
                             <span class="check-note err-text">missing</span>
                           }
-                          @if (doc.mandatory && (!doc.present || doc.expired || doc.tooOld)) {
+                          @if (canManageDocuments && doc.mandatory && (!doc.present || doc.expired || doc.tooOld)) {
                             <button mat-button color="primary" class="quick-upload-btn" type="button"
                                     (click)="quickUpload(jur.value, doc.documentType)">
                               <mat-icon>upload</mat-icon> Upload
@@ -187,113 +192,117 @@ const ALL_DOC_TYPES = [
               </mat-card>
 
               <!-- Upload section -->
-              <mat-card style="margin-bottom:16px">
-                <mat-card-header>
-                  <mat-card-title style="font-size:14px">Upload Document for {{ jur.label }}</mat-card-title>
-                </mat-card-header>
-                <mat-card-content style="padding-top:8px">
-                  <div class="upload-row" [id]="'upload-' + jur.value">
-                    <mat-form-field appearance="outline" style="min-width:240px">
-                      <mat-label>Document Type</mat-label>
-                      <mat-select [(ngModel)]="uploadDocType[jur.value]">
-                        @for (type of allDocTypes; track type) {
-                          <mat-option [value]="type">{{ formatDocType(type) }}</mat-option>
-                        }
-                      </mat-select>
-                    </mat-form-field>
+              @if (canManageDocuments) {
+                <mat-card style="margin-bottom:16px">
+                  <mat-card-header>
+                    <mat-card-title style="font-size:14px">Upload Document for {{ jur.label }}</mat-card-title>
+                  </mat-card-header>
+                  <mat-card-content style="padding-top:8px">
+                    <div class="upload-row" [id]="'upload-' + jur.value">
+                      <mat-form-field appearance="outline" style="min-width:240px">
+                        <mat-label>Document Type</mat-label>
+                        <mat-select [(ngModel)]="uploadDocType[jur.value]">
+                          @for (type of allDocTypes; track type) {
+                            <mat-option [value]="type">{{ formatDocType(type) }}</mat-option>
+                          }
+                        </mat-select>
+                      </mat-form-field>
 
-                    <label class="date-label">
-                      Issue date
-                      <input type="date" [(ngModel)]="uploadIssueDate[jur.value]" aria-label="Issue date" />
-                    </label>
-                    <label class="date-label">
-                      Valid until
-                      <input type="date" [(ngModel)]="uploadExpiresAt[jur.value]"
-                             aria-label="Valid until (required for identity and register documents)" />
-                    </label>
+                      <label class="date-label">
+                        Issue date
+                        <input type="date" [(ngModel)]="uploadIssueDate[jur.value]" aria-label="Issue date" />
+                      </label>
+                      <label class="date-label">
+                        Valid until
+                        <input type="date" [(ngModel)]="uploadExpiresAt[jur.value]"
+                               aria-label="Valid until (required for identity and register documents)" />
+                      </label>
 
-                    <label class="file-label" [class.has-file]="uploadFiles[jur.value]">
-                      <mat-icon>attach_file</mat-icon>
-                      {{ uploadFiles[jur.value]?.name ?? 'Choose file…' }}
-                      <input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xml"
-                        (change)="onFileSelected($event, jur.value)" hidden />
-                    </label>
+                      <label class="file-label" [class.has-file]="uploadFiles[jur.value]">
+                        <mat-icon>attach_file</mat-icon>
+                        {{ uploadFiles[jur.value]?.name ?? 'Choose file…' }}
+                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xml"
+                          (change)="onFileSelected($event, jur.value)" hidden />
+                      </label>
 
-                    <button mat-raised-button color="primary" type="button"
-                            [disabled]="!uploadFiles[jur.value] || !uploadDocType[jur.value] || uploadLoading[jur.value]"
-                            (click)="upload(jur.value)">
-                      @if (uploadLoading[jur.value]) { <mat-spinner diameter="18" style="margin-right:8px" /> }
-                      <mat-icon>cloud_upload</mat-icon> Upload
-                    </button>
-                  </div>
-                </mat-card-content>
-              </mat-card>
+                      <button mat-raised-button color="primary" type="button"
+                              [disabled]="!uploadFiles[jur.value] || !uploadDocType[jur.value] || uploadLoading[jur.value]"
+                              (click)="upload(jur.value)">
+                        @if (uploadLoading[jur.value]) { <mat-spinner diameter="18" style="margin-right:8px" /> }
+                        <mat-icon>cloud_upload</mat-icon> Upload
+                      </button>
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+              }
             </div>
           </mat-tab>
         }
 
         <!-- All documents tab -->
-        <mat-tab label="All Documents">
-          <div style="padding-top:20px">
-            <mat-card>
-              <mat-card-header>
-                <mat-card-title style="font-size:14px">All Uploaded Documents ({{ documents.length }})</mat-card-title>
-              </mat-card-header>
-              <mat-card-content>
-                @if (loading) {
-                  <div style="display:flex;justify-content:center;padding:40px"><mat-spinner diameter="40" /></div>
-                } @else if (documentsLoadError) {
-                  <div class="document-error" role="alert">
-                    <mat-icon>error_outline</mat-icon>
-                    <span>Documents could not be loaded.</span>
-                    <button mat-stroked-button type="button" (click)="loadDocuments()">Retry</button>
-                  </div>
-                } @else if (documents.length === 0) {
-                  <p style="text-align:center;color:var(--rw-text-muted);padding:32px">No documents uploaded yet.</p>
-                } @else {
-                  <div class="table-wrap"><table mat-table [dataSource]="documents" style="width:100%">
-                    <ng-container matColumnDef="type">
-                      <th mat-header-cell *matHeaderCellDef>Type</th>
-                      <td mat-cell *matCellDef="let d">{{ formatDocType(d.documentType) }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="jurisdiction">
-                      <th mat-header-cell *matHeaderCellDef>Jurisdiction</th>
-                      <td mat-cell *matCellDef="let d">{{ d.jurisdiction ?? 'Universal' }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="fileName">
-                      <th mat-header-cell *matHeaderCellDef>File</th>
-                      <td mat-cell *matCellDef="let d">{{ d.fileName }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="size">
-                      <th mat-header-cell *matHeaderCellDef>Size</th>
-                      <td mat-cell *matCellDef="let d">{{ formatBytes(d.sizeBytes ?? 0) }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="uploadedAt">
-                      <th mat-header-cell *matHeaderCellDef>Uploaded</th>
-                      <td mat-cell *matCellDef="let d">{{ d.uploadedAt | date:'mediumDate' }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="actions">
-                      <th mat-header-cell *matHeaderCellDef></th>
-                      <td mat-cell *matCellDef="let d">
-                        <button mat-icon-button type="button" matTooltip="Download" (click)="download(d)">
-                          <mat-icon>download</mat-icon>
-                        </button>
-                        @if (d.deletableByCustomer) {
-                          <button mat-icon-button color="warn" type="button" matTooltip="Delete"
-                                  [attr.aria-label]="'Delete ' + d.fileName" (click)="deleteDoc(d)">
-                            <mat-icon>delete_outline</mat-icon>
+        @if (canManageDocuments) {
+          <mat-tab label="All Documents">
+            <div style="padding-top:20px">
+              <mat-card>
+                <mat-card-header>
+                  <mat-card-title style="font-size:14px">All Uploaded Documents ({{ documents.length }})</mat-card-title>
+                </mat-card-header>
+                <mat-card-content>
+                  @if (loading) {
+                    <div style="display:flex;justify-content:center;padding:40px"><mat-spinner diameter="40" /></div>
+                  } @else if (documentsLoadError) {
+                    <div class="document-error" role="alert">
+                      <mat-icon>error_outline</mat-icon>
+                      <span>Documents could not be loaded.</span>
+                      <button mat-stroked-button type="button" (click)="loadDocuments()">Retry</button>
+                    </div>
+                  } @else if (documents.length === 0) {
+                    <p style="text-align:center;color:var(--rw-text-muted);padding:32px">No documents uploaded yet.</p>
+                  } @else {
+                    <div class="table-wrap"><table mat-table [dataSource]="documents" style="width:100%">
+                      <ng-container matColumnDef="type">
+                        <th mat-header-cell *matHeaderCellDef>Type</th>
+                        <td mat-cell *matCellDef="let d">{{ formatDocType(d.documentType) }}</td>
+                      </ng-container>
+                      <ng-container matColumnDef="jurisdiction">
+                        <th mat-header-cell *matHeaderCellDef>Jurisdiction</th>
+                        <td mat-cell *matCellDef="let d">{{ d.jurisdiction ?? 'Universal' }}</td>
+                      </ng-container>
+                      <ng-container matColumnDef="fileName">
+                        <th mat-header-cell *matHeaderCellDef>File</th>
+                        <td mat-cell *matCellDef="let d">{{ d.fileName }}</td>
+                      </ng-container>
+                      <ng-container matColumnDef="size">
+                        <th mat-header-cell *matHeaderCellDef>Size</th>
+                        <td mat-cell *matCellDef="let d">{{ formatBytes(d.sizeBytes ?? 0) }}</td>
+                      </ng-container>
+                      <ng-container matColumnDef="uploadedAt">
+                        <th mat-header-cell *matHeaderCellDef>Uploaded</th>
+                        <td mat-cell *matCellDef="let d">{{ d.uploadedAt | date:'mediumDate' }}</td>
+                      </ng-container>
+                      <ng-container matColumnDef="actions">
+                        <th mat-header-cell *matHeaderCellDef></th>
+                        <td mat-cell *matCellDef="let d">
+                          <button mat-icon-button type="button" matTooltip="Download" (click)="download(d)">
+                            <mat-icon>download</mat-icon>
                           </button>
-                        }
-                      </td>
-                    </ng-container>
-                    <tr mat-header-row *matHeaderRowDef="docColumns"></tr>
-                    <tr mat-row *matRowDef="let row; columns: docColumns;"></tr>
-                  </table></div>
-                }
-              </mat-card-content>
-            </mat-card>
-          </div>
-        </mat-tab>
+                          @if (d.deletableByCustomer) {
+                            <button mat-icon-button color="warn" type="button" matTooltip="Delete"
+                                    [attr.aria-label]="'Delete ' + d.fileName" (click)="deleteDoc(d)">
+                              <mat-icon>delete_outline</mat-icon>
+                            </button>
+                          }
+                        </td>
+                      </ng-container>
+                      <tr mat-header-row *matHeaderRowDef="docColumns"></tr>
+                      <tr mat-row *matRowDef="let row; columns: docColumns;"></tr>
+                    </table></div>
+                  }
+                </mat-card-content>
+              </mat-card>
+            </div>
+          </mat-tab>
+        }
 
       </mat-tab-group>
     </div>
@@ -398,6 +407,9 @@ export class KycStatusComponent implements OnInit {
 
   @ViewChild('deleteConfirmDialog') deleteConfirmDialogTpl!: TemplateRef<{ $implicit: KycDocument }>;
 
+  /** The API gives the documents themselves to the company's administrator only. */
+  readonly canManageDocuments = this.authService.hasRole('COMPANY_ADMIN') || this.authService.hasRole('REGISTRY_ADMIN');
+
   entityId: string | null = null;
   documents: KycDocument[] = [];
   loading = false;
@@ -429,7 +441,7 @@ export class KycStatusComponent implements OnInit {
   ngOnInit(): void {
     this.entityId = this.authService.getEntityId();
     if (this.entityId) {
-      this.loadDocuments();
+      if (this.canManageDocuments) this.loadDocuments();
       this.loadKycStatus();
       this.loadJurisdictionApprovals();
     }
