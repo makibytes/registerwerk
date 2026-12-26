@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -104,6 +105,36 @@ class TradeTransitions {
         execution.setFailureReason(truncate(reason, 1000));
         executionRepository.save(execution);
         restoreListingAvailability(execution);
+    }
+
+    /** A trade settling on chain that nobody paid in for before the deadline: FAILED, quantity restored. */
+    void failNeverPaidIn(TradeExecution execution) {
+        execution.setSettlementStatus(SettlementStatus.FAILED);
+        execution.setFailureReason("Nothing was paid in before the deadline");
+        startCooldown(execution);
+        executionRepository.save(execution);
+        restoreListingAvailability(execution);
+    }
+
+    /** PENDING or PAYMENT_LOCKED -> CANCELLED: the chain returned the payment, so the units are free again. */
+    void cancelReturned(TradeExecution execution) {
+        execution.setSettlementStatus(SettlementStatus.CANCELLED);
+        execution.setFailureReason("The payment was returned to the buyer on chain");
+        executionRepository.save(execution);
+        restoreListingAvailability(execution);
+    }
+
+    /** The chain settled a trade whose units had already been given back: they are sold after all. */
+    void takeListingAvailability(TradeExecution execution) {
+        listingRepository.findByIdForUpdate(execution.getListingId()).ifPresent(listing -> {
+            listing.setQuantityAvailable(listing.getQuantityAvailable()
+                    .subtract(execution.getExecutedQuantity()).max(BigDecimal.ZERO));
+            if (listing.getStatus() != ListingStatus.CANCELLED) {
+                listing.setStatus(listing.getQuantityAvailable().signum() == 0
+                        ? ListingStatus.FILLED : ListingStatus.PARTIALLY_FILLED);
+            }
+            listingRepository.save(listing);
+        });
     }
 
     private void startCooldown(TradeExecution execution) {

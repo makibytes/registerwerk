@@ -126,9 +126,25 @@ Si l'inscription du vendeur est supprimée ou transférée, si le titre est susp
 
     Avant l'existence de ce champ, régler n'exigeait rien de plus qu'un clic de l'acheteur — de la pure auto-déclaration, sans rien à auditer. La référence est une amélioration réelle, et reste plus faible qu'une véritable livraison contre paiement.
 
-    Si vous voulez que le titre et les espèces soient réellement conditionnés l'un à l'autre, utilisez un [rail LCP](primary-issuance.md#ou-va-largent) et placez les deux volets sur le même registre.
+    Si vous voulez que le titre et les espèces soient réellement conditionnés l'un à l'autre, payez en stablecoin lorsque l'actif est déployé sur la chaîne : la transaction se règle alors [en livraison contre paiement](#reglement-sur-la-chaine-livraison-contre-paiement).
 
 Une transaction réglée peut être annulée par l'opérateur, mais uniquement en **[double validation](../../compliance/step-up-mfa.md)** — deux personnes distinctes — car défaire un règlement abouti est précisément le genre de pouvoir qui ne devrait jamais reposer sur une seule personne.
+
+---
+
+## Règlement sur la chaîne : livraison contre paiement
+
+Lorsque l'actif est déployé sous forme de jeton ERC-20 ou ERC-3643 et que l'acheteur choisit **Stablecoin**, les deux côtés sont échangés sur la chaîne en une seule transaction. Personne ne déclare de paiement, et personne n'a à croire qu'il est arrivé.
+
+1. **Achat.** Les unités sont réservées et la transaction est `PENDING`. Les conditions convenues sont enregistrées : les deux portefeuilles, les deux montants, le stablecoin et un délai (72 heures par défaut).
+2. **L'acheteur verse le paiement.** Depuis l'historique, l'acheteur envoie le paiement depuis le portefeuille de réception au contrat de règlement de l'opérateur. Une fois cela définitif sur la chaîne, la transaction passe à `PAYMENT_LOCKED`.
+3. **Le vendeur livre.** Le vendeur signe une fois : les unités vont au portefeuille de l'acheteur et le paiement à celui du vendeur, ou rien ne bouge. La transaction passe à `SETTLED`.
+4. **Après le délai**, l'acheteur récupère le paiement au même endroit ; le vendeur peut le restituer à tout moment auparavant. La transaction passe à `CANCELLED` et les unités sont de nouveau libres.
+
+Le registre ne croit pas le navigateur : il lit la transaction dans le contrat, attend la finalité et compare les conditions à ce qui a été convenu. Les soldes du registre suivent le jeton à la prochaine synchronisation avec la chaîne (toutes les 15 minutes par défaut). Avec les réglages par défaut, un actif déployé ne peut être proposé à la vente que de cette manière. L'actif doit avoir exactement un déploiement confirmé.
+
+!!! warning "Ce que couvrent les contrôles"
+    Avant chaque signature, le portail exécute les mêmes contrôles de conformité que pour tout règlement et ne propose pas l'étape si l'un échoue. Le contrat de règlement lui-même ne refuse que les portefeuilles gelés par le jeton. Une partie qui appelle directement le contrat peut tout de même conclure une transaction que le portail aurait refusée : pour l'ERC-3643, les règles de conformité du jeton s'appliquent à chaque transfert ; pour un simple ERC-20, rien sur la chaîne ne les impose. Le registre inscrit ce qui s'est passé sur la chaîne.
 
 ---
 

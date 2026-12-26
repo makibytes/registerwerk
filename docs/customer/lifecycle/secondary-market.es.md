@@ -126,9 +126,25 @@ Si se elimina o se traspasa la inscripción del vendedor, el valor se suspende (
 
     Antes de que existiera este campo, liquidar no exigía más que un clic del comprador — pura autodeclaración, sin nada que auditar. La referencia es una mejora real, y sigue siendo más débil que una verdadera entrega contra pago.
 
-    Si quiere que el valor y el efectivo estén realmente condicionados el uno al otro, use una [vía de entrega contra pago](primary-issuance.md#adonde-va-el-dinero) y ponga ambas patas en la misma cadena.
+    Si quiere que el valor y el efectivo estén realmente condicionados el uno al otro, pague en stablecoin cuando el activo esté desplegado en la cadena: la operación se liquida entonces [con entrega contra pago](#liquidacion-en-la-cadena-entrega-contra-pago).
 
 Una operación liquidada puede ser revertida por el operador, pero solo mediante **[doble control](../../compliance/step-up-mfa.md)** — dos personas distintas — porque deshacer una liquidación completada es justo el tipo de poder que nunca debería recaer en una sola persona.
+
+---
+
+## Liquidación en la cadena: entrega contra pago
+
+Cuando el activo está desplegado como token ERC-20 o ERC-3643 y el comprador elige **Stablecoin**, ambas partes se intercambian en la cadena en una sola transacción. Nadie declara un pago y nadie tiene que fiarse de que haya llegado.
+
+1. **Compra.** Las unidades quedan reservadas y la operación está en `PENDING`. Se guardan las condiciones acordadas: ambas carteras, ambos importes, la stablecoin y un plazo (72 horas por defecto).
+2. **El comprador ingresa el pago.** Desde el historial de operaciones, el comprador envía el pago desde la cartera receptora al contrato de liquidación del operador. Cuando eso es definitivo en la cadena, la operación pasa a `PAYMENT_LOCKED`.
+3. **El vendedor entrega.** El vendedor firma una vez: las unidades van a la cartera del comprador y el pago a la del vendedor, o no se mueve nada. La operación pasa a `SETTLED`.
+4. **Pasado el plazo**, el comprador recupera el pago desde el mismo lugar; el vendedor puede devolverlo en cualquier momento antes. La operación pasa a `CANCELLED` y las unidades quedan libres.
+
+El registro no cree al navegador: lee la operación del contrato, espera a que sea definitiva y compara las condiciones con lo acordado. Los saldos del registro siguen al token en la siguiente sincronización con la cadena (cada 15 minutos por defecto). Con la configuración predeterminada, un activo desplegado solo puede ofrecerse en venta de esta manera. El activo necesita exactamente un despliegue confirmado.
+
+!!! warning "Qué cubren las comprobaciones"
+    Antes de cada firma, el portal ejecuta las mismas comprobaciones de cumplimiento que en cualquier liquidación y no ofrece el paso si alguna falla. El contrato de liquidación en sí solo rechaza las carteras que el token haya congelado. Quien llame directamente al contrato todavía puede completar una operación que el portal habría rechazado: en ERC-3643 las reglas de cumplimiento del token se aplican a cada transferencia; en un ERC-20 simple nada en la cadena las impone. El registro anota lo que ocurrió en la cadena.
 
 ---
 

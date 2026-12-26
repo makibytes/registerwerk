@@ -42,9 +42,17 @@
                 <span class="detail-value" th:text="${totalPrice}">100.00</span>
             </div>
         </div>
-        <p th:if="${side == 'BUY'}">
+        <p th:if="${side == 'BUY' and !onChain}">
             If settlement is not yet immediate, declare your payment in the trading desk once
             sent so the seller can confirm receipt.
+        </p>
+        <p th:if="${side == 'BUY' and onChain}">
+            This trade settles on chain. Pay in from your wallet in the trading desk; the units are
+            delivered to that wallet when the seller signs. You do not declare a payment.
+        </p>
+        <p th:if="${side == 'SELL' and onChain}">
+            This trade settles on chain. Once the buyer has paid in, you deliver from your wallet in the
+            trading desk and are paid in the same transaction.
         </p>
         <p>Kind regards,<br/>The Registerwerk Team</p>
     </div>

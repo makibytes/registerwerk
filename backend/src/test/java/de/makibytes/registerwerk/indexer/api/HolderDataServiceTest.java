@@ -46,6 +46,7 @@ class HolderDataServiceTest {
     @Mock private de.makibytes.registerwerk.chain.api.ChainConfigRepository chainConfigRepository;
     @Mock private de.makibytes.registerwerk.indexer.internal.GraphNodeClient graphNodeClient;
     @Mock private IndexingCoverage indexingCoverage;
+    @Mock private ExpectedHolderProvider expectedHolders;
 
     private HolderDataService service;
 
@@ -55,7 +56,9 @@ class HolderDataServiceTest {
     @BeforeEach
     void setUp() {
         service = new HolderDataService(deploymentRepository, tokenTransferRepository, assetHolderRepository, eventPublisher,
-                holderSyncStatusPort, assetLookupPort, chainConfigRepository, graphNodeClient, indexingCoverage);
+                holderSyncStatusPort, assetLookupPort, chainConfigRepository, graphNodeClient, indexingCoverage,
+                List.of(expectedHolders), new de.makibytes.registerwerk.shared.RegisterClock(
+                        java.time.Clock.systemUTC(), java.time.ZoneId.of("Europe/Berlin")));
         org.mockito.Mockito.lenient().when(indexingCoverage.evaluate(any())).thenReturn(IndexingCoverage.Coverage.ok());
     }
 
@@ -577,6 +580,52 @@ class HolderDataServiceTest {
         assertThatThrownBy(() -> service.syncHoldersFromBlockchain(assetId))
                 .isInstanceOf(UnmappedHolderIdentityException.class)
                 .hasMessageContaining("projection incomplete");
+        verify(assetHolderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a delivery the register expects gives the buyer a first entry instead of blocking the asset")
+    void expectedDeliveryIsEntered() {
+        Instant delivered = Instant.parse("2026-03-01T23:30:00Z");
+        givenTransfers(
+                transfer("0x0000000000000000000000000000000000000000", "0xAAA1", "1000", delivered.minusSeconds(60)),
+                transfer("0xAAA1", "0xBBB2", "300", delivered));
+        AssetHolder seller = holder("0xAAA1", "1000");
+        when(assetHolderRepository.findByAssetId(eq(assetId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(seller)));
+        when(assetHolderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        UUID buyer = UUID.randomUUID();
+        when(expectedHolders.investorFor(assetId, "0xbbb2")).thenReturn(java.util.Optional.of(buyer));
+
+        service.syncHoldersFromBlockchain(assetId);
+
+        ArgumentCaptor<AssetHolder> saved = ArgumentCaptor.forClass(AssetHolder.class);
+        verify(assetHolderRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        AssetHolder entered = saved.getAllValues().stream()
+                .filter(h -> "0xBBB2".equals(h.getWalletAddress())).findFirst().orElseThrow();
+        assertThat(entered.getInvestorId()).isEqualTo(buyer);
+        assertThat(entered.getNominalAmount()).isEqualByComparingTo("300");
+        assertThat(entered.isChainDerived()).isTrue();
+        // The register's calendar day, not UTC's.
+        assertThat(entered.getAcquisitionDate()).isEqualTo(java.time.LocalDate.parse("2026-03-02"));
+        assertThat(seller.getNominalAmount()).isEqualByComparingTo("700");
+        verify(holderSyncStatusPort).markReconciled(eq(assetId), any());
+    }
+
+    @Test
+    @DisplayName("one unexplained wallet still blocks the run, and the expected buyer is not entered either")
+    void expectedDeliveryDoesNotOutweighAnUnexplainedWallet() {
+        Instant t0 = Instant.parse("2026-01-01T00:00:00Z");
+        givenTransfers(
+                transfer("0x0000000000000000000000000000000000000000", "0xBBB2", "300", t0),
+                transfer("0x0000000000000000000000000000000000000000", "0xCCC3", "5", t0));
+        when(assetHolderRepository.findByAssetId(eq(assetId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(expectedHolders.investorFor(assetId, "0xbbb2")).thenReturn(java.util.Optional.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.syncHoldersFromBlockchain(assetId))
+                .isInstanceOf(UnmappedHolderIdentityException.class)
+                .hasMessageContaining("0xccc3");
         verify(assetHolderRepository, never()).save(any());
     }
 }

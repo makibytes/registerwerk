@@ -34,5 +34,7 @@ public record TradingVenueOfferResponse(
         String currency,
         String paymentRailCode,
         // Bilateral listing addressed to the viewer.
-        boolean targeted) {
+        boolean targeted,
+        // A stablecoin purchase of this offer settles on chain: the buyer pays in, the seller delivers.
+        boolean onChainSettlement) {
 }

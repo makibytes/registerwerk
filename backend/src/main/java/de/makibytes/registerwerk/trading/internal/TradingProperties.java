@@ -7,6 +7,7 @@ import org.springframework.context.EnvironmentAware;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,9 @@ public class TradingProperties implements EnvironmentAware {
 
     /** The one shared production switch ({@link ProductionMode}: env var or {@code -D} property); no own property. */
     private ProductionMode productionMode = ProductionMode.of(false);
+
+    /** How long a trade that settles on chain may take: after it the seller can no longer deliver. */
+    private Duration dvpExpiry = Duration.ofHours(72);
 
     /** 5A-06: buyer and seller linked by a shared beneficial owner / member / wallet may trade only if {@code true}. */
     private boolean allowRelatedPartyTrades = false;
@@ -170,6 +174,14 @@ public class TradingProperties implements EnvironmentAware {
 
     public void setPendingTimeoutHours(long pendingTimeoutHours) {
         this.pendingTimeoutHours = pendingTimeoutHours;
+    }
+
+    public Duration getDvpExpiry() {
+        return dvpExpiry;
+    }
+
+    public void setDvpExpiry(Duration dvpExpiry) {
+        this.dvpExpiry = dvpExpiry;
     }
 
     public boolean isOffchainSettlementOnDeployedAssets() {

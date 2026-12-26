@@ -15,6 +15,7 @@ import de.makibytes.registerwerk.kyc.events.KycRejectedEvent;
 import de.makibytes.registerwerk.kyc.events.KycRejectionCategory;
 import de.makibytes.registerwerk.trading.api.TradeExecution;
 import de.makibytes.registerwerk.trading.api.TradeExecutionRepository;
+import de.makibytes.registerwerk.trading.events.TradeDvpSettledEvent;
 import de.makibytes.registerwerk.trading.events.TradeExecutedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentConfirmedEvent;
 import de.makibytes.registerwerk.trading.events.TradePaymentDisputedEvent;
@@ -158,6 +159,17 @@ class WebhookEventListener {
     @ApplicationModuleListener
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void on(TradePaymentConfirmedEvent event) {
+        TradeExecution execution = tradeExecutionRepository.findById(event.executionId()).orElse(null);
+        if (execution == null) return;
+        Map<String, Object> payload = Map.of("executionId", event.executionId().toString());
+        dispatchService.dispatch(execution.getBuyerEntityId(), WebhookEventType.TRADE_PAYMENT_CONFIRMED, payload);
+        dispatchService.dispatch(execution.getSellerEntityId(), WebhookEventType.TRADE_PAYMENT_CONFIRMED, payload);
+    }
+
+    /** Settled on chain: the payment reached the seller in the delivering transaction. */
+    @ApplicationModuleListener
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void on(TradeDvpSettledEvent event) {
         TradeExecution execution = tradeExecutionRepository.findById(event.executionId()).orElse(null);
         if (execution == null) return;
         Map<String, Object> payload = Map.of("executionId", event.executionId().toString());

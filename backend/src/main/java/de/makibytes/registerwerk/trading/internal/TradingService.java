@@ -79,6 +79,8 @@ public class TradingService {
     private final TradeCurrencyPolicy currencyPolicy;
     private final RelatedPartyCheck relatedPartyCheck;
     private final RelatedPartyAlerts relatedPartyAlerts;
+    private final TradeDvpPlanner dvpPlanner;
+    private final TradeDvpService dvpService;
 
     public TradingService(
             TradingProperties tradingProperties,
@@ -104,7 +106,9 @@ public class TradingService {
             TradeCurrencyPolicy currencyPolicy,
             RelatedPartyCheck relatedPartyCheck,
             RelatedPartyAlerts relatedPartyAlerts,
-            RegisterClock registerClock) {
+            RegisterClock registerClock,
+            TradeDvpPlanner dvpPlanner,
+            TradeDvpService dvpService) {
         this.tradingProperties = tradingProperties;
         this.registerClock = registerClock;
         this.settingsRepository = settingsRepository;
@@ -129,6 +133,8 @@ public class TradingService {
         this.currencyPolicy = currencyPolicy;
         this.relatedPartyCheck = relatedPartyCheck;
         this.relatedPartyAlerts = relatedPartyAlerts;
+        this.dvpPlanner = dvpPlanner;
+        this.dvpService = dvpService;
     }
 
     @Transactional(readOnly = true)
@@ -240,7 +246,8 @@ public class TradingService {
                 .orElseThrow(() -> new EntityNotFoundException("Asset", holder.getAssetId()));
         de.makibytes.registerwerk.asset.api.RegisterFreezeGuard.requireOpen(asset, "Listing creation");
         requireIssued(asset, "Listing creation");
-        requireOffchainSettlementAllowed(asset.getId());
+        de.makibytes.registerwerk.deployment.api.RegisterUnits.requireWholeUnits(
+                assetDeploymentRepository, asset.getId(), "Trading");
         if (investorLimitGate.isLockedUp(asset.getId(), entityId)) {
             throw new de.makibytes.registerwerk.shared.ComplianceGateException(
                     "Entity " + entityId + "'s holding in this asset is under a lockup — cannot list for sale.");
@@ -261,6 +268,7 @@ public class TradingService {
         Set<PaymentOption> paymentOptions = resolveListingPaymentOptions(entityId, request);
         TradeCurrencyPolicy.Resolved settlement = currencyPolicy.resolve(
                 asset, request.currency(), request.paymentRailCode(), paymentOptions);
+        requireSettleable(asset, settlement, paymentOptions);
         UUID targetEntityId = resolveTarget(entityId, request.targetEntityId());
         BigDecimal pricePerUnit = positive(request.pricePerUnit(), "Price must be greater than zero");
         requireWithinPriceCollar(asset.getId(), pricePerUnit, settlement.currency());
@@ -420,6 +428,16 @@ public class TradingService {
 
         requireWithinPriceCollar(listing.getAssetId(), listing.getPricePerUnit(), listing.getCurrency());
 
+        // A stablecoin trade in a token the chain can deliver settles there, delivery against payment.
+        TradeDvpPlanner.Venue dvp = null;
+        if (listing.getVenueCode() == TradingVenueCode.SIMULATED && paymentOption == PaymentOption.STABLECOIN) {
+            dvp = assetRepository.findById(listing.getAssetId())
+                    .flatMap(asset -> dvpPlanner.venueFor(asset, listing.getCurrency(), listing.getPaymentRailCode()))
+                    .orElse(null);
+        }
+        execution.setOnChainSettlement(dvp != null);
+        String sellerWallet = dvp == null ? null : requireSigningWallets(execution);
+
         boolean rejected = false;
         if (listing.getVenueCode() == TradingVenueCode.SIMULATED) {
             markRelatedParty(execution, listing, actorId); // peer trades only: external venues' counterparties are unknown
@@ -472,6 +490,9 @@ public class TradingService {
         if (rejected) {
             return toTradeExecutionResponse(entityId, saved);
         }
+        if (dvp != null) {
+            dvpService.open(saved, dvp, sellerWallet);
+        }
 
         updateListingAfterExecution(listing, quantity);
 
@@ -499,9 +520,37 @@ public class TradingService {
             throw new IllegalStateException(
                     "Trade " + executionId + " is not PENDING (status=" + execution.getSettlementStatus() + ") — cannot cancel");
         }
+        if (execution.isOnChainSettlement()) {
+            dvpService.requireNothingPaidIn(executionId);
+        }
         transitions.cancelPending(execution, reason, actorId, "TRADER", true);
         log.info("Trade execution cancelled: id={} by={} reason={}", executionId, actorId, reason);
         return toTradeExecutionResponse(entityId, execution);
+    }
+
+    /** A trade of the caller's company that settles on chain; anyone else does not learn that it exists. */
+    @Transactional(readOnly = true)
+    public TradeExecution requireDvpTrade(UUID entityId, UUID executionId) {
+        ensureTradingEnabled();
+        TradeExecution execution = tradeExecutionRepository.findById(executionId)
+                .filter(trade -> entityId.equals(trade.getBuyerEntityId()) || entityId.equals(trade.getSellerEntityId()))
+                .orElseThrow(() -> new EntityNotFoundException("TradeExecution", executionId));
+        if (!execution.isOnChainSettlement()) {
+            throw new InvalidStateTransitionException("Trade " + executionId + " does not settle on chain.");
+        }
+        return execution;
+    }
+
+    /**
+     * The compliance gates for the signature that is due: the buyer's payment or the seller's delivery. Nothing is
+     * checked once no such signature is left - money going back to the buyer is never held up here.
+     */
+    public void requireSignable(UUID entityId, UUID executionId) {
+        TradeExecution execution = requireDvpTrade(entityId, executionId);
+        if (execution.getSettlementStatus() == SettlementStatus.PENDING
+                || execution.getSettlementStatus() == SettlementStatus.PAYMENT_LOCKED) {
+            assertTradable(execution, TradeCheck.SETTLE, entityId);
+        }
     }
 
     /**
@@ -557,6 +606,10 @@ public class TradingService {
                 .orElseThrow(() -> new EntityNotFoundException("TradeExecution", executionId));
         if (!entityId.equals(execution.getBuyerEntityId())) {
             throw new AccessDeniedException("Only the buying company can declare payment on this trade");
+        }
+        if (execution.isOnChainSettlement()) {
+            throw new InvalidStateTransitionException("This trade settles on chain: pay in from your wallet "
+                    + "instead of declaring a payment.");
         }
         if (execution.getSettlementStatus() == SettlementStatus.SETTLED
                 || execution.getSettlementStatus() == SettlementStatus.AWAITING_SELLER_CONFIRMATION
@@ -868,6 +921,8 @@ public class TradingService {
         Asset asset = assetRepository.findById(holder.getAssetId())
                 .orElseThrow(() -> new EntityNotFoundException("Asset", holder.getAssetId()));
         BigDecimal available = computeAvailableQuantity(holder, holder.getAssetId());
+        boolean blocked = offchainSettlementBlocked(asset.getId());
+        boolean onChainOnly = blocked && dvpPlanner.offers(asset);
         return new SellableHoldingResponse(
                 holder.getId(),
                 holder.getAssetId(),
@@ -881,8 +936,9 @@ public class TradingService {
                 available,
                 holder.getWalletAddress(),
                 asset.getJurisdiction(),
-                !offchainSettlementBlocked(asset.getId()),
-                tradingProperties.isOffchainSettlementOnDeployedAssets() && hasConfirmedDeployment(asset.getId())
+                !blocked || onChainOnly,
+                tradingProperties.isOffchainSettlementOnDeployedAssets() && hasConfirmedDeployment(asset.getId()),
+                onChainOnly
         );
     }
 
@@ -919,6 +975,53 @@ public class TradingService {
                 "On-chain settlement required for chain-deployed assets: asset " + assetId
                         + " has a confirmed deployment, and off-chain settlement would make the register "
                         + "diverge from the chain.");
+    }
+
+    /** A deployed asset may only be listed if the trade it leads to can deliver the units on chain. */
+    private void requireSettleable(Asset asset, TradeCurrencyPolicy.Resolved settlement, Set<PaymentOption> options) {
+        if (!offchainSettlementBlocked(asset.getId())) {
+            return;
+        }
+        if (options.equals(Set.of(PaymentOption.STABLECOIN))
+                && dvpPlanner.venueFor(asset, settlement.currency(), settlement.paymentRailCode()).isPresent()) {
+            return;
+        }
+        throw new InvalidStateTransitionException("This asset is deployed on chain, so it trades only where the "
+                + "chain can deliver it against payment: offer the Stablecoin payment option alone, with a "
+                + "stablecoin the registry provides on that chain.");
+    }
+
+    private boolean settlesOnChain(TradeListing listing) {
+        return listing.getAllowedPaymentOptions().contains(PaymentOption.STABLECOIN)
+                && assetRepository.findById(listing.getAssetId())
+                        .flatMap(asset -> dvpPlanner.venueFor(asset, listing.getCurrency(), listing.getPaymentRailCode()))
+                        .isPresent();
+    }
+
+    /** Both sides sign with their own wallet. Returns the seller's. */
+    private String requireSigningWallets(TradeExecution execution) {
+        String seller = assetHolderRepository.findById(execution.getSellerHolderId())
+                .map(AssetHolder::getWalletAddress)
+                .map(de.makibytes.registerwerk.blockchain.api.EvmUtils::normalizeAddress)
+                .orElse(null);
+        if (!TradeDvpPlanner.isAddress(execution.getWalletAddress())) {
+            throw new IllegalArgumentException("This trade settles on chain: choose an EVM wallet to pay from and "
+                    + "receive the units with.");
+        }
+        if (!TradeDvpPlanner.isAddress(seller)) {
+            throw new IllegalStateException("The seller's register entry has no EVM wallet to deliver from.");
+        }
+        if (seller.equals(execution.getWalletAddress())) {
+            throw new IllegalArgumentException("Buyer and seller cannot use the same wallet.");
+        }
+        // The holder sync credits whoever the register has for a wallet, so it must not already be someone else's.
+        if (assetHolderRepository
+                .findActiveByAssetIdAndWalletAddress(execution.getAssetId(), execution.getWalletAddress())
+                .filter(holder -> !execution.getBuyerEntityId().equals(holder.getInvestorId()))
+                .isPresent()) {
+            throw new IllegalArgumentException("This wallet is already registered to another holder of this asset.");
+        }
+        return seller;
     }
 
     private boolean offchainSettlementBlocked(UUID assetId) {
@@ -985,6 +1088,10 @@ public class TradingService {
      * can be traced back to the trade that produced them.
      */
     private AssetHolder settleExecution(TradeExecution execution, UUID actorId) {
+        if (execution.isOnChainSettlement()) {
+            // The holder sync takes these balances from the chain; moving them here would count the units twice.
+            throw new InvalidStateTransitionException("Trade " + execution.getId() + " settles on chain.");
+        }
         // Active-only + locked (5A-04): a removed / handed-over register entry keeps its nominal as
         // retained evidence but must never be debited (that inflated the supply) and cannot be
         // settled against.
@@ -1113,7 +1220,12 @@ public class TradingService {
         requireIssued(asset, "Trade");
         // T3-07: the register is frozen from export until completion (and closed afterwards).
         de.makibytes.registerwerk.asset.api.RegisterFreezeGuard.requireOpen(asset, "Trade");
-        requireOffchainSettlementAllowed(execution.getAssetId());
+        if (execution.isOnChainSettlement()) {
+            de.makibytes.registerwerk.deployment.api.RegisterUnits.requireWholeUnits(
+                    assetDeploymentRepository, execution.getAssetId(), "Trading");
+        } else {
+            requireOffchainSettlementAllowed(execution.getAssetId());
+        }
         AssetHolder sellerHolder = assetHolderRepository.findActiveByIdForUpdate(execution.getSellerHolderId())
                 .orElseThrow(() -> new InvalidStateTransitionException("The seller's register entry "
                         + execution.getSellerHolderId() + " was removed - the trade cannot proceed."));
@@ -1350,7 +1462,8 @@ public class TradingService {
                 lastTradePrice(offer.assetId()),
                 listing != null ? listing.getCurrency() : null,
                 listing != null ? listing.getPaymentRailCode() : null,
-                listing != null && viewerEntityId.equals(listing.getTargetEntityId())
+                listing != null && viewerEntityId.equals(listing.getTargetEntityId()),
+                listing != null && settlesOnChain(listing)
         );
     }
 

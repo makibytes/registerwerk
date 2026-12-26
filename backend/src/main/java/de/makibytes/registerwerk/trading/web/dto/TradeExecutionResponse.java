@@ -52,5 +52,7 @@ public record TradeExecutionResponse(
         // Buyer and seller are linked (shared beneficial owner / member / wallet) - permitted only
         // with allow-related-party-trades and excluded from the reference price.
         boolean relatedParty,
-        String relatedPartyReasons) {
+        String relatedPartyReasons,
+        // Delivery versus payment: each side signs on chain; see the trade's dvp resource.
+        boolean onChainSettlement) {
 }

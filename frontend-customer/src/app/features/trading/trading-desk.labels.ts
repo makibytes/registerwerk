@@ -10,3 +10,19 @@ export function failedExplanation(trade: Pick<TradeExecution, 'paymentReference'
     ? 'A payment was declared; the units were not automatically released - contact the registry operator.'
     : 'The trade did not go through. The units were released.';
 }
+
+/** What a status means for a trade that settles on chain; null where the general wording already fits. */
+export function onChainExplanation(trade: Pick<TradeExecution, 'settlementStatus' | 'failureReason'>): string | null {
+  switch (trade.settlementStatus) {
+    case 'PENDING':
+      return 'The units are reserved. The buyer pays into the settlement contract; the register follows the chain.';
+    case 'PAYMENT_LOCKED':
+      return 'The payment is in the settlement contract. The seller delivers and is paid in one transaction.';
+    case 'SETTLED':
+      return 'Settled on chain: units and payment changed hands in one transaction.';
+    case 'CANCELLED':
+      return trade.failureReason ?? null;
+    default:
+      return null;
+  }
+}

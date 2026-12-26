@@ -133,6 +133,10 @@ public class TradeExecution {
     @Column(name = "venue_classification", length = 20)
     private String venueClassification;
 
+    /** Settles through the DvP contract: the register follows the chain, never this row. */
+    @Column(name = "on_chain_settlement", nullable = false)
+    private boolean onChainSettlement;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -188,6 +192,14 @@ public class TradeExecution {
 
     public long getVersion() {
         return version;
+    }
+
+    public boolean isOnChainSettlement() {
+        return onChainSettlement;
+    }
+
+    public void setOnChainSettlement(boolean onChainSettlement) {
+        this.onChainSettlement = onChainSettlement;
     }
 
     public boolean isInstantSettlement() {

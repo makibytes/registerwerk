@@ -30,7 +30,7 @@ const demoWallet = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // the demo inv
 const issuedWallet = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
 // '1' moves real units on the demo chain (changes the demo data for good); otherwise the journey ends in a rejection.
 const executeMigration = process.env.KEY_MIGRATION_EXECUTE === '1';
-const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'all-screens' | 'key-migration' | 'audit-chain' — default: everything
+const only = process.env.VERIFY_ONLY; // 'customer' | 'issuer' | 'operator' | 'impersonation' | 'wallets' | 'chain-crypto' | 'holder-blocks' | 'connections' | 'identity-request' | 'offerings' | 'statements' | 'step-up-actions' | 'rate-fixing' | 'asset-screens' | 'all-screens' | 'key-migration' | 'dvp-trade' | 'audit-chain' — default: everything
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -660,8 +660,8 @@ async function verifyCustomerEmergencyBanner(operatorStatus) {
   }
 }
 
-/** An EIP-1193 wallet holding {@link newWallet}, whose signatures the demo chain makes. */
-async function injectWallet(context) {
+/** An EIP-1193 wallet holding one of the demo chain's unlocked accounts, whose signatures the chain makes. */
+async function injectWallet(context, account = newWallet) {
   await context.exposeFunction('demoChainRpc', async (method, params) => {
     const response = await fetch(anvilUrl, {
       method: 'POST',
@@ -679,7 +679,7 @@ async function injectWallet(context) {
       on() {},
       removeListener() {},
     };
-  }, newWallet);
+  }, account);
 }
 
 /**
@@ -1836,6 +1836,163 @@ async function verifyAllScreens() {
   console.log(`all-screens: ${visits} visits, no problems`);
 }
 
+/**
+ * Delivery versus payment between two companies, each signing with its own wallet on the demo chain: a listing for
+ * stablecoin, the buyer pays into the settlement contract, the seller delivers and is paid. A second trade then runs
+ * out of time and its buyer takes the payment back; for that the demo chain's clock is moved past the deadline.
+ */
+async function verifyDvpTrade() {
+  const bond = 'Musterhafen Green Bond 2024';
+  const seller = { email: customerEmail, password: customerPassword, wallet: demoWallet };
+  // Fantasia: a company the demo gates let trade (Abendmuster has a screening hit, Rheinmuster a legal block).
+  const buyer = {
+    email: 'sandra.richter@fantasia-fonds.example', password: supportPassword,
+    wallet: '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65',
+  };
+  // A price of its own, so that the rows of this run can be told from those of an earlier one.
+  const price = 100 + (Math.floor(Date.now() / 1000) % 900) / 100 + 0.01;
+  const money = (value) => value.toFixed(2);
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const rpc = async (method, params = []) => {
+    const response = await fetch(anvilUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const body = await response.json();
+    assert.ok(!body.error, `${method}: ${body.error?.message}`);
+    return body.result;
+  };
+  const balance = async (token, owner) => BigInt(await rpc('eth_call',
+    [{ to: token, data: `0x70a08231${owner.slice(2).toLowerCase().padStart(64, '0')}` }, 'latest']));
+
+  const open = async (party) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await injectWallet(context, party.wallet);
+    const page = await context.newPage();
+    const failures = [];
+    await page.goto(new URL('/login', customerUrl).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#email').fill(party.email);
+    await page.locator('#password').fill(party.password);
+    await submitLogin(page, page.locator('button[type="submit"]'), '/api/v1/public/auth/login', party.email);
+    await waitForDashboard(page, party.email, failures);
+    await settle(page);
+    monitor(page, new URL(customerUrl).origin, failures);
+    return { context, page, failures };
+  };
+  // Clicked on the field: the label of an empty select lies over the middle of the select itself.
+  const choose = async (page, field, option) => {
+    await page.locator('mat-form-field', { hasText: field }).click();
+    await page.getByRole('option', { name: option }).click();
+  };
+  const tab = async (page, name) => {
+    await visit(page, customerUrl, '/trading', 'Trading');
+    await page.getByRole('tab', { name }).click();
+  };
+  const sign = async (page, total, rowButton, dialogButton, screenshot) => {
+    await tab(page, 'History');
+    await page.locator('tr', { hasText: bond }).filter({ hasText: money(total) }).first()
+      .getByRole('button', { name: rowButton }).click();
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.getByRole('button', { name: dialogButton }).waitFor({ state: 'visible' });
+    await assertVisualFoundation(page, `settlement dialog (${dialogButton})`);
+    await page.waitForTimeout(600); // the dialog fades in
+    await page.screenshot({ path: `${screenshotDir}/customer-${screenshot}.png` });
+    await dialog.getByRole('button', { name: dialogButton }).click();
+    await dialog.getByText('Sent and mined').waitFor({ state: 'visible', timeout: 60_000 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+  };
+
+  const sessions = [];
+  const parties = [];
+  try {
+    const buyerApi = await apiSession(buyer.email);
+    sessions.push(buyerApi);
+    const reaches = async (total, status) => {
+      let trade;
+      for (let wait = 0; wait < 60; wait++) {
+        trade = (await buyerApi.send('GET', '/api/v1/trading/history'))
+          .find((entry) => Math.abs(Number(entry.totalPrice) - total) < 0.001);
+        if (trade?.settlementStatus === status) return trade;
+        await sleep(3_000);
+      }
+      assert.fail(`The trade over ${money(total)} must become ${status}, it is ${trade?.settlementStatus}`);
+    };
+    const selling = await open(seller);
+    parties.push(selling);
+    const buying = await open(buyer);
+    parties.push(buying);
+
+    await tab(selling.page, 'Sell');
+    await choose(selling.page, 'Held asset', new RegExp(bond));
+    await selling.page.getByLabel('Quantity').fill('10');
+    await selling.page.getByLabel('Price per unit').fill(money(price));
+    await selling.page.getByRole('switch', { name: 'Use company default payment option' }).click();
+    await choose(selling.page, 'Accepted payment options', 'Stablecoin');
+    await selling.page.keyboard.press('Escape');
+    await choose(selling.page, 'Stablecoin payment rail', /AUEUR/);
+    await selling.page.getByRole('button', { name: 'Create listing' }).click();
+    await selling.page.getByText('Sell listing created.').waitFor({ state: 'visible' });
+
+    const buy = async (quantity) => {
+      await tab(buying.page, 'Marketplace');
+      await buying.page.locator('tr', { hasText: bond }).filter({ hasText: money(price) }).first()
+        .getByRole('button', { name: 'Buy' }).click();
+      await buying.page.getByLabel('Quantity').fill(String(quantity));
+      await choose(buying.page, 'Payment option', 'Stablecoin');
+      await choose(buying.page, 'Settlement wallet source', 'Bound wallet (address book)');
+      await buying.page.locator('mat-form-field', { hasText: 'Bound wallet (address book)' })
+        .getByRole('button').click();
+      const picker = buying.page.locator('mat-dialog-container');
+      await picker.getByRole('tab', { name: 'Custom address' }).click();
+      await picker.getByPlaceholder('0x…').fill(buyer.wallet);
+      await picker.getByRole('button', { name: 'Use this address' }).click();
+      await buying.page.getByRole('button', { name: 'Submit buy order' }).click();
+      await buying.page.getByText('Order placed. Pay in from your wallet under History.').waitFor({ state: 'visible' });
+    };
+
+    await buy(5);
+    const first = await reaches(5 * price, 'PENDING');
+    const terms = await buyerApi.send('POST', `/api/v1/trading/history/${first.id}/dvp`, {});
+    const unitsBefore = await balance(terms.assetToken, buyer.wallet);
+    const cashBefore = await balance(terms.paymentToken, seller.wallet);
+    await sign(buying.page, 5 * price, 'Pay in', 'Pay in', 'dvp-pay-in');
+    await reaches(5 * price, 'PAYMENT_LOCKED');
+    await sign(selling.page, 5 * price, 'Deliver', 'Deliver and get paid', 'dvp-deliver');
+    await reaches(5 * price, 'SETTLED');
+    assert.equal(await balance(terms.assetToken, buyer.wallet) - unitsBefore, 5n, 'The buyer must receive the units');
+    assert.equal(await balance(terms.paymentToken, seller.wallet) - cashBefore, BigInt(terms.paymentAmount),
+      'The seller must be paid in the same settlement');
+    await tab(buying.page, 'History');
+    await buying.page.getByRole('button', { name: 'Confirmation' }).first().waitFor({ state: 'visible' });
+    await buying.page.waitForTimeout(600); // the tab slides in
+    await assertVisualFoundation(buying.page, 'trade history');
+    await buying.page.screenshot({ path: `${screenshotDir}/customer-dvp-settled.png`, fullPage: true });
+
+    await buy(2);
+    const second = await reaches(2 * price, 'PENDING');
+    const lateTerms = await buyerApi.send('POST', `/api/v1/trading/history/${second.id}/dvp`, {});
+    const cashOfBuyer = await balance(lateTerms.paymentToken, buyer.wallet);
+    await sign(buying.page, 2 * price, 'Pay in', 'Pay in', 'dvp-pay-in-late');
+    await reaches(2 * price, 'PAYMENT_LOCKED');
+    await rpc('evm_increaseTime', [73 * 3600]);
+    await rpc('evm_mine');
+    await sign(buying.page, 2 * price, 'Settlement details', 'Take the payment back', 'dvp-take-back');
+    await reaches(2 * price, 'CANCELLED');
+    assert.equal(await balance(lateTerms.paymentToken, buyer.wallet), cashOfBuyer, 'The buyer must have the money back');
+
+    for (const party of parties) assert.deepEqual(party.failures, [], `delivery versus payment:\n${party.failures.join('\n')}`);
+  } catch (error) {
+    for (const [index, party] of parties.entries()) {
+      await party.page.screenshot({ path: `${screenshotDir}/dvp-failure-${index}.png`, fullPage: true }).catch(() => {});
+      console.error(`delivery versus payment, party ${index}: ${party.failures.join('; ')}`);
+    }
+    throw error;
+  } finally {
+    for (const party of parties) await party.context.close();
+    for (const session of sessions) await session.close();
+  }
+}
+
 async function verifyAuditChain() {
   const session = await apiSession(supportEmail);
   try {
@@ -1865,8 +2022,9 @@ try {
   if (!only || only === 'asset-screens') await verifyAssetScreens();
   if (!only || only === 'all-screens') await verifyAllScreens();
   if (!only || only === 'key-migration') await verifyKeyMigration();
+  if (!only || only === 'dvp-trade') await verifyDvpTrade();
   if (!only || only === 'audit-chain') await verifyAuditChain();
-  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, all-screens, key-migration, audit-chain'}). Screenshots: ${screenshotDir}`);
+  console.log(`Headless Chromium checks passed (${only ?? 'customer, issuer, operator, impersonation, wallets, chain-crypto, holder-blocks, connections, identity-request, offerings, statements, step-up-actions, rate-fixing, asset-screens, all-screens, key-migration, dvp-trade, audit-chain'}). Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();
 }

@@ -1,5 +1,10 @@
 package de.makibytes.registerwerk.indexer.api;
 
+import java.util.stream.Collectors;
+import java.util.Optional;
+import java.util.LinkedHashMap;
+import java.time.LocalDate;
+import de.makibytes.registerwerk.shared.RegisterClock;
 import de.makibytes.registerwerk.chain.api.ChainConfig;
 import de.makibytes.registerwerk.chain.api.ChainConfigRepository;
 import de.makibytes.registerwerk.deployment.api.AssetDeployment;
@@ -125,6 +130,8 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
     private final ChainConfigRepository chainConfigRepository;
     private final GraphNodeClient graphNodeClient;
     private final IndexingCoverage indexingCoverage;
+    private final List<ExpectedHolderProvider> expectedHolders;
+    private final RegisterClock registerClock;
 
     public HolderDataService(AssetDeploymentRepository deploymentRepository,
                              TokenTransferRepository tokenTransferRepository,
@@ -134,7 +141,9 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
                              AssetLookupPort assetLookupPort,
                              ChainConfigRepository chainConfigRepository,
                              GraphNodeClient graphNodeClient,
-                             IndexingCoverage indexingCoverage) {
+                             IndexingCoverage indexingCoverage,
+                             List<ExpectedHolderProvider> expectedHolders,
+                             RegisterClock registerClock) {
         this.deploymentRepository = deploymentRepository;
         this.tokenTransferRepository = tokenTransferRepository;
         this.assetHolderRepository = assetHolderRepository;
@@ -144,6 +153,8 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
         this.chainConfigRepository = chainConfigRepository;
         this.graphNodeClient = graphNodeClient;
         this.indexingCoverage = indexingCoverage;
+        this.expectedHolders = expectedHolders;
+        this.registerClock = registerClock;
     }
 
     /** Synchronizes holder balances for one asset from the indexed transfer history. */
@@ -259,7 +270,12 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
                 .map(Map.Entry::getKey)
                 .filter(wallet -> !activeByWallet.containsKey(wallet))
                 .sorted()
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
+        // Units the register expects there, e.g. a purchase settled on chain: those wallets get their entry
+        // below, once nothing else refuses the run.
+        Map<String, UUID> expected = new LinkedHashMap<>();
+        positive.forEach(wallet -> expectedInvestor(assetId, wallet).ifPresent(id -> expected.put(wallet, id)));
+        positive.removeAll(expected.keySet());
         List<String> closedEntryWallets = positive.stream().filter(removedWallets::contains).toList();
         List<String> unmappedWallets = positive.stream().filter(w -> !removedWallets.contains(w)).toList();
         if (!positive.isEmpty()) {
@@ -286,6 +302,12 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
         }
 
         int updated = 0;
+        for (Map.Entry<String, UUID> entry : expected.entrySet()) {
+            String wallet = entry.getKey();
+            enter(assetId, entry.getValue(), displayAddress.get(wallet), balances.get(wallet),
+                    firstIncoming.get(wallet));
+            updated++;
+        }
         for (Map.Entry<String, BigDecimal> entry : balances.entrySet()) {
             BigDecimal balance = entry.getValue();
             AssetHolder holder = activeByWallet.get(entry.getKey());
@@ -337,6 +359,27 @@ public class HolderDataService implements de.makibytes.registerwerk.indexer.Inde
         log.info("Holder sync for asset={}: {} deployments, {} transfers → {} holders updated, "
                         + "{} zeroed (vanished from chain), {} off-chain rows",
                 assetId, deployments.size(), transferCount, updated, zeroed, offchainRows);
+    }
+
+    private Optional<UUID> expectedInvestor(UUID assetId, String wallet) {
+        return expectedHolders.stream()
+                .flatMap(provider -> provider.investorFor(assetId, wallet).stream())
+                .findFirst();
+    }
+
+    /** A first register entry for a wallet whose holder is known from why the units arrived. */
+    private void enter(UUID assetId, UUID investorId, String wallet, BigDecimal balance, Instant firstIncoming) {
+        AssetHolder holder = new AssetHolder();
+        holder.setAssetId(assetId);
+        holder.setInvestorId(investorId);
+        holder.setWalletAddress(wallet);
+        holder.setNominalAmount(balance);
+        holder.setChainDerived(true);
+        holder.setWhitelisted(false);
+        holder.setAcquisitionDate(firstIncoming == null ? registerClock.today()
+                : LocalDate.ofInstant(firstIncoming, registerClock.registerZone()));
+        AssetHolder saved = assetHolderRepository.save(holder);
+        eventPublisher.publishEvent(new HolderBalanceSyncedEvent(saved.getId(), assetId, true, balance));
     }
 
     /** Manual refresh triggered by user action. Same {@code noRollbackFor} as the sync it wraps

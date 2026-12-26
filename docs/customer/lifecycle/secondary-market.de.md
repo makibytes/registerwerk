@@ -126,9 +126,25 @@ Wird die Registereintragung des Verkäufers entfernt oder übergeben, ein Wertpa
 
     Bevor es dieses Feld gab, verlangte die Abwicklung nichts weiter als einen Klick des Käufers — reine Selbstauskunft ohne jeden Prüfansatz. Die Referenz ist eine echte Verbesserung dagegen und immer noch schwächer als eine echte Lieferung gegen Zahlung.
 
-    Wenn Wertpapier und Geld wirklich voneinander abhängen sollen, nutzen Sie einen [LgZ-Weg](primary-issuance.md#wo-das-geld-bleibt) und legen Sie beide Seiten auf dasselbe Ledger.
+    Wenn Wertpapier und Geld wirklich voneinander abhängen sollen, zahlen Sie bei einem on-chain begebenen Asset in Stablecoin: Das Geschäft wird dann [Lieferung gegen Zahlung](#abwicklung-on-chain-lieferung-gegen-zahlung) abgewickelt.
 
 Ein abgewickeltes Geschäft kann vom Betreiber rückabgewickelt werden, aber nur im **[Vier-Augen-Prinzip](../../compliance/step-up-mfa.md)** — zwei verschiedene Personen — denn das Aufheben einer abgeschlossenen Abwicklung ist genau die Art von Befugnis, die niemals bei einer Person allein liegen sollte.
+
+---
+
+## Abwicklung on-chain: Lieferung gegen Zahlung
+
+Ist das Asset als ERC-20- oder ERC-3643-Token begeben und wählt der Käufer **Stablecoin**, werden beide Seiten on-chain in einer einzigen Transaktion getauscht. Niemand meldet eine Zahlung, und niemand muss darauf vertrauen, dass sie angekommen ist.
+
+1. **Kauf.** Die Stücke werden reserviert, das Geschäft steht auf `PENDING`. Die vereinbarten Bedingungen werden gespeichert: beide Wallets, beide Beträge, der Stablecoin und eine Frist (standardmäßig 72 Stunden).
+2. **Der Käufer zahlt ein.** Aus der Handelshistorie sendet der Käufer die Zahlung von der Empfangs-Wallet an den Abwicklungsvertrag des Betreibers. Sobald das on-chain final ist, steht das Geschäft auf `PAYMENT_LOCKED`.
+3. **Der Verkäufer liefert.** Der Verkäufer signiert einmal: Die Stücke gehen an die Wallet des Käufers und die Zahlung an die des Verkäufers — oder nichts bewegt sich. Das Geschäft steht auf `SETTLED`.
+4. **Nach Ablauf der Frist** holt der Käufer die Zahlung an derselben Stelle zurück; der Verkäufer kann sie jederzeit vorher zurückgeben. Das Geschäft steht auf `CANCELLED`, die Stücke sind wieder frei.
+
+Das Register glaubt dem Browser nicht: Es liest das Geschäft aus dem Vertrag, wartet auf Finalität und vergleicht die Bedingungen mit dem Vereinbarten. Die Bestände im Register folgen dem Token bei der nächsten Synchronisierung mit der Chain (standardmäßig alle 15 Minuten). In der Standardeinstellung kann ein begebenes Asset nur auf diesem Weg angeboten werden. Das Asset braucht genau ein bestätigtes Deployment.
+
+!!! warning "Was die Prüfungen abdecken"
+    Vor jeder Signatur führt das Portal dieselben Compliance-Prüfungen wie bei jeder Abwicklung aus und bietet den Schritt nicht an, wenn eine fehlschlägt. Der Abwicklungsvertrag selbst weist nur Wallets ab, die der Token eingefroren hat. Wer den Vertrag direkt aufruft, kann ein Geschäft dennoch abschließen, das das Portal abgelehnt hätte: Bei ERC-3643 gelten die Compliance-Regeln des Tokens für jede Übertragung, bei einem einfachen ERC-20 erzwingt sie on-chain nichts. Das Register verzeichnet, was on-chain geschehen ist.
 
 ---
 

@@ -158,7 +158,7 @@ class LocalLendingDemoSeederResilienceTest {
                 "ORG_REGISTRY", "PERMISSION_REGISTRY", "PERMISSION_ORACLE", "DAPP_REGISTRY", "ECOSYSTEM_TIR",
                 "GREEN_BOND_TOKEN", "INFRA_NOTE_TOKEN", "DEMO_ERC3643_TOKEN", "DEMO_ERC721_TOKEN",
                 "DEMO_ERC1155_TOKEN", "DEMO_ERC3525_TOKEN", "DEMO_ERC4626_VAULT", "DEMO_ERC7540_VAULT",
-                "LOAN_TOKEN", "GREEN_BOND_MARKET", "INFRA_NOTE_MARKET"));
+                "LOAN_TOKEN", "GREEN_BOND_MARKET", "INFRA_NOTE_MARKET", "DVP_SETTLEMENT"));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < keys.size(); i++) {
             sb.append(keys.get(i)).append("=0x").append(String.format("%040x", i + 1)).append('\n');

@@ -603,7 +603,7 @@ export type TradingOrderType = 'MARKET' | 'LIMIT' | 'IOC' | 'FOK';
 
 export type ListingStatus = 'OPEN' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED';
 
-export type SettlementStatus = 'PENDING' | 'AWAITING_SELLER_CONFIRMATION' | 'PAYMENT_UNRESOLVED' | 'SETTLED' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
+export type SettlementStatus = 'PENDING' | 'PAYMENT_LOCKED' | 'AWAITING_SELLER_CONFIRMATION' | 'PAYMENT_UNRESOLVED' | 'SETTLED' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
 
 export type WalletPreferenceMode = 'GLOBAL_DEFAULT' | 'ASSET_TYPE_DEFAULT' | 'ENDPOINT' | 'CUSTOM_ADDRESS';
 
@@ -648,6 +648,8 @@ export interface SellableHolding {
   listable: boolean;
   /** True when listing is allowed only as a simulated, register-only settlement (demo). */
   simulatedOffchainSettlement: boolean;
+  /** Listable only for delivery versus payment: Stablecoin is then the one payment option. */
+  onChainSettlementOnly: boolean;
 }
 
 export interface TradeListing {
@@ -698,6 +700,8 @@ export interface TradingOffer {
   paymentRailCode?: string | null;
   /** Bilateral listing addressed to the viewer. */
   targeted?: boolean;
+  /** A stablecoin purchase settles on chain: the buyer pays in, the seller delivers. */
+  onChainSettlement?: boolean;
 }
 
 /** Tenant-visible trading switches (`GET /trading/config`). */
@@ -766,6 +770,35 @@ export interface TradeExecution {
   priceRoundingMode?: string | null;
   relatedParty?: boolean;
   relatedPartyReasons?: string | null;
+  /** Delivery versus payment: each side signs on chain. */
+  onChainSettlement?: boolean;
+}
+
+/** One party's view of a trade that settles on chain; amounts are token base units. */
+export interface TradeDvp {
+  executionId: string;
+  side: 'BUY' | 'SELL';
+  chainId: number;
+  chainName: string | null;
+  settlementContract: string;
+  clientRef: string;
+  tradeId: string;
+  sellerWallet: string;
+  buyerWallet: string;
+  assetToken: string;
+  assetAmount: string;
+  paymentToken: string;
+  paymentAmount: string;
+  paymentDecimals: number;
+  currency: string | null;
+  expiresAt: string;
+  termsHash: string;
+  /** Null while the chain cannot be read. */
+  chainState: 'NONE' | 'LOCKED' | 'SETTLED' | 'CANCELLED' | null;
+  expired: boolean;
+  problem: string | null;
+  /** Why the compliance checks do not allow the signature that is due. */
+  refusal: string | null;
 }
 
 // ─── Page / Query Params ──────────────────────────────────────────────────────

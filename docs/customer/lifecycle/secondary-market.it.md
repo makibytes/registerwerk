@@ -126,9 +126,25 @@ Se l'iscrizione del venditore viene rimossa o trasferita, lo strumento viene sos
 
     Prima che questo campo esistesse, regolare non richiedeva altro che un clic dell'acquirente — pura autodichiarazione, senza nulla da controllare. Il riferimento è un miglioramento reale, e resta più debole di una vera consegna contro pagamento.
 
-    Se vuoi che titolo e denaro siano davvero condizionati l'uno all'altro, usa un [binario a consegna contro pagamento](primary-issuance.md#dove-va-il-denaro) e metti entrambe le gambe sullo stesso registro.
+    Se vuoi che titolo e denaro siano davvero condizionati l'uno all'altro, paga in stablecoin quando l'asset è distribuito sulla catena: l'operazione si regola allora [con consegna contro pagamento](#regolamento-sulla-catena-consegna-contro-pagamento).
 
 Un'operazione regolata può essere stornata dall'operatore, ma solo secondo il **[principio dei quattro occhi](../../compliance/step-up-mfa.md)** — due persone distinte — perché annullare un regolamento concluso è proprio il tipo di potere che non dovrebbe mai spettare a una sola persona.
+
+---
+
+## Regolamento sulla catena: consegna contro pagamento
+
+Quando l'asset è distribuito come token ERC-20 o ERC-3643 e l'acquirente sceglie **Stablecoin**, le due gambe vengono scambiate sulla catena in un'unica transazione. Nessuno dichiara un pagamento e nessuno deve fidarsi che sia arrivato.
+
+1. **Acquisto.** Le unità vengono riservate e l'operazione è `PENDING`. Vengono salvate le condizioni concordate: entrambi i wallet, entrambi gli importi, la stablecoin e una scadenza (72 ore per impostazione predefinita).
+2. **L'acquirente versa il pagamento.** Dallo storico, l'acquirente invia il pagamento dal wallet di ricezione al contratto di regolamento dell'operatore. Quando ciò è definitivo sulla catena, l'operazione passa a `PAYMENT_LOCKED`.
+3. **Il venditore consegna.** Il venditore firma una volta: le unità vanno al wallet dell'acquirente e il pagamento a quello del venditore, oppure non si muove nulla. L'operazione passa a `SETTLED`.
+4. **Dopo la scadenza** l'acquirente riprende il pagamento dallo stesso punto; il venditore può restituirlo in qualsiasi momento prima. L'operazione passa a `CANCELLED` e le unità tornano libere.
+
+Il registro non si fida del browser: legge l'operazione dal contratto, attende la definitività e confronta le condizioni con quanto concordato. I saldi del registro seguono il token alla successiva sincronizzazione con la catena (per impostazione predefinita ogni 15 minuti). Con le impostazioni predefinite un asset distribuito può essere offerto in vendita solo in questo modo. L'asset deve avere esattamente una distribuzione confermata.
+
+!!! warning "Che cosa coprono i controlli"
+    Prima di ogni firma il portale esegue gli stessi controlli di conformità di qualsiasi regolamento e non propone il passaggio se uno fallisce. Il contratto di regolamento in sé rifiuta solo i wallet che il token ha congelato. Chi chiama direttamente il contratto può comunque concludere un'operazione che il portale avrebbe rifiutato: per l'ERC-3643 le regole di conformità del token valgono per ogni trasferimento; per un semplice ERC-20 nulla sulla catena le impone. Il registro annota ciò che è accaduto sulla catena.
 
 ---
 

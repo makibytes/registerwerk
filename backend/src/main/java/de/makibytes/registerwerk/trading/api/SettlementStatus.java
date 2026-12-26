@@ -12,6 +12,9 @@ public enum SettlementStatus {
      *  moved (Phase 5, 5A-03). The units STAY reserved and the listing is NOT re-offered; only an
      *  operator (4-eyes) can move it on, to SETTLED or FAILED. Never auto-failed. */
     PAYMENT_UNRESOLVED,
+    /** A trade that settles on chain: the buyer's payment is held by the settlement contract and the seller has not
+     *  delivered yet. The units stay reserved until the chain shows the trade settled or the payment returned. */
+    PAYMENT_LOCKED,
     SETTLED,
     /** The venue rejected the order, or a pending settlement timed out. Terminal — the trade
      *  never went through, but the attempt is preserved for reconciliation/audit. */
@@ -23,7 +26,7 @@ public enum SettlementStatus {
     REFUNDED;
 
     /** Statuses whose units are reserved against the seller's holding and excluded from the
-     *  listing's availability. PAYMENT_UNRESOLVED deliberately stays in this set. */
+     *  listing's availability. PAYMENT_UNRESOLVED and PAYMENT_LOCKED deliberately stay in this set. */
     public static final java.util.List<SettlementStatus> RESERVING =
-            java.util.List.of(PENDING, AWAITING_SELLER_CONFIRMATION, PAYMENT_UNRESOLVED);
+            java.util.List.of(PENDING, AWAITING_SELLER_CONFIRMATION, PAYMENT_UNRESOLVED, PAYMENT_LOCKED);
 }

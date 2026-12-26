@@ -200,7 +200,10 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
             updateHoldingWallet(infraNote, "DEMO-FD-001");
             updateHoldingWallet(infraNote, "DEMO-WI-001");
         });
-        step("loan payment rail", failed, () -> bindLoanRail(requireChain(), requireAddress(addresses, "LOAN_TOKEN")));
+        step("loan payment rail", failed,
+                () -> bindRail("aueur", requireChain(), requireAddress(addresses, "LOAN_TOKEN")));
+        step("trade settlement rail", failed,
+                () -> bindRail("erc7573-dvp", requireChain(), requireAddress(addresses, "DVP_SETTLEMENT")));
         step("Green Bond lending market", failed, () -> registerFreshMarket(requireChain(),
                 requireAsset("DEMO-BOND-MC-001"), requireAddress(addresses, "GREEN_BOND_MARKET")));
         step("Infra Note lending market", failed, () -> registerFreshMarket(requireChain(),
@@ -460,9 +463,12 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
         return entityNumber == null ? null : COMPANY_WALLETS.get(entityNumber);
     }
 
-    /** Market registration checks the loan token against the rail; point the demo rail at the demo stablecoin. */
-    private void bindLoanRail(ChainConfig chain, String loanToken) {
-        paymentRails.findByCode("aueur").ifPresent(rail -> {
+    /**
+     * Points a demo rail at its contract on the demo chain: the stablecoin the lending markets and trades pay in,
+     * and the settlement contract trades use.
+     */
+    private void bindRail(String code, ChainConfig chain, String contractAddress) {
+        paymentRails.findByCode(code).ifPresent(rail -> {
             var existing = paymentRailAddresses.findByPaymentRailId(rail.getId()).stream()
                     .filter(a -> chain.getId().equals(a.getChainConfigId())).findFirst();
             PaymentRailChainAddress address = existing.orElseGet(() -> {
@@ -471,7 +477,7 @@ public class LocalLendingDemoSeeder implements ApplicationRunner, Ordered, de.ma
                 created.setChainConfigId(chain.getId());
                 return created;
             });
-            address.setTokenAddress(loanToken);
+            address.setTokenAddress(contractAddress);
             paymentRailAddresses.save(address);
         });
     }

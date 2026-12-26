@@ -863,6 +863,8 @@ registerwerk:
     # 5A-01: DEMO ONLY. Lets a SIMULATED listing whose seller ticked "allow instant settlement" move the
     # register inside the buyer's request with NO cash leg. Refused at start-up in production mode.
     demo-instant-settlement: ${REGISTERWERK_TRADING_DEMO_INSTANT_SETTLEMENT:false}
+    # Delivery versus payment: how long the seller has to deliver before the buyer may take the payment back.
+    dvp-expiry: ${REGISTERWERK_TRADING_DVP_EXPIRY:PT72H}
     # 5A-06: reservation economics (T5-04 interim). Open reservations = PENDING + awaiting seller + unresolved.
     max-open-reservations-per-buyer: ${REGISTERWERK_TRADING_MAX_OPEN_RESERVATIONS_PER_BUYER:3}
     reservation-cooldown-hours: ${REGISTERWERK_TRADING_RESERVATION_COOLDOWN_HOURS:24}

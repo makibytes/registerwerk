@@ -23,6 +23,10 @@ The state of the project ahead of its first release. Registerwerk is a reference
 
 ### Added
 
+- Secondary trades of ERC-20 and ERC-3643 assets settle delivery versus payment on chain when paid in stablecoin:
+  the buyer pays into the settlement contract, the seller delivers and is paid in one transaction, and the register
+  follows what the chain shows. A deployed asset can now be sold with the default settings. Recreate a demo database:
+  `trade_execution` has a new column and `trade_dvp` is new.
 - The browser suite opens every screen of both portals for each role that may see it, and a new workflow runs both
   suites against the built containers, nightly and on pull requests. The demo has a relationship manager
   (`relationship.manager@registerwerk-demo.internal`).
